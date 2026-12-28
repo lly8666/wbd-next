@@ -24,6 +24,8 @@ use wbd_types::buffer_contract::UniqueSealable;
 #[derive(Clone,Copy,Debug,Default)]
 pub(crate) struct GameFecCounters{
     pub source_offered:u64,pub parity_offered:u64,
+    #[cfg(any(target_os="windows",test))]
+    pub parity_generated:u64,
     pub parity_kernel_copied:u64,pub recovered_candidate:u64,
     pub source_first_candidate:u64,pub expired:u64,pub failed:u64,
     // RX FEC decoder error classes are AFTER original lane AEAD/PN and
@@ -37,6 +39,9 @@ pub(crate) struct GameFecCounters{
     // Cold Stop diagnosis; increment only on an actual offer failure.
     pub source_arena_refused:u64,pub source_owner_refused:u64,pub source_submit_refused:u64,
 }
+#[cfg(any(target_os="windows",test))]
+#[derive(Clone,Copy,Debug,Default)]
+pub(crate) struct GameRepairRows{pub queued:usize,pub active:usize,pub uncredited:usize,pub provisional:usize,pub full:usize}
 struct Flight{
     job:ParityJob,prepared:StagedParity,copied:u8,
     rows:Vec<(LogicalPacketId,bool)>,
@@ -47,6 +52,8 @@ pub(crate) struct GameFecTx{
     repair_scratch:[Vec<u8>;MAX_BATCH_ROWS],
     source_arena:Arena,flights:[Option<Flight>;2],depth:usize,cursor:usize,peak_flights:usize,
     budget:usize,lanes:usize,backend:BackendChoice,counters:GameFecCounters,
+    #[cfg(any(target_os="windows",test))]
+    feedback_source_bytes:Option<u64>,
 }
 impl GameFecTx{
     pub(crate) fn is_maximum_depth_two(&self)->bool{
@@ -83,7 +90,9 @@ impl GameFecTx{
             repair_scratch:std::array::from_fn(|_|Vec::new()),
             source_arena,flights:std::array::from_fn(|_|None),depth,cursor:0,peak_flights:0,budget,lanes,
             backend:selected_game_fec_backend(),
-            counters:GameFecCounters::default()})
+            counters:GameFecCounters::default(),
+            #[cfg(any(target_os="windows",test))]
+            feedback_source_bytes:None})
     }
     /// Same bounded backlog rule as Normal, applied to the existing
     /// logical-source admission budget, not a physical lane or copy quota.
@@ -101,6 +110,29 @@ impl GameFecTx{
             self.counters.pressure_reserved_sources+=(baseline-allowed) as u64;
         }
         allowed
+    }
+    // Cold-selected WinDivert Game FEC pacing samples real closed jobs
+    // and flights with unfinished work, never open groups or line guesses.
+    #[cfg(any(target_os="windows",test))]
+    pub(crate) fn repair_debt(&self)->(usize,usize){
+        let busy=self.flights[..self.depth].iter().flatten().filter(|f|
+            f.prepared.remaining_rows()>0||f.rows.iter().any(|(_,credited)|!*credited)).count();
+        (self.owner.queued_parity_jobs(),busy)
+    }
+    #[cfg(any(target_os="windows",test))]
+    pub(crate) fn enable_repair_feedback(&mut self){self.feedback_source_bytes=Some(0);}
+    #[cfg(any(target_os="windows",test))]
+    pub(crate) fn repair_feedback_counters(&self)->(u64,u64,u64){
+        let planned=self.owner.report().classes.iter().map(|c|c.r_planned).sum();
+        (planned,self.counters.parity_kernel_copied,self.feedback_source_bytes.unwrap_or(0))
+    }
+    #[cfg(any(target_os="windows",test))]
+    pub(crate) fn repair_rows(&self)->GameRepairRows{
+        let uncredited:usize=self.flights[..self.depth].iter().flatten().map(|f|
+            f.rows.iter().filter(|(_,credited)|!*credited).count()).sum();
+        let remaining:usize=self.flights[..self.depth].iter().flatten().map(|f|f.prepared.remaining_rows()).sum();
+        GameRepairRows{queued:self.owner.queued_parity_rows(),active:remaining+uncredited,uncredited,
+            provisional:self.owner.provisional_repair_rows(),full:self.owner.full_repair_rows()}
     }
     #[cfg(any(target_os="windows",test))]
     pub(crate) fn available_source_credit(&mut self,limit:usize)->usize{
@@ -180,6 +212,8 @@ impl GameFecTx{
         }
         let Some(id)=ready else{return Err(bad.unwrap_or(GameError::Capacity))};
         self.counters.source_offered+=1;
+        #[cfg(any(target_os="windows",test))]
+        if let Some(bytes)=self.feedback_source_bytes.as_mut(){*bytes=bytes.saturating_add(frame.len() as u64);}
         Ok(id)
     }
     /// At most one 4-row SIMD quantum per call; never wait for a second group,
@@ -219,6 +253,8 @@ impl GameFecTx{
             &self.rs,self.budget,self.backend,
             &mut self.repair_scratch
         ).map_err(|_|GameError::Invalid)? else{return Ok(0)};
+        #[cfg(any(target_os="windows",test))]
+        {self.counters.parity_generated+=count as u64;}
         match used{
             BackendUsed::NativeIsaL=>self.counters.tx_native_quanta+=1,
             BackendUsed::Scalar=>self.counters.tx_scalar_quanta+=1,
@@ -471,4 +507,21 @@ fn h3289_win_game_source_seat_zero_does_not_block_repair_due(){
     assert_eq!(tx.counters.source_arena_refused,0);
     assert!(tx.offer(&[8;1200],MonoNs(330_000),&mut submit).is_ok());
     assert_eq!(tx.counters.source_offered,33);
+}
+
+#[cfg(test)]
+#[test]
+fn h3314_active_rows_not_double_counted_after_generation_and_copy(){
+    let scope=VerifiedReceiveEpoch{generation:9,epoch:[9;16],negotiated_features:7,direction_s2c:true};
+    let mut tx=GameFecTx::new(6,scope,1353,4,2).unwrap();
+    let mut id=0u64;
+    let mut submit=|_:&[u8]|{id+=1;Ok(LogicalPacketId(id))};
+    for i in 0..32{tx.offer(&vec![0u8;1200],MonoNs(i*1000),&mut submit).unwrap();}
+    let r=tx.repair_rows();assert_eq!((r.queued,r.active,r.provisional,r.full),(40,0,0,20));
+    assert_eq!(tx.poll(MonoNs(33_000),false,&mut submit).unwrap(),4);
+    let r=tx.repair_rows();assert_eq!((r.queued,r.active,r.uncredited),(20,20,4));
+    assert_eq!(tx.counters().parity_generated,4);assert_eq!(tx.counters().parity_kernel_copied,0);
+    for i in 33..=36{tx.copied(LogicalPacketId(i));}
+    let r=tx.repair_rows();assert_eq!((r.queued,r.active,r.uncredited),(20,16,0));
+    assert_eq!(tx.counters().parity_kernel_copied,4);
 }

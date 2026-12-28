@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "game-fixed-fec",
   "name": "Game内层固定FEC2",
-  "summary": "H2953当前原生产品：统一双端Rust TCP恢复、公平调度、Windows W1Q与Linux routed L4；Game2/4显式Fixed，Auto不支持；H2958 Game4 FEC日常混合UDP缺失11865→8361，仍有残留。 H3313 group-fill audited and unselected; runtime unchanged. H3314/H3315 actual Game FEC repair candidates archived, defaults unchanged. H3316 measured Windows both backends all seven grades: Normal repairs effectively complete; WinDivert Game2/4 material row deficits, WinXDP Game under pressure sometimes less than complete; audit only.",
+  "summary": "H2953当前原生产品：统一双端Rust TCP恢复、公平调度、Windows W1Q与Linux routed L4；Game2/4显式Fixed，Auto不支持；H2958 Game4 FEC日常混合UDP缺失11865→8361，仍有残留。 H3313 group-fill audited and unselected; runtime unchanged. H3314/H3315 actual Game FEC repair candidates archived, defaults unchanged. H3316 measured Windows both backends all seven grades: Normal repairs effectively complete; WinDivert Game2/4 material row deficits, WinXDP Game under pressure sometimes less than complete; audit only. H3317 user-selected all-grade WinDivert Game2/4 true row debt and expiry-aware feedback default on after 28 actual pairs; WinXDP/Normal and non-Windows release policy unchanged.",
   "owner": "M0/M3 + FEC实验",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -22,7 +22,8 @@
     "Win Game Fixed strict sparse pressure": "H3293 user-selected Game2 and Game4 under small-strict; Game2 Fixed6 actual H3290 pair, Game4 H3290 no paired business",
     "native Game Fixed RX": "H3295 default ready recvmmsg8 all native Linux/Android Game2/4 client/server roles, both schedulers. Explicit0/1; prior quality tradeoffs retained.",
     "native ordinary Game admission": "H3298 size-neutral A on Linux client/server and Android client all Game2/4 Off/Fixed grades; B off.",
-    "H3299 delayed retry copy": "Off, explicit1 pure20ms optional Middle DATA copy; no extra rate/credit gate."
+    "H3299 delayed retry copy": "Off, explicit1 pure20ms optional Middle DATA copy; no extra rate/credit gate.",
+    "H3317 WinDivert Game Fixed0–6": "Explicit WinDivert Game2/4 Fixed all seven grades only: actual row scheduling and expiry-aware feedback default ON; dynamic cap only on true resolved repair deficit. WBD_H3314_DIVERT_GAME_REPAIR_ROWS=0 historical H3312B, WBD_H3315_DIVERT_GAME_REPAIR_LOSS_FEEDBACK=0 row-only. WinXDP stays default backend; Normal and Game Off unchanged."
   },
   "usage": {
     "cli": "Windows native --lanes 2|4 --fec.mode off|fixed；Fixed按原7档选择；Linux Game2/4；--outer-repair仅控制外层。",
@@ -72,7 +73,11 @@
     "docs/devlog/M0/H3313-FEC-MTU-GROUP-FILL.md",
     "docs/devlog/M0/H3314-WINDIVERT-GAME-REPAIR-ROWS.md",
     "docs/devlog/M0/H3315-WINDIVERT-GAME-REPAIR-FEEDBACK.md",
-    "docs/devlog/M0/H3316-WINDOWS-ALL-GRADE-FEC-REPAIR-AUDIT.md"
+    "docs/devlog/M0/H3316-WINDOWS-ALL-GRADE-FEC-REPAIR-AUDIT.md",
+    "docs/devlog/M0/H3317-WINDIVERT-GAME-ALLGRADE-SELECTED.md",
+    "docs/evidence/M0/H3317-WINDIVERT-ALLGRADE-SUMMARY.md",
+    "docs/evidence/M0/H3317-WINDIVERT-ALLGRADE-CLEAN-RESULT.json",
+    "docs/evidence/M0/H3317-WINDIVERT-ALLGRADE-GE20-RESULT.json"
   ],
   "verification": [
     {
@@ -158,13 +163,21 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "bb6570e425822e0e54f62c5a5fca4ae0ca67bfc9",
       "evidence": "docs/devlog/M0/H3299-DELAYED-MIDDLE-RETRANS-QUALIFICATION.md"
+    },
+    {
+      "platform": "Windows 2025 WinDivert native + Linux x64 WSL2",
+      "scope": "H3317 clean and GE20 UP Game2/4 Fixed0..6, actual28 paired/56 true SHA EOF owned Stop and FEC ledgers. Original f4c3 vs candidate965d. Selected5ce cfg-only Windows-equivalent; release Windows, Linux x64/ARM64 and Android x64/ARM64 builds all pass. Two UDP pace exceptions and high-grade net throughput tradeoffs explicitly retained; not physical device or general throughput win.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "965d565784478fcba4a0933987056c869b3f17cc",
+      "evidence": "docs/devlog/M0/H3317-WINDIVERT-GAME-ALLGRADE-SELECTED.md"
     }
   ],
   "limitations": [
     "完整历史及旧限制见 docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-A.json。",
     "H2953/H2958只按实际测试范围定级；物理网络、main集成与所有性能条件不推断通过。",
     "H2963 new defaults and Game two-flight candidate NOT_RUN at commit; actual native modes, P2 copied rows and Linux XDP_OPTIONS require new-source evidence. Physical zero-copy unverified. docs/devlog/M0/20261216-M0-H2963-P2-ZEROCOPY-DEFAULT.md",
-    "H3316 all-grade actual measurement (no default change): two independent Windows backends, clean/GE20 UP; WinDivert Game2 chiefly missing generation, Game4 additionally missing timely logical copy; WinXDP high-grade residual. Linux Game4 DOWN representative actual repair shortfall. See H3316 exact raw and qualification limits."
+    "H3316 all-grade actual measurement (no default change): two independent Windows backends, clean/GE20 UP; WinDivert Game2 chiefly missing generation, Game4 additionally missing timely logical copy; WinXDP high-grade residual. Linux Game4 DOWN representative actual repair shortfall. See H3316 exact raw and qualification limits.",
+    "H3317 selected high repair delivery vs lower net TCP (some Game4 high-grade down >50% in UP tests; actual outer unit costs and UDP vary; two candidate UDP offer pace not fully qualified). Physical AX200/USB untested. Explicit WinDivert compatibility only."
   ],
   "promotion": null
 }

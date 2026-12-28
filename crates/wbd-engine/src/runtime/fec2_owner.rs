@@ -164,6 +164,8 @@ pub struct Fec2Owner {
     dense_full_repair_profile:Option<Profile>, trimmed_full_mtu_blocks:u64,
     normal_repair_lifetime_ns:u64,
     rate: [Rate;3], pending: VecDeque<ParityJob>,
+    #[cfg(any(target_os="windows",test))]
+    queued_rows:usize,
     ledger: Arc<Charge>, stats: [ClassStats;3],
     stopping: bool, last_clock: MonoNs,
 }
@@ -178,6 +180,8 @@ impl Fec2Owner {
             normal_repair_lifetime_ns:10_000_000,
             open_bytes: 0, rate: std::array::from_fn(|_| Rate::default()),
             pending: VecDeque::with_capacity(limits.pending_jobs),
+            #[cfg(any(target_os="windows",test))]
+            queued_rows:0,
             ledger: Arc::new(Charge::default()),
             stats: [ClassStats::default();3], stopping: false, last_clock: MonoNs(0)
         })
@@ -271,6 +275,8 @@ impl Fec2Owner {
     fn expire(&mut self, now: MonoNs) {
         while self.pending.front().is_some_and(|j| now.0 > j.expire_at.0) {
             let job = self.pending.pop_front().unwrap();
+            #[cfg(any(target_os="windows",test))]
+            {self.queued_rows-=usize::from(job.r);}
             self.stats[job.class.index()].expired_jobs += 1;
         }
     }
@@ -306,6 +312,8 @@ impl Fec2Owner {
         self.ledger.bytes.fetch_add(open.charge, Ordering::AcqRel);
         self.ledger.jobs.fetch_add(1, Ordering::AcqRel);
         let age = match self.mode { FecMode::Game => 5_000_000, _ => self.normal_repair_lifetime_ns };
+        #[cfg(any(target_os="windows",test))]
+        {self.queued_rows+=usize::from(r);}
         self.pending.push_back(ParityJob {
             block_id: open.block_id, class, first: open.first,
             closed_at: now, expire_at: MonoNs(now.0.saturating_add(age)),
@@ -336,6 +344,16 @@ impl Fec2Owner {
     // Number of already closed, not-yet-started repair jobs. O(1);
     // neither reserves rows nor changes any owner accounting.
     pub(crate) fn queued_parity_jobs(&self)->usize{self.pending.len()}
+    #[cfg(any(target_os="windows",test))]
+    pub(crate) fn queued_parity_rows(&self)->usize{self.queued_rows}
+    #[cfg(any(target_os="windows",test))]
+    pub(crate) fn provisional_repair_rows(&self)->usize{
+        self.open.iter().flatten().filter(|b|!b.sources.is_empty())
+            .map(|b|usize::from(b.profile.redundancy(b.sources.len() as u8))).sum()
+    }
+    #[cfg(any(target_os="windows",test))]
+    pub(crate) fn full_repair_rows(&self)->usize{usize::from(self.profile.redundancy(SOURCE_MAX as u8))}
+
     pub fn next_deadline(&self) -> Option<MonoNs> {
         self.open.iter().filter_map(|o| o.as_ref().map(|b|b.deadline))
             .chain(self.pending.front().map(|b|MonoNs(b.expire_at.0.saturating_add(1))))
@@ -454,7 +472,10 @@ impl Fec2Owner {
     pub fn take_parity(&mut self,now:MonoNs)->Result<Option<ParityJob>,FecError> {
         self.clock(now)?;
         self.expire(now);
-        Ok(self.pending.pop_front())
+        let job=self.pending.pop_front();
+        #[cfg(any(target_os="windows",test))]
+        if let Some(j)=job.as_ref(){self.queued_rows-=usize::from(j.r);}
+        Ok(job)
     }
     /// Only confirmed first transmissions count as r_sent. A driver-prefix
     /// uncertain outcome is NOT confirmed; mark capacity unknown separately.
@@ -470,6 +491,8 @@ impl Fec2Owner {
         self.open=std::array::from_fn(|_|None);
         self.open_bytes=0;
         self.pending.clear();
+        #[cfg(any(target_os="windows",test))]
+        {self.queued_rows=0;}
         // External ParityJob and any separately sealed driver loans still
         // own their slabs. No timeout can force them back into the arena.
     }

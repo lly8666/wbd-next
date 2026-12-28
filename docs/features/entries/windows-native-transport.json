@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "windows-native-transport",
   "name": "Windows WinXDP/Wintun 原生传输",
-  "summary": "H2953 WinXDP/Wintun W1Q单双向owner、双端统一TCP恢复、公平调度；H2958代表模式48/48实际业务与6/6 Stop、无主动UDP丢弃。H2960完整包和驱动安装通过。 H3309 scoped existing single RX queue compatibility selected by user, no needless RSS table read/modify on reported0/1. H3310/H3310B selectable Windows L3 WinDivert compatibility (stock signed driver), actual native mode coverage and selected shared Game ready batching; WinXDP remains default, physical AX200 pending. H3311/H3312B repair audit/candidate completed; no new default.",
+  "summary": "H2953 WinXDP/Wintun W1Q单双向owner、双端统一TCP恢复、公平调度；H2958代表模式48/48实际业务与6/6 Stop、无主动UDP丢弃。H2960完整包和驱动安装通过。 H3309 scoped existing single RX queue compatibility selected by user, no needless RSS table read/modify on reported0/1. H3310/H3310B selectable Windows L3 WinDivert compatibility (stock signed driver), actual native mode coverage and selected shared Game ready batching; WinXDP remains default, physical AX200 pending. H3311/H3312B repair audit/candidate completed; no new default. H3317 user-selected all-grade WinDivert Game2/4 true row debt and expiry-aware feedback default on after 28 actual pairs; WinXDP/Normal and non-Windows release policy unchanged.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-winxdp",
@@ -27,7 +27,8 @@
     "small-strict Win Game2/4 Off/Fixed": "H3293 default H3290 bounded known high bulk pressure shed & existing carry, explicit0 old source scheduling; Normal/flow-fair unchanged",
     "H3299 delayed retry copy": "Off, explicit1 pure20ms optional Middle DATA copy; no extra rate/credit gate.",
     "single-RX compatibility": "Default H3309 after successful genuine XdpRssGetCapabilities reported0/1 normalized1, TCP uses existing queue0 rather than requiring RSS Get/Set; capability failure or actual bind/attach still fails, multi-queue strict original behavior and DNS unchanged.",
-    "WinDivert compatibility": "Optional explicit network-layer backend, no silent fallback; actual physical host routes including IPv6 escape, exact port-set single RX handle + packed ready-only mixed Game TX, no protocol change. No in-place MBB; full-generation reauth/rotation."
+    "WinDivert compatibility": "Optional explicit network-layer backend, no silent fallback; actual physical host routes including IPv6 escape, exact port-set single RX handle + packed ready-only mixed Game TX, no protocol change. No in-place MBB; full-generation reauth/rotation.",
+    "H3317 WinDivert Game Fixed0–6": "Explicit WinDivert Game2/4 Fixed all seven grades only: actual row scheduling and expiry-aware feedback default ON; dynamic cap only on true resolved repair deficit. WBD_H3314_DIVERT_GAME_REPAIR_ROWS=0 historical H3312B, WBD_H3315_DIVERT_GAME_REPAIR_LOSS_FEEDBACK=0 row-only. WinXDP stays default backend; Normal and Game Off unchanged."
   },
   "usage": {
     "cli": "wbd-client.exe --config xxx.json（默认 native-v4-product=true）；可显式 --native-v4-product；--record-cipher 三选一、lease4 留空/显式、lanes 与 FEC；不可用组合拒绝，无旧V3静默回落。 On package with official optional component: set WBD_WINDOWS_CARRIER=divert for explicit L3; unset or xdp stays existing WinXDP.",
@@ -86,7 +87,11 @@
     "docs/devlog/M0/H3310-WINDIVERT-BACKEND-ACTUAL-RESULT.md",
     "docs/devlog/M0/H3310B-WINDIVERT-COMPAT-FINAL-DECISION.md",
     "docs/devlog/M0/H3311-WINDIVERT-GAME-FEC-REPAIR-AUDIT.md",
-    "docs/devlog/M0/H3312-WINDIVERT-GAME-REPAIR-DEBT.md"
+    "docs/devlog/M0/H3312-WINDIVERT-GAME-REPAIR-DEBT.md",
+    "docs/devlog/M0/H3317-WINDIVERT-GAME-ALLGRADE-SELECTED.md",
+    "docs/evidence/M0/H3317-WINDIVERT-ALLGRADE-SUMMARY.md",
+    "docs/evidence/M0/H3317-WINDIVERT-ALLGRADE-CLEAN-RESULT.json",
+    "docs/evidence/M0/H3317-WINDIVERT-ALLGRADE-GE20-RESULT.json"
   ],
   "verification": [
     {
@@ -207,6 +212,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "367c3d2dced685db0ff49c5c634b80ba9884dba0",
       "evidence": "docs/devlog/M0/H3310B-WINDIVERT-COMPAT-FINAL-DECISION.md"
+    },
+    {
+      "platform": "Windows 2025 WinDivert native + Linux x64 WSL2",
+      "scope": "H3317 clean and GE20 UP Game2/4 Fixed0..6, actual28 paired/56 true SHA EOF owned Stop and FEC ledgers. Original f4c3 vs candidate965d. Selected5ce cfg-only Windows-equivalent; release Windows, Linux x64/ARM64 and Android x64/ARM64 builds all pass. Two UDP pace exceptions and high-grade net throughput tradeoffs explicitly retained; not physical device or general throughput win.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "965d565784478fcba4a0933987056c869b3f17cc",
+      "evidence": "docs/devlog/M0/H3317-WINDIVERT-GAME-ALLGRADE-SELECTED.md"
     }
   ],
   "limitations": [
@@ -217,7 +229,8 @@
     "H3285 frozen combined product actual business/package qualification is recorded separately; source inspection alone not PASS.",
     "H3293 user-selected H3290 all Game Off/Fixed default, actual H3290 A/B Game2 Fixed6 only; Win Normal original small-strict unchanged in this round.",
     "H3309 user USB/RNDIS generic DNS queues=1 succeeded; TCP RSS query unsupported prevented startup. Native compile/ABI and package PASS, physical phone tether single-queue actual unverified; no new Hyper-V switch or driver modifications.",
-    "H3310/H3310B explicit WinDivert compatibility only, physical AX200/USB and automatic backend selection unverified. Actual seven-mode 6209 business plus 367c shared Game scope; Windows WFP overhead higher than WinXDP. H3310B UP tradeoff reported; no universal throughput or CPU claim."
+    "H3310/H3310B explicit WinDivert compatibility only, physical AX200/USB and automatic backend selection unverified. Actual seven-mode 6209 business plus 367c shared Game scope; Windows WFP overhead higher than WinXDP. H3310B UP tradeoff reported; no universal throughput or CPU claim.",
+    "H3317 selected high repair delivery vs lower net TCP (some Game4 high-grade down >50% in UP tests; actual outer unit costs and UDP vary; two candidate UDP offer pace not fully qualified). Physical AX200/USB untested. Explicit WinDivert compatibility only."
   ],
   "promotion": null,
   "legacy_branch_reason": "旧M4/集成分支为冻结历史；M0现只在main接线和验收，旧SOURCE原始证据均保留。",

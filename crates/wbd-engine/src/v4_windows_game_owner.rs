@@ -22,6 +22,269 @@ pub(super) fn native_game_seal_health(group:&mut WinGameGroup,slot:u32,
     idle_ns:u64,wire:&mut [u8])->Result<(u64,usize),i32>{
     group.adapter.seal_native_health(slot,idle_ns,wire).map_err(|_|BAD_STAGE)
 }
+#[cfg(feature="fec2_product_record")]
+#[derive(Default)]
+struct H3312RepairDebt{
+    pause_enabled:bool,paused:bool,turns:u64,paused_turns:u64,
+    entries:u64,exits:u64,max_queued:usize,max_busy:usize,
+    pre_quanta:u64,pre_staged:u64,
+}
+#[cfg(feature="fec2_product_record")]
+impl H3312RepairDebt{
+    fn should_pause(&self,queued:usize,busy:usize)->bool{
+        let debt=queued.saturating_add(busy);
+        self.pause_enabled&&(debt>=2||(self.paused&&debt!=0))
+    }
+    fn observe(&mut self,queued:usize,busy:usize)->(bool,bool){
+        let was=self.paused;
+        self.paused=self.should_pause(queued,busy);
+        self.turns+=1;self.paused_turns+=u64::from(self.paused);
+        self.entries+=u64::from(!was&&self.paused);
+        self.exits+=u64::from(was&&!self.paused);
+        self.max_queued=self.max_queued.max(queued);self.max_busy=self.max_busy.max(busy);
+        (self.paused,was)
+    }
+}
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_enable_repair_debt(group:&mut WinGameGroup,pause_enabled:bool){
+    group.h3312_repair=Some(H3312RepairDebt{pause_enabled,..Default::default()});
+}
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_sample_repair_debt(group:&mut WinGameGroup)->(bool,bool){
+    let (queued,busy)=group.adapter.game_fec_repair_debt();
+    group.h3312_repair.as_mut().map_or((false,false),|d|d.observe(queued,busy))
+}
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_repair_debt_now(group:&WinGameGroup)->bool{
+    let (queued,busy)=group.adapter.game_fec_repair_debt();
+    group.h3312_repair.as_ref().is_some_and(|d|d.should_pause(queued,busy))
+}
+#[cfg(feature="fec2_product_record")]
+#[derive(Default)]
+struct H3314RepairRows{
+    enabled:bool,gate_enabled:bool,turns:u64,full_rows:usize,
+    peak_live_rows:usize,peak_queued_rows:usize,peak_active_rows:usize,peak_uncredited_rows:usize,peak_provisional_rows:usize,
+    relay_limited_turns:u64,relay_zero_turns:u64,relay_granted_bytes:u64,
+    source_limited_turns:u64,source_slots:u64,pre_quanta:u64,post_quanta:u64,existing_due_drains:u64,
+}
+#[cfg(feature="fec2_product_record")]
+impl H3314RepairRows{
+    fn live(r:crate::v4_game_fec::GameRepairRows)->usize{r.queued.saturating_add(r.active)}
+    fn peak(&mut self,r:crate::v4_game_fec::GameRepairRows){
+        self.peak_live_rows=self.peak_live_rows.max(Self::live(r));
+        self.peak_queued_rows=self.peak_queued_rows.max(r.queued);
+        self.peak_active_rows=self.peak_active_rows.max(r.active);
+        self.peak_uncredited_rows=self.peak_uncredited_rows.max(r.uncredited);
+        self.peak_provisional_rows=self.peak_provisional_rows.max(r.provisional);
+    }
+    // One normal modest SIMD quantum is the minimum scheduling debt
+    // ceiling. Light's actual two-row plan does not require a zero relay
+    // grant just because one full Light group is outstanding.
+    fn gate_rows(&self)->usize{self.full_rows.max(4)}
+    fn relay_limit(&self,live:usize)->Option<usize>{
+        if !self.gate_enabled||live==0||self.full_rows==0{return None}
+        let rows=self.gate_rows();
+        Some(32*1024*rows.saturating_sub(live)/rows)
+    }
+    fn source_cap(&self,live:usize,base:usize)->usize{
+        if !self.gate_enabled||live==0||self.full_rows==0||base==0{return base}
+        let rows=self.gate_rows();
+        (base*rows.saturating_sub(live)/rows).max(base.min(4))
+    }
+    fn total_cap(&self)->usize{(2*self.full_rows.div_ceil(4).max(1)).max(4)}
+    fn pre_budget(&self,r:crate::v4_game_fec::GameRepairRows)->usize{
+        let live=Self::live(r);
+        let demand=if live==0{usize::from(r.provisional!=0)}else{live.div_ceil(4)};
+        demand.min(self.total_cap().saturating_sub(1))
+    }
+    fn post_budget(&self,r:crate::v4_game_fec::GameRepairRows,pre:usize)->usize{
+        let demand=Self::live(r).saturating_add(r.provisional).div_ceil(4).max(1);
+        demand.min(self.total_cap().saturating_sub(pre))
+    }
+}
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_enable_row_repair(group:&mut WinGameGroup,enabled:bool,gate_enabled:bool){
+    group.h3314_rows=Some(H3314RepairRows{enabled,gate_enabled:enabled&&gate_enabled,
+        full_rows:group.adapter.game_fec_repair_rows().full,..Default::default()});
+}
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_sample_row_repair(group:&mut WinGameGroup,now:u64,remaining:Option<usize>)->(Option<usize>,Option<usize>,usize){
+    let r=group.adapter.game_fec_repair_rows();
+    let Some(state)=group.h3314_rows.as_mut()else{return (None,None,0)};
+    state.turns+=1;state.peak(r);
+    let live=H3314RepairRows::live(r);
+    let row_limit=state.relay_limit(live);let pre=state.pre_budget(r);
+    let feedback_limit=if let Some(f)=group.h3315_feedback.as_mut().filter(|f|f.enabled){
+        f.settle(remaining);
+        if f.due(now){
+            let (planned,copied,source)=group.adapter.game_repair_feedback_counters();
+            f.observe(now,planned,copied,source,live,r.full);
+        }
+        f.limit(now)
+    }else{None};
+    (row_limit,feedback_limit,pre)
+}
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_row_grant(group:&mut WinGameGroup,limit:Option<usize>,actual:Option<usize>){
+    if let Some(s)=group.h3314_rows.as_mut(){
+        s.relay_limited_turns+=u64::from(limit.is_some());
+        s.relay_zero_turns+=u64::from(limit.is_some()&&actual==Some(0));
+        s.relay_granted_bytes+=actual.unwrap_or(0) as u64;
+    }
+    if let Some(f)=group.h3315_feedback.as_mut().filter(|f|f.enabled){f.grant(actual);}
+}
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_row_relay_limit(group:&WinGameGroup)->Option<usize>{
+    let r=group.adapter.game_fec_repair_rows();
+    group.h3314_rows.as_ref().and_then(|s|s.relay_limit(H3314RepairRows::live(r)))
+}
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_row_source_cap(group:&mut WinGameGroup,base:usize)->usize{
+    let r=group.adapter.game_fec_repair_rows();
+    let Some(s)=group.h3314_rows.as_mut()else{return base};
+    s.peak(r);let cap=s.source_cap(H3314RepairRows::live(r),base);
+    s.source_limited_turns+=u64::from(cap<base);s.source_slots+=cap as u64;cap
+}
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_row_post_budget(group:&mut WinGameGroup,pre:usize)->usize{
+    let r=group.adapter.game_fec_repair_rows();
+    let Some(s)=group.h3314_rows.as_mut()else{return 1};
+    s.peak(r);s.post_budget(r,pre)
+}
+#[cfg(feature="fec2_product_record")]
+const H3315_SAMPLE_NS:u64=1_000_000_000;
+#[cfg(feature="fec2_product_record")]
+const H3315_MIN_RATE:u64=16*1300; // one MTU source group per sample
+#[cfg(feature="fec2_product_record")]
+#[derive(Clone,Copy)]
+struct H3315Sample{at:u64,planned:u64,copied:u64,source:u64,live:u64,used:u64}
+#[cfg(feature="fec2_product_record")]
+#[derive(Default)]
+struct H3315Feedback{
+    enabled:bool,last:Option<H3315Sample>,rate:Option<u64>,balance:i128,last_refill:u64,outstanding:usize,
+    windows:u64,active_windows:u64,bad_windows:u64,healthy_windows:u64,idle_windows:u64,invalid_windows:u64,
+    resolved_rows:u64,copied_rows:u64,missing_rows:u64,activates:u64,reduces:u64,increases:u64,releases:u64,
+    cap_min_bps:u64,cap_max_bps:u64,granted_bytes:u64,used_bytes:u64,healthy_run:u8,idle_run:u8,sparse_run:u8,
+}
+#[cfg(feature="fec2_product_record")]
+impl H3315Feedback{
+    fn due(&self,now:u64)->bool{self.last.is_none_or(|s|now.saturating_sub(s.at)>=H3315_SAMPLE_NS)}
+    fn burst(rate:u64)->i128{(i128::from(rate)*4_000_000).max(1300*1_000_000_000)}
+    fn refill(&mut self,now:u64){
+        if let Some(rate)=self.rate{
+            let dt=now.saturating_sub(self.last_refill);
+            self.balance=self.balance.saturating_add(i128::from(dt)*i128::from(rate)).min(Self::burst(rate));
+            self.last_refill=self.last_refill.max(now);
+        }
+    }
+    fn set_rate(&mut self,rate:u64,now:u64){
+        self.refill(now);
+        let rate=rate.max(H3315_MIN_RATE);
+        if self.rate.is_none(){self.balance=Self::burst(rate);self.last_refill=now;}
+        else{self.balance=self.balance.min(Self::burst(rate));}
+        self.rate=Some(rate);
+        self.cap_min_bps=if self.cap_min_bps==0{rate}else{self.cap_min_bps.min(rate)};
+        self.cap_max_bps=self.cap_max_bps.max(rate);
+    }
+    fn release(&mut self){
+        if self.rate.take().is_some(){self.releases+=1;}
+        self.balance=0;self.outstanding=0;self.healthy_run=0;self.idle_run=0;self.sparse_run=0;
+    }
+    fn settle(&mut self,remaining:Option<usize>){
+        if let Some(left)=remaining{
+            let used=self.outstanding.saturating_sub(left) as u64;
+            self.balance=self.balance.saturating_sub(i128::from(used)*1_000_000_000);
+            self.used_bytes=self.used_bytes.saturating_add(used);
+        }
+        self.outstanding=0;
+    }
+    fn observe(&mut self,now:u64,planned:u64,copied:u64,source:u64,live:usize,full:usize){
+        let current=H3315Sample{at:now,planned,copied,source,live:live as u64,used:self.used_bytes};
+        let Some(old)=self.last.replace(current)else{return};
+        let dt=now.saturating_sub(old.at).max(1);
+        self.windows+=1;self.active_windows+=u64::from(self.rate.is_some());
+        let Some(plan)=planned.checked_sub(old.planned)else{self.invalid_windows+=1;self.healthy_run=0;self.idle_run=0;self.sparse_run=0;return};
+        let Some(good)=copied.checked_sub(old.copied)else{self.invalid_windows+=1;self.healthy_run=0;self.idle_run=0;self.sparse_run=0;return};
+        let Some(src)=source.checked_sub(old.source)else{self.invalid_windows+=1;self.healthy_run=0;self.idle_run=0;self.sparse_run=0;return};
+        let Some(used)=self.used_bytes.checked_sub(old.used)else{self.invalid_windows+=1;self.healthy_run=0;self.idle_run=0;self.sparse_run=0;return};
+        let Some(resolved)=plan.checked_add(old.live).and_then(|n|n.checked_sub(current.live))else{self.invalid_windows+=1;self.healthy_run=0;self.idle_run=0;self.sparse_run=0;return};
+        if good>resolved{self.invalid_windows+=1;self.healthy_run=0;self.idle_run=0;self.sparse_run=0;return}
+        let missing=resolved-good;
+        self.resolved_rows+=resolved;self.copied_rows+=good;self.missing_rows+=missing;
+        if src==0&&used==0{
+            self.idle_windows+=1;self.idle_run=self.idle_run.saturating_add(1);
+            self.healthy_run=0;self.sparse_run=0;
+            if self.idle_run>=2{self.release();}
+            return
+        }
+        self.idle_run=0;
+        let source_rate=((u128::from(src)*1_000_000_000/u128::from(dt)).min(u128::from(u64::MAX))) as u64;
+        let used_rate=(u128::from(used)*1_000_000_000/u128::from(dt)).min(u128::from(u64::MAX)) as u64;
+        if src==0||resolved<(full.max(1) as u64){
+            self.healthy_run=0;
+            if let Some(rate)=self.rate{
+                self.sparse_run=self.sparse_run.saturating_add(1);
+                // Sparse windows are not evidence of either actual loss or
+                // healthy service. Escape sampling starvation gradually.
+                if self.sparse_run>=3{
+                    self.sparse_run=0;
+                    if used_rate<rate/2&&source_rate<rate/2{self.release();}
+                    else{self.set_rate(rate.saturating_add((rate/20).max(1)),now);self.increases+=1;}
+                }
+            }
+            return
+        }
+        self.sparse_run=0;
+        if u128::from(missing)*100>=u128::from(resolved)*5{
+            self.bad_windows+=1;self.healthy_run=0;
+            let proposal=((u128::from(source_rate)*u128::from(good)/u128::from(resolved)).min(u128::from(u64::MAX))) as u64;
+            if let Some(rate)=self.rate{
+                let next=proposal.min(rate).max(rate.saturating_mul(85)/100).max(H3315_MIN_RATE);
+                if next<rate{self.set_rate(next,now);self.reduces+=1;}
+            }else{self.set_rate(proposal.max(source_rate/4),now);self.activates+=1;}
+        }else if u128::from(missing)*100<=u128::from(resolved)*2{
+            self.healthy_windows+=1;self.healthy_run=self.healthy_run.saturating_add(1);
+            if let Some(rate)=self.rate{
+                if self.healthy_run>=3&&used_rate<rate/2&&source_rate<rate/2{self.release();}
+                else{self.set_rate(rate.saturating_add((rate/20).max(1)),now);self.increases+=1;}
+            }
+        }else{self.healthy_run=0;}
+    }
+    fn limit(&mut self,now:u64)->Option<usize>{
+        self.rate?;self.refill(now);
+        let n=usize::try_from((self.balance/1_000_000_000).max(0)).unwrap_or(usize::MAX).min(32*1024);
+        Some(if n<1300{0}else{n})
+    }
+    fn grant(&mut self,actual:Option<usize>){
+        if self.rate.is_some(){
+            self.outstanding=actual.unwrap_or(0);
+            self.granted_bytes=self.granted_bytes.saturating_add(self.outstanding as u64);
+        }
+    }
+    fn wait_ms(&self,now:u64,remaining:Option<usize>,row_limit:Option<usize>)->Option<u32>{
+        let rate=self.rate?;
+        let sample=self.last.map_or(now,|s|s.at.saturating_add(H3315_SAMPLE_NS));
+        let sample_wait=sample.saturating_sub(now).div_ceil(1_000_000).max(1).min(u64::from(u32::MAX)) as u32;
+        if row_limit==Some(0)||remaining.is_none_or(|n|n>=1300){return Some(sample_wait)}
+        let used=self.outstanding.saturating_sub(remaining.unwrap_or(0)) as u64;
+        let available=self.balance.saturating_sub(i128::from(used)*1_000_000_000)
+            .saturating_add(i128::from(now.saturating_sub(self.last_refill))*i128::from(rate)).min(Self::burst(rate));
+        let need=(1300*1_000_000_000i128).saturating_sub(available).max(0);
+        if need==0{return Some(sample_wait)} // another authority, not feedback, is limiting
+        let ns=need/i128::from(rate)+i128::from(need%i128::from(rate)!=0);
+        let wait=(u64::try_from(ns).unwrap_or(u64::MAX).div_ceil(1_000_000)).max(1).min(u64::from(u32::MAX)) as u32;
+        Some(sample_wait.min(wait))
+    }
+}
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_enable_repair_feedback(group:&mut WinGameGroup,enabled:bool){
+    group.h3315_feedback=Some(H3315Feedback{enabled,..Default::default()});
+    if enabled{group.adapter.enable_game_repair_feedback();}
+}
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_repair_feedback_wait(group:&WinGameGroup,now:u64,remaining:Option<usize>,row_limit:Option<usize>)->Option<u32>{
+    group.h3315_feedback.as_ref()?.wait_ms(now,remaining,row_limit)
+}
 pub(super) struct WinGameGroup {
     adapter:GameAdapter,
     handles:Vec<u64>,
@@ -59,6 +322,12 @@ pub(super) struct WinGameGroup {
     source_refused:[u64;4],
     #[cfg(feature="fec2_product_record")]
     adaptive_fec_strength:u8,
+    #[cfg(feature="fec2_product_record")]
+    h3312_repair:Option<H3312RepairDebt>,
+    #[cfg(feature="fec2_product_record")]
+    h3314_rows:Option<H3314RepairRows>,
+    #[cfg(feature="fec2_product_record")]
+    h3315_feedback:Option<H3315Feedback>,
 }
 #[repr(C)]
 #[derive(Clone,Copy)]
@@ -149,6 +418,12 @@ pub(super) fn join(
         source_refused:[0;4],
         #[cfg(feature="fec2_product_record")]
         adaptive_fec_strength:0,
+        #[cfg(feature="fec2_product_record")]
+        h3312_repair:None,
+        #[cfg(feature="fec2_product_record")]
+        h3314_rows:None,
+        #[cfg(feature="fec2_product_record")]
+        h3315_feedback:None,
     })));
     Ok(group)
 }
@@ -205,7 +480,62 @@ fn stopped_group(r:&mut Registry,h:u64)->i32{
     let (_,evidence)=game.adapter.health_context();
     eprintln!("H3285_HEALTH_RX_STOP carrier=game generation={} received={} quality_received=0 retire_received=0 source=authenticated_unique_kind0",
         game.generation,evidence.windows_game_health_received());
+    #[cfg(feature="fec2_product_record")]
+    let repair_before_stop=game.h3312_repair.as_ref().and_then(|_|game.adapter.game_fec_counters().map(|(_,r)|(r.queued_jobs,r.outstanding_jobs)));
+    // Retain H3316 cold class/row evidence on both Windows carriers.
+    #[cfg(feature="fec2_product_record")]
+    let fec_before=game.adapter.game_fec_counters().map(|(_,owner)|owner);
+    #[cfg(feature="fec2_product_record")]
+    let fec_rx=game.adapter.game_fec_rx_counters();
     game.adapter.stop();
+    #[cfg(feature="fec2_product_record")]
+    if let (Some(before),Some((tx,owner)))=(fec_before,game.adapter.game_fec_counters()){
+        let role=if game.role_server{"server"}else{"client"};
+        let rx=fec_rx.unwrap_or_default();
+        for (class,st) in ["Small","Medium","Mtu"].into_iter().zip(owner.classes.iter()){
+            eprintln!("H3316_WIN_GAME_FEC_CLASS_STOP role={} generation={} lanes={} class={} accepted={} source_not_ready={} closed={} full={} partial={} k_hist={:?} r_planned={} r_sent={} expired_jobs={} pressure_jobs={} pressure_sources={} unknown_capacity={} age_max_ns={}",
+                role,game.generation,game.lanes.len(),class,st.accepted,st.source_not_ready,
+                st.closed,st.full,st.partial,st.k_hist,st.r_planned,st.r_sent,st.expired_jobs,
+                st.pressure_jobs,st.pressure_sources,st.unknown_capacity,st.age_max_ns);
+        }
+        eprintln!("H3316_WIN_GAME_FEC_ROWS_STOP role={} generation={} lanes={} planned={} generated={} offered={} copied={} sent={} source_offered={} expired_flights={} failed={} stop_open_bytes={} stop_queued_jobs={} stop_outstanding_jobs={} rx_source_candidate={} rx_recovered_candidate={} rx_invalid={} rx_conflict={} rx_capacity={} rx_codec={} rx_state={} rx_frame={} rx_late_complete_repair_skips={}",
+            role,game.generation,game.lanes.len(),
+            owner.classes.iter().map(|st|st.r_planned).sum::<u64>(),tx.parity_generated,
+            tx.parity_offered,tx.parity_kernel_copied,owner.classes.iter().map(|st|st.r_sent).sum::<u64>(),
+            tx.source_offered,tx.expired,tx.failed,before.open_bytes,before.queued_jobs,before.outstanding_jobs,
+            rx.source_first_candidate,rx.recovered_candidate,rx.rx_invalid,rx.rx_conflict,rx.rx_capacity,
+            rx.rx_codec,rx.rx_state,rx.rx_frame,rx.rx_late_complete_repair_skips);
+    }
+    #[cfg(feature="fec2_product_record")]
+    if let (Some(debt),Some((queued,outstanding)))=(game.h3312_repair.as_ref(),repair_before_stop){
+      if let Some((tx,owner))=game.adapter.game_fec_counters(){
+        let c=&owner.classes;
+        eprintln!("H3312_DIVERT_GAME_REPAIR_STOP lanes={} generation={} pause_enabled={} turns={} paused_turns={} pause_entries={} pause_exits={} max_queued={} max_busy={} pre_quanta={} pre_staged={} r_planned={} r_sent={} parity_offered={} parity_kernel_copied={} pressure_sources={} pressure_jobs={} queued_expired_jobs={} flight_expired={} queued_at_stop={} outstanding_at_stop={}",
+            game.lanes.len(),game.generation,u8::from(debt.pause_enabled),debt.turns,debt.paused_turns,debt.entries,debt.exits,
+            debt.max_queued,debt.max_busy,debt.pre_quanta,debt.pre_staged,
+            c.iter().map(|v|v.r_planned).sum::<u64>(),c.iter().map(|v|v.r_sent).sum::<u64>(),
+            tx.parity_offered,tx.parity_kernel_copied,c.iter().map(|v|v.pressure_sources).sum::<u64>(),
+            c.iter().map(|v|v.pressure_jobs).sum::<u64>(),c.iter().map(|v|v.expired_jobs).sum::<u64>(),tx.expired,queued,outstanding);
+      }
+    }
+    #[cfg(feature="fec2_product_record")]
+    if let Some(s)=game.h3314_rows.as_ref(){
+        if let Some((tx,owner))=game.adapter.game_fec_counters(){
+            let c=&owner.classes;
+            eprintln!("H3314_DIVERT_GAME_ROW_STOP enabled={} lanes={} generation={} turns={} full_rows={} peak_live_rows={} peak_queued_rows={} peak_active_rows={} peak_uncredited_rows={} peak_provisional_rows={} relay_limited_turns={} relay_zero_turns={} relay_granted_bytes={} source_limited_turns={} source_slots={} pre_quanta={} post_quanta={} existing_due_drains={} planned={} generated={} offered={} copied={} pressure_sources={} pressure_jobs={} expired_jobs={} flight_expired={}",
+                u8::from(s.enabled),game.lanes.len(),game.generation,s.turns,s.full_rows,s.peak_live_rows,s.peak_queued_rows,s.peak_active_rows,s.peak_uncredited_rows,s.peak_provisional_rows,
+                s.relay_limited_turns,s.relay_zero_turns,s.relay_granted_bytes,s.source_limited_turns,s.source_slots,s.pre_quanta,s.post_quanta,s.existing_due_drains,
+                c.iter().map(|v|v.r_planned).sum::<u64>(),tx.parity_generated,tx.parity_offered,tx.parity_kernel_copied,
+                c.iter().map(|v|v.pressure_sources).sum::<u64>(),c.iter().map(|v|v.pressure_jobs).sum::<u64>(),c.iter().map(|v|v.expired_jobs).sum::<u64>(),tx.expired);
+        }
+    }
+    #[cfg(feature="fec2_product_record")]
+    if let Some(f)=game.h3315_feedback.as_ref(){
+        let (_,_,source)=game.adapter.game_repair_feedback_counters();
+        eprintln!("H3315_DIVERT_GAME_REPAIR_FEEDBACK_STOP enabled={} lanes={} generation={} windows={} active_windows={} bad_windows={} healthy_windows={} idle_windows={} invalid_windows={} resolved_rows={} copied_rows={} missing_rows={} activates={} reduces={} increases={} releases={} cap_min_bytes_sec={} cap_max_bytes_sec={} cap_end_bytes_sec={} granted_bytes={} used_bytes={} outstanding_at_stop={} source_bytes={}",
+            u8::from(f.enabled),game.lanes.len(),game.generation,f.windows,f.active_windows,f.bad_windows,f.healthy_windows,f.idle_windows,f.invalid_windows,
+            f.resolved_rows,f.copied_rows,f.missing_rows,f.activates,f.reduces,f.increases,f.releases,f.cap_min_bps,f.cap_max_bps,f.rate.unwrap_or(0),f.granted_bytes,f.used_bytes,f.outstanding,source);
+    }
     for lane in &game.lanes{
         let Ok(mut e)=lane.lock()else{return STOP_INCOMPLETE};
         e.game_group=None;
@@ -446,6 +776,73 @@ pub(super) fn native_game_due(
 )->Result<Vec<WbdWindowsGameRecordV4>,i32>{
     game_fec_poll_group(group,h,capacity)
 }
+/// Additional WinDivert-only quantum: an actual FEC work deadline, never
+/// the separate Game4 stagger deadline. Called with the same group lock
+/// as the first due turn and only after the prior M4 result is settled.
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_fec_due_ready(
+    group:&mut WinGameGroup,h:u64,capacity:usize,
+)->Result<Vec<WbdWindowsGameRecordV4>,i32>{
+    Ok(native_game_fec_due_counted(group,h,capacity)?.unwrap_or_default())
+}
+#[cfg(feature="fec2_product_record")]
+fn native_game_fec_due_counted(
+    group:&mut WinGameGroup,h:u64,capacity:usize,
+)->Result<Option<Vec<WbdWindowsGameRecordV4>>,i32>{
+    if capacity==0||capacity>32{return Err(INVALID)}
+    if !group.staged.is_empty(){return Ok(None)}
+    let now=game_monotonic_now(group);
+    if !group.adapter.game_fec_next_due_ns(now).is_some_and(|due|due<=now.0){
+        return Ok(None)
+    }
+    // Revalidate the original lane scope and refresh clock inside poll.
+    game_fec_poll_group_inner(group,h,capacity,true).map(Some)
+}
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_fec_due_pre(
+    group:&mut WinGameGroup,h:u64,capacity:usize,paused_first:bool,
+)->Result<Option<Vec<WbdWindowsGameRecordV4>>,i32>{
+    // A real debt pause can include active repair rows waiting for their
+    // first native copy. The first pre-turn may therefore use the existing
+    // ordinary due path if an actual queued Game copy is already due.
+    // Subsequent pre-turns must have genuine FEC math-ready work.
+    let rows=if paused_first&&group.staged.is_empty()&&
+        group.adapter.game4_next_due_ns().is_some_and(|due|due<=game_monotonic_now(group).0){
+        game_fec_poll_group(group,h,capacity).map(Some)?
+    }else{native_game_fec_due_counted(group,h,capacity)?};
+    if let (Some(rows),Some(debt))=(rows.as_ref(),group.h3312_repair.as_mut()){
+        debt.pre_quanta+=1;debt.pre_staged+=rows.len() as u64;
+    }
+    Ok(rows)
+}
+// H3314-only continuation. A real uncredited repair row can have a
+// due physical copy without any next FEC math deadline. Drain that work
+// through the original M4 path; do not infer generated rows from staging.
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_row_due(group:&mut WinGameGroup,h:u64,capacity:usize,ordinary:bool,pre:bool)
+    ->Result<Option<Vec<WbdWindowsGameRecordV4>>,i32>{
+    if !group.staged.is_empty(){return Ok(None)}
+    let mut existing=false;
+    let rows=if ordinary{
+        game_fec_poll_group(group,h,capacity).map(Some)?
+    }else{
+        let ready=native_game_fec_due_counted(group,h,capacity)?;
+        if ready.is_none()&&group.adapter.game_fec_repair_rows().uncredited>0&&
+            group.adapter.game4_next_due_ns().is_some_and(|due|due<=game_monotonic_now(group).0){
+            existing=true;
+            game_fec_poll_group(group,h,capacity).map(Some)?
+        }else{ready}
+    };
+    if rows.is_some(){
+        let r=group.adapter.game_fec_repair_rows();
+        if let Some(s)=group.h3314_rows.as_mut(){
+            s.peak(r); // after generate/stage, before the actual M4 settlement
+            if pre{s.pre_quanta+=1}else{s.post_quanta+=1}
+            s.existing_due_drains+=u64::from(existing);
+        }
+    }
+    Ok(rows)
+}
 // Reuse the exact original Game4 stagger and GameFec partial-close clocks.
 // These monotonic deadlines share the same group.started epoch as native_due;
 // the worker must not substitute a perpetual 10ms idle poll.
@@ -608,6 +1005,12 @@ fn offer_group(
 pub(super) fn game_fec_poll_group(
     game:&mut WinGameGroup,h:u64,capacity:usize,
 )->Result<Vec<WbdWindowsGameRecordV4>,i32>{
+    game_fec_poll_group_inner(game,h,capacity,false)
+}
+#[cfg(feature="fec2_product_record")]
+fn game_fec_poll_group_inner(
+    game:&mut WinGameGroup,h:u64,capacity:usize,fec_ready_only:bool,
+)->Result<Vec<WbdWindowsGameRecordV4>,i32>{
     if capacity==0||capacity>32{
         return Err(INVALID)
     }
@@ -619,8 +1022,12 @@ pub(super) fn game_fec_poll_group(
     if !game.staged.is_empty(){return Ok(Vec::new())}
     let now=game_monotonic_now(game);
     if game.adapter.has_game_fec(){
-        game.adapter.poll_game_fec(now).map_err(|_|BAD_STAGE)?;
-    }
+        let generated=game.adapter.poll_game_fec(now).map_err(|_|BAD_STAGE)?;
+        // A ready deadline may only expire/settle old work by the time we
+        // get the lane locks. Do not consume stagger-only copies on an
+        // additional FEC quantum with no newly generated repair rows.
+        if fec_ready_only&&generated==0{return Ok(Vec::new())}
+    }else if fec_ready_only{return Ok(Vec::new())}
     let mut out=Vec::with_capacity(capacity);
     let mut pads=Vec::with_capacity(capacity);
     let _=game.adapter.stage_for_windows_native_with_credit(
@@ -1310,6 +1717,198 @@ mod tests{
             assert!(r.game_groups.is_empty());
             assert_eq!(PRODUCT_APPLIED,0);
         }
+    }
+    #[test]
+    fn h3315_feedback_expiry_is_not_repayment_and_invalid_is_excluded(){
+        let mut f=H3315Feedback{enabled:true,..Default::default()};
+        f.observe(0,100,80,0,20,20);
+        f.observe(H3315_SAMPLE_NS,100,80,1_000_000,0,20);
+        assert_eq!((f.resolved_rows,f.copied_rows,f.missing_rows),(20,0,20));
+        assert_eq!(f.activates,1);assert!(f.rate.is_some());
+        // Claimed positive copies beyond resolved work are inconsistent,
+        // not manufactured successful rows. Keep last valid cold totals.
+        f.observe(2*H3315_SAMPLE_NS,100,81,2_000_000,0,20);
+        assert_eq!(f.invalid_windows,1);
+        assert_eq!((f.resolved_rows,f.copied_rows,f.missing_rows),(20,0,20));
+        f.observe(3*H3315_SAMPLE_NS,120,101,3_000_000,0,20);
+        assert_eq!((f.resolved_rows,f.copied_rows,f.missing_rows),(40,20,20));
+        assert_eq!(f.resolved_rows,f.copied_rows+f.missing_rows);
+    }
+    #[test]
+    fn h3315_feedback_rate_reduces_and_recovers_without_blind_release(){
+        let mut f=H3315Feedback{enabled:true,..Default::default()};
+        f.observe(0,0,0,0,0,20);
+        f.observe(H3315_SAMPLE_NS,100,80,1_000_000,0,20);
+        assert_eq!(f.rate,Some(800_000));assert_eq!(f.activates,1);
+        f.observe(2*H3315_SAMPLE_NS,200,140,2_000_000,0,20);
+        assert_eq!(f.rate,Some(680_000));assert_eq!(f.reduces,1); // 15% bound
+        for n in 3..=5{
+            f.observe(n*H3315_SAMPLE_NS,100*n,140+100*(n-2),1_000_000*n,0,20);
+        }
+        assert!(f.rate.unwrap()>680_000);assert_eq!(f.increases,3);assert_eq!(f.releases,0);
+        f.observe(6*H3315_SAMPLE_NS,500,440,5_000_000,0,20);
+        f.observe(7*H3315_SAMPLE_NS,500,440,5_000_000,0,20);
+        assert_eq!(f.rate,None);assert_eq!(f.releases,1);
+    }
+    #[test]
+    fn h3317_feedback_healthy_all_actual_fixed_grades_no_rate_cap(){
+        for full in [2usize,4,6,8,12,16,20]{
+            let mut f=H3315Feedback{enabled:true,..Default::default()};
+            f.observe(0,0,0,0,0,full);
+            f.observe(H3315_SAMPLE_NS,100,99,1_000_000,0,full);
+            assert_eq!(f.limit(H3315_SAMPLE_NS),None);
+            assert_eq!(f.activates,0);
+            // A truly resolved short/sparse job sample below the full
+            // group is not enough evidence to start a rate cap.
+            f.observe(2*H3315_SAMPLE_NS,100+(full-1) as u64,99,2_000_000,0,full);
+            assert_eq!(f.rate,None);
+            f.observe(3*H3315_SAMPLE_NS,100+(full-1) as u64+full as u64,99,3_000_000,0,full);
+            assert!(f.rate.is_some());assert_eq!(f.activates,1);
+            assert_eq!(f.resolved_rows,f.copied_rows+f.missing_rows);
+        }
+    }
+    #[test]
+    fn h3315_feedback_zero_copy_and_sparse_windows_recover(){
+        let mut f=H3315Feedback{enabled:true,..Default::default()};
+        f.observe(0,0,0,0,0,20);
+        f.observe(H3315_SAMPLE_NS,20,0,1_000_000,0,20);
+        assert_eq!(f.rate,Some(250_000)); // zero copy is not a 1-MSS/s lock
+        // Real low-usage, nonidle, insufficient-row samples eventually release.
+        for n in 2..=4{
+            f.observe(n*H3315_SAMPLE_NS,20+4*(n-1),4*(n-1),1_000_000+1300*(n-1),0,20);
+        }
+        assert_eq!(f.rate,None);assert_eq!(f.releases,1);
+        let mut g=H3315Feedback{enabled:true,..Default::default()};
+        g.observe(0,0,0,0,0,20);
+        g.observe(H3315_SAMPLE_NS,20,0,10_000,0,20);
+        assert_eq!(g.rate,Some(H3315_MIN_RATE));
+        // Sparse samples with actual demand recover gradually rather than
+        // declaring healthy and lifting a still-exercised cap.
+        for n in 2..=4{
+            g.observe(n*H3315_SAMPLE_NS,20+4*(n-1),4*(n-1),10_000+H3315_MIN_RATE*(n-1),0,20);
+        }
+        assert_eq!(g.rate,Some(H3315_MIN_RATE+H3315_MIN_RATE/20));
+        assert_eq!(g.releases,0);assert_eq!(g.increases,1);
+    }
+    #[test]
+    fn h3315_feedback_settles_actual_capped_grant_and_idle_wait(){
+        let mut f=H3315Feedback{enabled:true,..Default::default()};
+        assert_eq!(f.limit(0),None);assert!(!f.enabled||f.rate.is_none());
+        f.set_rate(1_000_000,0);
+        assert_eq!(f.limit(0),Some(4000));
+        // A tighter real row/H3303 allowance is the only authorization
+        // recorded, never the larger available feedback token balance.
+        f.grant(Some(2048));f.settle(Some(1024));
+        assert_eq!((f.granted_bytes,f.used_bytes,f.outstanding),(2048,1024,0));
+        let next=f.limit(0).unwrap();assert_eq!(next,2976);
+        f.grant(Some(next));f.settle(Some(0));assert_eq!(f.limit(0),Some(0));
+        assert_eq!(f.used_bytes,f.granted_bytes-1024);
+        assert!(f.wait_ms(0,Some(0),None).is_some_and(|ms|ms>0));
+        assert!(f.limit(2_000_000).unwrap()>0);
+    }
+    #[test]
+    fn h3314_row_budget_actual_debt_full_grade_and_low_grade(){
+        use crate::v4_game_fec::GameRepairRows;
+        let s=H3314RepairRows{enabled:true,gate_enabled:true,full_rows:20,..Default::default()};
+        let idle=GameRepairRows{full:20,..Default::default()};
+        assert_eq!(s.pre_budget(idle),0);assert_eq!(s.post_budget(idle,0),1);
+        let open=GameRepairRows{full:20,provisional:20,..Default::default()};
+        assert_eq!(s.relay_limit(H3314RepairRows::live(open)),None);
+        assert_eq!(s.pre_budget(open),1);
+        let debt=GameRepairRows{full:20,queued:20,active:20,uncredited:4,..Default::default()};
+        assert_eq!(H3314RepairRows::live(debt),40);
+        assert_eq!(s.total_cap(),10);assert_eq!(s.pre_budget(debt),9);assert_eq!(s.post_budget(debt,9),1);
+        assert_eq!(s.post_budget(debt,0),10);
+        assert_eq!(s.relay_limit(0),None);assert_eq!(s.relay_limit(10),Some(16*1024));assert_eq!(s.relay_limit(20),Some(0));
+        assert_eq!(s.source_cap(0,32),32);assert_eq!(s.source_cap(10,32),16);assert_eq!(s.source_cap(20,32),4);
+        assert_eq!(s.source_cap(20,1),1);assert_eq!(s.source_cap(20,0),0);
+        let low=H3314RepairRows{full_rows:2,gate_enabled:true,..Default::default()};
+        assert_eq!(low.total_cap(),4);assert_eq!(low.pre_budget(debt),3);assert_eq!(low.post_budget(debt,3),1);
+        assert_eq!(low.gate_rows(),4);assert_eq!(low.relay_limit(2),Some(16*1024));
+        assert_eq!(low.source_cap(2,32),16);assert_eq!(low.relay_limit(4),Some(0));
+        for full in [2usize,4,6,8,12,16,20]{
+            let all=H3314RepairRows{full_rows:full,gate_enabled:true,..Default::default()};
+            assert_eq!(all.total_cap(),(2*full.div_ceil(4)).max(4));
+            assert_eq!(all.gate_rows(),full.max(4));assert_eq!(all.relay_limit(0),None);
+            assert_eq!(all.relay_limit(full.max(4)),Some(0));
+            assert_eq!(all.source_cap(full.max(4),32),4);
+        }
+        let off=H3314RepairRows{full_rows:20,..Default::default()};
+        assert_eq!(off.relay_limit(40),None);assert_eq!(off.source_cap(40,32),32);
+    }
+    #[test]
+    fn h3312_repair_debt_threshold_and_manual_exclusion(){
+        let mut d=H3312RepairDebt{pause_enabled:true,..Default::default()};
+        assert_eq!(d.observe(0,1),(false,false));
+        assert_eq!(d.observe(1,1),(true,false));
+        assert_eq!(d.observe(2,0),(true,true));
+        // Keep the already-owned zero relay grant until every real
+        // closed-job/unfinished-flight debt is settled or expired.
+        assert_eq!(d.observe(0,1),(true,true));
+        assert_eq!(d.observe(0,0),(false,true));
+        assert_eq!(d.observe(0,1),(false,false));
+        assert_eq!((d.turns,d.paused_turns,d.entries,d.exits),(6,3,1,1));
+        let mut manual=H3312RepairDebt::default();
+        assert_eq!(manual.observe(5,2),(false,false));assert_eq!(manual.paused_turns,0);
+    }
+    #[test]
+    fn h3312b_repair_debt_no_work_predicate_matches_observation(){
+        let mut d=H3312RepairDebt{pause_enabled:true,..Default::default()};
+        assert!(!d.should_pause(0,1));assert!(d.should_pause(1,1));
+        d.observe(1,1);
+        // The idle wait uses this exact predicate without mutating counters.
+        assert!(d.should_pause(0,1));assert!(!d.should_pause(0,0));
+        assert_eq!((d.turns,d.paused_turns),(1,1));
+        d.observe(0,0);
+        assert!(!d.should_pause(1,0));
+        let manual=H3312RepairDebt{paused:true,..Default::default()};
+        assert!(!manual.should_pause(5,2));
+    }
+    #[test]
+    fn h3311c_extra_game_due_requires_actual_fec_and_settled_stage(){
+        let mut frame=[0u8;40];frame[0]=0x45;frame[2..4].copy_from_slice(&40u16.to_be_bytes());frame[8]=64;frame[9]=17;
+        // Game4 Off can have an already-due stagger lane but must NEVER
+        // use the extra FEC continuation; the ordinary due path remains.
+        let mut r=Registry{generation:77,entries:BTreeMap::new(),game_groups:BTreeMap::new()};
+        let hs=setup(&mut r,4,false);
+        let h=join(&mut r,&hs,false).unwrap();
+        let g=r.game_groups[&h].clone();
+        {let mut q=g.lock().unwrap();native_game_configure_copy_schedule(&mut q).unwrap();}
+        let first=offer_records(&r,h,&frame,4).unwrap();
+        {
+            let mut q=g.lock().unwrap();
+            for row in &first{assert_eq!(game_m4_result_group(&mut q,h,row.lane,row.logical_id,row.pn,true),OK)}
+            let due=q.adapter.game4_next_due_ns().unwrap();
+            q.started=std::time::Instant::now()-std::time::Duration::from_nanos(due+1_000_000);
+            assert!(native_game_fec_due_ready(&mut q,h,32).unwrap().is_empty());
+            assert_eq!(q.adapter.game4_next_due_ns(),Some(due));
+        }
+        // A genuine Game FEC owner with no work is idle; source rows
+        // staged but not yet M4-settled also fence the extra turn.
+        let mut r=Registry{generation:78,entries:BTreeMap::new(),game_groups:BTreeMap::new()};
+        let hs=setup(&mut r,2,false);
+        let h=join(&mut r,&hs,false).unwrap();
+        assert_eq!(enable_fec(&r,h,6),OK);
+        let g=r.game_groups[&h].clone();
+        {
+            let mut q=g.lock().unwrap();
+            assert!(native_game_fec_due_ready(&mut q,h,32).unwrap().is_empty());
+        }
+        let first=offer_records(&r,h,&frame,2).unwrap();
+        let mut q=g.lock().unwrap();
+        assert!(!first.is_empty());
+        assert!(native_game_fec_due_ready(&mut q,h,32).unwrap().is_empty());
+        for row in &first{assert_eq!(game_m4_result_group(&mut q,h,row.lane,row.logical_id,row.pn,true),OK)}
+        q.started-=std::time::Duration::from_millis(12);
+        let before=q.adapter.game_fec_counters().unwrap().0;
+        let due=native_game_fec_due_ready(&mut q,h,32).unwrap();
+        assert!(!due.is_empty());
+        let staged=q.adapter.game_fec_counters().unwrap().0;
+        assert!(staged.parity_offered>before.parity_offered);
+        assert_eq!(staged.parity_kernel_copied,before.parity_kernel_copied);
+        assert!(native_game_fec_due_ready(&mut q,h,32).unwrap().is_empty());
+        for row in &due{assert_eq!(game_m4_result_group(&mut q,h,row.lane,row.logical_id,row.pn,true),OK)}
+        assert!(q.adapter.game_fec_counters().unwrap().0.parity_kernel_copied>staged.parity_kernel_copied);
     }
     #[test]
     fn m0_windows_game4_native_stagger_first_then_delayed_no_group_hol(){
