@@ -509,7 +509,28 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                 route_snapshot(out,"owner-live",net["uid"],owned_table)
             try:
                 phase("ORDINARY_APPLICATION_EXCHANGE")
-                outcome=route_case.exchange(out,lease,inner-28) if route_case else app_exchange(out,lease,inner-28,net,foreground=foreground)
+                if route_case:
+                    outcome=route_case.exchange(out,lease,inner-28)
+                else:
+                    try:
+                        outcome=app_exchange(out,lease,inner-28,net,foreground=foreground)
+                    except AssertionError as exc:
+                        detail=str(exc)
+                        # One pre-business focus retry only. No payload was
+                        # sent; app_exchange has already retired its origin.
+                        if not (h3261_scope() and foreground and
+                                "error_stage=foreground" in detail and
+                                "ordinary app foreground focus not proven" in detail and
+                                "app_window_focused=false" in detail and
+                                "INSTRUMENTATION_CODE: 0" in detail):
+                            raise
+                        import shutil,time
+                        for name in ("android-ordinary-app.log","origin.log"):
+                            src=out/name
+                            if src.is_file():shutil.copyfile(src,out/("prebusiness-focus-failed-"+name))
+                        (out/"prebusiness-focus-retry.txt").write_text(detail)
+                        time.sleep(1)
+                        outcome=app_exchange(out,lease,inner-28,net,foreground=foreground)
                 h3246_run=(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3246-android-unlimited" and os.environ.get("GITHUB_WORKFLOW")=="H3246 actual Android unlimited mixed qualification" and os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")=="1769f1f27cd1254264ccee7cb06d5440a265211b" and os.environ.get("WBD_H3246_MIXED")=="1")
                 if h3246_run or h3261_scope():
                     from h3246_android_mixed import qualify

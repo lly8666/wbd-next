@@ -23,6 +23,7 @@ def summarize(root):
     d=root/f"{p}-{di}-{arm}";w=d/"h3246-up"
     whole=json.loads((root/"result.json").read_text())
     full=whole["direct_cli_business"][d.name]
+    assert "error" not in full,("fixture actual business not completed",full.get("error"))
     c=(d/"android-root-client.log").read_text(errors="replace");s=(d/"linux-server.log").read_text(errors="replace")
     carrier="normal" if p.startswith("normal") else ("game2" if p.startswith("game2") else "game4")
     assert f"WBD_CLIENT_QOS_APPLIED server=false priority=2 small=false carrier={carrier} backend=raw" in c
