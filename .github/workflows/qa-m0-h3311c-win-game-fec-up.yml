@@ -8,10 +8,10 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: c5ddefc0617648b79f1bfa61d1bb9835cee68d88
+  PRODUCT_SOURCE: 296c64753cb0c9b5003ebf2090383a30df0b7cac
 jobs:
   windows-fec-up:
-    if: contains(github.event.head_commit.message, '[h3312-win-divert-game-debt-up]')
+    if: contains(github.event.head_commit.message, '[h3312b-win-divert-game-debt-up]')
     strategy:
       fail-fast: false
       matrix:
@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 70
     env:
       GH_TOKEN: ${{ github.token }}
-      PACKAGE_RUN: '52274878902'
+      PACKAGE_RUN: '52277130637'
       OLD_PACKAGE_RUN: '52260297225'
       OLD_PRODUCT_SOURCE: '367c3d2dced685db0ff49c5c634b80ba9884dba0'
       NATIVE_RUN: '52224407970'
@@ -48,11 +48,11 @@ jobs:
       H3303_WIN_FLOWS: '${{ matrix.flows }}'
       H3302_WIN_SCENARIO: retx-default-down
       H3302_WIN_ORDER: '${{ matrix.order }}'
-      WIN_PRODUCT_SOURCE: 'c5ddefc0617648b79f1bfa61d1bb9835cee68d88'
+      WIN_PRODUCT_SOURCE: '296c64753cb0c9b5003ebf2090383a30df0b7cac'
       LINUX_BINARY_SRC: '485a7ee3f6d3c3f3b6e5fb13a97a1f7b134f486b'
-      WBD_WL_BINARY_SOURCE: 'c5ddefc0617648b79f1bfa61d1bb9835cee68d88'
-      WBD_OUTER_PRODUCT_SOURCE: 'c5ddefc0617648b79f1bfa61d1bb9835cee68d88'
-      H2882_WIN_SOURCE: 'c5ddefc0617648b79f1bfa61d1bb9835cee68d88'
+      WBD_WL_BINARY_SOURCE: '296c64753cb0c9b5003ebf2090383a30df0b7cac'
+      WBD_OUTER_PRODUCT_SOURCE: '296c64753cb0c9b5003ebf2090383a30df0b7cac'
+      H2882_WIN_SOURCE: '296c64753cb0c9b5003ebf2090383a30df0b7cac'
       H2882_LINUX_SOURCE: '485a7ee3f6d3c3f3b6e5fb13a97a1f7b134f486b'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -63,7 +63,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          if($env:H3285_PEER_SOURCE -cne '485a7ee3f6d3c3f3b6e5fb13a97a1f7b134f486b' -or $env:OLD_PRODUCT_SOURCE -cne '367c3d2dced685db0ff49c5c634b80ba9884dba0' -or $env:PRODUCT_SOURCE -cne 'c5ddefc0617648b79f1bfa61d1bb9835cee68d88'){throw 'source split mismatch'}
+          if($env:H3285_PEER_SOURCE -cne '485a7ee3f6d3c3f3b6e5fb13a97a1f7b134f486b' -or $env:OLD_PRODUCT_SOURCE -cne '367c3d2dced685db0ff49c5c634b80ba9884dba0' -or $env:PRODUCT_SOURCE -cne '296c64753cb0c9b5003ebf2090383a30df0b7cac'){throw 'source split mismatch'}
           $platformDiff=@(git diff --name-only $env:OLD_PRODUCT_SOURCE $env:PRODUCT_SOURCE)
           $productDelta=@($platformDiff | Where-Object {$_ -notmatch '^(\.github/workflows/|tools/|docs/)'})
           $allowed=@('crates/wbd-engine/src/v4_game_fec.rs','crates/wbd-engine/src/v4_game_lane.rs','crates/wbd-engine/src/v4_windows_game_native_runtime.rs','crates/wbd-engine/src/v4_windows_game_owner.rs','crates/wbd-engine/src/v4_windows_rust_tcp.rs')
@@ -211,7 +211,7 @@ jobs:
             Remove-Item Env:WBD_WINDOWS_CARRIER -ErrorAction SilentlyContinue
             $env:H3302_WIN_ORDER='1'
             [ordered]@{tag=$tag;product=$source;peer=$peer;workflow=$env:GITHUB_SHA;peer_run=$env:NATIVE_RUN;package_run=$armRun;formal_seconds=$env:H3310_FORMAL_SECONDS;mode=$env:WBD_WL_PUBLIC_MODE;order=$tags} | ConvertTo-Json | Set-Content (Join-Path $dest 'source-binding.json')
-            Write-Output "H3312_DEBT_ARM_BEGIN tag=$tag product=$source package_run=$armRun"
+            Write-Output "H3312B_DEBT_ARM_BEGIN tag=$tag product=$source package_run=$armRun"
             python tools/h3311c_win_divert_game_fec_fixture_overlay.py
             if($LASTEXITCODE -ne 0){throw 'exact arm fixture overlay failed'}
             python -m py_compile tools/m0_outer_win_starvation.py tools/m0_wl_public_normal_e2e.py tools/m0_outer_windows.py tools/m0_outer_stress.py
@@ -239,15 +239,15 @@ jobs:
             # Preserve that immutable first directory on the disposable runner;
             # no service removal, protection disable, or deletion of loaded SYS.
             Move-Item -LiteralPath $dir -Destination (Join-Path $PWD ("result/held-"+$tag+"-private"))
-            if($rc -ne 0){$postErrors+=$tag;Write-Output "H3312_DEBT_ARM_OBSERVER_ERROR tag=$tag actual_business_pass=1"}
-            Write-Output "H3312_DEBT_ARM_DONE tag=$tag actual_business=PASS owned_stop=PASS mbps=$($w.tcp.business_mbps)"
+            if($rc -ne 0){$postErrors+=$tag;Write-Output "H3312B_DEBT_ARM_OBSERVER_ERROR tag=$tag actual_business_pass=1"}
+            Write-Output "H3312B_DEBT_ARM_DONE tag=$tag actual_business=PASS owned_stop=PASS mbps=$($w.tcp.business_mbps)"
           }
           if($postErrors.Count -ne 0){throw "post-observation errors after completed real arms: $postErrors"}
       - name: Curated actual QoS evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: h3312-win-divert-game-debt-up-${{ matrix.mode }}-${{ matrix.backend }}-${{ matrix.family }}-${{ matrix.direction }}
+          name: h3312b-win-divert-game-debt-up-${{ matrix.mode }}-${{ matrix.backend }}-${{ matrix.family }}-${{ matrix.direction }}
           path: |
             result/fec-quantum-evidence/
             result/outer-win-starvation/
