@@ -47,3 +47,37 @@ Per-core 2s interval samples, `>=95%` busy counts, baseline→candidate. Game2 O
 - Do not conflate these Android Game source-queue experiments with native socket D capacity. User's original priority is real RAW send capacity and not weakening other business. Recommend both A/B opt-in only pending stronger evidence, D tested independently.
 
 No physical handset, download direction, IPv6, Game2 all individual FEC rates or full multistream matrix qualified. This report documents actual selected sources and observed evidence without new runtime code.
+
+
+## Distinct two-TCP B-only follow-up (same source, no extra A experiments)
+
+[52206715550](https://github.com/lly8666/wbd-next/actions/runs/52206715550), SUCCESS. Same pinned native source b3a38a2d and earlier exact Android/Linux artifacts; no product change. One same-runner pair, Game4 Fixed6 GE20, RTT400ms, same UDP/ping offers, 60s upload; ordinary app opens two independent unrestricted TCP flows on distinct origin ports 45940/45941; both share original 60s gate. Exact per-flow SHA256/EOF in all four transfers; each stream 60/60 positive formal receive bins. A=0 D=0 otherwise unchanged, B actual active, no added reserve. This distinct test evaluates flow-fairness target absent from the original single-flow test; no further tests requested.
+
+| Metric | B0 | B1 |
+|---|---:|---:|
+| Total formal Mbps |37.1535|28.2945|
+| Flow0 Mbps |30.7833|17.1470|
+| Flow1 Mbps |6.37015|11.1475|
+| Jain index of formal flow throughput |0.698|0.957|
+| Logical inner retransmission % |1.33688|0.18394|
+| RTO / DSACK |2 / 2053|2 / 273|
+| Voice missing /6000 |13|2|
+| Bulk missing /12000 |39|1|
+| Voice RTT p99 ms |466.328|461.451|
+| Ping delivered /60, p99 ms |60, 492|60, 465|
+| Client CPU ticks |4834|4704|
+| Client CPU s/GiB (formal) |186.27|238.01|
+| Server CPU ticks |2623|2423|
+| Server CPU s/GiB |101.07|122.60|
+| Shared source capacity / peak |128 / 128|128 / 128|
+| Shared refusals [Middle,Local,Elastic] |[2114,502,44]|[1031,413,2]|
+| UDP eviction |3|0|
+| Exact M4 RAW rejected |15466|466|
+| Exact M4 RAW backpressure |10751|263|
+| TCP M4 not-proven copied |5274|111|
+| Sampled RAW positive-short / EAGAIN |148 / 14|17 / 4|
+| Hard stall recovery attempts/reopens |0 / 0|0 / 0|
+
+B1 Middle/Local activation 53/53, scanned2300/4096, early rejected1001/413, low_occupancy_admitted0/0, peak_flows2/2, both invariant_errors=0 and consistent=true; H3296 attempts44→2, replaced0 both, refused44→2. All admitted work served or explicit UDP eviction, pending0. B gate is genuinely exercised on two flows; greatest stream rate −44.3%, weakest +75.0%, total −23.84%; no interpretation that the gate raised total consumption. Reduction in RAW non-copy and business losses follows lower offered TCP load and rebalancing; not independent RAW capacity improvement. Data exact full bytes B0 flow0=232914944, flow1=49987584; B1 flow0=131252224, flow1=86507520. Full transfer bytes include final drain outside formal 60s.
+
+Substantial runner saturation both arms: host >=95% sample counts [0,10,16,18]/33→[0,4,15,16]/33; guest [18,19]/33→[15,19]/33; max100% both. Absolute Android native CPU tick count −2.69%, but unit CPU +27.78%; server unit+21.30%. Lower throughput is not simply increased absolute CPU; the CPU wall and different work rate confound exact cost attribution. Still no evidence to default B given user preference to preserve unit processing cost and overall throughput. B remains useful optional quality/fairness tradeoff, but no unconditional product default on this measured matrix. No new tests.
