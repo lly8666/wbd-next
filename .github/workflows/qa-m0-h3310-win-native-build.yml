@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: e74b61221a7a93c1a053047f38602b100736e803
+  PRODUCT_SOURCE: c5ddefc0617648b79f1bfa61d1bb9835cee68d88
 jobs:
   windows-x64:
     if: contains(github.event.head_commit.message, '[h3310-win-native-build]')
@@ -123,6 +123,12 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'H3311C ready Game repair contract tests failed'}
           foreach($anchor in @('h3311c_due_quantum_limit_divert_fec_only','h3311c_extra_game_due_requires_actual_fec_and_settled_stage')){
             if(!(Select-String -Path xdp-build/h3311c-fec-quantum-unit.log -Pattern ('test .*::'+$anchor+' \.\.\. ok') -Quiet)){throw "H3311C actual ready repair contract absent: $anchor"}
+          }
+          $h3312='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$releaseFeatures+' h3312_'
+          cmd.exe /d /s /c $h3312 2>&1 | Tee-Object -FilePath xdp-build/h3312-debt-unit.log
+          if($LASTEXITCODE -ne 0){throw 'H3312 real repair-debt and relay grant tests failed'}
+          foreach($anchor in @('h3312_repair_debt_threshold_and_manual_exclusion','h3312_repair_pause_only_owns_its_zero_grant')){
+            if(!(Select-String -Path xdp-build/h3312-debt-unit.log -Pattern ('test .*::'+$anchor+' \.\.\. ok') -Quiet)){throw "H3312 actual repair-debt contract absent: $anchor"}
           }
           $h3310platform='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-platform --lib --features winxdp_native_trial h3310_divert_'
           cmd.exe /d /s /c $h3310platform 2>&1 | Tee-Object -FilePath xdp-build/h3310-platform-contract.log
@@ -308,6 +314,7 @@ jobs:
             xdp-build/h3310-engine-contract.log
             xdp-build/h3310-platform-contract.log
             xdp-build/h3311c-fec-quantum-unit.log
+            xdp-build/h3312-debt-unit.log
             xdp-build/h3302-go-worker.log
             delivery/gui-test-result.json
             delivery/uplink-chooser.json
