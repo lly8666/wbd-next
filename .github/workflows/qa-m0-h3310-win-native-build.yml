@@ -7,10 +7,10 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: 965d565784478fcba4a0933987056c869b3f17cc
+  PRODUCT_SOURCE: 5ce2dd917646e632af85ed07eaf17e8250b60da7
 jobs:
   windows-x64:
-    if: contains(github.event.head_commit.message, '[h3317-allgrade-native-build]')
+    if: contains(github.event.head_commit.message, '[h3317-scope-clean-release-build]')
     runs-on: windows-2025
     timeout-minutes: 45
     env:
