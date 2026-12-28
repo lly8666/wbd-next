@@ -58,6 +58,8 @@ The next architecture, if user wants stronger protection, would couple new-sourc
 
 Artifacts [Fixed18039247920](https://github.com/lly8666/wbd-next/actions/runs/52270478619/artifacts/18039247920), [Auto18038334076](https://github.com/lly8666/wbd-next/actions/runs/52270478619/artifacts/18038334076), [Game2 18039052964](https://github.com/lly8666/wbd-next/actions/runs/52270478619/artifacts/18039052964), [Game4 18038074461](https://github.com/lly8666/wbd-next/actions/runs/52270478619/artifacts/18038074461). XDP published=completed/invalid0 all; Game exact unique parity arrival percentage unavailable. Normal Fixed TCP225.54M retx1.113%; Auto exact raw60s158.59M retx10.582% but failed direct companion; Game2 TCP87.63M retx7.138%, UDP16/18; Game4 TCP92.68M UDP0/0, no actual sender logical retry observer default. Auto WSL extra receive loss, and Game high receive Middle refusal are real distinct issues; no evidence to change WinXDP sender FEC. Off is deliberately excluded because it has no FEC repairs.
 
+The bounded feature catalog links this full audit instead of duplicating its individual verification rows.
+
 Fixture accounting: initial 52265849206 invalid top-level per-arm env guard prevented any real business; three preflight failures and stuck WSL import fourth cancelled. Corrected 52266739113 only missing four; Game4 raw observer concat verified offline. Initial 52267136204 invoked wrong old helper and never started real business; corrected 52268128344 only missing four. Neither stale fixture influences reported product behavior. No further runtime changes/experiments selected.
 
 ```feature-impact
