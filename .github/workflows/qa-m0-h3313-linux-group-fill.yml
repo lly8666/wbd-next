@@ -1,0 +1,89 @@
+# H3300 Fixed6 causal gate/CPU matched comparisons
+name: H3313 Linux cold FEC group-fill pair
+on:
+  push:
+    branches: [experiment/**]
+    paths: [.github/workflows/qa-m0-h3313-linux-group-fill.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: 544faef83d816f3aa14d426af621ed0dc7c7b5a5
+  NATIVE_RUN: '52293500750'
+jobs:
+  paired:
+    if: contains(github.event.head_commit.message, '[h3313-linux-group-fill]')
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, mode: fixed, ge: '20', order: '0,1', direction: 'up', pair: fill, id: x64-fixed-up}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: game2-fec, ge: '20', order: '1,0', direction: 'up', pair: fill, id: arm64-game2-fixed-up}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      H3302_PAIR: ${{ matrix.pair }}
+      ARCH: ${{ matrix.arch }}
+      MACHINE: ${{ matrix.machine }}
+      MODE: ${{ matrix.mode }}
+      GE: ${{ matrix.ge }}
+      ORDER: ${{ matrix.order }}
+      DIRECTION: ${{ matrix.direction }}
+      H3288_PRESSURE: '1'
+      H3288_SCHEDULER: flow-fair
+      H3288_FLOWS: '4'
+      H3288_LOAD_S: '60'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ github.sha }}', persist-credentials: false, fetch-depth: 8}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: 'h3308-native-linux-${{ matrix.arch }}-peer', path: frozen, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
+      - name: Exact release native artifact manifest and no external probe overrides
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$MACHINE"
+          printf '%s' "$PRODUCT_SOURCE" | grep -Eq '^[0-9a-f]{40}$'
+          printf '%s' "$NATIVE_RUN" | grep -Eq '^[0-9]+$'
+          mkdir -p linux-plan029-public-bundle evidence
+          tar -xf frozen/linux-bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS &&
+           jq -e --arg s "$PRODUCT_SOURCE" --arg m "$MACHINE" '.source_sha==$s and .architecture==$m and .production_release==true and .test_probe_exports==false and (.rust_features|sort)==(["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]|sort)' manifest.json)
+          cp linux-plan029-public-bundle/{manifest.json,SHA256SUMS} evidence/
+          python3 -m py_compile tools/h3313_linux_single_direction.py
+          if ! command -v nft || ! command -v ethtool || ! command -v iptables || ! command -v tc || ! command -v ping; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update -qq
+            sudo apt-get install -y -qq nftables iproute2 iptables ethtool iputils-ping openssl
+          fi
+          lscpu > evidence/cpu.txt
+          lscpu -e > evidence/cpu-topology.txt
+          { uname -a; nproc; grep -E 'Cpus_allowed_list|Mems_allowed_list' /proc/self/status; cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpuset.cpus.effective 2>/dev/null || true; } > evidence/runner.txt
+          printf '%s\n' "$GITHUB_SHA" "$PRODUCT_SOURCE" "$NATIVE_RUN" "$MODE/$DIRECTION/$ORDER GE$GE; H3313 only bulk sender changes; delayed-copy explicit0 on both; original auth/RX" > evidence/sources-and-order.txt
+      - name: Actual single-direction 400ms GE matched pair
+        run: |
+          set -euo pipefail
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          run_pair() {
+            local mode="$1" ge="$2" order="$3" direction="$4"
+            mkdir -p "evidence/$mode-ge$ge/$direction"
+            sudo env GITHUB_ACTIONS=true GITHUB_REF="$GITHUB_REF" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_SHA="$GITHUB_SHA" H3302_PAIR="$H3302_PAIR" H3299_GE="$ge" H3288_DIRECTION="$direction" H3288_PRESSURE="$H3288_PRESSURE" H3288_SCHEDULER="$H3288_SCHEDULER" H3288_FLOWS="$H3288_FLOWS" H3288_LOAD_S="$H3288_LOAD_S" python3 -u tools/h3313_linux_single_direction.py pair linux-plan029-public-bundle "evidence/$mode-ge$ge/$direction" "$PRODUCT_SOURCE" "$mode" "$order" "$GITHUB_REF" | tee "evidence/$mode-ge$ge/$direction/qualification.log"
+          }
+          run_pair "$MODE" "$GE" "$ORDER" "$DIRECTION"
+      - name: Compact actual receipt and per-half delivery
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json,pathlib
+          for p in sorted(pathlib.Path("evidence").rglob("receipt.json")):
+              r=json.loads(p.read_text());q=(r.get("cycles") or [{}])[0];cpu=r.get("cpu_window",{});flows=q.get("flows",[])
+              sender="client" if r["direction"]=="up" else "server"
+              v=r.get("retrans_witness",{}).get(sender,{})
+              print("H3313_ACTUAL",json.dumps(dict(path=str(p),qualified=r.get("qualification"),errors=r.get("errors"),groups=r.get("h3313"),selection=r.get("h3307_server_selection"),selection_qualified=r.get("h3307_selection_qualified"),retry_witness=r.get("h3307_actual_retry_witness"),mode=r["mode"],direction=r["direction"],arm=r["variant"],env=r.get("native_env"),mbps=q.get("tcp_mbps"),first30=sum(sum(f["rx_bins"][:30]) for f in flows)*8/30e6,last30=sum(sum(f["rx_bins"][30:60]) for f in flows)*8/30e6,flow_exact=[f.get("exact") for f in flows],cpu={k:cpu.get(k) for k in ("client","server")},core_ge95={k:v["ge95"] for k,v in cpu.get("core_intervals",{}).items()},retrans_all=v.get("logical_sums"),logical_rows=v.get("logical_connections"),copied=v.get("copied_sums"),pair={k:dict(tx=v.get("tx_sums"),rx=v.get("rx_sums"),exercise=v.get("pair_exercise")) for k,v in r.get("h3302_pair_witness",{}).items()},queue={k:[l for l in v if "WORK_CREDIT_STOP" in l] for k,v in r.get("native_receipts",{}).items()},udp={k:{f:v.get(f) for f in ("accepted","received","phases","rtt_ms","receiver_socket_drops")} for k,v in q.get("udp",{}).items()},ping=q.get("ping"),short=r.get("loaded_short"),stop=r.get("stop"),cleanup=r.get("ns_cleanup")),separators=(",",":")))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3313-linux-${{ matrix.id }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 14
