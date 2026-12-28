@@ -111,6 +111,11 @@ def parse(root,p,d,a):
     carrier="game4" if p.startswith("game4") else "game2"
     out["D"]=adapt_receipt(client,server,carrier,a=="adapt",out["cold"])
     clock=json.loads((path/("h3246-"+d)/"h3306d-live-clock.json").read_text())
+    assert isinstance(clock["release"],int) and clock["release"]>0,clock
+    for event in clock["events"]:
+        assert event["previous_host_observed_ns"] is None or event["previous_host_observed_ns"]<=event["host_observed_ns"],event
+        event["observed_since_outer_release_ms"]=(event["host_observed_ns"]-clock["release"])/1e6
+        event["previous_observed_since_outer_release_ms"]=(event["previous_host_observed_ns"]-clock["release"])/1e6 if event["previous_host_observed_ns"] is not None else None
     out["D"]["live_clock"]=clock
     out["m4"]={role:records(log,"M0_GAME_M4_TX_REJECT_BREAKDOWN ") for role,log in (("client",client),("server",server))}
     out["native_m4"]={role:records(log,"WBD_M0_TCP_M4_CLOCK carrier=game ") for role,log in (("client",client),("server",server))}
