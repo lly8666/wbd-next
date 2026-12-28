@@ -265,13 +265,10 @@ pub unsafe extern "C" fn wbd_m0_win_owner_v9_native_health_config(
     let Ok(mut e)=lane.lock()else{return BAD_STAGE};
     if !v3_ready(&e,epoch,luid,ifindex)||
         e.role_server||e.game_group.is_some(){return BAD_STAGE}
-    let request_pair_down=crate::v4_native_health::h3307_downlink_pair_requested(e.role_server);
     let Some(m)=e.m2.as_mut()else{return BAD_STAGE};
     if m.shadow.outstanding()>0||m.in_flight.is_some()||
         m.feedback_pending.is_some(){return BAD_STAGE}
-    let at=m2_clock().0;
-    m.health=crate::v4_native_health::HealthClock::new(policy,at);
-    if request_pair_down{m.health.h3307_arm_initial_pair_down_request(at);}
+    m.health=crate::v4_native_health::HealthClock::new(policy,m2_clock().0);
     m.verified_peer_health=false;
     OK
 }
@@ -388,8 +385,6 @@ fn m2_arm_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32)->Result<(),i32>
             6,1,budget.record_payload_mtu
         ).ok_or(BAD_STAGE)?);
     }
-    let mut health=crate::v4_native_health::HealthClock::new(crate::v4_native_health::HealthPolicy::default_connected(),now.0);
-    if crate::v4_native_health::h3307_downlink_pair_requested(e.role_server){health.h3307_arm_initial_pair_down_request(now.0);}
     e.m2=Some(WindowsOriginalM2{
         outer_repair_enabled:true,
         shadow,outer_ack,pending:BTreeMap::new(),direction,route,in_flight:None,
@@ -405,7 +400,8 @@ fn m2_arm_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32)->Result<(),i32>
         auto_low_rate_mode:false,
         quality_last_report_id:None,
         quality_slow_due:VecDeque::with_capacity(16),
-        health,
+        health:crate::v4_native_health::HealthClock::new(
+            crate::v4_native_health::HealthPolicy::default_connected(),now.0),
         verified_peer_health:false,
         health_rx_count:0,health_quality_rx_count:0,health_retire_rx_count:0,health_rx_last_log_ns:None,
         retire_notice_due:false,retire_notice_inflight:false,
@@ -540,19 +536,19 @@ fn m2_next_feedback_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
             ).map_err(|_|INVALID)?
         }else if let Some(signal)=signal{
             let m=e.m2.as_ref().ok_or(BAD_STAGE)?;
-            crate::v4_native_health::encode_authenticated_low_rate_signal_live_with_pair_down(
-                m.health.local_idle_ns(now.0),signal,budget.record_payload_mtu,crate::v4_native_health::h3307_downlink_pair_requested(e.role_server)
+            crate::v4_native_health::encode_authenticated_low_rate_signal_live(
+                m.health.local_idle_ns(now.0),signal,budget.record_payload_mtu
             ).map_err(|_|INVALID)?
         }else if let Some((_,report))=quality.as_ref(){
             let m=e.m2.as_ref().ok_or(BAD_STAGE)?;
-            crate::v4_native_health::encode_authenticated_low_rate_quality_live_with_pair_down(
-                m.health.local_idle_ns(now.0),report,budget.record_payload_mtu,crate::v4_native_health::h3307_downlink_pair_requested(e.role_server)
+            crate::v4_native_health::encode_authenticated_low_rate_quality_live(
+                m.health.local_idle_ns(now.0),report,budget.record_payload_mtu
             ).map_err(|_|INVALID)?
         }else if health_due{
             let m=e.m2.as_ref().ok_or(BAD_STAGE)?;
-            crate::v4_native_health::encode_authenticated_health_live_with_pair_down(
+            crate::v4_native_health::encode_authenticated_health_live(
                 m.health.local_idle_ns(now.0),None,None,
-                budget.record_payload_mtu,crate::v4_native_health::h3307_downlink_pair_requested(e.role_server)
+                budget.record_payload_mtu
             ).map_err(|_|INVALID)?
         }else{
             return Err(BAD_STAGE) // no Receipt-only control fallback
