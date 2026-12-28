@@ -151,6 +151,13 @@
       "status": "BUILD_PASS",
       "source_sha": "f6d33874c718f9b9b0cf3af0e4b13d5cba895a55",
       "evidence": "docs/devlog/M0/H3309-WINXDP-EXISTING-SINGLE-RX-COMPAT-DECISION.md"
+    },
+    {
+      "platform": "Windows x64 hosted WinXDP/WSL2",
+      "scope": "H3309 real multi-queue reported16 unchanged strict steering/readback, actual Normal Off 60s SHA/EOF/Stop and genuine pair receipts; no physical USB claim",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "f6d33874c718f9b9b0cf3af0e4b13d5cba895a55",
+      "evidence": "docs/devlog/M0/H3309-WINXDP-EXISTING-SINGLE-RX-COMPAT-DECISION.md"
     }
   ],
   "limitations": [
