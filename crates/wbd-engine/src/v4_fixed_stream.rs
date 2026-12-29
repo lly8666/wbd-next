@@ -413,8 +413,11 @@ impl FixedStream {
     }
     pub(crate) fn pipeline_enabled(&self)->bool{self.pipeline.is_some()}
     pub(crate) fn pipeline_has_work(&self)->bool{
-        self.pipeline.as_ref().is_some_and(|p|
-            p.flights.iter().any(Option::is_some)||self.owner.has_ready_parity())
+        self.pipeline.as_ref().is_some_and(|p|{
+            #[cfg(target_os="linux")]
+            if self.owner.row_planner_enabled()&&self.owner.has_open_sources(){return true}
+            p.flights.iter().any(Option::is_some)||self.owner.has_ready_parity()
+        })
     }
     // A pending pipeline row is not immediate timer work; sources provide
     // opportunities and the existing owner deadline drains the quiet tail.
@@ -457,6 +460,18 @@ impl FixedStream {
         // under real backlog. The same total native slot budget applies.
         if normal<=1{return normal}
         let penalty=self.pipeline.as_ref().map_or(0,|p|p.fair_penalty(&self.owner));
+        #[cfg(target_os="linux")]
+        if self.owner.row_planner_enabled(){
+            if let Some(p)=self.pipeline.as_ref(){
+                let now=self.owner.last_observed_clock();
+                let live:usize=p.flights[..p.depth].iter().flatten()
+                    .filter(|f|f.job.expire_at.0>=now.0)
+                    .map(|f|f.remaining()).sum();
+                let rows=self.owner.ready_queued_rows(now).saturating_add(live);
+                let bonus=crate::runtime::fec2_owner::repair_slot_bonus(rows,slots.saturating_sub(normal),normal.saturating_sub(1));
+                return normal.saturating_sub(penalty.max(bonus)).max(1)
+            }
+        }
         normal.saturating_sub(penalty).max(1)
     }
     pub(crate) fn pipeline_source_quota(&mut self)->usize{
