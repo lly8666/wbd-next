@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "fec-auto",
   "name": "Normal 自动FEC2",
-  "summary": "H2953当前原生产品：统一双端Rust TCP恢复、公平调度、Windows W1Q与Linux routed L4；Normal Auto，原有档位/策略保持；H2953运行覆盖，不将H2958三模式对照外推至Auto。 H3313 group-fill audited and unselected; runtime unchanged.",
+  "summary": "H2953当前原生产品：统一双端Rust TCP恢复、公平调度、Windows W1Q与Linux routed L4；Normal Auto，原有档位/策略保持；H2953运行覆盖，不将H2958三模式对照外推至Auto。 H3313 group-fill audited and unselected; runtime unchanged. H3319 selected Linux Normal actual row-debt scheduling for all Fixed profiles/Auto; coherent two-end cold default, original protocol and repair TTL unchanged.",
   "owner": "M0/M2/M3 + FEC实验",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -11,7 +11,8 @@
     "main",
     "experiment/windows-wiring-arm64-native-parallel-20261028",
     "experiment/windows-wiring-s33-source-locked-preflight-20261027",
-    "experiment/m0-dual-rust-tcp"
+    "experiment/m0-dual-rust-tcp",
+    "experiment/m0-win-android-integration-h3085"
   ],
   "defaults": {
     "mode": "fec-auto",
@@ -19,7 +20,8 @@
     "production": "off",
     "native data path": "Windows WinXDP W1Q / Linux routed L4; steady Rust owner",
     "FEC P2": "H2963 default depth2 for Fixed/Auto and Game Fixed; FEC OFF unchanged; existing WBD_FEC_MAX_PIPELINE lab override retained (Game 0/1 single flight).",
-    "H3284 RX idle": "Default native receive overdue maintenance, original strictly >150ms touched-time retirement even with no new FEC symbol; original repair/profile/delivery unchanged."
+    "H3284 RX idle": "Default native receive overdue maintenance, original strictly >150ms touched-time retirement even with no new FEC symbol; original repair/profile/delivery unchanged.",
+    "H3319 Linux Normal repair scheduling": "Default ON for native Linux Normal Fixed/Auto client/server, all grades, both routed L4/explicit RAW. Reserve the real ratio before source groups close, borrow <=4 existing slots for actual ready repair; WBD_H3319_FEC_ROW_PLANNER=0 restores the prior scheduling. Separate Linux Game local policy in game-fixed-fec; Win/Android unchanged."
   },
   "usage": {
     "cli": "Windows native --native-v4-product --fec.mode auto --fec.auto_policy normal|aggressive --fec.auto_start_profile light|mild|medium|balanced|high|strong|maximum; source4977f Auto initial Strong duplex+Stop PASS, Linux FecV2Step dynamic adaptive applied revision NOT_RUN. Runtime Auto profile revisions now accept stdin `fec.profile=light|mild|medium|balanced|high|strong|maximum` on explicit --control-stdin, before `stop`; prints REQUESTED_NOT_APPLIED until the authenticated native M2 Applied readback; exact source a0c8eeb native Actions40457048399 operator-requested revision2 Light0 real two-OS UDP/M2-APPLIED/Stop FUNCTIONAL_PASS; natural 2s/8s network-driven auto up/down still NOT_RUN.",
@@ -37,7 +39,8 @@
     "crates/wbd-engine/src/v4_native_health.rs",
     "crates/wbd-recovery/src/quality_window.rs",
     "crates/wbd-engine/src/v4_windows_owner.rs",
-    "crates/wbd-engine/src/v4_fec2_live_rx.rs"
+    "crates/wbd-engine/src/v4_fec2_live_rx.rs",
+    "crates/wbd-engine/src/v4_fixed_stream.rs"
   ],
   "doc_refs": [
     "docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-A.json",
@@ -50,7 +53,9 @@
     "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
     "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json",
     "docs/devlog/M0/H3284-FINAL-LINUX-WINDOWS-MEMORY-RESULT.md",
-    "docs/devlog/M0/H3313-FEC-MTU-GROUP-FILL.md"
+    "docs/devlog/M0/H3313-FEC-MTU-GROUP-FILL.md",
+    "docs/devlog/M0/H3319-LINUX-UNIFIED-FEC-PRESSURE-RESULT.md",
+    "docs/evidence/M0/H3319-NORMAL-ACTUAL-RESULT.json"
   ],
   "verification": [
     {
@@ -80,12 +85,20 @@
       "status": "BUILD_PASS",
       "source_sha": "5df8f4743b7e2fdcb7dcea145cb7db7d019d3632",
       "evidence": "docs/devlog/M0/H3284-FINAL-LINUX-WINDOWS-MEMORY-RESULT.md"
+    },
+    {
+      "platform": "Linux x64/ARM64 native, true RAW and routed AF_XDP TX",
+      "scope": "H3319 native Normal Auto healthy actual x64 RAW UP 290.65→296.49 Mbps, actual repair 973022/973023→993728/993729, sender outer CPU 12.800→12.553 s/GiB, UDP zero, exact TCP/Stop. Same shared Normal Fixed scheduler; not every Auto transition/profile/cpu pressure permutation.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "4d7bdcb1bb25975cfc53814d702b003f26cf5025",
+      "evidence": "docs/devlog/M0/H3319-LINUX-UNIFIED-FEC-PRESSURE-RESULT.md"
     }
   ],
   "limitations": [
     "完整历史及旧限制见 docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-A.json。",
     "H2953/H2958只按实际测试范围定级；物理网络、main集成与所有性能条件不推断通过。",
-    "H2963 new defaults and Game two-flight candidate NOT_RUN at commit; actual native modes, P2 copied rows and Linux XDP_OPTIONS require new-source evidence. Physical zero-copy unverified. docs/devlog/M0/20261216-M0-H2963-P2-ZEROCOPY-DEFAULT.md"
+    "H2963 new defaults and Game two-flight candidate NOT_RUN at commit; actual native modes, P2 copied rows and Linux XDP_OPTIONS require new-source evidence. Physical zero-copy unverified. docs/devlog/M0/20261216-M0-H2963-P2-ZEROCOPY-DEFAULT.md",
+    "H3319 physical hardware and public WAN not qualified; selected native Linux Normal scheduler evidence includes cgroup scheduling pressure, not a literal slow CPU. No change to the protocol, other platforms or unselected Game experiments."
   ],
   "promotion": null
 }
