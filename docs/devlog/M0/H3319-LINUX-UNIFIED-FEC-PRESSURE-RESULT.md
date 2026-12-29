@@ -3,7 +3,7 @@
 日期：2026-12-29 UTC。产品基线：`3a2667cb14f67360b4623cc2daca98aa9d660314`（H3318审计；H3317 runtime）。选定本端源码 `3b0c74563a3ad06fbd7be001f800accd2d1572d4`。仅在 `experiment/m0-win-android-integration-h3085` 收口，不合 main。
 
 ```feature-impact
-{"kind":"updated","ids":["fec-fixed","fec-auto","game-fixed-fec"]}
+{"kind":"updated","ids":["fec-fixed","fec-auto","game-fixed-fec"],"reason":"Select common native Linux sender actual FEC row scheduling for Normal Fixed/Auto and Game Fixed all grades, client/server; keep existing wire/TTL and exclude peer-feedback experiment. Record actual CPU/repair/throughput tradeoffs, exact selected dual-arch release build and unchanged Win/Android defaults."}
 ```
 
 ## 结论
@@ -86,6 +86,6 @@ Action [52413959412](https://github.com/lly8666/wbd-next/actions/runs/5241395941
 - Normal：`WBD_H3319_FEC_ROW_PLANNER=0`。
 - Game Fixed完整回退这轮本端机制：`WBD_H3319_FEC_ROW_PLANNER=0 WBD_H3319_GAME_SOURCE_DEBT=0 WBD_H3319_GAME_REPAIR_ADAPT=0`。
 - 选定源码只有7个本端FEC文件（带Linux guard及既有真实计数）；没有`PEER_PRESSURE`选择器或新控制wire。Main未改。
-- 选定源码 `3b0c74563a3ad06fbd7be001f800accd2d1572d4` 的正式双架构no-probe release构建与针对性单测：[52420947317](https://github.com/lly8666/wbd-next/actions/runs/52420947317)。性能数据来自前述同逻辑显式开关的精确候选；选定源码只构建/单测，不虚报再次实测业务。
+- 选定源码 `3b0c74563a3ad06fbd7be001f800accd2d1572d4` 的正式双架构no-probe release构建2/2、各43项targeted单测全部PASS：[52420947317](https://github.com/lly8666/wbd-next/actions/runs/52420947317)。性能数据来自前述同逻辑显式开关的精确候选；选定源码只构建/单测，不虚报再次实测业务。
 
 原始收据归档 [Normal](../../evidence/M0/H3319-NORMAL-ACTUAL-RESULT.json) / [Game](../../evidence/M0/H3319-GAME-ACTUAL-RESULT.json)。每臂外层字节、包、处理CPU、有用CPU、实际计划/生成/M4、队列、quota、Stop/clean-up和原始Actions job ID独立保存。实际M4是真实本机驱动复制证明，非公网对端收到保证。

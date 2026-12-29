@@ -92,6 +92,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "4d7bdcb1bb25975cfc53814d702b003f26cf5025",
       "evidence": "docs/devlog/M0/H3319-LINUX-UNIFIED-FEC-PRESSURE-RESULT.md"
+    },
+    {
+      "platform": "Linux x64/ARM64 no-probe selected native release",
+      "scope": "Exact local-only H3319 runtime, default Linux Normal/Fixed/Auto and Game Fixed local on, peer experiment absent; production build 2/2 and 43 targeted units per architecture passed. Performance scope remains prior explicit selected flags; no second business matrix or physical claim.",
+      "status": "BUILD_PASS",
+      "source_sha": "3b0c74563a3ad06fbd7be001f800accd2d1572d4",
+      "evidence": "docs/devlog/M0/H3319-LINUX-UNIFIED-FEC-PRESSURE-RESULT.md"
     }
   ],
   "limitations": [
