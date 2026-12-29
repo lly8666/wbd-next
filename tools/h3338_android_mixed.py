@@ -426,14 +426,27 @@ def _qualify(out,lease,net,server,guest_dir,*,adb,guest,wait_for,instrumentation
                 stop.set()
                 if shape:shape.join(50)
                 if monitor:monitor.join(15)
-                if shaped:
-                    try:checked_qdiscs(final=True)
-                    finally:
-                        for dev in classified:tc('qdisc','del','dev','clsact')
-                        for dev in shaped:tc('qdisc','del','dev','root')
+                # Save raw measurement before any cleanup failure can mask it.
                 (d/"cpu.json").write_text(json.dumps(samples))
                 (d/"formal-wire.json").write_text(json.dumps(formal))
+                cleanup_errors=[]
+                if shaped:
+                    try:checked_qdiscs(final=True)
+                    except Exception as e:cleanup_errors.append({"stage":"final_qdisc_readback","error":repr(e)})
+                    for kind,devs in (("clsact",classified),("root",shaped)):
+                        for dev in devs:
+                            try:tc("qdisc","del","dev",dev,kind)
+                            except Exception as e:cleanup_errors.append({"stage":"delete","dev":dev,"kind":kind,"error":repr(e)})
+                    # Independently read actual remaining qdiscs after restoring both directions.
+                    after={}
+                    for dev in shaped:
+                        try:
+                            q=json.loads(tc("-j","qdisc","show","dev",dev));after[dev]=q
+                            if any(x.get("kind") in ("netem","prio","clsact") for x in q):cleanup_errors.append({"stage":"restore_readback","dev":dev,"remaining":q})
+                        except Exception as e:cleanup_errors.append({"stage":"restore_readback","dev":dev,"error":repr(e)})
+                    (d/"qdisc-cleanup.json").write_text(json.dumps(dict(errors=cleanup_errors,after=after)))
                 if p.poll() is None:p.terminate();p.wait(timeout=10)
+                if cleanup_errors:raise RuntimeError("H3338_QDISC_RESTORE_FAILED "+json.dumps(cleanup_errors))
         app=json.loads(obs["h3246_mixed"]);peer=json.loads(path.read_text().splitlines()[-1]);assert app["lease"]==lease
         tcp_exact=len(app["tcp"])==len(peer["tcp"])==2 and all(a["bytes"]==b["bytes"]>0 and a["sha256"]==b["sha256"] and a["eof"] and b["eof"] for a,b in zip(app["tcp"],peer["tcp"]))
         tx,rx=(app["tcp"],peer["tcp"]) if direction=="up" else (peer["tcp"],app["tcp"])
