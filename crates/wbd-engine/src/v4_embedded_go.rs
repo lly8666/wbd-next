@@ -3665,10 +3665,10 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_stop(group:u64)->i32{
     let Ok(mut game)=adapter.lock()else{return STOP_INCOMPLETE};
     // H3317: owner already drained and locked, capture live Stop backlog
     // separately from expiry and read sent only after flight settlement.
-    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     let fec_before=game.game_fec_counters().map(|(_,owner)|owner);
     game.stop();
-    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     let fec_after=game.game_fec_counters();
     drop(game);
     let Ok(mut r)=registry().lock()else{return BAD_STAGE};
@@ -3690,7 +3690,7 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_stop(group:u64)->i32{
             before.open_bytes,before.charged_bytes,before.queued_jobs,before.outstanding_jobs,
             before.outstanding_jobs.saturating_sub(before.queued_jobs),owner.charged_bytes,owner.outstanding_jobs);
     }
-    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     if let Some(sh)=e.shared_tun.as_mut(){sh.native_tcp.take();sh.tx_cpu.take();}
     e.stopped=true;e.stopping=false;OK
 }

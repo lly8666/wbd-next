@@ -414,7 +414,7 @@ impl FixedStream {
     pub(crate) fn pipeline_enabled(&self)->bool{self.pipeline.is_some()}
     pub(crate) fn pipeline_has_work(&self)->bool{
         self.pipeline.as_ref().is_some_and(|p|{
-            #[cfg(target_os="linux")]
+            #[cfg(any(target_os="linux",target_os="android"))]
             if self.owner.row_planner_enabled()&&self.owner.has_open_sources(){return true}
             p.flights.iter().any(Option::is_some)||self.owner.has_ready_parity()
         })
@@ -460,7 +460,7 @@ impl FixedStream {
         // under real backlog. The same total native slot budget applies.
         if normal<=1{return normal}
         let penalty=self.pipeline.as_ref().map_or(0,|p|p.fair_penalty(&self.owner));
-        #[cfg(target_os="linux")]
+        #[cfg(any(target_os="linux",target_os="android"))]
         if self.owner.row_planner_enabled(){
             if let Some(p)=self.pipeline.as_ref(){
                 let now=self.owner.last_observed_clock();

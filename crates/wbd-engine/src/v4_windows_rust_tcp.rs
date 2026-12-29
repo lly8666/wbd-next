@@ -526,6 +526,11 @@ impl NormalTcp{
         self.can_accept()&&!self.settle_before_local(staged)&&
             self.source_turn.choose([!self.tunnel_ready.is_empty(),false,true])==Some(WorkClass::Elastic)
     }
+    // Existing generated FIFO head only. No scan/reorder, and never
+    // confuse ACK, genuine retransmission or an Extra with original bulk.
+    pub(crate) fn tunnel_head_is_bulk_original(&self)->bool{
+        self.tunnel_ready.front().is_some_and(|p|p.kind==SourceKind::Original&&p.bytes.len()>512)
+    }
     pub(crate) fn pop_tunnel_tagged(&mut self)->Option<(Vec<u8>,SourceKind)>{
         let p=self.tunnel_ready.pop_front()?;
         self.source_turn.charge(WorkMeta::packet(WorkClass::Middle,p.bytes.len(),None));
@@ -946,6 +951,22 @@ mod tests{
         assert!(rx.capture_middle(&ip));assert_eq!(rx.middle,[ip.to_vec()]);
         assert!(!is_direct_tcp_ipv4(&ip));
         ip[9]=17;assert!(!rx.capture_middle(&ip));
+    }
+    #[test]
+    fn h3329_generated_fifo_bulk_head_excludes_ack_retx_and_extra(){
+        let (mut owner,_)=NormalTcp::new(1389,1).unwrap();
+        for (kind,len) in [(SourceKind::Retx,1200),(SourceKind::Extra,1200),
+            (SourceKind::Original,60),(SourceKind::Original,1200)]{
+            owner.tunnel_ready.push_back(WinTunnelFrame{bytes:vec![0;len],kind});
+        }
+        for _ in 0..3{
+            assert!(!owner.tunnel_head_is_bulk_original());
+            assert!(owner.pop_tunnel_tagged().is_some());
+        }
+        assert!(owner.tunnel_head_is_bulk_original());
+        assert_eq!(owner.tunnel_ready.len(),1); // peek, no destructive read
+        assert!(owner.pop_tunnel_tagged().is_some());
+        assert!(!owner.tunnel_head_is_bulk_original());
     }
     #[test]
     fn h3314_relay_limit_restores_unrestricted_game4(){

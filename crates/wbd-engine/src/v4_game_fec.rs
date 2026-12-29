@@ -24,7 +24,7 @@ use wbd_types::buffer_contract::UniqueSealable;
 #[derive(Clone,Copy,Debug,Default)]
 pub(crate) struct GameFecCounters{
     pub source_offered:u64,pub parity_offered:u64,
-    #[cfg(any(target_os="windows",target_os="linux",test))]
+    #[cfg(any(target_os="windows",target_os="linux",target_os="android",test))]
     pub parity_generated:u64,
     pub parity_kernel_copied:u64,pub recovered_candidate:u64,
     pub source_first_candidate:u64,pub expired:u64,pub failed:u64,
@@ -42,30 +42,60 @@ pub(crate) struct GameFecCounters{
 #[cfg(any(target_os="windows",test))]
 #[derive(Clone,Copy,Debug,Default)]
 pub(crate) struct GameRepairRows{pub queued:usize,pub active:usize,pub uncredited:usize,pub provisional:usize,pub full:usize}
+// Shared Game math owner facts, sampled by the existing Windows TX turn.
+#[cfg(target_os="windows")]
+#[derive(Clone,Copy,Debug,Default)]
+pub(crate) struct GameRepairWork{
+    pub ready:usize,pub live:usize,pub uncredited:usize,pub provisional:usize,pub full:usize,
+    pub open_mtu_tail:Option<usize>,pub terminal:Option<(u64,u64)>,
+}
 struct Flight{
     job:ParityJob,prepared:StagedParity,copied:u8,
     rows:Vec<(LogicalPacketId,bool)>,
 }
-#[cfg(target_os="linux")]
-struct GameRepairAdapt{
+// Android uses the same actual row ledger, while allowing an already-open
+// MTU group to close whenever the physical sender just proved no shortage.
+// No ready work means the normal source turn stays completely work-conserving.
+#[cfg(any(target_os="android",test))]
+fn android_row_source_cap(baseline:usize,ready:usize,adapt:usize,raw_short:bool,tail:Option<usize>)->(usize,usize){
+    if baseline<=1||ready==0{return (baseline,0)}
+    let debt=crate::runtime::fec2_owner::repair_slot_bonus(ready,if raw_short{0}else{16},baseline-1);
+    if adapt==baseline&&debt==0{return (baseline,0)}
+    let allowed=baseline.saturating_sub(debt).max(1);
+    if let Some(tail)=tail.filter(|&t|t<=baseline){
+        let adapt_tail=if !raw_short{adapt.max(tail)}else if adapt>2&&tail==adapt.saturating_add(1){tail}else{adapt};
+        (allowed.max(tail).min(adapt_tail),debt)
+    }else{(allowed.min(adapt),debt)}
+}
+#[test]
+fn h3329_android_row_coord_work_conserving_and_physical_short(){
+    assert_eq!(android_row_source_cap(8,0,1,true,None),(8,0));
+    assert_eq!(android_row_source_cap(8,16,8,false,None),(8,0));
+    assert_eq!(android_row_source_cap(8,20,8,false,None),(4,4));
+    assert_eq!(android_row_source_cap(8,4,8,true,None),(4,4));
+    assert_eq!(android_row_source_cap(8,20,2,false,Some(7)),(7,4));
+    assert_eq!(android_row_source_cap(8,20,2,true,Some(7)),(2,4));
+}
+#[cfg(any(target_os="linux",target_os="android",target_os="windows"))]
+pub(crate) struct GameRepairAdapt{
     cap:usize,min_cap:usize,max_cap:usize,
     checked_at:u64,sampled_at:u64,last:(u64,u64),healthy:u8,
     samples:u64,cuts:u64,probes:u64,idle_probes:u64,
 }
-#[cfg(target_os="linux")]
+#[cfg(any(target_os="linux",target_os="android",target_os="windows"))]
 impl GameRepairAdapt{
-    fn new()->Self{
+    pub(crate) fn new()->Self{
         Self{cap:usize::MAX,min_cap:usize::MAX,max_cap:0,checked_at:0,sampled_at:0,
             last:(0,0),healthy:0,samples:0,cuts:0,probes:0,idle_probes:0}
     }
-    fn due(&self,now:MonoNs)->bool{now.0.saturating_sub(self.checked_at)>=100_000_000}
-    fn cap(&mut self,baseline:usize)->usize{
+    pub(crate) fn due(&self,now:MonoNs)->bool{now.0.saturating_sub(self.checked_at)>=100_000_000}
+    pub(crate) fn cap(&mut self,baseline:usize)->usize{
         self.cap=self.cap.min(baseline);
         self.min_cap=self.min_cap.min(self.cap);
         self.max_cap=self.max_cap.max(self.cap);
         self.cap
     }
-    fn observe(&mut self,now:MonoNs,terminal:(u64,u64),baseline:usize){
+    pub(crate) fn observe(&mut self,now:MonoNs,terminal:(u64,u64),baseline:usize){
         self.checked_at=now.0;
         self.cap(baseline);
         let total=terminal.0.saturating_sub(self.last.0);
@@ -94,6 +124,12 @@ impl GameRepairAdapt{
         }
         self.cap(baseline);
     }
+    #[cfg(target_os="windows")]
+    pub(crate) fn work_stats(&self)->[u64;7]{
+        [if self.min_cap==usize::MAX{0}else{self.min_cap as u64},self.max_cap as u64,
+         if self.cap==usize::MAX{0}else{self.cap as u64},self.samples,self.cuts,self.probes,self.idle_probes]
+    }
+
 }
 pub(crate) struct GameFecTx{
     owner:Fec2Owner,
@@ -101,10 +137,18 @@ pub(crate) struct GameFecTx{
     repair_scratch:[Vec<u8>;MAX_BATCH_ROWS],
     source_arena:Arena,flights:[Option<Flight>;2],depth:usize,cursor:usize,peak_flights:usize,
     budget:usize,lanes:usize,backend:BackendChoice,counters:GameFecCounters,
-    #[cfg(target_os="linux")]
+    #[cfg(any(target_os="linux",target_os="android"))]
     source_debt:bool,
-    #[cfg(target_os="linux")]
+    #[cfg(any(target_os="linux",target_os="android"))]
     repair_adapt:Option<GameRepairAdapt>,
+    #[cfg(target_os="android")]
+    android_raw_short_until:Option<MonoNs>,
+    #[cfg(target_os="android")]
+    android_raw_short_reports:u64,
+    #[cfg(target_os="android")]
+    android_raw_short_records:u64,
+    #[cfg(target_os="android")]
+    android_raw_reserved_turns:u64,
     #[cfg(any(target_os="windows",test))]
     feedback_source_bytes:Option<u64>,
 }
@@ -129,11 +173,18 @@ impl GameFecTx{
         // Game logical payload budget after a one-byte typed FEC symbol.
         // FEC M3 reserves its full 14 bytes for either source or parity.
         let budget=game_inner_mtu-1;
-        let mut owner=Fec2Owner::new(FecMode::Game,owner_profile,
+        #[cfg(target_os="android")]
+        let android_enabled=crate::runtime::fec2_owner::android_row_coord_selected(FecMode::Game,Some(lanes),
+            crate::runtime::fec2_owner::android_row_coord_explicit());
+        #[cfg(target_os="android")]
+        let android_selection=Some(android_enabled);
+        #[cfg(not(target_os="android"))]
+        let android_selection=None;
+        let mut owner=Fec2Owner::new_with_row_planner(FecMode::Game,owner_profile,
             ConfigRevision(1),Limits{
                 pending_bytes:2*1024*1024,pending_jobs:64,
                 max_frame:budget.checked_sub(14)?
-            })?;
+            },android_selection)?;
         let source_arena=Arena::new(
             scope.generation^0x4700_0000,128,2048,128,512*1024).ok()?;
         owner.set_interleave_depth(depth);
@@ -144,18 +195,32 @@ impl GameFecTx{
             source_arena,flights:std::array::from_fn(|_|None),depth,cursor:0,peak_flights:0,budget,lanes,
             backend:selected_game_fec_backend(),
             counters:GameFecCounters::default(),
-            #[cfg(target_os="linux")]
+            #[cfg(any(target_os="linux",target_os="android"))]
             source_debt:{
+                #[cfg(target_os="android")]
+                let enabled=android_enabled;
+                #[cfg(target_os="linux")]
                 let enabled=std::env::var_os("WBD_H3319_GAME_SOURCE_DEBT").as_deref().map_or(true,|v|v==std::ffi::OsStr::new("1"));
                 eprintln!("H3319_GAME_SOURCE_DEBT_START lanes={} profile={} enabled={}",lanes,profile,u8::from(enabled));
                 enabled
             },
-            #[cfg(target_os="linux")]
+            #[cfg(any(target_os="linux",target_os="android"))]
             repair_adapt:{
+                #[cfg(target_os="android")]
+                let enabled=android_enabled;
+                #[cfg(target_os="linux")]
                 let enabled=std::env::var_os("WBD_H3319_GAME_REPAIR_ADAPT").as_deref().map_or(true,|v|v==std::ffi::OsStr::new("1"));
                 eprintln!("H3319_GAME_REPAIR_ADAPT_START lanes={} profile={} enabled={}",lanes,profile,u8::from(enabled));
                 enabled.then(GameRepairAdapt::new)
             },
+            #[cfg(target_os="android")]
+            android_raw_short_until:None,
+            #[cfg(target_os="android")]
+            android_raw_short_reports:0,
+            #[cfg(target_os="android")]
+            android_raw_short_records:0,
+            #[cfg(target_os="android")]
+            android_raw_reserved_turns:0,
             #[cfg(any(target_os="windows",test))]
             feedback_source_bytes:None})
     }
@@ -199,11 +264,28 @@ impl GameFecTx{
         GameRepairRows{queued:self.owner.queued_parity_rows(),active:remaining+uncredited,uncredited,
             provisional:self.owner.provisional_repair_rows(),full:self.owner.full_repair_rows()}
     }
+    #[cfg(target_os="windows")]
+    pub(crate) fn repair_work(&self,now:MonoNs,terminal:bool)->GameRepairWork{
+        // A descheduled owner may wake after every old 5ms row deadline.
+        // Do not mistake expired inventory (not yet polled) for LIVE work.
+        // Terminal accounting still waits for the original expiry/settlement.
+        let queued=self.owner.ready_queued_rows(now);
+        let mut live=queued;let mut uncredited=0usize;
+        for f in self.flights[..self.depth].iter().flatten().filter(|f|now.0<=f.job.expire_at.0){
+            let rows=f.rows.iter().filter(|(_,credited)|!*credited).count();
+            uncredited=uncredited.saturating_add(rows);
+            live=live.saturating_add(f.prepared.remaining_rows()).saturating_add(rows);
+        }
+        GameRepairWork{ready:self.ready_repair_rows(now),live,uncredited,
+            provisional:self.owner.provisional_repair_rows(),full:self.owner.full_repair_rows(),
+            open_mtu_tail:self.owner.open_mtu_remaining(now),
+            terminal:terminal.then(||self.terminal_repair_rows())}
+    }
     #[cfg(any(target_os="windows",test))]
     pub(crate) fn available_source_credit(&mut self,limit:usize)->usize{
         self.source_arena.source_credit(limit)
     }
-    #[cfg(target_os="linux")]
+    #[cfg(any(target_os="linux",target_os="android",target_os="windows"))]
     fn ready_repair_rows(&self,now:MonoNs)->usize{
         let mut ready=0usize;
         let mut free=false;
@@ -219,7 +301,17 @@ impl GameFecTx{
         if free||ready>0{ready=ready.saturating_add(self.owner.ready_queued_rows(now));}
         ready
     }
-    #[cfg(target_os="linux")]
+    // A definite real RAW accepted-prefix shortage, not a guessed buffer size.
+    // Retain one existing 5ms Game repair-service horizon. No retry/replay,
+    // socket option, system call or new timer is introduced by this feedback.
+    #[cfg(target_os="android")]
+    pub(crate) fn note_android_raw_short(&mut self,now:MonoNs,missed:usize){
+        if !self.source_debt||missed==0{return}
+        self.android_raw_short_until=Some(MonoNs(now.0.saturating_add(5_000_000)));
+        self.android_raw_short_reports+=1;
+        self.android_raw_short_records=self.android_raw_short_records.saturating_add(missed as u64);
+    }
+    #[cfg(any(target_os="linux",target_os="android"))]
     pub(crate) fn repair_turn_quanta(&self,now:MonoNs)->usize{
         if !self.owner.row_planner_enabled(){return 4}
         4+usize::from(crate::runtime::fec2_owner::repair_slot_bonus(self.ready_repair_rows(now),16,4)>0)
@@ -228,7 +320,7 @@ impl GameFecTx{
     // unlike the aggregate (16-seat) Game input cap. Reserve up to four of
     // those opportunities only against ready old math beyond the original
     // 4x4 service turn. Let a nearly full Mtu group finish within this turn.
-    #[cfg(target_os="linux")]
+    #[cfg(any(target_os="linux",target_os="android",target_os="windows"))]
     fn terminal_repair_rows(&self)->(u64,u64){
         // Conservation under the single Game TX owner. Closed jobs either
         // queued, live in a flight, or terminal. Do NOT equate expiry or
@@ -241,7 +333,7 @@ impl GameFecTx{
         let terminal_copied=self.counters.parity_kernel_copied.saturating_sub(live_copied);
         (terminal,terminal.saturating_sub(terminal_copied))
     }
-    #[cfg(target_os="linux")]
+    #[cfg(any(target_os="linux",target_os="android"))]
     pub(crate) fn generated_bulk_cap(&mut self,now:MonoNs,baseline:usize)->usize{
         if !self.source_debt&&self.repair_adapt.is_none(){return baseline}
         if baseline<=1{return baseline}
@@ -250,19 +342,25 @@ impl GameFecTx{
             if let Some(rows)=sample{a.observe(now,rows,baseline);}
             a.cap(baseline)
         }else{baseline};
-        let debt=if self.source_debt{
-            crate::runtime::fec2_owner::repair_slot_bonus(self.ready_repair_rows(now),16,baseline.saturating_sub(1))
-        }else{0};
-        if adapt==baseline&&debt==0{return baseline}
-        let mut allowed=baseline.saturating_sub(debt).max(1);
-        if let Some(tail)=self.owner.open_mtu_remaining(now).filter(|&tail|tail<=baseline){
-            allowed=allowed.max(tail);
-            // L2 group completion remains unchanged without adaptation.
-            // A persistent terminal deficit can be softened by at most
-            // one extra closing seat, never bypassing a severe cap of 1/2.
-            let adapt_tail=if adapt>2&&tail==adapt.saturating_add(1){tail}else{adapt};
-            allowed.min(adapt_tail)
-        }else{allowed.min(adapt)}
+        let ready=if self.source_debt{self.ready_repair_rows(now)}else{0};
+        #[cfg(target_os="android")]
+        {
+            let raw_short=self.android_raw_short_until.is_some_and(|until|now.0<until.0);
+            let (allowed,debt)=android_row_source_cap(baseline,ready,adapt,raw_short,self.owner.open_mtu_remaining(now));
+            if raw_short&&debt!=0&&allowed<baseline{self.android_raw_reserved_turns+=1;}
+            allowed
+        }
+        #[cfg(target_os="linux")]
+        {
+            let debt=crate::runtime::fec2_owner::repair_slot_bonus(ready,16,baseline.saturating_sub(1));
+            if adapt==baseline&&debt==0{return baseline}
+            let mut allowed=baseline.saturating_sub(debt).max(1);
+            if let Some(tail)=self.owner.open_mtu_remaining(now).filter(|&tail|tail<=baseline){
+                allowed=allowed.max(tail);
+                let adapt_tail=if adapt>2&&tail==adapt.saturating_add(1){tail}else{adapt};
+                allowed.min(adapt_tail)
+            }else{allowed.min(adapt)}
+        }
     }
     pub(crate) fn max_original(&self)->usize{
         self.budget.saturating_sub(14)
@@ -379,7 +477,7 @@ impl GameFecTx{
             &self.rs,self.budget,self.backend,
             &mut self.repair_scratch
         ).map_err(|_|GameError::Invalid)? else{return Ok(0)};
-        #[cfg(any(target_os="windows",target_os="linux",test))]
+        #[cfg(any(target_os="windows",target_os="linux",target_os="android",test))]
         {self.counters.parity_generated+=count as u64;}
         match used{
             BackendUsed::NativeIsaL=>self.counters.tx_native_quanta+=1,
@@ -427,7 +525,10 @@ impl GameFecTx{
         }
     }
     pub(crate) fn stop(&mut self){
-        #[cfg(target_os="linux")]
+        #[cfg(target_os="android")]
+        eprintln!("H3329_ANDROID_ROW_COORD_STOP lanes={} enabled={} raw_short_reports={} raw_short_records={} raw_reserved_turns={}",
+            self.lanes,u8::from(self.source_debt),self.android_raw_short_reports,self.android_raw_short_records,self.android_raw_reserved_turns);
+        #[cfg(any(target_os="linux",target_os="android"))]
         if let Some(a)=self.repair_adapt.as_ref(){
             // Cold snapshot BEFORE canceling any live/queued repair.
             let (terminal,missing)=self.terminal_repair_rows();
@@ -660,7 +761,7 @@ fn h3314_active_rows_not_double_counted_after_generation_and_copy(){
     assert_eq!(tx.counters().parity_kernel_copied,4);
 }
 
-#[cfg(all(test,target_os="linux"))]
+#[cfg(all(test,any(target_os="linux",target_os="windows")))]
 #[test]
 fn h3319_game_repair_adapt_terminal_deficit_cuts_and_recovers(){
     let mut a=GameRepairAdapt::new();
@@ -681,7 +782,7 @@ fn h3319_game_repair_adapt_terminal_deficit_cuts_and_recovers(){
     assert_eq!((a.samples,a.cuts,a.probes,a.idle_probes),(5,2,2,1));
 }
 
-#[cfg(all(test,target_os="linux"))]
+#[cfg(all(test,any(target_os="linux",target_os="windows")))]
 #[test]
 fn h3319_game_repair_adapt_terminal_ledger_excludes_live_debt(){
     let scope=VerifiedReceiveEpoch{generation:9,epoch:[9;16],negotiated_features:7,direction_s2c:true};
@@ -697,5 +798,28 @@ fn h3319_game_repair_adapt_terminal_ledger_excludes_live_debt(){
     assert_eq!(tx.terminal_repair_rows(),(0,0)); // live debt and copies excluded
     assert_eq!(tx.poll(MonoNs(5_000_100),false,&mut submit).unwrap(),0);
     assert_eq!(tx.terminal_repair_rows(),(40,38)); // queued and live expiry
+    tx.stop();
+}
+
+#[cfg(all(test,target_os="windows"))]
+#[test]
+fn h3329_game_work_expired_inventory_is_not_current_live_debt(){
+    let scope=VerifiedReceiveEpoch{generation:19,epoch:[19;16],negotiated_features:7,direction_s2c:true};
+    let mut tx=GameFecTx::new(6,scope,1353,4,2).unwrap();
+    let mut id=0u64;let mut submit=|_:&[u8]|{id+=1;Ok(LogicalPacketId(id))};
+    for i in 0..32u64{tx.offer(&[0x31;1000],MonoNs(i*1000+1),&mut submit).unwrap();}
+    let active=tx.repair_work(MonoNs(33_000),true);
+    assert_eq!((active.live,active.ready,active.full),(40,40,20));
+    assert_eq!(active.terminal,Some((0,0)));
+    assert_eq!(tx.poll(MonoNs(34_000),false,&mut submit).unwrap(),4);
+    let staged=tx.repair_work(MonoNs(35_000),true);
+    assert_eq!(staged.uncredited,4);assert_eq!(staged.live,40);
+    // Pure view excludes expired active/queued debt without fake receipt or
+    // mutating the ledger. Original poll performs the actual retirement.
+    let expired=tx.repair_work(MonoNs(250_000_000),true);
+    assert_eq!((expired.live,expired.ready,expired.uncredited),(0,0,0));
+    assert_eq!(expired.terminal,Some((0,0)));
+    assert_eq!(tx.poll(MonoNs(250_000_000),false,&mut submit).unwrap(),0);
+    assert_eq!(tx.repair_work(MonoNs(250_000_001),true).terminal,Some((40,40)));
     tx.stop();
 }

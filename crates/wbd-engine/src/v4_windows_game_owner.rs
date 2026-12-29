@@ -151,6 +151,109 @@ pub(super) fn native_game_row_post_budget(group:&mut WinGameGroup,pre:usize)->us
     let Some(s)=group.h3314_rows.as_mut()else{return 1};
     s.peak(r);s.post_budget(r,pre)
 }
+// H3329: one native Game work coordinator for XDP and Divert.
+// Counts only real repair inventory; no relay-rate or timer authority.
+#[cfg(feature="fec2_product_record")]
+struct H3329GameWork{
+    adapt:crate::v4_game_fec::GameRepairAdapt,
+    turns:u64,limited_turns:u64,no_debt_full_turns:u64,debt_free_borrows:u64,
+    ready_peak:usize,live_peak:usize,uncredited_peak:usize,provisional_peak:usize,
+    open_tail_turns:u64,tail_borrows:u64,applied_min:usize,applied_max:usize,
+    granted_bulk:u64,used_bulk:u64,blocked_head_turns:u64,
+}
+#[cfg(feature="fec2_product_record")]
+impl H3329GameWork{
+    fn new()->Self{
+        Self{adapt:crate::v4_game_fec::GameRepairAdapt::new(),turns:0,limited_turns:0,
+            no_debt_full_turns:0,debt_free_borrows:0,ready_peak:0,live_peak:0,uncredited_peak:0,
+            provisional_peak:0,open_tail_turns:0,tail_borrows:0,applied_min:usize::MAX,
+            applied_max:0,granted_bulk:0,used_bulk:0,blocked_head_turns:0}
+    }
+    fn total_quanta(full:usize)->usize{
+        // Same tested H3314 grade-derived mathematics opportunities, not
+        // a per-grade tuning table or a physical descriptor assumption.
+        (2*full.div_ceil(4).max(1)).max(4)
+    }
+    fn ready_quanta(w:crate::v4_game_fec::GameRepairWork,physical_due:bool)->usize{
+        w.ready.div_ceil(4).max(usize::from(w.uncredited!=0&&physical_due))
+    }
+    fn pre(w:crate::v4_game_fec::GameRepairWork,physical_due:bool)->usize{
+        Self::ready_quanta(w,physical_due).min(Self::total_quanta(w.full).saturating_sub(1))
+    }
+    fn post(w:crate::v4_game_fec::GameRepairWork,physical_due:bool,pre:usize)->usize{
+        // Preserve the one ordinary due/expiry/short-group opportunity.
+        Self::ready_quanta(w,physical_due).max(1).min(Self::total_quanta(w.full).saturating_sub(pre))
+    }
+    fn sample(&mut self,w:crate::v4_game_fec::GameRepairWork,now:MonoNs,baseline:usize)->usize{
+        self.turns+=1;
+        self.ready_peak=self.ready_peak.max(w.ready);self.live_peak=self.live_peak.max(w.live);
+        self.uncredited_peak=self.uncredited_peak.max(w.uncredited);
+        self.provisional_peak=self.provisional_peak.max(w.provisional);
+        self.open_tail_turns+=u64::from(w.open_mtu_tail.is_some());
+        if let Some(terminal)=w.terminal{self.adapt.observe(now,terminal,baseline);}
+        let adapted=self.adapt.cap(baseline);
+        let cap=if w.live==0{
+            // A Windows Job scheduling pause can expire ALL old rows.
+            // Past expiry is neither repayment nor current runnable debt.
+            // When no closed work exists, let real new group formation run
+            // naturally, including when no group is open yet.
+            self.no_debt_full_turns+=1;
+            self.debt_free_borrows+=u64::from(adapted<baseline);
+            baseline
+        }else{
+            let reserved=Self::total_quanta(w.full).saturating_mul(4);
+            let borrow=crate::runtime::fec2_owner::repair_slot_bonus(w.ready,reserved,baseline.saturating_sub(1));
+            let mut allowed=baseline.saturating_sub(borrow).max(1).min(adapted);
+            // Complete an existing MTU tail when one extra natural seat is
+            // enough and real work debt is still outstanding. No fake
+            // source allowance through a zero physical/arena capacity.
+            if let Some(tail)=w.open_mtu_tail{
+                if allowed>2&&tail==allowed.saturating_add(1)&&tail<=baseline{
+                    allowed=tail;self.tail_borrows+=1;
+                }
+            }
+            allowed
+        };
+        self.limited_turns+=u64::from(cap<baseline);
+        self.applied_min=self.applied_min.min(cap);self.applied_max=self.applied_max.max(cap);
+        self.granted_bulk=self.granted_bulk.saturating_add(cap as u64);
+        cap
+    }
+}
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_enable_unified_work(group:&mut WinGameGroup,backend:&str,baseline:usize){
+    group.h3329_work=Some(H3329GameWork::new());
+    eprintln!("H3329_WIN_GAME_FEC_WORK_START enabled=1 lanes={} backend={} generation={} baseline={} relay_rate=0",group.lanes.len(),backend,group.generation,baseline);
+}
+#[cfg(feature="fec2_product_record")]
+fn unified_work_view(group:&WinGameGroup,terminal:bool)->(MonoNs,crate::v4_game_fec::GameRepairWork,bool){
+    let now=game_monotonic_now(group);
+    let work=group.adapter.game_fec_repair_work(now,terminal);
+    let physical_due=group.adapter.game4_next_due_ns().is_some_and(|at|at<=now.0);
+    (now,work,physical_due)
+}
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_unified_pre_budget(group:&WinGameGroup)->usize{
+    let (_,work,due)=unified_work_view(group,false);H3329GameWork::pre(work,due)
+}
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_unified_post_budget(group:&WinGameGroup,pre:usize)->usize{
+    let (_,work,due)=unified_work_view(group,false);H3329GameWork::post(work,due,pre)
+}
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_unified_bulk_cap(group:&mut WinGameGroup,baseline:usize)->usize{
+    let now=game_monotonic_now(group);
+    let terminal=group.h3329_work.as_ref().is_some_and(|s|s.adapt.due(now));
+    let (_,work,_)=unified_work_view(group,terminal);
+    group.h3329_work.as_mut().map_or(baseline,|s|s.sample(work,now,baseline))
+}
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_unified_bulk_used(group:&mut WinGameGroup,used:usize,blocked:bool){
+    if let Some(s)=group.h3329_work.as_mut(){
+        s.used_bulk=s.used_bulk.saturating_add(used as u64);
+        s.blocked_head_turns+=u64::from(blocked);
+    }
+}
 #[cfg(feature="fec2_product_record")]
 const H3315_SAMPLE_NS:u64=1_000_000_000;
 #[cfg(feature="fec2_product_record")]
@@ -328,6 +431,8 @@ pub(super) struct WinGameGroup {
     h3314_rows:Option<H3314RepairRows>,
     #[cfg(feature="fec2_product_record")]
     h3315_feedback:Option<H3315Feedback>,
+    #[cfg(feature="fec2_product_record")]
+    h3329_work:Option<H3329GameWork>,
 }
 #[repr(C)]
 #[derive(Clone,Copy)]
@@ -424,6 +529,8 @@ pub(super) fn join(
         h3314_rows:None,
         #[cfg(feature="fec2_product_record")]
         h3315_feedback:None,
+        #[cfg(feature="fec2_product_record")]
+        h3329_work:None,
     })));
     Ok(group)
 }
@@ -487,6 +594,21 @@ fn stopped_group(r:&mut Registry,h:u64)->i32{
     let fec_before=game.adapter.game_fec_counters().map(|(_,owner)|owner);
     #[cfg(feature="fec2_product_record")]
     let fec_rx=game.adapter.game_fec_rx_counters();
+    // Sample terminal rows before Stop cancels still-live work.
+    #[cfg(feature="fec2_product_record")]
+    if let Some(s)=game.h3329_work.as_ref(){
+        let (_,work,_)=unified_work_view(&game,true);
+        let (terminal,missing)=work.terminal.unwrap_or_default();
+        if let Some((tx,owner))=game.adapter.game_fec_counters(){
+            let [min,max,final_cap,samples,cuts,probes,idle_probes]=s.adapt.work_stats();
+            eprintln!("H3329_WIN_GAME_FEC_WORK_STOP enabled=1 lanes={} generation={} turns={} cap_min={} cap_max={} cap_final={} samples={} cuts={} probes={} idle_probes={} applied_min={} applied_max={} limited_turns={} no_debt_full_turns={} debt_free_borrows={} ready_peak={} live_peak={} uncredited_peak={} provisional_peak={} open_tail_turns={} tail_borrows={} granted_bulk={} used_bulk={} blocked_head_turns={} planned={} generated={} copied={} terminal_resolved={} terminal_missing={}",
+                game.lanes.len(),game.generation,s.turns,min,max,final_cap,samples,cuts,probes,idle_probes,
+                if s.applied_min==usize::MAX{0}else{s.applied_min},s.applied_max,s.limited_turns,s.no_debt_full_turns,s.debt_free_borrows,
+                s.ready_peak,s.live_peak,s.uncredited_peak,s.provisional_peak,s.open_tail_turns,s.tail_borrows,
+                s.granted_bulk,s.used_bulk,s.blocked_head_turns,owner.classes.iter().map(|c|c.r_planned).sum::<u64>(),
+                tx.parity_generated,tx.parity_kernel_copied,terminal,missing);
+        }
+    }
     game.adapter.stop();
     #[cfg(feature="fec2_product_record")]
     if let (Some(before),Some((tx,owner)))=(fec_before,game.adapter.game_fec_counters()){
@@ -1717,6 +1839,41 @@ mod tests{
             assert!(r.game_groups.is_empty());
             assert_eq!(PRODUCT_APPLIED,0);
         }
+    }
+    #[test]
+    fn h3329_work_quanta_only_real_ready_and_due_uncredited(){
+        use crate::v4_game_fec::GameRepairWork;
+        for full in [2,4,6,8,12,16,20]{
+            let empty=GameRepairWork{full,provisional:full,..Default::default()};
+            assert_eq!(H3329GameWork::pre(empty,false),0);
+            assert_eq!(H3329GameWork::post(empty,false,0),1);
+            let ready=GameRepairWork{full,ready:full*2,live:full*2,..Default::default()};
+            let pre=H3329GameWork::pre(ready,true);let post=H3329GameWork::post(ready,true,pre);
+            assert!(pre>0&&post>0);
+            assert!(pre+post<=H3329GameWork::total_quanta(full));
+            let uncredited=GameRepairWork{full,live:4,uncredited:4,..Default::default()};
+            assert_eq!(H3329GameWork::pre(uncredited,false),0);
+            assert_eq!(H3329GameWork::pre(uncredited,true),1);
+        }
+    }
+    #[test]
+    fn h3329_work_caps_only_real_debt_and_no_expiry_lock(){
+        use crate::v4_game_fec::GameRepairWork;
+        let mut s=H3329GameWork::new();let baseline=16;
+        for i in 1..=8u64{
+            // Strong terminal deficit, but no actual closed repair (Job
+            // pause already expired it): do not throttle fresh formation.
+            let w=GameRepairWork{full:20,terminal:Some((100*i,50*i)),..Default::default()};
+            assert_eq!(s.sample(w,MonoNs(i*100_000_000),baseline),baseline);
+        }
+        assert_eq!(s.no_debt_full_turns,8);assert!(s.debt_free_borrows>0);
+        let live=GameRepairWork{full:20,ready:60,live:60,terminal:Some((900,450)),..Default::default()};
+        let cap=s.sample(live,MonoNs(900_000_000),baseline);
+        assert!(cap>=1&&cap<baseline);
+        let no_debt_open=GameRepairWork{full:20,open_mtu_tail:Some(13),..Default::default()};
+        assert_eq!(s.sample(no_debt_open,MonoNs(900_000_001),baseline),baseline);
+        assert_eq!(s.open_tail_turns,1);
+        assert_eq!(s.sample(GameRepairWork{full:20,..Default::default()},MonoNs(900_000_002),baseline),baseline);
     }
     #[test]
     fn h3315_feedback_expiry_is_not_repayment_and_invalid_is_excluded(){

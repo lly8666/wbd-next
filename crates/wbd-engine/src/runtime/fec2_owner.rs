@@ -19,7 +19,7 @@ pub(crate) fn graded_repair_penalty(waiting:usize)->usize{
 }
 
 /// Borrow at most one SIMD quantum from the current real service turn.
-#[cfg(any(target_os="linux",test))]
+#[cfg(any(target_os="linux",target_os="android",target_os="windows",test))]
 pub(crate) fn repair_slot_bonus(ready_rows:usize,reserved:usize,borrowable:usize)->usize{
     ready_rows.saturating_sub(reserved).min(4).min(borrowable)
 }
@@ -179,19 +179,52 @@ pub struct Fec2Owner {
     dense_full_repair_profile:Option<Profile>, trimmed_full_mtu_blocks:u64,
     normal_repair_lifetime_ns:u64,
     rate: [Rate;3], pending: VecDeque<ParityJob>,
-    #[cfg(any(target_os="windows",target_os="linux",test))]
+    #[cfg(any(target_os="windows",target_os="linux",target_os="android",test))]
     queued_rows:usize,
-    #[cfg(target_os="linux")]
+    #[cfg(any(target_os="linux",target_os="android"))]
     row_planner:bool,
     ledger: Arc<Charge>, stats: [ClassStats;3],
     stopping: bool, last_clock: MonoNs,
 }
+// Cold Android product selection. Real negotiated mode and lane count,
+// never an individual FEC grade. Explicit0 restores the original path;
+// explicit1 retains the complete research candidate for qualification.
+#[cfg(any(target_os="android",test))]
+pub(crate) fn android_row_coord_selected(mode:FecMode,lanes:Option<usize>,explicit:Option<bool>)->bool{
+    if mode==FecMode::Off{return false}
+    explicit.unwrap_or(mode==FecMode::Normal||(mode==FecMode::Game&&lanes==Some(2)))
+}
+#[cfg(target_os="android")]
+pub(crate) fn android_row_coord_explicit()->Option<bool>{
+    std::env::var_os("WBD_H3329_ANDROID_ROW_COORD").as_deref().map(|v|v==std::ffi::OsStr::new("1"))
+}
+#[test]
+fn h3331_android_row_coord_default_scope(){
+    for explicit in [None,Some(false),Some(true)]{
+        assert!(!android_row_coord_selected(FecMode::Off,None,explicit));
+    }
+    assert!(android_row_coord_selected(FecMode::Normal,None,None));
+    assert!(!android_row_coord_selected(FecMode::Normal,None,Some(false)));
+    assert!(android_row_coord_selected(FecMode::Game,Some(2),None));
+    assert!(!android_row_coord_selected(FecMode::Game,Some(4),None));
+    assert!(!android_row_coord_selected(FecMode::Game,None,None));
+    assert!(!android_row_coord_selected(FecMode::Game,Some(2),Some(false)));
+    assert!(android_row_coord_selected(FecMode::Game,Some(4),Some(true)));
+}
 impl Fec2Owner {
     pub fn new(mode: FecMode, profile: Profile, revision: ConfigRevision, limits: Limits) -> Option<Self> {
+        Self::new_with_row_planner(mode,profile,revision,limits,None)
+    }
+    // Android Game has a verified lane count only at its native constructor.
+    // Pass the one cold selection before the actual START witness.
+    pub(crate) fn new_with_row_planner(mode:FecMode,profile:Profile,revision:ConfigRevision,limits:Limits,
+        _android_selection:Option<bool>)->Option<Self>{
         if !limits.valid() { return None; }
+        #[cfg(target_os="android")]
+        let row_planner=_android_selection.unwrap_or_else(||android_row_coord_selected(mode,None,android_row_coord_explicit()));
         #[cfg(target_os="linux")]
         let row_planner=std::env::var_os("WBD_H3319_FEC_ROW_PLANNER").as_deref().map_or(mode!=FecMode::Off,|v|v==std::ffi::OsStr::new("1"));
-        #[cfg(target_os="linux")]
+        #[cfg(any(target_os="linux",target_os="android"))]
         eprintln!("H3319_FEC_ROW_PLANNER_START mode={mode:?} profile={profile:?} enabled={}",u8::from(row_planner));
         Some(Self {
             mode, profile, revision, limits, rtt_ns: None, last_rtt_at: None,
@@ -201,9 +234,9 @@ impl Fec2Owner {
             normal_repair_lifetime_ns:10_000_000,
             open_bytes: 0, rate: std::array::from_fn(|_| Rate::default()),
             pending: VecDeque::with_capacity(limits.pending_jobs),
-            #[cfg(any(target_os="windows",target_os="linux",test))]
+            #[cfg(any(target_os="windows",target_os="linux",target_os="android",test))]
             queued_rows:0,
-            #[cfg(target_os="linux")]
+            #[cfg(any(target_os="linux",target_os="android"))]
             row_planner,
             ledger: Arc::new(Charge::default()),
             stats: [ClassStats::default();3], stopping: false, last_clock: MonoNs(0)
@@ -298,7 +331,7 @@ impl Fec2Owner {
     fn expire(&mut self, now: MonoNs) {
         while self.pending.front().is_some_and(|j| now.0 > j.expire_at.0) {
             let job = self.pending.pop_front().unwrap();
-            #[cfg(any(target_os="windows",target_os="linux",test))]
+            #[cfg(any(target_os="windows",target_os="linux",target_os="android",test))]
             {self.queued_rows-=usize::from(job.r);}
             self.stats[job.class.index()].expired_jobs += 1;
         }
@@ -335,7 +368,7 @@ impl Fec2Owner {
         self.ledger.bytes.fetch_add(open.charge, Ordering::AcqRel);
         self.ledger.jobs.fetch_add(1, Ordering::AcqRel);
         let age = match self.mode { FecMode::Game => 5_000_000, _ => self.normal_repair_lifetime_ns };
-        #[cfg(any(target_os="windows",target_os="linux",test))]
+        #[cfg(any(target_os="windows",target_os="linux",target_os="android",test))]
         {self.queued_rows+=usize::from(r);}
         self.pending.push_back(ParityJob {
             block_id: open.block_id, class, first: open.first,
@@ -367,7 +400,7 @@ impl Fec2Owner {
     // Number of already closed, not-yet-started repair jobs. O(1);
     // neither reserves rows nor changes any owner accounting.
     pub(crate) fn queued_parity_jobs(&self)->usize{self.pending.len()}
-    #[cfg(any(target_os="windows",target_os="linux",test))]
+    #[cfg(any(target_os="windows",target_os="linux",target_os="android",test))]
     pub(crate) fn queued_parity_rows(&self)->usize{self.queued_rows}
     #[cfg(any(target_os="windows",test))]
     pub(crate) fn provisional_repair_rows(&self)->usize{
@@ -377,13 +410,13 @@ impl Fec2Owner {
     #[cfg(any(target_os="windows",test))]
     pub(crate) fn full_repair_rows(&self)->usize{usize::from(self.profile.redundancy(SOURCE_MAX as u8))}
 
-    #[cfg(target_os="linux")]
+    #[cfg(any(target_os="linux",target_os="android"))]
     pub(crate) fn row_planner_enabled(&self)->bool{self.row_planner}
-    #[cfg(target_os="linux")]
+    #[cfg(any(target_os="linux",target_os="android"))]
     pub(crate) fn has_open_sources(&self)->bool{self.open.iter().any(|o|o.as_ref().is_some_and(|b|!b.sources.is_empty()))}
     // Game's generated bulk TCP belongs to the existing Mtu class.
     // Read only its actual not-yet-expired open group, never a repair estimate.
-    #[cfg(target_os="linux")]
+    #[cfg(any(target_os="linux",target_os="android",target_os="windows"))]
     pub(crate) fn open_mtu_remaining(&self,now:MonoNs)->Option<usize>{
         let idx=Class::Mtu.index();
         let depth=self.interleave_depth;
@@ -398,17 +431,17 @@ impl Fec2Owner {
             (tail>0).then(||(tail-1)*depth+offset+1)
         }).min()
     }
-    #[cfg(target_os="linux")]
+    #[cfg(any(target_os="linux",target_os="android",target_os="windows"))]
     pub(crate) fn ready_queued_rows(&self,now:MonoNs)->usize{
         if self.pending.front().is_some_and(|j|now.0<=j.expire_at.0){self.queued_rows}else{0}
     }
     // Three existing class counters; only sampled by cold-selected Game
     // repair adaptation. No new per-source or per-job update.
-    #[cfg(target_os="linux")]
+    #[cfg(any(target_os="linux",target_os="android",target_os="windows"))]
     pub(crate) fn planned_repair_rows(&self)->u64{
         self.stats.iter().map(|s|s.r_planned).sum()
     }
-    #[cfg(target_os="linux")]
+    #[cfg(any(target_os="linux",target_os="android"))]
     pub(crate) fn last_observed_clock(&self)->MonoNs{self.last_clock}
 
     pub fn next_deadline(&self) -> Option<MonoNs> {
@@ -530,7 +563,7 @@ impl Fec2Owner {
         self.clock(now)?;
         self.expire(now);
         let job=self.pending.pop_front();
-        #[cfg(any(target_os="windows",target_os="linux",test))]
+        #[cfg(any(target_os="windows",target_os="linux",target_os="android",test))]
         if let Some(j)=job.as_ref(){self.queued_rows-=usize::from(j.r);}
         Ok(job)
     }
@@ -548,7 +581,7 @@ impl Fec2Owner {
         self.open=std::array::from_fn(|_|None);
         self.open_bytes=0;
         self.pending.clear();
-        #[cfg(any(target_os="windows",target_os="linux",test))]
+        #[cfg(any(target_os="windows",target_os="linux",target_os="android",test))]
         {self.queued_rows=0;}
         // External ParityJob and any separately sealed driver loans still
         // own their slabs. No timeout can force them back into the arena.

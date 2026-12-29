@@ -1,0 +1,5428 @@
+{
+  "schema": "H3329 exact same-AVD Android row-coordinator natural pressure + explicit guest cap availability",
+  "current_base": "a35fec999473726807460b411e935059d85ae05d",
+  "source": "a70c5a781b62ec89554d9ccb9582c641cb8b4f70",
+  "minimal_android_compile_fix": "1a9b97c69cb79f1c6814257da4ac61e1931d9a59",
+  "native_build_run": 52471480393,
+  "peer_build_run": 52471480355,
+  "actual_run": 52472668819,
+  "fixture_detached": "d01fb558ce8670023d2967b3e55444fe1f377167",
+  "fixture_run_source": "f5acbb4dc179c846b45e5c18fc8375f946fe7c14",
+  "actual_business_arms": 7,
+  "cap_skipped_arms": 7,
+  "qualification": "All 4 Actions jobs success; 7 exact 2-flow TCP SHA/EOF and owned Stop with actual selector. 7 guest-only cgroup caps skipped before formal load due to Permission denied writing quota in both v2 and v1; no host or emulator CPU cap. AVD natural guest/host saturation frequently present; not physical handset or causal per-grade performance. G4 some no_same_turn and not-proven M4 explicitly logged, no claim perfect M4. Normal MTU histogram NA; actual Game class histograms included. Profile field clobbered by legacy summary packet-count temporary, corrected from actual fixture arm path and selector, original retained as raw_profile_field. ZIP detail extracted directly from authorized immutable artifact refs; no re-run.",
+  "records": [
+    {
+      "status": "VALID",
+      "full_quality": true,
+      "profile": "normal-fixed4",
+      "direction": "up",
+      "arm": "A",
+      "coord": [],
+      "planner_starts": [
+        {
+          "mode": "Normal",
+          "profile": "Medium",
+          "enabled": 0
+        }
+      ],
+      "grade": 2,
+      "stress": "clean",
+      "configured_fec": "fixed2",
+      "actual_fec": {
+        "android": {
+          "mode": "fixed",
+          "requested": 1,
+          "applied": 1,
+          "profile": 2,
+          "pending": false
+        },
+        "linux": {
+          "mode": "fixed",
+          "requested": 1,
+          "applied": 1,
+          "profile": 2,
+          "pending": false
+        },
+        "android_rx": {
+          "source_accepted": 191434,
+          "parity_accepted": 69377,
+          "systematic_tun": 3700,
+          "recovered_tun": 96
+        }
+      },
+      "stop": {
+        "android": {
+          "generations": [
+            "1"
+          ],
+          "joined_reader": true
+        },
+        "linux": {
+          "generations": [
+            "1"
+          ],
+          "joined_reader": true
+        },
+        "owned_tuns_removed": true
+      },
+      "tcp_mbps": 193.4647698,
+      "tcp_exact": true,
+      "tcp_bytes": 967323849,
+      "tcp_total": 971505664,
+      "positive_bins": 40,
+      "first20_mbps": 192.8102384,
+      "last20_mbps": 194.1193012,
+      "client_fec": {
+        "total": {
+          "planned": 309275,
+          "generated": 294209,
+          "driver_copied": 290944,
+          "expired_pending_jobs": 1868,
+          "expired_flight_rows": 7676,
+          "pressure_jobs": 0,
+          "stop_flight_rows": 0,
+          "stop_queued_jobs": 0,
+          "offered": null,
+          "copied": 290944,
+          "copy_pct": 94.0729124565516,
+          "gen_pct": 95.12860722657828,
+          "source_copied": 814015
+        },
+        "rows": [
+          {
+            "planned": 309275,
+            "generated": 294209,
+            "driver_copied": 290944,
+            "expired_pending_jobs": 1868,
+            "expired_flight_rows": 7676,
+            "pressure_jobs": 0,
+            "stop_flight_rows": 0,
+            "stop_queued_jobs": 0
+          }
+        ],
+        "pipelines": [
+          {
+            "depth": 2,
+            "source_copied": 814015,
+            "repair_copied": 290944,
+            "mixed_turns": 41360,
+            "kind_switches": 485129
+          }
+        ],
+        "rx": [],
+        "rx_go": [
+          {
+            "role": "client",
+            "source_seen": 193416,
+            "source_accepted": 191434,
+            "parity_seen": 69772,
+            "parity_accepted": 69377,
+            "systematic_candidate": 191434,
+            "recovered_candidate": 11803,
+            "systematic_tun": 3700,
+            "recovered_tun": 96,
+            "tun_failed": 0,
+            "decoder_rejected": 2377,
+            "admission_disabled": 0
+          }
+        ],
+        "generated_note": "actual successful math rows",
+        "helper": [],
+        "helper_stop": []
+      },
+      "server_fec": {
+        "total": {
+          "planned": 89829,
+          "generated": 89827,
+          "driver_copied": 89827,
+          "expired_pending_jobs": 0,
+          "expired_flight_rows": 2,
+          "pressure_jobs": 0,
+          "stop_flight_rows": 0,
+          "stop_queued_jobs": 0,
+          "offered": null,
+          "copied": 89827,
+          "copy_pct": 99.99777354751807,
+          "gen_pct": 99.99777354751807,
+          "source_copied": 237189
+        },
+        "rows": [
+          {
+            "planned": 89829,
+            "generated": 89827,
+            "driver_copied": 89827,
+            "expired_pending_jobs": 0,
+            "expired_flight_rows": 2,
+            "pressure_jobs": 0,
+            "stop_flight_rows": 0,
+            "stop_queued_jobs": 0
+          }
+        ],
+        "pipelines": [
+          {
+            "depth": 2,
+            "source_copied": 237189,
+            "repair_copied": 89827,
+            "mixed_turns": 13613,
+            "kind_switches": 17416
+          }
+        ],
+        "rx": [],
+        "rx_go": [],
+        "generated_note": "synchronous math rows; server helper may additionally generate tail rows",
+        "helper": [],
+        "helper_stop": [
+          {
+            "worker": "wbd-tcp-ready",
+            "jobs": 98
+          }
+        ]
+      },
+      "peer_parity_scope": "Normal authenticated PN accepted counts where exposed; Game unique logical repair receipt NA; old source/recovered candidates are not unique parity",
+      "cpu": {
+        "host_cores": {
+          "cpu0": {
+            "n": 24,
+            "mean": 56.744124386044,
+            "max": 100,
+            "ge95": 1
+          },
+          "cpu1": {
+            "n": 24,
+            "mean": 78.08823765979325,
+            "max": 96.61835748792271,
+            "ge95": 2
+          },
+          "cpu2": {
+            "n": 24,
+            "mean": 80.54922463415284,
+            "max": 97.61904761904762,
+            "ge95": 3
+          },
+          "cpu3": {
+            "n": 24,
+            "mean": 82.83744317955787,
+            "max": 100,
+            "ge95": 9
+          }
+        },
+        "guest_cores": {
+          "cpu0": {
+            "n": 24,
+            "mean": 82.70606611724723,
+            "max": 100,
+            "ge95": 3
+          },
+          "cpu1": {
+            "n": 24,
+            "mean": 87.3257039519653,
+            "max": 100,
+            "ge95": 19
+          }
+        }
+      },
+      "cpu_window": {
+        "elapsed": 47.840952099,
+        "server_ticks": 2054,
+        "client_ticks": 3274,
+        "host_hz": 100,
+        "android_hz": "typically100; raw ticks retained"
+      },
+      "resource_units": {
+        "cpu_seconds": {
+          "client": 32.74,
+          "server": 20.54
+        },
+        "business_cpu_s_gib": {
+          "client": 36.34181805204309,
+          "server": 22.799662272112553
+        },
+        "observed_outer_cpu_s_gib": {
+          "client": 22.823286374976046,
+          "server": 14.318579784422965
+        },
+        "observed_outer_cpu_s_mpacket": {
+          "client": 22.364594810785555,
+          "server": 14.03081177194671
+        },
+        "outer_scope": "exact TCP443 tuple tc egress bytes and packets after impairment; not source accepted raw TX; generation lifetime and CPU scope approximate; not L3 exact driver bytes",
+        "interface_aggregate_cpu_s_gib": {
+          "client": 22.711092608367277,
+          "server": 8.607410007849053
+        },
+        "interface_aggregate_cpu_s_mpacket": {
+          "client": 23.6431203141632,
+          "server": 9.386517506037942
+        },
+        "interface_scope": "actual physical guest network and server WAN interface aggregate, includes other traffic and tail; no TUN; CPU sampling window approximate"
+      },
+      "outer": {
+        "m0droidtap0": {
+          "packets": 355722,
+          "bytes": 57266817,
+          "drops": 0
+        },
+        "m0droids0": {
+          "packets": 1108199,
+          "bytes": 1483015627,
+          "drops": 0
+        }
+      },
+      "interface_aggregate": {
+        "client": {
+          "iface": "wlan0",
+          "rx_bytes": 44607076,
+          "rx_packets": 276298,
+          "tx_bytes": 1503284429,
+          "tx_packets": 1108460
+        },
+        "server": {
+          "iface": "wan0",
+          "rx_bytes": 1505321223,
+          "rx_packets": 1435904,
+          "tx_bytes": 1056966044,
+          "tx_packets": 752341
+        }
+      },
+      "wire_receipts": {
+        "client": [
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=524288 kernel_capped=true scope=OWNED_PACKET_RX_SOCKET_L3",
+          "2026/12/29 07:28:53 V4_PUBLIC_M2_OUTER role=client policy=outer-opportunistic-v3 loss_trigger=authenticated_mature_gap data_pto=false shadow_sampling_numerator=1 shadow_sampling_denominator=2 admission_pps=32768 repair_pps=8192 byte_credit_pct=9 byte_cap_pct=10 repair_enabled=0 first_wire_bytes=1467664875 repair_accepted_wire_bytes=0 repair_uncertain_wire_bytes=0 real_first_copy=1104959 authenticated_ack=0 original_frozen_retransmitted=0 driver_uncertain=0 quota_or_capacity_blocked=0 retired_total=0 repair_attempt_limit=1 shadow_limit=65536 retain_cap_us=1500000 candidate_first=0 candidate_retry=0 acked0=0 acked1=0 acked2=0 expired0=0 expired1=0 expired2=0 repair_accepted_retired=0 repair_uncertain_retired=0 repair_abandoned_retired=0 max_queue_age_us=0 late_positive_expired=0 timing_samples=0 srtt_us=600000 rttvar_us=50000 recent_rtt_us=600000 reorder_us=18750 pto_us=810000 cache_us=910000 shadow_outstanding=0 blocked_fresh_global=0 blocked_fresh_shadow=0 blocked_grant=0 blocked_burst=0 blocked_quota=0 blocked_capacity=0 blocked_stale=0 blocked_local_other=0 blocked_global_other=0 blocked_invariant=0"
+        ],
+        "server": [
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=2097152 kernel_capped=true scope=OWNED_PACKET_RX_SOCKET_L3"
+        ]
+      },
+      "logical_retry": {
+        "client": {
+          "bytes_sent": 972214129,
+          "bytes_retrans": 642890,
+          "total_retrans": 530,
+          "timeouts": 0,
+          "recoveries": 71,
+          "dsack_dups": 247,
+          "first_bytes": 971571239,
+          "logical_retry_pct": 0.06617013495188488
+        },
+        "server": {
+          "bytes_sent": 131105,
+          "bytes_retrans": 0,
+          "total_retrans": 0,
+          "timeouts": 0,
+          "recoveries": 0,
+          "dsack_dups": 0,
+          "first_bytes": 131105,
+          "logical_retry_pct": 0
+        }
+      },
+      "delayed_pair_readback": {
+        "client": [
+          {
+            "carrier": "normal",
+            "role": "client",
+            "enabled": 1,
+            "generation": 1
+          }
+        ],
+        "server": [
+          {
+            "carrier": "normal",
+            "role": "server",
+            "enabled": 1,
+            "generation": 1
+          }
+        ]
+      },
+      "raw_profile_field": 2188245,
+      "job_id": 162327836184,
+      "artifact": {
+        "id": 18123604546,
+        "name": "h3329-android-normal-f2-up",
+        "size_in_bytes": 171748,
+        "url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18123604546",
+        "archive_download_url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18123604546/zip",
+        "expired": false,
+        "created_at": "2026-12-29T07:30:12Z",
+        "expires_at": "2027-01-12T07:30:11Z",
+        "updated_at": "2026-12-29T07:30:12Z",
+        "digest": "sha256:ec8f5e5f4d44e2232c32bd2d89eab752a6cc965cb1d0bd6d3734bf23d97fc58a",
+        "workflow_run": {
+          "id": 52472668819,
+          "repository_id": 1417485603,
+          "head_repository_id": 1417485603,
+          "head_branch": "experiment/m0-h3317-linux-fec-audit",
+          "head_sha": "f5acbb4dc179c846b45e5c18fc8375f946fe7c14"
+        }
+      },
+      "verified_artifact_detail": {
+        "d": "normal-fixed4-up-A",
+        "arm": "A",
+        "status": "VALID",
+        "voice": {
+          "sent": 4000,
+          "received": 4000,
+          "loss_pct": 0,
+          "echo_rtt_ms": {
+            "50": 8.186152,
+            "95": 13.181431,
+            "99": 88.645512
+          },
+          "offer_qualified": true
+        },
+        "bulk": {
+          "sent": 8000,
+          "received": 8000,
+          "loss_pct": 0,
+          "offer_qualified": true
+        },
+        "ping": {
+          "sent": 40,
+          "received": 37,
+          "p99": 80.9
+        },
+        "raw": {
+          "partial_samples": 14,
+          "eagain_samples": 1
+        },
+        "markers": {
+          "H3319_FEC_ROW_PLANNER_STOP": [],
+          "H3319_GAME_SOURCE_DEBT_STOP": [],
+          "H3319_GAME_REPAIR_ADAPT_STOP": [],
+          "H3329_ANDROID_ROW_COORD_STOP": [],
+          "M0_GAME_M4_TX_REJECT_BREAKDOWN": [],
+          "WBD_M0_TCP_M4_CLOCK": [
+            "WBD_M0_TCP_M4_CLOCK copied=801214 not_proven_copied=286 no_normal_pn=0"
+          ],
+          "H3285_RAW_STALL_DETECTED": [],
+          "H3286_GAME_RAW_STALL_RECOVERY_STOP": [],
+          "H3305_RAW_SNDBUF_ADAPT_RESULT": [
+            "H3305_RAW_SNDBUF_ADAPT_RESULT generation=1 role=client family=4 port=44100 fd=15 trigger=partial before_effective=229376 after_effective=524288 increased=1 apply_ok=1"
+          ]
+        },
+        "server_m4": [
+          "WBD_M0_TCP_M4_CLOCK copied=115 not_proven_copied=0 no_normal_pn=0"
+        ],
+        "tcp_exact": true,
+        "actual_selector": {
+          "arm": "A",
+          "client_pid": "2592",
+          "client": {
+            "WBD_H3329_ANDROID_ROW_COORD": "0"
+          },
+          "server_launch": {},
+          "server_pid": 4315,
+          "server_actual": {},
+          "keys": [
+            "WBD_H3329_ANDROID_ROW_COORD",
+            "WBD_H3313_FEC_MTU_GROUP_FILL",
+            "WBD_H3299_DELAYED_MIDDLE_RETRANS",
+            "WBD_H3307_DOWNLINK_PAIR",
+            "WBD_H3305_RAW_SNDBUF",
+            "WBD_H3305_RAW_SNDBUF_ADAPT",
+            "WBD_H3305_RAW_CREDIT",
+            "WBD_H3305_RAW_RELAY",
+            "WBD_H3306_ANDROID_GAME_RESERVE",
+            "WBD_H3306_ANDROID_GAME_TCP_ADMISSION",
+            "WBD_H3306_GAME_RAW_SNDBUF_ADAPT",
+            "WBD_XDP_GAME_DOWNLOAD_DIAG",
+            "WBD_H3289_GAME_RX_BATCH",
+            "WBD_M0_RX_PACKET_STATS",
+            "WBD_H3288_SPARSE_ISOLATION",
+            "WBD_H3288_BULK_PRESSURE",
+            "WBD_H3247_ECHO_READY",
+            "WBD_H3257_OFF_PARTIAL_REOBSERVE",
+            "WBD_H3221_SPARSE_UDP_ADMISSION",
+            "WBD_H3188_ELASTIC_RESERVE",
+            "WBD_M0_ACK_PROBE",
+            "WBD_H3227_UPLINK_WIRE_MBIT",
+            "WBD_H3220_UPLINK_WIRE_MBIT"
+          ]
+        },
+        "cap": null
+      },
+      "quality": {
+        "voice": {
+          "sent": 4000,
+          "received": 4000,
+          "loss_pct": 0,
+          "echo_rtt_ms": {
+            "50": 8.186152,
+            "95": 13.181431,
+            "99": 88.645512
+          },
+          "offer_qualified": true
+        },
+        "bulk": {
+          "sent": 8000,
+          "received": 8000,
+          "loss_pct": 0,
+          "offer_qualified": true
+        },
+        "ping": {
+          "sent": 40,
+          "received": 37,
+          "p99": 80.9
+        },
+        "raw": {
+          "partial_samples": 14,
+          "eagain_samples": 1
+        },
+        "markers": {
+          "H3319_FEC_ROW_PLANNER_STOP": [],
+          "H3319_GAME_SOURCE_DEBT_STOP": [],
+          "H3319_GAME_REPAIR_ADAPT_STOP": [],
+          "H3329_ANDROID_ROW_COORD_STOP": [],
+          "M0_GAME_M4_TX_REJECT_BREAKDOWN": [],
+          "WBD_M0_TCP_M4_CLOCK": [
+            "WBD_M0_TCP_M4_CLOCK copied=801214 not_proven_copied=286 no_normal_pn=0"
+          ],
+          "H3285_RAW_STALL_DETECTED": [],
+          "H3286_GAME_RAW_STALL_RECOVERY_STOP": [],
+          "H3305_RAW_SNDBUF_ADAPT_RESULT": [
+            "H3305_RAW_SNDBUF_ADAPT_RESULT generation=1 role=client family=4 port=44100 fd=15 trigger=partial before_effective=229376 after_effective=524288 increased=1 apply_ok=1"
+          ]
+        },
+        "server_m4": [
+          "WBD_M0_TCP_M4_CLOCK copied=115 not_proven_copied=0 no_normal_pn=0"
+        ],
+        "actual_selector": {
+          "arm": "A",
+          "client_pid": "2592",
+          "client": {
+            "WBD_H3329_ANDROID_ROW_COORD": "0"
+          },
+          "server_launch": {},
+          "server_pid": 4315,
+          "server_actual": {},
+          "keys": [
+            "WBD_H3329_ANDROID_ROW_COORD",
+            "WBD_H3313_FEC_MTU_GROUP_FILL",
+            "WBD_H3299_DELAYED_MIDDLE_RETRANS",
+            "WBD_H3307_DOWNLINK_PAIR",
+            "WBD_H3305_RAW_SNDBUF",
+            "WBD_H3305_RAW_SNDBUF_ADAPT",
+            "WBD_H3305_RAW_CREDIT",
+            "WBD_H3305_RAW_RELAY",
+            "WBD_H3306_ANDROID_GAME_RESERVE",
+            "WBD_H3306_ANDROID_GAME_TCP_ADMISSION",
+            "WBD_H3306_GAME_RAW_SNDBUF_ADAPT",
+            "WBD_XDP_GAME_DOWNLOAD_DIAG",
+            "WBD_H3289_GAME_RX_BATCH",
+            "WBD_M0_RX_PACKET_STATS",
+            "WBD_H3288_SPARSE_ISOLATION",
+            "WBD_H3288_BULK_PRESSURE",
+            "WBD_H3247_ECHO_READY",
+            "WBD_H3257_OFF_PARTIAL_REOBSERVE",
+            "WBD_H3221_SPARSE_UDP_ADMISSION",
+            "WBD_H3188_ELASTIC_RESERVE",
+            "WBD_M0_ACK_PROBE",
+            "WBD_H3227_UPLINK_WIRE_MBIT",
+            "WBD_H3220_UPLINK_WIRE_MBIT"
+          ]
+        }
+      }
+    },
+    {
+      "status": "VALID",
+      "full_quality": true,
+      "profile": "normal-fixed4",
+      "direction": "up",
+      "arm": "C",
+      "coord": [],
+      "planner_starts": [
+        {
+          "mode": "Normal",
+          "profile": "Medium",
+          "enabled": 1
+        }
+      ],
+      "grade": 2,
+      "stress": "clean",
+      "configured_fec": "fixed2",
+      "actual_fec": {
+        "android": {
+          "mode": "fixed",
+          "requested": 1,
+          "applied": 1,
+          "profile": 2,
+          "pending": false
+        },
+        "linux": {
+          "mode": "fixed",
+          "requested": 1,
+          "applied": 1,
+          "profile": 2,
+          "pending": false
+        },
+        "android_rx": {
+          "source_accepted": 206165,
+          "parity_accepted": 76681,
+          "systematic_tun": 3809,
+          "recovered_tun": 93
+        }
+      },
+      "stop": {
+        "android": {
+          "generations": [
+            "1"
+          ],
+          "joined_reader": true
+        },
+        "linux": {
+          "generations": [
+            "1"
+          ],
+          "joined_reader": true
+        },
+        "owned_tuns_removed": true
+      },
+      "tcp_mbps": 186.37441919999998,
+      "tcp_exact": true,
+      "tcp_bytes": 931872096,
+      "tcp_total": 935362560,
+      "positive_bins": 40,
+      "first20_mbps": 189.1792408,
+      "last20_mbps": 183.5695976,
+      "client_fec": {
+        "total": {
+          "planned": 297877,
+          "generated": 297869,
+          "driver_copied": 297796,
+          "expired_pending_jobs": 2,
+          "expired_flight_rows": 5,
+          "pressure_jobs": 0,
+          "stop_flight_rows": 0,
+          "stop_queued_jobs": 0,
+          "offered": null,
+          "copied": 297796,
+          "copy_pct": 99.97280756822447,
+          "gen_pct": 99.99731432772587,
+          "source_copied": 784067
+        },
+        "rows": [
+          {
+            "planned": 297877,
+            "generated": 297869,
+            "driver_copied": 297796,
+            "expired_pending_jobs": 2,
+            "expired_flight_rows": 5,
+            "pressure_jobs": 0,
+            "stop_flight_rows": 0,
+            "stop_queued_jobs": 0
+          }
+        ],
+        "pipelines": [
+          {
+            "depth": 2,
+            "source_copied": 784067,
+            "repair_copied": 297796,
+            "mixed_turns": 37885,
+            "kind_switches": 428589
+          }
+        ],
+        "rx": [],
+        "rx_go": [
+          {
+            "role": "client",
+            "source_seen": 208294,
+            "source_accepted": 206165,
+            "parity_seen": 76915,
+            "parity_accepted": 76681,
+            "systematic_candidate": 206165,
+            "recovered_candidate": 10121,
+            "systematic_tun": 3809,
+            "recovered_tun": 93,
+            "tun_failed": 0,
+            "decoder_rejected": 2363,
+            "admission_disabled": 0
+          }
+        ],
+        "generated_note": "actual successful math rows",
+        "helper": [],
+        "helper_stop": []
+      },
+      "server_fec": {
+        "total": {
+          "planned": 89320,
+          "generated": 89318,
+          "driver_copied": 89318,
+          "expired_pending_jobs": 1,
+          "expired_flight_rows": 1,
+          "pressure_jobs": 0,
+          "stop_flight_rows": 0,
+          "stop_queued_jobs": 0,
+          "offered": null,
+          "copied": 89318,
+          "copy_pct": 99.99776085982982,
+          "gen_pct": 99.99776085982982,
+          "source_copied": 236161
+        },
+        "rows": [
+          {
+            "planned": 89320,
+            "generated": 89318,
+            "driver_copied": 89318,
+            "expired_pending_jobs": 1,
+            "expired_flight_rows": 1,
+            "pressure_jobs": 0,
+            "stop_flight_rows": 0,
+            "stop_queued_jobs": 0
+          }
+        ],
+        "pipelines": [
+          {
+            "depth": 2,
+            "source_copied": 236161,
+            "repair_copied": 89318,
+            "mixed_turns": 13830,
+            "kind_switches": 17742
+          }
+        ],
+        "rx": [],
+        "rx_go": [],
+        "generated_note": "synchronous math rows; server helper may additionally generate tail rows",
+        "helper": [],
+        "helper_stop": [
+          {
+            "worker": "wbd-tcp-ready",
+            "jobs": 76
+          }
+        ]
+      },
+      "peer_parity_scope": "Normal authenticated PN accepted counts where exposed; Game unique logical repair receipt NA; old source/recovered candidates are not unique parity",
+      "cpu": {
+        "host_cores": {
+          "cpu0": {
+            "n": 24,
+            "mean": 56.085194778403775,
+            "max": 100,
+            "ge95": 1
+          },
+          "cpu1": {
+            "n": 24,
+            "mean": 80.82015442436193,
+            "max": 100,
+            "ge95": 6
+          },
+          "cpu2": {
+            "n": 24,
+            "mean": 82.41094361851925,
+            "max": 99.03846153846153,
+            "ge95": 5
+          },
+          "cpu3": {
+            "n": 24,
+            "mean": 81.85733832252153,
+            "max": 98.56459330143541,
+            "ge95": 5
+          }
+        },
+        "guest_cores": {
+          "cpu0": {
+            "n": 24,
+            "mean": 83.26230348154839,
+            "max": 100,
+            "ge95": 5
+          },
+          "cpu1": {
+            "n": 24,
+            "mean": 86.94131501538094,
+            "max": 99.51690821256038,
+            "ge95": 17
+          }
+        }
+      },
+      "cpu_window": {
+        "elapsed": 47.977281292,
+        "server_ticks": 2032,
+        "client_ticks": 3236,
+        "host_hz": 100,
+        "android_hz": "typically100; raw ticks retained"
+      },
+      "resource_units": {
+        "cpu_seconds": {
+          "client": 32.36,
+          "server": 20.32
+        },
+        "business_cpu_s_gib": {
+          "client": 37.28653918685424,
+          "server": 23.41354994675149
+        },
+        "observed_outer_cpu_s_gib": {
+          "client": 23.047849287996453,
+          "server": 14.472567908902594
+        },
+        "observed_outer_cpu_s_mpacket": {
+          "client": 22.544097187630843,
+          "server": 14.156243969488836
+        },
+        "outer_scope": "exact TCP443 tuple tc egress bytes and packets after impairment; not source accepted raw TX; generation lifetime and CPU scope approximate; not L3 exact driver bytes",
+        "interface_aggregate_cpu_s_gib": {
+          "client": 22.87209699927023,
+          "server": 8.752188397679042
+        },
+        "interface_aggregate_cpu_s_mpacket": {
+          "client": 23.400016631655824,
+          "server": 9.443054939805172
+        },
+        "interface_scope": "actual physical guest network and server WAN interface aggregate, includes other traffic and tail; no TUN; CPU sampling window approximate"
+      },
+      "outer": {
+        "m0droidtap0": {
+          "packets": 350391,
+          "bytes": 56436898,
+          "drops": 0
+        },
+        "m0droids0": {
+          "packets": 1085018,
+          "bytes": 1451134806,
+          "drops": 0
+        }
+      },
+      "interface_aggregate": {
+        "client": {
+          "iface": "wlan0",
+          "rx_bytes": 48026827,
+          "rx_packets": 297526,
+          "tx_bytes": 1471129262,
+          "tx_packets": 1085379
+        },
+        "server": {
+          "iface": "wan0",
+          "rx_bytes": 1473232676,
+          "rx_packets": 1409592,
+          "tx_bytes": 1019679139,
+          "tx_packets": 742254
+        }
+      },
+      "wire_receipts": {
+        "client": [
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=524288 kernel_capped=true scope=OWNED_PACKET_RX_SOCKET_L3",
+          "2026/12/29 07:29:50 V4_PUBLIC_M2_OUTER role=client policy=outer-opportunistic-v3 loss_trigger=authenticated_mature_gap data_pto=false shadow_sampling_numerator=1 shadow_sampling_denominator=2 admission_pps=32768 repair_pps=8192 byte_credit_pct=9 byte_cap_pct=10 repair_enabled=0 first_wire_bytes=1436254447 repair_accepted_wire_bytes=0 repair_uncertain_wire_bytes=0 real_first_copy=1081863 authenticated_ack=0 original_frozen_retransmitted=0 driver_uncertain=0 quota_or_capacity_blocked=0 retired_total=0 repair_attempt_limit=1 shadow_limit=65536 retain_cap_us=1500000 candidate_first=0 candidate_retry=0 acked0=0 acked1=0 acked2=0 expired0=0 expired1=0 expired2=0 repair_accepted_retired=0 repair_uncertain_retired=0 repair_abandoned_retired=0 max_queue_age_us=0 late_positive_expired=0 timing_samples=0 srtt_us=600000 rttvar_us=50000 recent_rtt_us=600000 reorder_us=18750 pto_us=810000 cache_us=910000 shadow_outstanding=0 blocked_fresh_global=0 blocked_fresh_shadow=0 blocked_grant=0 blocked_burst=0 blocked_quota=0 blocked_capacity=0 blocked_stale=0 blocked_local_other=0 blocked_global_other=0 blocked_invariant=0"
+        ],
+        "server": [
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=2097152 kernel_capped=true scope=OWNED_PACKET_RX_SOCKET_L3"
+        ]
+      },
+      "logical_retry": {
+        "client": {
+          "bytes_sent": 935895140,
+          "bytes_retrans": 467005,
+          "total_retrans": 385,
+          "timeouts": 0,
+          "recoveries": 50,
+          "dsack_dups": 190,
+          "first_bytes": 935428135,
+          "logical_retry_pct": 0.04992419861307678
+        },
+        "server": {
+          "bytes_sent": 131105,
+          "bytes_retrans": 0,
+          "total_retrans": 0,
+          "timeouts": 0,
+          "recoveries": 0,
+          "dsack_dups": 0,
+          "first_bytes": 131105,
+          "logical_retry_pct": 0
+        }
+      },
+      "delayed_pair_readback": {
+        "client": [
+          {
+            "carrier": "normal",
+            "role": "client",
+            "enabled": 1,
+            "generation": 1
+          }
+        ],
+        "server": [
+          {
+            "carrier": "normal",
+            "role": "server",
+            "enabled": 1,
+            "generation": 1
+          }
+        ]
+      },
+      "raw_profile_field": 2151846,
+      "job_id": 162327836184,
+      "artifact": {
+        "id": 18123604546,
+        "name": "h3329-android-normal-f2-up",
+        "size_in_bytes": 171748,
+        "url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18123604546",
+        "archive_download_url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18123604546/zip",
+        "expired": false,
+        "created_at": "2026-12-29T07:30:12Z",
+        "expires_at": "2027-01-12T07:30:11Z",
+        "updated_at": "2026-12-29T07:30:12Z",
+        "digest": "sha256:ec8f5e5f4d44e2232c32bd2d89eab752a6cc965cb1d0bd6d3734bf23d97fc58a",
+        "workflow_run": {
+          "id": 52472668819,
+          "repository_id": 1417485603,
+          "head_repository_id": 1417485603,
+          "head_branch": "experiment/m0-h3317-linux-fec-audit",
+          "head_sha": "f5acbb4dc179c846b45e5c18fc8375f946fe7c14"
+        }
+      },
+      "verified_artifact_detail": {
+        "d": "normal-fixed4-up-C",
+        "arm": "C",
+        "status": "VALID",
+        "voice": {
+          "sent": 4000,
+          "received": 4000,
+          "loss_pct": 0,
+          "echo_rtt_ms": {
+            "50": 7.51809,
+            "95": 12.264124,
+            "99": 86.057825
+          },
+          "offer_qualified": true
+        },
+        "bulk": {
+          "sent": 8000,
+          "received": 8000,
+          "loss_pct": 0,
+          "offer_qualified": true
+        },
+        "ping": {
+          "sent": 40,
+          "received": 36,
+          "p99": 86.9
+        },
+        "raw": {
+          "partial_samples": 10,
+          "eagain_samples": 1
+        },
+        "markers": {
+          "H3319_FEC_ROW_PLANNER_STOP": [],
+          "H3319_GAME_SOURCE_DEBT_STOP": [],
+          "H3319_GAME_REPAIR_ADAPT_STOP": [],
+          "H3329_ANDROID_ROW_COORD_STOP": [],
+          "M0_GAME_M4_TX_REJECT_BREAKDOWN": [],
+          "WBD_M0_TCP_M4_CLOCK": [
+            "WBD_M0_TCP_M4_CLOCK copied=771408 not_proven_copied=154 no_normal_pn=0"
+          ],
+          "H3285_RAW_STALL_DETECTED": [],
+          "H3286_GAME_RAW_STALL_RECOVERY_STOP": [],
+          "H3305_RAW_SNDBUF_ADAPT_RESULT": [
+            "H3305_RAW_SNDBUF_ADAPT_RESULT generation=1 role=client family=4 port=44100 fd=15 trigger=partial before_effective=229376 after_effective=524288 increased=1 apply_ok=1"
+          ]
+        },
+        "server_m4": [
+          "WBD_M0_TCP_M4_CLOCK copied=115 not_proven_copied=0 no_normal_pn=0"
+        ],
+        "tcp_exact": true,
+        "actual_selector": {
+          "arm": "C",
+          "client_pid": "2963",
+          "client": {
+            "WBD_H3329_ANDROID_ROW_COORD": "1"
+          },
+          "server_launch": {},
+          "server_pid": 4652,
+          "server_actual": {},
+          "keys": [
+            "WBD_H3329_ANDROID_ROW_COORD",
+            "WBD_H3313_FEC_MTU_GROUP_FILL",
+            "WBD_H3299_DELAYED_MIDDLE_RETRANS",
+            "WBD_H3307_DOWNLINK_PAIR",
+            "WBD_H3305_RAW_SNDBUF",
+            "WBD_H3305_RAW_SNDBUF_ADAPT",
+            "WBD_H3305_RAW_CREDIT",
+            "WBD_H3305_RAW_RELAY",
+            "WBD_H3306_ANDROID_GAME_RESERVE",
+            "WBD_H3306_ANDROID_GAME_TCP_ADMISSION",
+            "WBD_H3306_GAME_RAW_SNDBUF_ADAPT",
+            "WBD_XDP_GAME_DOWNLOAD_DIAG",
+            "WBD_H3289_GAME_RX_BATCH",
+            "WBD_M0_RX_PACKET_STATS",
+            "WBD_H3288_SPARSE_ISOLATION",
+            "WBD_H3288_BULK_PRESSURE",
+            "WBD_H3247_ECHO_READY",
+            "WBD_H3257_OFF_PARTIAL_REOBSERVE",
+            "WBD_H3221_SPARSE_UDP_ADMISSION",
+            "WBD_H3188_ELASTIC_RESERVE",
+            "WBD_M0_ACK_PROBE",
+            "WBD_H3227_UPLINK_WIRE_MBIT",
+            "WBD_H3220_UPLINK_WIRE_MBIT"
+          ]
+        },
+        "cap": null
+      },
+      "quality": {
+        "voice": {
+          "sent": 4000,
+          "received": 4000,
+          "loss_pct": 0,
+          "echo_rtt_ms": {
+            "50": 7.51809,
+            "95": 12.264124,
+            "99": 86.057825
+          },
+          "offer_qualified": true
+        },
+        "bulk": {
+          "sent": 8000,
+          "received": 8000,
+          "loss_pct": 0,
+          "offer_qualified": true
+        },
+        "ping": {
+          "sent": 40,
+          "received": 36,
+          "p99": 86.9
+        },
+        "raw": {
+          "partial_samples": 10,
+          "eagain_samples": 1
+        },
+        "markers": {
+          "H3319_FEC_ROW_PLANNER_STOP": [],
+          "H3319_GAME_SOURCE_DEBT_STOP": [],
+          "H3319_GAME_REPAIR_ADAPT_STOP": [],
+          "H3329_ANDROID_ROW_COORD_STOP": [],
+          "M0_GAME_M4_TX_REJECT_BREAKDOWN": [],
+          "WBD_M0_TCP_M4_CLOCK": [
+            "WBD_M0_TCP_M4_CLOCK copied=771408 not_proven_copied=154 no_normal_pn=0"
+          ],
+          "H3285_RAW_STALL_DETECTED": [],
+          "H3286_GAME_RAW_STALL_RECOVERY_STOP": [],
+          "H3305_RAW_SNDBUF_ADAPT_RESULT": [
+            "H3305_RAW_SNDBUF_ADAPT_RESULT generation=1 role=client family=4 port=44100 fd=15 trigger=partial before_effective=229376 after_effective=524288 increased=1 apply_ok=1"
+          ]
+        },
+        "server_m4": [
+          "WBD_M0_TCP_M4_CLOCK copied=115 not_proven_copied=0 no_normal_pn=0"
+        ],
+        "actual_selector": {
+          "arm": "C",
+          "client_pid": "2963",
+          "client": {
+            "WBD_H3329_ANDROID_ROW_COORD": "1"
+          },
+          "server_launch": {},
+          "server_pid": 4652,
+          "server_actual": {},
+          "keys": [
+            "WBD_H3329_ANDROID_ROW_COORD",
+            "WBD_H3313_FEC_MTU_GROUP_FILL",
+            "WBD_H3299_DELAYED_MIDDLE_RETRANS",
+            "WBD_H3307_DOWNLINK_PAIR",
+            "WBD_H3305_RAW_SNDBUF",
+            "WBD_H3305_RAW_SNDBUF_ADAPT",
+            "WBD_H3305_RAW_CREDIT",
+            "WBD_H3305_RAW_RELAY",
+            "WBD_H3306_ANDROID_GAME_RESERVE",
+            "WBD_H3306_ANDROID_GAME_TCP_ADMISSION",
+            "WBD_H3306_GAME_RAW_SNDBUF_ADAPT",
+            "WBD_XDP_GAME_DOWNLOAD_DIAG",
+            "WBD_H3289_GAME_RX_BATCH",
+            "WBD_M0_RX_PACKET_STATS",
+            "WBD_H3288_SPARSE_ISOLATION",
+            "WBD_H3288_BULK_PRESSURE",
+            "WBD_H3247_ECHO_READY",
+            "WBD_H3257_OFF_PARTIAL_REOBSERVE",
+            "WBD_H3221_SPARSE_UDP_ADMISSION",
+            "WBD_H3188_ELASTIC_RESERVE",
+            "WBD_M0_ACK_PROBE",
+            "WBD_H3227_UPLINK_WIRE_MBIT",
+            "WBD_H3220_UPLINK_WIRE_MBIT"
+          ]
+        }
+      }
+    },
+    {
+      "status": "SKIPPED_CAP",
+      "profile": "normal-fixed4",
+      "direction": "up",
+      "arm": "C-cap",
+      "raw_profile_field": "normal-fixed4",
+      "job_id": 162327836184,
+      "artifact": {
+        "id": 18123604546,
+        "name": "h3329-android-normal-f2-up",
+        "size_in_bytes": 171748,
+        "url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18123604546",
+        "archive_download_url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18123604546/zip",
+        "expired": false,
+        "created_at": "2026-12-29T07:30:12Z",
+        "expires_at": "2027-01-12T07:30:11Z",
+        "updated_at": "2026-12-29T07:30:12Z",
+        "digest": "sha256:ec8f5e5f4d44e2232c32bd2d89eab752a6cc965cb1d0bd6d3734bf23d97fc58a",
+        "workflow_run": {
+          "id": 52472668819,
+          "repository_id": 1417485603,
+          "head_repository_id": 1417485603,
+          "head_branch": "experiment/m0-h3317-linux-fec-audit",
+          "head_sha": "f5acbb4dc179c846b45e5c18fc8375f946fe7c14"
+        }
+      },
+      "verified_artifact_detail": {
+        "status": "SKIPPED_CAP",
+        "arm": "C-cap",
+        "cap": {
+          "status": "UNAVAILABLE",
+          "pid": 3319,
+          "requested_quota_us": 2000,
+          "requested_period_us": 4000,
+          "samples": [],
+          "errors": [
+            "RuntimeError(\"adb exited 1:  sh: can't create /sys/fs/cgroup/system/uid_0/pid_1637/wbd-h3329-3319/cpu.max: Permission denied\\n\")",
+            "RuntimeError(\"adb exited 1:  sh: can't create /dev/cpuctl/wbd-h3329-3319/cpu.cfs_period_us: Permission denied\\n\")"
+          ]
+        }
+      },
+      "cap": {
+        "status": "UNAVAILABLE",
+        "pid": 3319,
+        "requested_quota_us": 2000,
+        "requested_period_us": 4000,
+        "samples": [],
+        "errors": [
+          "RuntimeError(\"adb exited 1:  sh: can't create /sys/fs/cgroup/system/uid_0/pid_1637/wbd-h3329-3319/cpu.max: Permission denied\\n\")",
+          "RuntimeError(\"adb exited 1:  sh: can't create /dev/cpuctl/wbd-h3329-3319/cpu.cfs_period_us: Permission denied\\n\")"
+        ]
+      }
+    },
+    {
+      "status": "SKIPPED_CAP",
+      "profile": "normal-fixed4",
+      "direction": "up",
+      "arm": "A-cap",
+      "raw_profile_field": "normal-fixed4",
+      "job_id": 162327836184,
+      "artifact": {
+        "id": 18123604546,
+        "name": "h3329-android-normal-f2-up",
+        "size_in_bytes": 171748,
+        "url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18123604546",
+        "archive_download_url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18123604546/zip",
+        "expired": false,
+        "created_at": "2026-12-29T07:30:12Z",
+        "expires_at": "2027-01-12T07:30:11Z",
+        "updated_at": "2026-12-29T07:30:12Z",
+        "digest": "sha256:ec8f5e5f4d44e2232c32bd2d89eab752a6cc965cb1d0bd6d3734bf23d97fc58a",
+        "workflow_run": {
+          "id": 52472668819,
+          "repository_id": 1417485603,
+          "head_repository_id": 1417485603,
+          "head_branch": "experiment/m0-h3317-linux-fec-audit",
+          "head_sha": "f5acbb4dc179c846b45e5c18fc8375f946fe7c14"
+        }
+      },
+      "verified_artifact_detail": {
+        "status": "SKIPPED_CAP",
+        "arm": "A-cap",
+        "cap": {
+          "status": "UNAVAILABLE",
+          "pid": 3541,
+          "requested_quota_us": 2000,
+          "requested_period_us": 4000,
+          "samples": [],
+          "errors": [
+            "RuntimeError(\"adb exited 1:  sh: can't create /sys/fs/cgroup/system/uid_0/pid_1637/wbd-h3329-3541/cpu.max: Permission denied\\n\")",
+            "RuntimeError(\"adb exited 1:  sh: can't create /dev/cpuctl/wbd-h3329-3541/cpu.cfs_period_us: Permission denied\\n\")"
+          ]
+        }
+      },
+      "cap": {
+        "status": "UNAVAILABLE",
+        "pid": 3541,
+        "requested_quota_us": 2000,
+        "requested_period_us": 4000,
+        "samples": [],
+        "errors": [
+          "RuntimeError(\"adb exited 1:  sh: can't create /sys/fs/cgroup/system/uid_0/pid_1637/wbd-h3329-3541/cpu.max: Permission denied\\n\")",
+          "RuntimeError(\"adb exited 1:  sh: can't create /dev/cpuctl/wbd-h3329-3541/cpu.cfs_period_us: Permission denied\\n\")"
+        ]
+      }
+    },
+    {
+      "status": "VALID",
+      "full_quality": true,
+      "profile": "game2-fixed4",
+      "direction": "up",
+      "arm": "C",
+      "coord": [
+        {
+          "lanes": 2,
+          "enabled": 1,
+          "raw_short_reports": 7680,
+          "raw_short_records": 28200,
+          "raw_reserved_turns": 2347
+        }
+      ],
+      "planner_starts": [
+        {
+          "mode": "Game",
+          "profile": "Maximum",
+          "enabled": 1
+        }
+      ],
+      "grade": 6,
+      "stress": "clean",
+      "configured_fec": "fixed6",
+      "actual_fec": {
+        "android": "V4_PUBLIC_GAME_FEC_APPLIED role=client lanes=2 mode=fixed profile=6",
+        "linux": "V4_PUBLIC_GAME_FEC_APPLIED role=server lanes=2 mode=fixed profile=6",
+        "android_data": {
+          "source_offered": 299551,
+          "parity_copied": 372260,
+          "recovered_candidate": 7610
+        },
+        "linux_data": {
+          "source_offered": 118306,
+          "parity_copied": 150732,
+          "recovered_candidate": 2566
+        }
+      },
+      "stop": {
+        "android": {
+          "generations": [
+            "3"
+          ],
+          "joined_reader": true
+        },
+        "linux": {
+          "generations": [
+            "3"
+          ],
+          "joined_reader": true
+        },
+        "owned_tuns_removed": true
+      },
+      "tcp_mbps": 67.3396464,
+      "tcp_exact": true,
+      "tcp_bytes": 336698232,
+      "tcp_total": 337477632,
+      "positive_bins": 40,
+      "first20_mbps": 66.936896,
+      "last20_mbps": 67.7423968,
+      "client_fec": {
+        "total": {
+          "planned": 379311,
+          "generated": 378509,
+          "offered": 378509,
+          "copied": 372260,
+          "sent": 372260,
+          "source_offered": 299551,
+          "expired_flights": 108,
+          "failed": 0,
+          "source_arena_refused": 0,
+          "source_owner_refused": 0,
+          "source_submit_refused": 0,
+          "stop_open_bytes": 0,
+          "stop_charged_bytes": 0,
+          "stop_queued_jobs": 0,
+          "stop_outstanding_jobs": 0,
+          "stop_flight_jobs": 0,
+          "final_charged_bytes": 0,
+          "final_outstanding_jobs": 0,
+          "copy_pct": 98.14110321082173,
+          "gen_pct": 99.78856400157127
+        },
+        "rows": [
+          {
+            "role": "client",
+            "group": 12884920141,
+            "lanes": 2,
+            "planned": 379311,
+            "generated": 378509,
+            "offered": 378509,
+            "copied": 372260,
+            "sent": 372260,
+            "source_offered": 299551,
+            "expired_flights": 108,
+            "failed": 0,
+            "source_arena_refused": 0,
+            "source_owner_refused": 0,
+            "source_submit_refused": 0,
+            "stop_open_bytes": 0,
+            "stop_charged_bytes": 0,
+            "stop_queued_jobs": 0,
+            "stop_outstanding_jobs": 0,
+            "stop_flight_jobs": 0,
+            "final_charged_bytes": 0,
+            "final_outstanding_jobs": 0
+          }
+        ],
+        "classes": [
+          {
+            "role": "client",
+            "group": 12884920141,
+            "lanes": 2,
+            "class": "Small",
+            "accepted": 12264,
+            "source_not_ready": 0,
+            "closed": 7658,
+            "full": 0,
+            "partial": 7658,
+            "k_hist": [
+              0,
+              3311,
+              4121,
+              214,
+              2,
+              2,
+              5,
+              3,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "r_planned": 19932,
+            "r_sent": 19533,
+            "expired_jobs": 6,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 5,
+            "age_max_ns": 13896797
+          },
+          {
+            "role": "client",
+            "group": 12884920141,
+            "lanes": 2,
+            "class": "Medium",
+            "accepted": 5,
+            "source_not_ready": 0,
+            "closed": 5,
+            "full": 0,
+            "partial": 5,
+            "k_hist": [
+              0,
+              5,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "r_planned": 10,
+            "r_sent": 10,
+            "expired_jobs": 0,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 0,
+            "age_max_ns": 3096697
+          },
+          {
+            "role": "client",
+            "group": 12884920141,
+            "lanes": 2,
+            "class": "Mtu",
+            "accepted": 287282,
+            "source_not_ready": 0,
+            "closed": 18170,
+            "full": 17423,
+            "partial": 747,
+            "k_hist": [
+              0,
+              14,
+              8,
+              10,
+              31,
+              16,
+              18,
+              33,
+              29,
+              35,
+              48,
+              66,
+              63,
+              65,
+              108,
+              203,
+              17423
+            ],
+            "r_planned": 359369,
+            "r_sent": 352717,
+            "expired_jobs": 0,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 103,
+            "age_max_ns": 11403774
+          }
+        ],
+        "old_rx": [
+          {
+            "role": "client",
+            "lanes": 2,
+            "source_offered": 299551,
+            "parity_offered": 378509,
+            "parity_copied": 372260,
+            "systematic_candidate": 110348,
+            "recovered_candidate": 7610,
+            "expired": 108,
+            "failed": 4083,
+            "rplanned": 379311,
+            "rsent": 372260,
+            "retained_bytes": 0,
+            "fec_rx_invalid": 1161,
+            "fec_rx_conflict": 2922,
+            "fec_rx_capacity": 0,
+            "fec_rx_codec": 0,
+            "fec_rx_state": 0,
+            "fec_rx_frame": 0
+          }
+        ]
+      },
+      "server_fec": {
+        "total": {
+          "planned": 150732,
+          "generated": 150732,
+          "offered": 150732,
+          "copied": 150732,
+          "sent": 150732,
+          "source_offered": 118306,
+          "expired_flights": 0,
+          "failed": 0,
+          "source_arena_refused": 0,
+          "source_owner_refused": 0,
+          "source_submit_refused": 0,
+          "stop_open_bytes": 0,
+          "stop_charged_bytes": 0,
+          "stop_queued_jobs": 0,
+          "stop_outstanding_jobs": 0,
+          "stop_flight_jobs": 0,
+          "final_charged_bytes": 0,
+          "final_outstanding_jobs": 0,
+          "copy_pct": 100,
+          "gen_pct": 100
+        },
+        "rows": [
+          {
+            "role": "server",
+            "group": 12884920141,
+            "lanes": 2,
+            "planned": 150732,
+            "generated": 150732,
+            "offered": 150732,
+            "copied": 150732,
+            "sent": 150732,
+            "source_offered": 118306,
+            "expired_flights": 0,
+            "failed": 0,
+            "source_arena_refused": 0,
+            "source_owner_refused": 0,
+            "source_submit_refused": 0,
+            "stop_open_bytes": 0,
+            "stop_charged_bytes": 0,
+            "stop_queued_jobs": 0,
+            "stop_outstanding_jobs": 0,
+            "stop_flight_jobs": 0,
+            "final_charged_bytes": 0,
+            "final_outstanding_jobs": 0
+          }
+        ],
+        "classes": [
+          {
+            "role": "server",
+            "group": 12884920141,
+            "lanes": 2,
+            "class": "Small",
+            "accepted": 118192,
+            "source_not_ready": 0,
+            "closed": 9527,
+            "full": 1903,
+            "partial": 7624,
+            "k_hist": [
+              0,
+              18,
+              18,
+              30,
+              62,
+              78,
+              114,
+              204,
+              292,
+              514,
+              830,
+              1240,
+              1371,
+              1180,
+              939,
+              734,
+              1903
+            ],
+            "r_planned": 150585,
+            "r_sent": 150585,
+            "expired_jobs": 0,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 0,
+            "age_max_ns": 12560647
+          },
+          {
+            "role": "server",
+            "group": 12884920141,
+            "lanes": 2,
+            "class": "Medium",
+            "accepted": 1,
+            "source_not_ready": 0,
+            "closed": 1,
+            "full": 0,
+            "partial": 1,
+            "k_hist": [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "r_planned": 2,
+            "r_sent": 2,
+            "expired_jobs": 0,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 0,
+            "age_max_ns": 3201962
+          },
+          {
+            "role": "server",
+            "group": 12884920141,
+            "lanes": 2,
+            "class": "Mtu",
+            "accepted": 113,
+            "source_not_ready": 0,
+            "closed": 13,
+            "full": 4,
+            "partial": 9,
+            "k_hist": [
+              0,
+              3,
+              0,
+              1,
+              2,
+              1,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              2,
+              4
+            ],
+            "r_planned": 145,
+            "r_sent": 145,
+            "expired_jobs": 0,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 0,
+            "age_max_ns": 4687279
+          }
+        ],
+        "old_rx": [
+          {
+            "role": "server",
+            "lanes": 2,
+            "source_offered": 118306,
+            "parity_offered": 150732,
+            "parity_copied": 150732,
+            "systematic_candidate": 294965,
+            "recovered_candidate": 2566,
+            "expired": 0,
+            "failed": 7,
+            "rplanned": 150732,
+            "rsent": 150732,
+            "retained_bytes": 0,
+            "fec_rx_invalid": 0,
+            "fec_rx_conflict": 7,
+            "fec_rx_capacity": 0,
+            "fec_rx_codec": 0,
+            "fec_rx_state": 0,
+            "fec_rx_frame": 0
+          }
+        ]
+      },
+      "peer_parity_scope": "Normal authenticated PN accepted counts where exposed; Game unique logical repair receipt NA; old source/recovered candidates are not unique parity",
+      "cpu": {
+        "host_cores": {
+          "cpu0": {
+            "n": 24,
+            "mean": 43.54435942696083,
+            "max": 95.23809523809524,
+            "ge95": 1
+          },
+          "cpu1": {
+            "n": 24,
+            "mean": 79.47998012199018,
+            "max": 99.51923076923077,
+            "ge95": 7
+          },
+          "cpu2": {
+            "n": 24,
+            "mean": 84.83510841653613,
+            "max": 100,
+            "ge95": 13
+          },
+          "cpu3": {
+            "n": 24,
+            "mean": 82.59029954981482,
+            "max": 100,
+            "ge95": 12
+          }
+        },
+        "guest_cores": {
+          "cpu0": {
+            "n": 24,
+            "mean": 86.36901203917954,
+            "max": 100,
+            "ge95": 13
+          },
+          "cpu1": {
+            "n": 24,
+            "mean": 87.85314471794624,
+            "max": 100,
+            "ge95": 18
+          }
+        }
+      },
+      "cpu_window": {
+        "elapsed": 47.356481512,
+        "server_ticks": 1351,
+        "client_ticks": 3372,
+        "host_hz": 100,
+        "android_hz": "typically100; raw ticks retained"
+      },
+      "resource_units": {
+        "cpu_seconds": {
+          "client": 33.72,
+          "server": 13.51
+        },
+        "business_cpu_s_gib": {
+          "client": 107.53419787865117,
+          "server": 43.08383788080004
+        },
+        "observed_outer_cpu_s_gib": {
+          "client": 19.446739594808122,
+          "server": 7.7913835090705135
+        },
+        "observed_outer_cpu_s_mpacket": {
+          "client": 17.660229132569558,
+          "server": 7.075613747954173
+        },
+        "outer_scope": "exact TCP443 tuple tc egress bytes and packets after impairment; not source accepted raw TX; generation lifetime and CPU scope approximate; not L3 exact driver bytes",
+        "interface_aggregate_cpu_s_gib": {
+          "client": 19.335924123751806,
+          "server": 6.528117046627926
+        },
+        "interface_aggregate_cpu_s_mpacket": {
+          "client": 18.32023244745701,
+          "server": 6.10165878404012
+        },
+        "interface_scope": "actual physical guest network and server WAN interface aggregate, includes other traffic and tail; no TUN; CPU sampling window approximate"
+      },
+      "outer": {
+        "m0droidtap0": {
+          "packets": 575782,
+          "bytes": 119363545,
+          "drops": 0
+        },
+        "m0droids0": {
+          "packets": 1333593,
+          "bytes": 1742469084,
+          "drops": 0
+        }
+      },
+      "interface_aggregate": {
+        "client": {
+          "iface": "wlan0",
+          "rx_bytes": 104440866,
+          "rx_packets": 505755,
+          "tx_bytes": 1768062050,
+          "tx_packets": 1334833
+        },
+        "server": {
+          "iface": "wan0",
+          "rx_bytes": 1752086848,
+          "rx_packets": 1469035,
+          "tx_bytes": 470032017,
+          "tx_packets": 745117
+        }
+      },
+      "wire_receipts": {
+        "client": [
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=524288 kernel_capped=true scope=OWNED_PACKET_RX_SOCKET_L3",
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=524288 kernel_capped=true scope=OWNED_PACKET_RX_SOCKET_L3",
+          "2026/12/29 07:28:34 V4_PUBLIC_GAME_OUTER role=client lanes=2 repair_enabled=0 outer_data_retransmitted=0 blocked_duplicate=0 first_lane_copied=1327927 first_record_wire_bytes=1725242754 copy_record_wire_bytes=0 parity_separate=1",
+          "WBD_GAME_FEC_PIPELINE_STOP depth=2 lanes=2 peak_flights=2 source_offered=299551 repair_copied=372260 pressure_turns=758 pressure_reserved_sources=1263"
+        ],
+        "server": [
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=8388608 kernel_capped=false scope=OWNED_PACKET_RX_SOCKET_L3",
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=8388608 kernel_capped=false scope=OWNED_PACKET_RX_SOCKET_L3",
+          "2026/12/29 07:27:44 V4_PUBLIC_GAME_OUTER role=server lanes=2 repair_enabled=1 outer_data_retransmitted=0 blocked_duplicate=0 first_lane_copied=0 first_record_wire_bytes=0 copy_record_wire_bytes=0 parity_separate=1",
+          "WBD_GAME_FEC_LINUX_NORMAL_OUTER_STOP copied_appearance=30685 first_record_wire_bytes=105592668 copy_record_wire_bytes=6096278 original_pn_seq_only=1 no_fec_credit=1 peer_ack_after_aead=1",
+          "WBD_GAME_FEC_PIPELINE_STOP depth=2 lanes=2 peak_flights=2 source_offered=118306 repair_copied=150732 pressure_turns=0 pressure_reserved_sources=0"
+        ]
+      },
+      "logical_retry": {
+        "client": {
+          "bytes_sent": 340645631,
+          "bytes_retrans": 3102424,
+          "total_retrans": 2594,
+          "timeouts": 0,
+          "recoveries": 243,
+          "dsack_dups": 557,
+          "first_bytes": 337543207,
+          "logical_retry_pct": 0.9191190744360025
+        },
+        "server": {
+          "bytes_sent": 131105,
+          "bytes_retrans": 0,
+          "total_retrans": 0,
+          "timeouts": 0,
+          "recoveries": 0,
+          "dsack_dups": 0,
+          "first_bytes": 131105,
+          "logical_retry_pct": 0
+        }
+      },
+      "delayed_pair_readback": {
+        "client": [
+          {
+            "carrier": "game2",
+            "role": "client",
+            "enabled": 1,
+            "generation": 3
+          }
+        ],
+        "server": [
+          {
+            "carrier": "game2",
+            "role": "server",
+            "enabled": 1,
+            "generation": 3
+          }
+        ]
+      },
+      "raw_profile_field": 2214152,
+      "job_id": 162327835752,
+      "artifact": {
+        "id": 18123748588,
+        "name": "h3329-android-game2-f6-up",
+        "size_in_bytes": 174769,
+        "url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18123748588",
+        "archive_download_url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18123748588/zip",
+        "expired": false,
+        "created_at": "2026-12-29T07:30:00Z",
+        "expires_at": "2027-01-12T07:30:00Z",
+        "updated_at": "2026-12-29T07:30:00Z",
+        "digest": "sha256:7b69e8365c60c6a02938cfaa01aa455c04ed6b08658845eeae498b9568c4db12",
+        "workflow_run": {
+          "id": 52472668819,
+          "repository_id": 1417485603,
+          "head_repository_id": 1417485603,
+          "head_branch": "experiment/m0-h3317-linux-fec-audit",
+          "head_sha": "f5acbb4dc179c846b45e5c18fc8375f946fe7c14"
+        }
+      },
+      "verified_artifact_detail": {
+        "d": "game2-fixed4-up-C",
+        "arm": "C",
+        "status": "VALID",
+        "voice": {
+          "sent": 4000,
+          "received": 3989,
+          "loss_pct": 0.275,
+          "echo_rtt_ms": {
+            "50": 5.987031,
+            "95": 10.349634,
+            "99": 16.045219
+          },
+          "offer_qualified": true
+        },
+        "bulk": {
+          "sent": 8000,
+          "received": 7981,
+          "loss_pct": 0.2375,
+          "offer_qualified": true
+        },
+        "ping": {
+          "sent": 40,
+          "received": 39,
+          "p99": 31.5
+        },
+        "raw": {
+          "partial_samples": 70,
+          "eagain_samples": 7
+        },
+        "markers": {
+          "H3319_FEC_ROW_PLANNER_STOP": [
+            "H3319_FEC_ROW_PLANNER_STOP mode=game2 generation=3 role=client fifth_planned=17715 fifth_attempted=17701 fifth_nonempty=17692 fifth_math_rows=70071 fifth_flush_copied_delta=68714"
+          ],
+          "H3319_GAME_SOURCE_DEBT_STOP": [
+            "H3319_GAME_SOURCE_DEBT_STOP mode=game2 generation=3 role=client capped_turns=8942 deferred_turns=8266 unspent_generated_seats=43979"
+          ],
+          "H3319_GAME_REPAIR_ADAPT_STOP": [
+            "H3319_GAME_REPAIR_ADAPT_STOP lanes=2 cap_min=1 cap_max=8 cap_final=8 samples=401 cuts=65 probes=78 idle_probes=5 terminal_resolved=379311 terminal_missing=7051"
+          ],
+          "H3329_ANDROID_ROW_COORD_STOP": [
+            "H3329_ANDROID_ROW_COORD_STOP lanes=2 enabled=1 raw_short_reports=7680 raw_short_records=28200 raw_reserved_turns=2347"
+          ],
+          "M0_GAME_M4_TX_REJECT_BREAKDOWN": [
+            "M0_GAME_M4_TX_REJECT_BREAKDOWN offer=0 slab=0 record=0 policy=0 raw=28200 raw_backpressure=22353 raw_route=0 raw_mtu=0 total_rejected=46379"
+          ],
+          "WBD_M0_TCP_M4_CLOCK": [
+            "WBD_M0_TCP_M4_CLOCK carrier=game copied=280629 not_proven_copied=4200 no_same_turn_m4=0"
+          ],
+          "H3285_RAW_STALL_DETECTED": [],
+          "H3286_GAME_RAW_STALL_RECOVERY_STOP": [
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=3 role=client lane=1 attempts=0 reopened=0",
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=3 role=client lane=2 attempts=0 reopened=0"
+          ],
+          "H3305_RAW_SNDBUF_ADAPT_RESULT": []
+        },
+        "server_m4": [
+          "WBD_M0_TCP_M4_CLOCK carrier=game copied=116 not_proven_copied=0 no_same_turn_m4=0"
+        ],
+        "tcp_exact": true,
+        "actual_selector": {
+          "arm": "C",
+          "client_pid": "2578",
+          "client": {
+            "WBD_H3329_ANDROID_ROW_COORD": "1"
+          },
+          "server_launch": {},
+          "server_pid": 5003,
+          "server_actual": {},
+          "keys": [
+            "WBD_H3329_ANDROID_ROW_COORD",
+            "WBD_H3313_FEC_MTU_GROUP_FILL",
+            "WBD_H3299_DELAYED_MIDDLE_RETRANS",
+            "WBD_H3307_DOWNLINK_PAIR",
+            "WBD_H3305_RAW_SNDBUF",
+            "WBD_H3305_RAW_SNDBUF_ADAPT",
+            "WBD_H3305_RAW_CREDIT",
+            "WBD_H3305_RAW_RELAY",
+            "WBD_H3306_ANDROID_GAME_RESERVE",
+            "WBD_H3306_ANDROID_GAME_TCP_ADMISSION",
+            "WBD_H3306_GAME_RAW_SNDBUF_ADAPT",
+            "WBD_XDP_GAME_DOWNLOAD_DIAG",
+            "WBD_H3289_GAME_RX_BATCH",
+            "WBD_M0_RX_PACKET_STATS",
+            "WBD_H3288_SPARSE_ISOLATION",
+            "WBD_H3288_BULK_PRESSURE",
+            "WBD_H3247_ECHO_READY",
+            "WBD_H3257_OFF_PARTIAL_REOBSERVE",
+            "WBD_H3221_SPARSE_UDP_ADMISSION",
+            "WBD_H3188_ELASTIC_RESERVE",
+            "WBD_M0_ACK_PROBE",
+            "WBD_H3227_UPLINK_WIRE_MBIT",
+            "WBD_H3220_UPLINK_WIRE_MBIT"
+          ]
+        },
+        "cap": null
+      },
+      "quality": {
+        "voice": {
+          "sent": 4000,
+          "received": 3989,
+          "loss_pct": 0.275,
+          "echo_rtt_ms": {
+            "50": 5.987031,
+            "95": 10.349634,
+            "99": 16.045219
+          },
+          "offer_qualified": true
+        },
+        "bulk": {
+          "sent": 8000,
+          "received": 7981,
+          "loss_pct": 0.2375,
+          "offer_qualified": true
+        },
+        "ping": {
+          "sent": 40,
+          "received": 39,
+          "p99": 31.5
+        },
+        "raw": {
+          "partial_samples": 70,
+          "eagain_samples": 7
+        },
+        "markers": {
+          "H3319_FEC_ROW_PLANNER_STOP": [
+            "H3319_FEC_ROW_PLANNER_STOP mode=game2 generation=3 role=client fifth_planned=17715 fifth_attempted=17701 fifth_nonempty=17692 fifth_math_rows=70071 fifth_flush_copied_delta=68714"
+          ],
+          "H3319_GAME_SOURCE_DEBT_STOP": [
+            "H3319_GAME_SOURCE_DEBT_STOP mode=game2 generation=3 role=client capped_turns=8942 deferred_turns=8266 unspent_generated_seats=43979"
+          ],
+          "H3319_GAME_REPAIR_ADAPT_STOP": [
+            "H3319_GAME_REPAIR_ADAPT_STOP lanes=2 cap_min=1 cap_max=8 cap_final=8 samples=401 cuts=65 probes=78 idle_probes=5 terminal_resolved=379311 terminal_missing=7051"
+          ],
+          "H3329_ANDROID_ROW_COORD_STOP": [
+            "H3329_ANDROID_ROW_COORD_STOP lanes=2 enabled=1 raw_short_reports=7680 raw_short_records=28200 raw_reserved_turns=2347"
+          ],
+          "M0_GAME_M4_TX_REJECT_BREAKDOWN": [
+            "M0_GAME_M4_TX_REJECT_BREAKDOWN offer=0 slab=0 record=0 policy=0 raw=28200 raw_backpressure=22353 raw_route=0 raw_mtu=0 total_rejected=46379"
+          ],
+          "WBD_M0_TCP_M4_CLOCK": [
+            "WBD_M0_TCP_M4_CLOCK carrier=game copied=280629 not_proven_copied=4200 no_same_turn_m4=0"
+          ],
+          "H3285_RAW_STALL_DETECTED": [],
+          "H3286_GAME_RAW_STALL_RECOVERY_STOP": [
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=3 role=client lane=1 attempts=0 reopened=0",
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=3 role=client lane=2 attempts=0 reopened=0"
+          ],
+          "H3305_RAW_SNDBUF_ADAPT_RESULT": []
+        },
+        "server_m4": [
+          "WBD_M0_TCP_M4_CLOCK carrier=game copied=116 not_proven_copied=0 no_same_turn_m4=0"
+        ],
+        "actual_selector": {
+          "arm": "C",
+          "client_pid": "2578",
+          "client": {
+            "WBD_H3329_ANDROID_ROW_COORD": "1"
+          },
+          "server_launch": {},
+          "server_pid": 5003,
+          "server_actual": {},
+          "keys": [
+            "WBD_H3329_ANDROID_ROW_COORD",
+            "WBD_H3313_FEC_MTU_GROUP_FILL",
+            "WBD_H3299_DELAYED_MIDDLE_RETRANS",
+            "WBD_H3307_DOWNLINK_PAIR",
+            "WBD_H3305_RAW_SNDBUF",
+            "WBD_H3305_RAW_SNDBUF_ADAPT",
+            "WBD_H3305_RAW_CREDIT",
+            "WBD_H3305_RAW_RELAY",
+            "WBD_H3306_ANDROID_GAME_RESERVE",
+            "WBD_H3306_ANDROID_GAME_TCP_ADMISSION",
+            "WBD_H3306_GAME_RAW_SNDBUF_ADAPT",
+            "WBD_XDP_GAME_DOWNLOAD_DIAG",
+            "WBD_H3289_GAME_RX_BATCH",
+            "WBD_M0_RX_PACKET_STATS",
+            "WBD_H3288_SPARSE_ISOLATION",
+            "WBD_H3288_BULK_PRESSURE",
+            "WBD_H3247_ECHO_READY",
+            "WBD_H3257_OFF_PARTIAL_REOBSERVE",
+            "WBD_H3221_SPARSE_UDP_ADMISSION",
+            "WBD_H3188_ELASTIC_RESERVE",
+            "WBD_M0_ACK_PROBE",
+            "WBD_H3227_UPLINK_WIRE_MBIT",
+            "WBD_H3220_UPLINK_WIRE_MBIT"
+          ]
+        }
+      }
+    },
+    {
+      "status": "VALID",
+      "full_quality": true,
+      "profile": "game2-fixed4",
+      "direction": "up",
+      "arm": "A",
+      "coord": [
+        {
+          "lanes": 2,
+          "enabled": 0,
+          "raw_short_reports": 0,
+          "raw_short_records": 0,
+          "raw_reserved_turns": 0
+        }
+      ],
+      "planner_starts": [
+        {
+          "mode": "Game",
+          "profile": "Maximum",
+          "enabled": 0
+        }
+      ],
+      "grade": 6,
+      "stress": "clean",
+      "configured_fec": "fixed6",
+      "actual_fec": {
+        "android": "V4_PUBLIC_GAME_FEC_APPLIED role=client lanes=2 mode=fixed profile=6",
+        "linux": "V4_PUBLIC_GAME_FEC_APPLIED role=server lanes=2 mode=fixed profile=6",
+        "android_data": {
+          "source_offered": 278565,
+          "parity_copied": 345267,
+          "recovered_candidate": 9310
+        },
+        "linux_data": {
+          "source_offered": 135937,
+          "parity_copied": 171962,
+          "recovered_candidate": 2314
+        }
+      },
+      "stop": {
+        "android": {
+          "generations": [
+            "3"
+          ],
+          "joined_reader": true
+        },
+        "linux": {
+          "generations": [
+            "3"
+          ],
+          "joined_reader": true
+        },
+        "owned_tuns_removed": true
+      },
+      "tcp_mbps": 62.3469296,
+      "tcp_exact": true,
+      "tcp_bytes": 311734648,
+      "tcp_total": 312639488,
+      "positive_bins": 40,
+      "first20_mbps": 63.7461776,
+      "last20_mbps": 60.9476816,
+      "client_fec": {
+        "total": {
+          "planned": 353025,
+          "generated": 352122,
+          "offered": 352122,
+          "copied": 345267,
+          "sent": 345267,
+          "source_offered": 278565,
+          "expired_flights": 144,
+          "failed": 0,
+          "source_arena_refused": 0,
+          "source_owner_refused": 0,
+          "source_submit_refused": 0,
+          "stop_open_bytes": 0,
+          "stop_charged_bytes": 0,
+          "stop_queued_jobs": 0,
+          "stop_outstanding_jobs": 0,
+          "stop_flight_jobs": 0,
+          "final_charged_bytes": 0,
+          "final_outstanding_jobs": 0,
+          "copy_pct": 97.80242192479287,
+          "gen_pct": 99.74421074994689
+        },
+        "rows": [
+          {
+            "role": "client",
+            "group": 12884920141,
+            "lanes": 2,
+            "planned": 353025,
+            "generated": 352122,
+            "offered": 352122,
+            "copied": 345267,
+            "sent": 345267,
+            "source_offered": 278565,
+            "expired_flights": 144,
+            "failed": 0,
+            "source_arena_refused": 0,
+            "source_owner_refused": 0,
+            "source_submit_refused": 0,
+            "stop_open_bytes": 0,
+            "stop_charged_bytes": 0,
+            "stop_queued_jobs": 0,
+            "stop_outstanding_jobs": 0,
+            "stop_flight_jobs": 0,
+            "final_charged_bytes": 0,
+            "final_outstanding_jobs": 0
+          }
+        ],
+        "classes": [
+          {
+            "role": "client",
+            "group": 12884920141,
+            "lanes": 2,
+            "class": "Small",
+            "accepted": 12270,
+            "source_not_ready": 0,
+            "closed": 7687,
+            "full": 0,
+            "partial": 7687,
+            "k_hist": [
+              0,
+              3342,
+              4146,
+              191,
+              0,
+              2,
+              2,
+              0,
+              2,
+              0,
+              0,
+              0,
+              1,
+              1,
+              0,
+              0,
+              0
+            ],
+            "r_planned": 19968,
+            "r_sent": 18687,
+            "expired_jobs": 5,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 2,
+            "age_max_ns": 19949627
+          },
+          {
+            "role": "client",
+            "group": 12884920141,
+            "lanes": 2,
+            "class": "Medium",
+            "accepted": 3,
+            "source_not_ready": 0,
+            "closed": 3,
+            "full": 0,
+            "partial": 3,
+            "k_hist": [
+              0,
+              3,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "r_planned": 6,
+            "r_sent": 6,
+            "expired_jobs": 0,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 0,
+            "age_max_ns": 8832015
+          },
+          {
+            "role": "client",
+            "group": 12884920141,
+            "lanes": 2,
+            "class": "Mtu",
+            "accepted": 266292,
+            "source_not_ready": 0,
+            "closed": 16807,
+            "full": 16296,
+            "partial": 511,
+            "k_hist": [
+              0,
+              24,
+              2,
+              5,
+              11,
+              12,
+              16,
+              14,
+              55,
+              30,
+              37,
+              22,
+              60,
+              53,
+              66,
+              104,
+              16296
+            ],
+            "r_planned": 333051,
+            "r_sent": 326574,
+            "expired_jobs": 2,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 142,
+            "age_max_ns": 9097705
+          }
+        ],
+        "old_rx": [
+          {
+            "role": "client",
+            "lanes": 2,
+            "source_offered": 278565,
+            "parity_offered": 352122,
+            "parity_copied": 345267,
+            "systematic_candidate": 126215,
+            "recovered_candidate": 9310,
+            "expired": 144,
+            "failed": 4184,
+            "rplanned": 353025,
+            "rsent": 345267,
+            "retained_bytes": 0,
+            "fec_rx_invalid": 1646,
+            "fec_rx_conflict": 2538,
+            "fec_rx_capacity": 0,
+            "fec_rx_codec": 0,
+            "fec_rx_state": 0,
+            "fec_rx_frame": 0
+          }
+        ]
+      },
+      "server_fec": {
+        "total": {
+          "planned": 171962,
+          "generated": 171962,
+          "offered": 171962,
+          "copied": 171962,
+          "sent": 171962,
+          "source_offered": 135937,
+          "expired_flights": 0,
+          "failed": 0,
+          "source_arena_refused": 0,
+          "source_owner_refused": 0,
+          "source_submit_refused": 0,
+          "stop_open_bytes": 0,
+          "stop_charged_bytes": 0,
+          "stop_queued_jobs": 0,
+          "stop_outstanding_jobs": 0,
+          "stop_flight_jobs": 0,
+          "final_charged_bytes": 0,
+          "final_outstanding_jobs": 0,
+          "copy_pct": 100,
+          "gen_pct": 100
+        },
+        "rows": [
+          {
+            "role": "server",
+            "group": 12884920141,
+            "lanes": 2,
+            "planned": 171962,
+            "generated": 171962,
+            "offered": 171962,
+            "copied": 171962,
+            "sent": 171962,
+            "source_offered": 135937,
+            "expired_flights": 0,
+            "failed": 0,
+            "source_arena_refused": 0,
+            "source_owner_refused": 0,
+            "source_submit_refused": 0,
+            "stop_open_bytes": 0,
+            "stop_charged_bytes": 0,
+            "stop_queued_jobs": 0,
+            "stop_outstanding_jobs": 0,
+            "stop_flight_jobs": 0,
+            "final_charged_bytes": 0,
+            "final_outstanding_jobs": 0
+          }
+        ],
+        "classes": [
+          {
+            "role": "server",
+            "group": 12884920141,
+            "lanes": 2,
+            "class": "Small",
+            "accepted": 135817,
+            "source_not_ready": 0,
+            "closed": 9861,
+            "full": 4543,
+            "partial": 5318,
+            "k_hist": [
+              0,
+              39,
+              18,
+              36,
+              43,
+              58,
+              70,
+              94,
+              160,
+              285,
+              473,
+              701,
+              829,
+              819,
+              870,
+              823,
+              4543
+            ],
+            "r_planned": 171801,
+            "r_sent": 171801,
+            "expired_jobs": 0,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 0,
+            "age_max_ns": 13485279
+          },
+          {
+            "role": "server",
+            "group": 12884920141,
+            "lanes": 2,
+            "class": "Medium",
+            "accepted": 1,
+            "source_not_ready": 0,
+            "closed": 1,
+            "full": 0,
+            "partial": 1,
+            "k_hist": [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "r_planned": 2,
+            "r_sent": 2,
+            "expired_jobs": 0,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 0,
+            "age_max_ns": 3081380
+          },
+          {
+            "role": "server",
+            "group": 12884920141,
+            "lanes": 2,
+            "class": "Mtu",
+            "accepted": 119,
+            "source_not_ready": 0,
+            "closed": 20,
+            "full": 4,
+            "partial": 16,
+            "k_hist": [
+              0,
+              6,
+              3,
+              1,
+              0,
+              4,
+              0,
+              0,
+              0,
+              0,
+              2,
+              0,
+              0,
+              0,
+              0,
+              0,
+              4
+            ],
+            "r_planned": 159,
+            "r_sent": 159,
+            "expired_jobs": 0,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 0,
+            "age_max_ns": 5571846
+          }
+        ],
+        "old_rx": [
+          {
+            "role": "server",
+            "lanes": 2,
+            "source_offered": 135937,
+            "parity_offered": 171962,
+            "parity_copied": 171962,
+            "systematic_candidate": 273813,
+            "recovered_candidate": 2314,
+            "expired": 0,
+            "failed": 19,
+            "rplanned": 171962,
+            "rsent": 171962,
+            "retained_bytes": 0,
+            "fec_rx_invalid": 0,
+            "fec_rx_conflict": 19,
+            "fec_rx_capacity": 0,
+            "fec_rx_codec": 0,
+            "fec_rx_state": 0,
+            "fec_rx_frame": 0
+          }
+        ]
+      },
+      "peer_parity_scope": "Normal authenticated PN accepted counts where exposed; Game unique logical repair receipt NA; old source/recovered candidates are not unique parity",
+      "cpu": {
+        "host_cores": {
+          "cpu0": {
+            "n": 24,
+            "mean": 39.326057148803805,
+            "max": 100,
+            "ge95": 1
+          },
+          "cpu1": {
+            "n": 24,
+            "mean": 80.37677417668058,
+            "max": 100,
+            "ge95": 11
+          },
+          "cpu2": {
+            "n": 24,
+            "mean": 82.89012635459119,
+            "max": 100,
+            "ge95": 15
+          },
+          "cpu3": {
+            "n": 24,
+            "mean": 78.57037544422597,
+            "max": 100,
+            "ge95": 5
+          }
+        },
+        "guest_cores": {
+          "cpu0": {
+            "n": 24,
+            "mean": 83.91812527391532,
+            "max": 100,
+            "ge95": 15
+          },
+          "cpu1": {
+            "n": 24,
+            "mean": 83.45495060033056,
+            "max": 100,
+            "ge95": 15
+          }
+        }
+      },
+      "cpu_window": {
+        "elapsed": 47.306281677,
+        "server_ticks": 1303,
+        "client_ticks": 3286,
+        "host_hz": 100,
+        "android_hz": "typically100; raw ticks retained"
+      },
+      "resource_units": {
+        "cpu_seconds": {
+          "client": 32.86,
+          "server": 13.03
+        },
+        "business_cpu_s_gib": {
+          "client": 113.18330048650864,
+          "server": 44.880657496628345
+        },
+        "observed_outer_cpu_s_gib": {
+          "client": 20.1732712034096,
+          "server": 7.999322087048906
+        },
+        "observed_outer_cpu_s_mpacket": {
+          "client": 17.31047114930255,
+          "server": 6.864133873262697
+        },
+        "outer_scope": "exact TCP443 tuple tc egress bytes and packets after impairment; not source accepted raw TX; generation lifetime and CPU scope approximate; not L3 exact driver bytes",
+        "interface_aggregate_cpu_s_gib": {
+          "client": 20.140522143968152,
+          "server": 6.717198714148715
+        },
+        "interface_aggregate_cpu_s_mpacket": {
+          "client": 18.236609744321175,
+          "server": 5.975778605428465
+        },
+        "interface_scope": "actual physical guest network and server WAN interface aggregate, includes other traffic and tail; no TUN; CPU sampling window approximate"
+      },
+      "outer": {
+        "m0droidtap0": {
+          "packets": 661216,
+          "bytes": 134747766,
+          "drops": 0
+        },
+        "m0droids0": {
+          "packets": 1237057,
+          "bytes": 1614257439,
+          "drops": 0
+        }
+      },
+      "interface_aggregate": {
+        "client": {
+          "iface": "wlan0",
+          "rx_bytes": 114415776,
+          "rx_packets": 564058,
+          "tx_bytes": 1637433361,
+          "tx_packets": 1237812
+        },
+        "server": {
+          "iface": "wan0",
+          "rx_bytes": 1623142621,
+          "rx_packets": 1361866,
+          "tx_bytes": 459698242,
+          "tx_packets": 818603
+        }
+      },
+      "wire_receipts": {
+        "client": [
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=524288 kernel_capped=true scope=OWNED_PACKET_RX_SOCKET_L3",
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=524288 kernel_capped=true scope=OWNED_PACKET_RX_SOCKET_L3",
+          "2026/12/29 07:29:30 V4_PUBLIC_GAME_OUTER role=client lanes=2 repair_enabled=0 outer_data_retransmitted=0 blocked_duplicate=0 first_lane_copied=1231207 first_record_wire_bytes=1597704456 copy_record_wire_bytes=0 parity_separate=1",
+          "WBD_GAME_FEC_PIPELINE_STOP depth=2 lanes=2 peak_flights=2 source_offered=278565 repair_copied=345267 pressure_turns=1854 pressure_reserved_sources=3172"
+        ],
+        "server": [
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=8388608 kernel_capped=false scope=OWNED_PACKET_RX_SOCKET_L3",
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=8388608 kernel_capped=false scope=OWNED_PACKET_RX_SOCKET_L3",
+          "2026/12/29 07:28:39 V4_PUBLIC_GAME_OUTER role=server lanes=2 repair_enabled=1 outer_data_retransmitted=0 blocked_duplicate=0 first_lane_copied=0 first_record_wire_bytes=0 copy_record_wire_bytes=0 parity_separate=1",
+          "WBD_GAME_FEC_LINUX_NORMAL_OUTER_STOP copied_appearance=38797 first_record_wire_bytes=118411934 copy_record_wire_bytes=7568502 original_pn_seq_only=1 no_fec_credit=1 peer_ack_after_aead=1",
+          "WBD_GAME_FEC_PIPELINE_STOP depth=2 lanes=2 peak_flights=2 source_offered=135937 repair_copied=171962 pressure_turns=0 pressure_reserved_sources=0"
+        ]
+      },
+      "logical_retry": {
+        "client": {
+          "bytes_sent": 315654399,
+          "bytes_retrans": 2949336,
+          "total_retrans": 2466,
+          "timeouts": 18,
+          "recoveries": 218,
+          "dsack_dups": 572,
+          "first_bytes": 312705063,
+          "logical_retry_pct": 0.9431686112482291
+        },
+        "server": {
+          "bytes_sent": 134693,
+          "bytes_retrans": 3588,
+          "total_retrans": 3,
+          "timeouts": 0,
+          "recoveries": 1,
+          "dsack_dups": 0,
+          "first_bytes": 131105,
+          "logical_retry_pct": 2.736737729300942
+        }
+      },
+      "delayed_pair_readback": {
+        "client": [
+          {
+            "carrier": "game2",
+            "role": "client",
+            "enabled": 1,
+            "generation": "2026/12/29"
+          }
+        ],
+        "server": [
+          {
+            "carrier": "game2",
+            "role": "server",
+            "enabled": 1,
+            "generation": 3
+          }
+        ]
+      },
+      "raw_profile_field": 2180469,
+      "job_id": 162327835752,
+      "artifact": {
+        "id": 18123748588,
+        "name": "h3329-android-game2-f6-up",
+        "size_in_bytes": 174769,
+        "url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18123748588",
+        "archive_download_url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18123748588/zip",
+        "expired": false,
+        "created_at": "2026-12-29T07:30:00Z",
+        "expires_at": "2027-01-12T07:30:00Z",
+        "updated_at": "2026-12-29T07:30:00Z",
+        "digest": "sha256:7b69e8365c60c6a02938cfaa01aa455c04ed6b08658845eeae498b9568c4db12",
+        "workflow_run": {
+          "id": 52472668819,
+          "repository_id": 1417485603,
+          "head_repository_id": 1417485603,
+          "head_branch": "experiment/m0-h3317-linux-fec-audit",
+          "head_sha": "f5acbb4dc179c846b45e5c18fc8375f946fe7c14"
+        }
+      },
+      "verified_artifact_detail": {
+        "d": "game2-fixed4-up-A",
+        "arm": "A",
+        "status": "VALID",
+        "voice": {
+          "sent": 4000,
+          "received": 3806,
+          "loss_pct": 4.85,
+          "echo_rtt_ms": {
+            "50": 6.038119,
+            "95": 9.359112,
+            "99": 14.405003
+          },
+          "offer_qualified": true
+        },
+        "bulk": {
+          "sent": 8000,
+          "received": 7618,
+          "loss_pct": 4.775,
+          "offer_qualified": true
+        },
+        "ping": {
+          "sent": 40,
+          "received": 39,
+          "p99": 31.4
+        },
+        "raw": {
+          "partial_samples": 64,
+          "eagain_samples": 13
+        },
+        "markers": {
+          "H3319_FEC_ROW_PLANNER_STOP": [
+            "H3319_FEC_ROW_PLANNER_STOP mode=game2 generation=3 role=client fifth_planned=0 fifth_attempted=0 fifth_nonempty=0 fifth_math_rows=0 fifth_flush_copied_delta=0"
+          ],
+          "H3319_GAME_SOURCE_DEBT_STOP": [
+            "H3319_GAME_SOURCE_DEBT_STOP mode=game2 generation=3 role=client capped_turns=0 deferred_turns=0 unspent_generated_seats=0"
+          ],
+          "H3319_GAME_REPAIR_ADAPT_STOP": [],
+          "H3329_ANDROID_ROW_COORD_STOP": [
+            "H3329_ANDROID_ROW_COORD_STOP lanes=2 enabled=0 raw_short_reports=0 raw_short_records=0 raw_reserved_turns=0"
+          ],
+          "M0_GAME_M4_TX_REJECT_BREAKDOWN": [
+            "M0_GAME_M4_TX_REJECT_BREAKDOWN offer=0 slab=0 record=0 policy=0 raw=30173 raw_backpressure=24404 raw_route=0 raw_mtu=0 total_rejected=54092"
+          ],
+          "WBD_M0_TCP_M4_CLOCK": [
+            "WBD_M0_TCP_M4_CLOCK carrier=game copied=260003 not_proven_copied=3929 no_same_turn_m4=0"
+          ],
+          "H3285_RAW_STALL_DETECTED": [],
+          "H3286_GAME_RAW_STALL_RECOVERY_STOP": [
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=3 role=client lane=1 attempts=0 reopened=0",
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=3 role=client lane=2 attempts=0 reopened=0"
+          ],
+          "H3305_RAW_SNDBUF_ADAPT_RESULT": []
+        },
+        "server_m4": [
+          "WBD_M0_TCP_M4_CLOCK carrier=game copied=119 not_proven_copied=0 no_same_turn_m4=0"
+        ],
+        "tcp_exact": true,
+        "actual_selector": {
+          "arm": "A",
+          "client_pid": "2975",
+          "client": {
+            "WBD_H3329_ANDROID_ROW_COORD": "0"
+          },
+          "server_launch": {},
+          "server_pid": 5352,
+          "server_actual": {},
+          "keys": [
+            "WBD_H3329_ANDROID_ROW_COORD",
+            "WBD_H3313_FEC_MTU_GROUP_FILL",
+            "WBD_H3299_DELAYED_MIDDLE_RETRANS",
+            "WBD_H3307_DOWNLINK_PAIR",
+            "WBD_H3305_RAW_SNDBUF",
+            "WBD_H3305_RAW_SNDBUF_ADAPT",
+            "WBD_H3305_RAW_CREDIT",
+            "WBD_H3305_RAW_RELAY",
+            "WBD_H3306_ANDROID_GAME_RESERVE",
+            "WBD_H3306_ANDROID_GAME_TCP_ADMISSION",
+            "WBD_H3306_GAME_RAW_SNDBUF_ADAPT",
+            "WBD_XDP_GAME_DOWNLOAD_DIAG",
+            "WBD_H3289_GAME_RX_BATCH",
+            "WBD_M0_RX_PACKET_STATS",
+            "WBD_H3288_SPARSE_ISOLATION",
+            "WBD_H3288_BULK_PRESSURE",
+            "WBD_H3247_ECHO_READY",
+            "WBD_H3257_OFF_PARTIAL_REOBSERVE",
+            "WBD_H3221_SPARSE_UDP_ADMISSION",
+            "WBD_H3188_ELASTIC_RESERVE",
+            "WBD_M0_ACK_PROBE",
+            "WBD_H3227_UPLINK_WIRE_MBIT",
+            "WBD_H3220_UPLINK_WIRE_MBIT"
+          ]
+        },
+        "cap": null
+      },
+      "quality": {
+        "voice": {
+          "sent": 4000,
+          "received": 3806,
+          "loss_pct": 4.85,
+          "echo_rtt_ms": {
+            "50": 6.038119,
+            "95": 9.359112,
+            "99": 14.405003
+          },
+          "offer_qualified": true
+        },
+        "bulk": {
+          "sent": 8000,
+          "received": 7618,
+          "loss_pct": 4.775,
+          "offer_qualified": true
+        },
+        "ping": {
+          "sent": 40,
+          "received": 39,
+          "p99": 31.4
+        },
+        "raw": {
+          "partial_samples": 64,
+          "eagain_samples": 13
+        },
+        "markers": {
+          "H3319_FEC_ROW_PLANNER_STOP": [
+            "H3319_FEC_ROW_PLANNER_STOP mode=game2 generation=3 role=client fifth_planned=0 fifth_attempted=0 fifth_nonempty=0 fifth_math_rows=0 fifth_flush_copied_delta=0"
+          ],
+          "H3319_GAME_SOURCE_DEBT_STOP": [
+            "H3319_GAME_SOURCE_DEBT_STOP mode=game2 generation=3 role=client capped_turns=0 deferred_turns=0 unspent_generated_seats=0"
+          ],
+          "H3319_GAME_REPAIR_ADAPT_STOP": [],
+          "H3329_ANDROID_ROW_COORD_STOP": [
+            "H3329_ANDROID_ROW_COORD_STOP lanes=2 enabled=0 raw_short_reports=0 raw_short_records=0 raw_reserved_turns=0"
+          ],
+          "M0_GAME_M4_TX_REJECT_BREAKDOWN": [
+            "M0_GAME_M4_TX_REJECT_BREAKDOWN offer=0 slab=0 record=0 policy=0 raw=30173 raw_backpressure=24404 raw_route=0 raw_mtu=0 total_rejected=54092"
+          ],
+          "WBD_M0_TCP_M4_CLOCK": [
+            "WBD_M0_TCP_M4_CLOCK carrier=game copied=260003 not_proven_copied=3929 no_same_turn_m4=0"
+          ],
+          "H3285_RAW_STALL_DETECTED": [],
+          "H3286_GAME_RAW_STALL_RECOVERY_STOP": [
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=3 role=client lane=1 attempts=0 reopened=0",
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=3 role=client lane=2 attempts=0 reopened=0"
+          ],
+          "H3305_RAW_SNDBUF_ADAPT_RESULT": []
+        },
+        "server_m4": [
+          "WBD_M0_TCP_M4_CLOCK carrier=game copied=119 not_proven_copied=0 no_same_turn_m4=0"
+        ],
+        "actual_selector": {
+          "arm": "A",
+          "client_pid": "2975",
+          "client": {
+            "WBD_H3329_ANDROID_ROW_COORD": "0"
+          },
+          "server_launch": {},
+          "server_pid": 5352,
+          "server_actual": {},
+          "keys": [
+            "WBD_H3329_ANDROID_ROW_COORD",
+            "WBD_H3313_FEC_MTU_GROUP_FILL",
+            "WBD_H3299_DELAYED_MIDDLE_RETRANS",
+            "WBD_H3307_DOWNLINK_PAIR",
+            "WBD_H3305_RAW_SNDBUF",
+            "WBD_H3305_RAW_SNDBUF_ADAPT",
+            "WBD_H3305_RAW_CREDIT",
+            "WBD_H3305_RAW_RELAY",
+            "WBD_H3306_ANDROID_GAME_RESERVE",
+            "WBD_H3306_ANDROID_GAME_TCP_ADMISSION",
+            "WBD_H3306_GAME_RAW_SNDBUF_ADAPT",
+            "WBD_XDP_GAME_DOWNLOAD_DIAG",
+            "WBD_H3289_GAME_RX_BATCH",
+            "WBD_M0_RX_PACKET_STATS",
+            "WBD_H3288_SPARSE_ISOLATION",
+            "WBD_H3288_BULK_PRESSURE",
+            "WBD_H3247_ECHO_READY",
+            "WBD_H3257_OFF_PARTIAL_REOBSERVE",
+            "WBD_H3221_SPARSE_UDP_ADMISSION",
+            "WBD_H3188_ELASTIC_RESERVE",
+            "WBD_M0_ACK_PROBE",
+            "WBD_H3227_UPLINK_WIRE_MBIT",
+            "WBD_H3220_UPLINK_WIRE_MBIT"
+          ]
+        }
+      }
+    },
+    {
+      "status": "SKIPPED_CAP",
+      "profile": "game2-fixed4",
+      "direction": "up",
+      "arm": "A-cap",
+      "raw_profile_field": "game2-fixed4",
+      "job_id": 162327835752,
+      "artifact": {
+        "id": 18123748588,
+        "name": "h3329-android-game2-f6-up",
+        "size_in_bytes": 174769,
+        "url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18123748588",
+        "archive_download_url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18123748588/zip",
+        "expired": false,
+        "created_at": "2026-12-29T07:30:00Z",
+        "expires_at": "2027-01-12T07:30:00Z",
+        "updated_at": "2026-12-29T07:30:00Z",
+        "digest": "sha256:7b69e8365c60c6a02938cfaa01aa455c04ed6b08658845eeae498b9568c4db12",
+        "workflow_run": {
+          "id": 52472668819,
+          "repository_id": 1417485603,
+          "head_repository_id": 1417485603,
+          "head_branch": "experiment/m0-h3317-linux-fec-audit",
+          "head_sha": "f5acbb4dc179c846b45e5c18fc8375f946fe7c14"
+        }
+      },
+      "verified_artifact_detail": {
+        "status": "SKIPPED_CAP",
+        "arm": "A-cap",
+        "cap": {
+          "status": "UNAVAILABLE",
+          "pid": 3328,
+          "requested_quota_us": 2000,
+          "requested_period_us": 4000,
+          "samples": [],
+          "errors": [
+            "RuntimeError(\"adb exited 1:  sh: can't create /sys/fs/cgroup/system/uid_0/pid_1607/wbd-h3329-3328/cpu.max: Permission denied\\n\")",
+            "RuntimeError(\"adb exited 1:  sh: can't create /dev/cpuctl/wbd-h3329-3328/cpu.cfs_period_us: Permission denied\\n\")"
+          ]
+        }
+      },
+      "cap": {
+        "status": "UNAVAILABLE",
+        "pid": 3328,
+        "requested_quota_us": 2000,
+        "requested_period_us": 4000,
+        "samples": [],
+        "errors": [
+          "RuntimeError(\"adb exited 1:  sh: can't create /sys/fs/cgroup/system/uid_0/pid_1607/wbd-h3329-3328/cpu.max: Permission denied\\n\")",
+          "RuntimeError(\"adb exited 1:  sh: can't create /dev/cpuctl/wbd-h3329-3328/cpu.cfs_period_us: Permission denied\\n\")"
+        ]
+      }
+    },
+    {
+      "status": "SKIPPED_CAP",
+      "profile": "game2-fixed4",
+      "direction": "up",
+      "arm": "C-cap",
+      "raw_profile_field": "game2-fixed4",
+      "job_id": 162327835752,
+      "artifact": {
+        "id": 18123748588,
+        "name": "h3329-android-game2-f6-up",
+        "size_in_bytes": 174769,
+        "url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18123748588",
+        "archive_download_url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18123748588/zip",
+        "expired": false,
+        "created_at": "2026-12-29T07:30:00Z",
+        "expires_at": "2027-01-12T07:30:00Z",
+        "updated_at": "2026-12-29T07:30:00Z",
+        "digest": "sha256:7b69e8365c60c6a02938cfaa01aa455c04ed6b08658845eeae498b9568c4db12",
+        "workflow_run": {
+          "id": 52472668819,
+          "repository_id": 1417485603,
+          "head_repository_id": 1417485603,
+          "head_branch": "experiment/m0-h3317-linux-fec-audit",
+          "head_sha": "f5acbb4dc179c846b45e5c18fc8375f946fe7c14"
+        }
+      },
+      "verified_artifact_detail": {
+        "status": "SKIPPED_CAP",
+        "arm": "C-cap",
+        "cap": {
+          "status": "UNAVAILABLE",
+          "pid": 3544,
+          "requested_quota_us": 2000,
+          "requested_period_us": 4000,
+          "samples": [],
+          "errors": [
+            "RuntimeError(\"adb exited 1:  sh: can't create /sys/fs/cgroup/system/uid_0/pid_1607/wbd-h3329-3544/cpu.max: Permission denied\\n\")",
+            "RuntimeError(\"adb exited 1:  sh: can't create /dev/cpuctl/wbd-h3329-3544/cpu.cfs_period_us: Permission denied\\n\")"
+          ]
+        }
+      },
+      "cap": {
+        "status": "UNAVAILABLE",
+        "pid": 3544,
+        "requested_quota_us": 2000,
+        "requested_period_us": 4000,
+        "samples": [],
+        "errors": [
+          "RuntimeError(\"adb exited 1:  sh: can't create /sys/fs/cgroup/system/uid_0/pid_1607/wbd-h3329-3544/cpu.max: Permission denied\\n\")",
+          "RuntimeError(\"adb exited 1:  sh: can't create /dev/cpuctl/wbd-h3329-3544/cpu.cfs_period_us: Permission denied\\n\")"
+        ]
+      }
+    },
+    {
+      "status": "VALID",
+      "full_quality": true,
+      "profile": "game4-fixed4",
+      "direction": "up",
+      "arm": "A",
+      "coord": [
+        {
+          "lanes": 4,
+          "enabled": 0,
+          "raw_short_reports": 0,
+          "raw_short_records": 0,
+          "raw_reserved_turns": 0
+        }
+      ],
+      "planner_starts": [
+        {
+          "mode": "Game",
+          "profile": "Maximum",
+          "enabled": 0
+        }
+      ],
+      "grade": 6,
+      "stress": "clean",
+      "configured_fec": "fixed6",
+      "actual_fec": {
+        "android": "V4_PUBLIC_GAME_FEC_APPLIED role=client lanes=4 mode=fixed profile=6",
+        "linux": "V4_PUBLIC_GAME_FEC_APPLIED role=server lanes=4 mode=fixed profile=6",
+        "android_data": {
+          "source_offered": 181169,
+          "parity_copied": 200454,
+          "recovered_candidate": 6885
+        },
+        "linux_data": {
+          "source_offered": 69112,
+          "parity_copied": 89573,
+          "recovered_candidate": 233
+        }
+      },
+      "stop": {
+        "android": {
+          "generations": [
+            "5"
+          ],
+          "joined_reader": true
+        },
+        "linux": {
+          "generations": [
+            "5"
+          ],
+          "joined_reader": true
+        },
+        "owned_tuns_removed": true
+      },
+      "tcp_mbps": 39.873611200000006,
+      "tcp_exact": true,
+      "tcp_bytes": 199368056,
+      "tcp_total": 201424896,
+      "positive_bins": 40,
+      "first20_mbps": 40.0481552,
+      "last20_mbps": 39.6990672,
+      "client_fec": {
+        "total": {
+          "planned": 231086,
+          "generated": 200482,
+          "offered": 200482,
+          "copied": 200454,
+          "sent": 200454,
+          "source_offered": 181169,
+          "expired_flights": 4646,
+          "failed": 0,
+          "source_arena_refused": 0,
+          "source_owner_refused": 0,
+          "source_submit_refused": 0,
+          "stop_open_bytes": 0,
+          "stop_charged_bytes": 0,
+          "stop_queued_jobs": 0,
+          "stop_outstanding_jobs": 0,
+          "stop_flight_jobs": 0,
+          "final_charged_bytes": 0,
+          "final_outstanding_jobs": 0,
+          "copy_pct": 86.74432895112642,
+          "gen_pct": 86.75644565226798
+        },
+        "rows": [
+          {
+            "role": "client",
+            "group": 21474854733,
+            "lanes": 4,
+            "planned": 231086,
+            "generated": 200482,
+            "offered": 200482,
+            "copied": 200454,
+            "sent": 200454,
+            "source_offered": 181169,
+            "expired_flights": 4646,
+            "failed": 0,
+            "source_arena_refused": 0,
+            "source_owner_refused": 0,
+            "source_submit_refused": 0,
+            "stop_open_bytes": 0,
+            "stop_charged_bytes": 0,
+            "stop_queued_jobs": 0,
+            "stop_outstanding_jobs": 0,
+            "stop_flight_jobs": 0,
+            "final_charged_bytes": 0,
+            "final_outstanding_jobs": 0
+          }
+        ],
+        "classes": [
+          {
+            "role": "client",
+            "group": 21474854733,
+            "lanes": 4,
+            "class": "Small",
+            "accepted": 12295,
+            "source_not_ready": 0,
+            "closed": 6870,
+            "full": 0,
+            "partial": 6870,
+            "k_hist": [
+              0,
+              2194,
+              3983,
+              675,
+              8,
+              1,
+              4,
+              1,
+              0,
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "r_planned": 19179,
+            "r_sent": 18655,
+            "expired_jobs": 168,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 11,
+            "age_max_ns": 26153531
+          },
+          {
+            "role": "client",
+            "group": 21474854733,
+            "lanes": 4,
+            "class": "Medium",
+            "accepted": 1,
+            "source_not_ready": 0,
+            "closed": 1,
+            "full": 0,
+            "partial": 1,
+            "k_hist": [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "r_planned": 2,
+            "r_sent": 2,
+            "expired_jobs": 0,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 0,
+            "age_max_ns": 4919220
+          },
+          {
+            "role": "client",
+            "group": 21474854733,
+            "lanes": 4,
+            "class": "Mtu",
+            "accepted": 168873,
+            "source_not_ready": 0,
+            "closed": 11086,
+            "full": 8974,
+            "partial": 2112,
+            "k_hist": [
+              0,
+              9,
+              12,
+              25,
+              40,
+              46,
+              54,
+              51,
+              81,
+              114,
+              117,
+              139,
+              220,
+              311,
+              341,
+              552,
+              8974
+            ],
+            "r_planned": 211905,
+            "r_sent": 181797,
+            "expired_jobs": 4,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 4635,
+            "age_max_ns": 12037441
+          }
+        ],
+        "old_rx": [
+          {
+            "role": "client",
+            "lanes": 4,
+            "source_offered": 181169,
+            "parity_offered": 200482,
+            "parity_copied": 200454,
+            "systematic_candidate": 62227,
+            "recovered_candidate": 6885,
+            "expired": 4646,
+            "failed": 14831,
+            "rplanned": 231086,
+            "rsent": 200454,
+            "retained_bytes": 0,
+            "fec_rx_invalid": 1032,
+            "fec_rx_conflict": 13799,
+            "fec_rx_capacity": 0,
+            "fec_rx_codec": 0,
+            "fec_rx_state": 0,
+            "fec_rx_frame": 0
+          }
+        ]
+      },
+      "server_fec": {
+        "total": {
+          "planned": 89608,
+          "generated": 89573,
+          "offered": 89573,
+          "copied": 89573,
+          "sent": 89573,
+          "source_offered": 69112,
+          "expired_flights": 3,
+          "failed": 0,
+          "source_arena_refused": 0,
+          "source_owner_refused": 0,
+          "source_submit_refused": 0,
+          "stop_open_bytes": 0,
+          "stop_charged_bytes": 0,
+          "stop_queued_jobs": 0,
+          "stop_outstanding_jobs": 0,
+          "stop_flight_jobs": 0,
+          "final_charged_bytes": 0,
+          "final_outstanding_jobs": 0,
+          "copy_pct": 99.96094098741183,
+          "gen_pct": 99.96094098741183
+        },
+        "rows": [
+          {
+            "role": "server",
+            "group": 21474854733,
+            "lanes": 4,
+            "planned": 89608,
+            "generated": 89573,
+            "offered": 89573,
+            "copied": 89573,
+            "sent": 89573,
+            "source_offered": 69112,
+            "expired_flights": 3,
+            "failed": 0,
+            "source_arena_refused": 0,
+            "source_owner_refused": 0,
+            "source_submit_refused": 0,
+            "stop_open_bytes": 0,
+            "stop_charged_bytes": 0,
+            "stop_queued_jobs": 0,
+            "stop_outstanding_jobs": 0,
+            "stop_flight_jobs": 0,
+            "final_charged_bytes": 0,
+            "final_outstanding_jobs": 0
+          }
+        ],
+        "classes": [
+          {
+            "role": "server",
+            "group": 21474854733,
+            "lanes": 4,
+            "class": "Small",
+            "accepted": 68974,
+            "source_not_ready": 0,
+            "closed": 8843,
+            "full": 96,
+            "partial": 8747,
+            "k_hist": [
+              0,
+              44,
+              71,
+              152,
+              319,
+              685,
+              1371,
+              1693,
+              1540,
+              1101,
+              724,
+              473,
+              285,
+              166,
+              77,
+              46,
+              96
+            ],
+            "r_planned": 89427,
+            "r_sent": 89392,
+            "expired_jobs": 2,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 3,
+            "age_max_ns": 18627732
+          },
+          {
+            "role": "server",
+            "group": 21474854733,
+            "lanes": 4,
+            "class": "Medium",
+            "accepted": 1,
+            "source_not_ready": 0,
+            "closed": 1,
+            "full": 0,
+            "partial": 1,
+            "k_hist": [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "r_planned": 2,
+            "r_sent": 2,
+            "expired_jobs": 0,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 0,
+            "age_max_ns": 3044773
+          },
+          {
+            "role": "server",
+            "group": 21474854733,
+            "lanes": 4,
+            "class": "Mtu",
+            "accepted": 137,
+            "source_not_ready": 0,
+            "closed": 21,
+            "full": 4,
+            "partial": 17,
+            "k_hist": [
+              0,
+              3,
+              2,
+              1,
+              2,
+              3,
+              4,
+              0,
+              2,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              4
+            ],
+            "r_planned": 179,
+            "r_sent": 179,
+            "expired_jobs": 0,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 0,
+            "age_max_ns": 4054977
+          }
+        ],
+        "old_rx": [
+          {
+            "role": "server",
+            "lanes": 4,
+            "source_offered": 69112,
+            "parity_offered": 89573,
+            "parity_copied": 89573,
+            "systematic_candidate": 180936,
+            "recovered_candidate": 233,
+            "expired": 3,
+            "failed": 660,
+            "rplanned": 89608,
+            "rsent": 89573,
+            "retained_bytes": 0,
+            "fec_rx_invalid": 0,
+            "fec_rx_conflict": 660,
+            "fec_rx_capacity": 0,
+            "fec_rx_codec": 0,
+            "fec_rx_state": 0,
+            "fec_rx_frame": 0
+          }
+        ]
+      },
+      "peer_parity_scope": "Normal authenticated PN accepted counts where exposed; Game unique logical repair receipt NA; old source/recovered candidates are not unique parity",
+      "cpu": {
+        "host_cores": {
+          "cpu0": {
+            "n": 24,
+            "mean": 46.29197220814718,
+            "max": 97.95918367346938,
+            "ge95": 1
+          },
+          "cpu1": {
+            "n": 24,
+            "mean": 85.2628368133844,
+            "max": 100,
+            "ge95": 13
+          },
+          "cpu2": {
+            "n": 24,
+            "mean": 87.85153115603428,
+            "max": 100,
+            "ge95": 18
+          },
+          "cpu3": {
+            "n": 24,
+            "mean": 79.43201547976373,
+            "max": 99.51923076923077,
+            "ge95": 5
+          }
+        },
+        "guest_cores": {
+          "cpu0": {
+            "n": 24,
+            "mean": 89.15214435422058,
+            "max": 100,
+            "ge95": 19
+          },
+          "cpu1": {
+            "n": 24,
+            "mean": 88.83347039881646,
+            "max": 100,
+            "ge95": 19
+          }
+        }
+      },
+      "cpu_window": {
+        "elapsed": 47.524809446,
+        "server_ticks": 1526,
+        "client_ticks": 3511,
+        "host_hz": 100,
+        "android_hz": "typically100; raw ticks retained"
+      },
+      "resource_units": {
+        "cpu_seconds": {
+          "client": 35.11,
+          "server": 15.26
+        },
+        "business_cpu_s_gib": {
+          "client": 189.0928576874923,
+          "server": 82.18618650843443
+        },
+        "observed_outer_cpu_s_gib": {
+          "client": 18.090213595440066,
+          "server": 7.862622029803913
+        },
+        "observed_outer_cpu_s_mpacket": {
+          "client": 15.741952145541545,
+          "server": 6.841987745399145
+        },
+        "outer_scope": "exact TCP443 tuple tc egress bytes and packets after impairment; not source accepted raw TX; generation lifetime and CPU scope approximate; not L3 exact driver bytes",
+        "interface_aggregate_cpu_s_gib": {
+          "client": 18.241354048370763,
+          "server": 7.122879868766623
+        },
+        "interface_aggregate_cpu_s_mpacket": {
+          "client": 17.424732698347157,
+          "server": 6.314578566019622
+        },
+        "interface_scope": "actual physical guest network and server WAN interface aggregate, includes other traffic and tail; no TUN; CPU sampling window approximate"
+      },
+      "outer": {
+        "m0droidtap0": {
+          "packets": 703178,
+          "bytes": 147868921,
+          "drops": 0
+        },
+        "m0droids0": {
+          "packets": 1527168,
+          "bytes": 1936079687,
+          "drops": 0
+        }
+      },
+      "interface_aggregate": {
+        "client": {
+          "iface": "wlan0",
+          "rx_bytes": 100266991,
+          "rx_packets": 485466,
+          "tx_bytes": 1966414865,
+          "tx_packets": 1529486
+        },
+        "server": {
+          "iface": "wan0",
+          "rx_bytes": 1942159957,
+          "rx_packets": 1608931,
+          "tx_bytes": 358215809,
+          "tx_packets": 807699
+        }
+      },
+      "wire_receipts": {
+        "client": [
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=524288 kernel_capped=true scope=OWNED_PACKET_RX_SOCKET_L3",
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=524288 kernel_capped=true scope=OWNED_PACKET_RX_SOCKET_L3",
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=524288 kernel_capped=true scope=OWNED_PACKET_RX_SOCKET_L3",
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=524288 kernel_capped=true scope=OWNED_PACKET_RX_SOCKET_L3",
+          "2026/12/29 07:28:41 V4_PUBLIC_GAME_OUTER role=client lanes=4 repair_enabled=0 outer_data_retransmitted=0 blocked_duplicate=0 first_lane_copied=1516267 first_record_wire_bytes=1917168290 copy_record_wire_bytes=0 parity_separate=1",
+          "WBD_GAME_FEC_PIPELINE_STOP depth=2 lanes=4 peak_flights=2 source_offered=181169 repair_copied=200454 pressure_turns=1609 pressure_reserved_sources=2522"
+        ],
+        "server": [
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=8388608 kernel_capped=false scope=OWNED_PACKET_RX_SOCKET_L3",
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=8388608 kernel_capped=false scope=OWNED_PACKET_RX_SOCKET_L3",
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=8388608 kernel_capped=false scope=OWNED_PACKET_RX_SOCKET_L3",
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=8388608 kernel_capped=false scope=OWNED_PACKET_RX_SOCKET_L3",
+          "2026/12/29 07:27:50 V4_PUBLIC_GAME_OUTER role=server lanes=4 repair_enabled=1 outer_data_retransmitted=0 blocked_duplicate=0 first_lane_copied=0 first_record_wire_bytes=0 copy_record_wire_bytes=0 parity_separate=1",
+          "WBD_GAME_FEC_LINUX_NORMAL_OUTER_STOP copied_appearance=54541 first_record_wire_bytes=128133728 copy_record_wire_bytes=10981226 original_pn_seq_only=1 no_fec_credit=1 peer_ack_after_aead=1",
+          "WBD_GAME_FEC_PIPELINE_STOP depth=2 lanes=4 peak_flights=2 source_offered=69112 repair_copied=89573 pressure_turns=0 pressure_reserved_sources=0"
+        ]
+      },
+      "logical_retry": {
+        "client": {
+          "bytes_sent": 201729671,
+          "bytes_retrans": 239200,
+          "total_retrans": 200,
+          "timeouts": 0,
+          "recoveries": 86,
+          "dsack_dups": 160,
+          "first_bytes": 201490471,
+          "logical_retry_pct": 0.1187152915037853
+        },
+        "server": {
+          "bytes_sent": 145457,
+          "bytes_retrans": 14352,
+          "total_retrans": 12,
+          "timeouts": 0,
+          "recoveries": 1,
+          "dsack_dups": 0,
+          "first_bytes": 131105,
+          "logical_retry_pct": 10.946950917203768
+        }
+      },
+      "delayed_pair_readback": {
+        "client": [
+          {
+            "carrier": "game2026/12/29",
+            "role": "client",
+            "phase": "NATIVE_LOOP",
+            "outcome": "ok",
+            "elapsed_ms": 78
+          }
+        ],
+        "server": [
+          {
+            "carrier": "game4",
+            "role": "server",
+            "enabled": 1,
+            "generation": 5
+          }
+        ]
+      },
+      "raw_profile_field": 2416630,
+      "job_id": 162327836360,
+      "artifact": {
+        "id": 18123938665,
+        "name": "h3329-android-game4-f6-up",
+        "size_in_bytes": 175092,
+        "url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18123938665",
+        "archive_download_url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18123938665/zip",
+        "expired": false,
+        "created_at": "2026-12-29T07:29:59Z",
+        "expires_at": "2027-01-12T07:29:58Z",
+        "updated_at": "2026-12-29T07:29:59Z",
+        "digest": "sha256:8a0e18dd240c37315f2a1155cf93ad6fcfa3f3c824051c99ae44263e77fffa66",
+        "workflow_run": {
+          "id": 52472668819,
+          "repository_id": 1417485603,
+          "head_repository_id": 1417485603,
+          "head_branch": "experiment/m0-h3317-linux-fec-audit",
+          "head_sha": "f5acbb4dc179c846b45e5c18fc8375f946fe7c14"
+        }
+      },
+      "verified_artifact_detail": {
+        "d": "game4-fixed4-up-A",
+        "arm": "A",
+        "status": "VALID",
+        "voice": {
+          "sent": 4000,
+          "received": 4000,
+          "loss_pct": 0,
+          "echo_rtt_ms": {
+            "50": 8.021235,
+            "95": 14.099403,
+            "99": 18.202932
+          },
+          "offer_qualified": true
+        },
+        "bulk": {
+          "sent": 8000,
+          "received": 7996,
+          "loss_pct": 0.05,
+          "offer_qualified": true
+        },
+        "ping": {
+          "sent": 40,
+          "received": 40,
+          "p99": 68.5
+        },
+        "raw": {
+          "partial_samples": 22,
+          "eagain_samples": 3
+        },
+        "markers": {
+          "H3319_FEC_ROW_PLANNER_STOP": [
+            "H3319_FEC_ROW_PLANNER_STOP mode=game4 generation=5 role=client fifth_planned=0 fifth_attempted=0 fifth_nonempty=0 fifth_math_rows=0 fifth_flush_copied_delta=0"
+          ],
+          "H3319_GAME_SOURCE_DEBT_STOP": [
+            "H3319_GAME_SOURCE_DEBT_STOP mode=game4 generation=5 role=client capped_turns=0 deferred_turns=0 unspent_generated_seats=0"
+          ],
+          "H3319_GAME_REPAIR_ADAPT_STOP": [],
+          "H3329_ANDROID_ROW_COORD_STOP": [
+            "H3329_ANDROID_ROW_COORD_STOP lanes=4 enabled=0 raw_short_reports=0 raw_short_records=0 raw_reserved_turns=0"
+          ],
+          "M0_GAME_M4_TX_REJECT_BREAKDOWN": [
+            "M0_GAME_M4_TX_REJECT_BREAKDOWN offer=0 slab=0 record=0 policy=0 raw=460 raw_backpressure=244 raw_route=0 raw_mtu=0 total_rejected=30523"
+          ],
+          "WBD_M0_TCP_M4_CLOCK": [
+            "WBD_M0_TCP_M4_CLOCK carrier=game copied=167935 not_proven_copied=77 no_same_turn_m4=664"
+          ],
+          "H3285_RAW_STALL_DETECTED": [],
+          "H3286_GAME_RAW_STALL_RECOVERY_STOP": [
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=5 role=client lane=1 attempts=0 reopened=0",
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=5 role=client lane=2 attempts=0 reopened=0",
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=5 role=client lane=3 attempts=0 reopened=0",
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=5 role=client lane=4 attempts=0 reopened=0"
+          ],
+          "H3305_RAW_SNDBUF_ADAPT_RESULT": []
+        },
+        "server_m4": [
+          "WBD_M0_TCP_M4_CLOCK carrier=game copied=128 not_proven_copied=0 no_same_turn_m4=0"
+        ],
+        "tcp_exact": true,
+        "actual_selector": {
+          "arm": "A",
+          "client_pid": "2545",
+          "client": {
+            "WBD_H3329_ANDROID_ROW_COORD": "0"
+          },
+          "server_launch": {},
+          "server_pid": 4919,
+          "server_actual": {},
+          "keys": [
+            "WBD_H3329_ANDROID_ROW_COORD",
+            "WBD_H3313_FEC_MTU_GROUP_FILL",
+            "WBD_H3299_DELAYED_MIDDLE_RETRANS",
+            "WBD_H3307_DOWNLINK_PAIR",
+            "WBD_H3305_RAW_SNDBUF",
+            "WBD_H3305_RAW_SNDBUF_ADAPT",
+            "WBD_H3305_RAW_CREDIT",
+            "WBD_H3305_RAW_RELAY",
+            "WBD_H3306_ANDROID_GAME_RESERVE",
+            "WBD_H3306_ANDROID_GAME_TCP_ADMISSION",
+            "WBD_H3306_GAME_RAW_SNDBUF_ADAPT",
+            "WBD_XDP_GAME_DOWNLOAD_DIAG",
+            "WBD_H3289_GAME_RX_BATCH",
+            "WBD_M0_RX_PACKET_STATS",
+            "WBD_H3288_SPARSE_ISOLATION",
+            "WBD_H3288_BULK_PRESSURE",
+            "WBD_H3247_ECHO_READY",
+            "WBD_H3257_OFF_PARTIAL_REOBSERVE",
+            "WBD_H3221_SPARSE_UDP_ADMISSION",
+            "WBD_H3188_ELASTIC_RESERVE",
+            "WBD_M0_ACK_PROBE",
+            "WBD_H3227_UPLINK_WIRE_MBIT",
+            "WBD_H3220_UPLINK_WIRE_MBIT"
+          ]
+        },
+        "cap": null
+      },
+      "quality": {
+        "voice": {
+          "sent": 4000,
+          "received": 4000,
+          "loss_pct": 0,
+          "echo_rtt_ms": {
+            "50": 8.021235,
+            "95": 14.099403,
+            "99": 18.202932
+          },
+          "offer_qualified": true
+        },
+        "bulk": {
+          "sent": 8000,
+          "received": 7996,
+          "loss_pct": 0.05,
+          "offer_qualified": true
+        },
+        "ping": {
+          "sent": 40,
+          "received": 40,
+          "p99": 68.5
+        },
+        "raw": {
+          "partial_samples": 22,
+          "eagain_samples": 3
+        },
+        "markers": {
+          "H3319_FEC_ROW_PLANNER_STOP": [
+            "H3319_FEC_ROW_PLANNER_STOP mode=game4 generation=5 role=client fifth_planned=0 fifth_attempted=0 fifth_nonempty=0 fifth_math_rows=0 fifth_flush_copied_delta=0"
+          ],
+          "H3319_GAME_SOURCE_DEBT_STOP": [
+            "H3319_GAME_SOURCE_DEBT_STOP mode=game4 generation=5 role=client capped_turns=0 deferred_turns=0 unspent_generated_seats=0"
+          ],
+          "H3319_GAME_REPAIR_ADAPT_STOP": [],
+          "H3329_ANDROID_ROW_COORD_STOP": [
+            "H3329_ANDROID_ROW_COORD_STOP lanes=4 enabled=0 raw_short_reports=0 raw_short_records=0 raw_reserved_turns=0"
+          ],
+          "M0_GAME_M4_TX_REJECT_BREAKDOWN": [
+            "M0_GAME_M4_TX_REJECT_BREAKDOWN offer=0 slab=0 record=0 policy=0 raw=460 raw_backpressure=244 raw_route=0 raw_mtu=0 total_rejected=30523"
+          ],
+          "WBD_M0_TCP_M4_CLOCK": [
+            "WBD_M0_TCP_M4_CLOCK carrier=game copied=167935 not_proven_copied=77 no_same_turn_m4=664"
+          ],
+          "H3285_RAW_STALL_DETECTED": [],
+          "H3286_GAME_RAW_STALL_RECOVERY_STOP": [
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=5 role=client lane=1 attempts=0 reopened=0",
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=5 role=client lane=2 attempts=0 reopened=0",
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=5 role=client lane=3 attempts=0 reopened=0",
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=5 role=client lane=4 attempts=0 reopened=0"
+          ],
+          "H3305_RAW_SNDBUF_ADAPT_RESULT": []
+        },
+        "server_m4": [
+          "WBD_M0_TCP_M4_CLOCK carrier=game copied=128 not_proven_copied=0 no_same_turn_m4=0"
+        ],
+        "actual_selector": {
+          "arm": "A",
+          "client_pid": "2545",
+          "client": {
+            "WBD_H3329_ANDROID_ROW_COORD": "0"
+          },
+          "server_launch": {},
+          "server_pid": 4919,
+          "server_actual": {},
+          "keys": [
+            "WBD_H3329_ANDROID_ROW_COORD",
+            "WBD_H3313_FEC_MTU_GROUP_FILL",
+            "WBD_H3299_DELAYED_MIDDLE_RETRANS",
+            "WBD_H3307_DOWNLINK_PAIR",
+            "WBD_H3305_RAW_SNDBUF",
+            "WBD_H3305_RAW_SNDBUF_ADAPT",
+            "WBD_H3305_RAW_CREDIT",
+            "WBD_H3305_RAW_RELAY",
+            "WBD_H3306_ANDROID_GAME_RESERVE",
+            "WBD_H3306_ANDROID_GAME_TCP_ADMISSION",
+            "WBD_H3306_GAME_RAW_SNDBUF_ADAPT",
+            "WBD_XDP_GAME_DOWNLOAD_DIAG",
+            "WBD_H3289_GAME_RX_BATCH",
+            "WBD_M0_RX_PACKET_STATS",
+            "WBD_H3288_SPARSE_ISOLATION",
+            "WBD_H3288_BULK_PRESSURE",
+            "WBD_H3247_ECHO_READY",
+            "WBD_H3257_OFF_PARTIAL_REOBSERVE",
+            "WBD_H3221_SPARSE_UDP_ADMISSION",
+            "WBD_H3188_ELASTIC_RESERVE",
+            "WBD_M0_ACK_PROBE",
+            "WBD_H3227_UPLINK_WIRE_MBIT",
+            "WBD_H3220_UPLINK_WIRE_MBIT"
+          ]
+        }
+      }
+    },
+    {
+      "status": "VALID",
+      "full_quality": true,
+      "profile": "game4-fixed4",
+      "direction": "up",
+      "arm": "C",
+      "coord": [
+        {
+          "lanes": 4,
+          "enabled": 1,
+          "raw_short_reports": 96,
+          "raw_short_records": 567,
+          "raw_reserved_turns": 35
+        }
+      ],
+      "planner_starts": [
+        {
+          "mode": "Game",
+          "profile": "Maximum",
+          "enabled": 1
+        }
+      ],
+      "grade": 6,
+      "stress": "clean",
+      "configured_fec": "fixed6",
+      "actual_fec": {
+        "android": "V4_PUBLIC_GAME_FEC_APPLIED role=client lanes=4 mode=fixed profile=6",
+        "linux": "V4_PUBLIC_GAME_FEC_APPLIED role=server lanes=4 mode=fixed profile=6",
+        "android_data": {
+          "source_offered": 175238,
+          "parity_copied": 203876,
+          "recovered_candidate": 4201
+        },
+        "linux_data": {
+          "source_offered": 65132,
+          "parity_copied": 84507,
+          "recovered_candidate": 146
+        }
+      },
+      "stop": {
+        "android": {
+          "generations": [
+            "5"
+          ],
+          "joined_reader": true
+        },
+        "linux": {
+          "generations": [
+            "5"
+          ],
+          "joined_reader": true
+        },
+        "owned_tuns_removed": true
+      },
+      "tcp_mbps": 38.2775016,
+      "tcp_exact": true,
+      "tcp_bytes": 191387508,
+      "tcp_total": 194379776,
+      "positive_bins": 40,
+      "first20_mbps": 39.2665936,
+      "last20_mbps": 37.2884096,
+      "client_fec": {
+        "total": {
+          "planned": 224125,
+          "generated": 203934,
+          "offered": 203934,
+          "copied": 203876,
+          "sent": 203876,
+          "source_offered": 175238,
+          "expired_flights": 2932,
+          "failed": 0,
+          "source_arena_refused": 0,
+          "source_owner_refused": 0,
+          "source_submit_refused": 0,
+          "stop_open_bytes": 0,
+          "stop_charged_bytes": 0,
+          "stop_queued_jobs": 0,
+          "stop_outstanding_jobs": 0,
+          "stop_flight_jobs": 0,
+          "final_charged_bytes": 0,
+          "final_outstanding_jobs": 0,
+          "copy_pct": 90.96530953708867,
+          "gen_pct": 90.99118795315114
+        },
+        "rows": [
+          {
+            "role": "client",
+            "group": 21474854733,
+            "lanes": 4,
+            "planned": 224125,
+            "generated": 203934,
+            "offered": 203934,
+            "copied": 203876,
+            "sent": 203876,
+            "source_offered": 175238,
+            "expired_flights": 2932,
+            "failed": 0,
+            "source_arena_refused": 0,
+            "source_owner_refused": 0,
+            "source_submit_refused": 0,
+            "stop_open_bytes": 0,
+            "stop_charged_bytes": 0,
+            "stop_queued_jobs": 0,
+            "stop_outstanding_jobs": 0,
+            "stop_flight_jobs": 0,
+            "final_charged_bytes": 0,
+            "final_outstanding_jobs": 0
+          }
+        ],
+        "classes": [
+          {
+            "role": "client",
+            "group": 21474854733,
+            "lanes": 4,
+            "class": "Small",
+            "accepted": 12278,
+            "source_not_ready": 0,
+            "closed": 6920,
+            "full": 0,
+            "partial": 6920,
+            "k_hist": [
+              0,
+              2266,
+              3983,
+              663,
+              2,
+              1,
+              1,
+              2,
+              0,
+              0,
+              0,
+              0,
+              2,
+              0,
+              0,
+              0,
+              0
+            ],
+            "r_planned": 19206,
+            "r_sent": 18813,
+            "expired_jobs": 100,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 39,
+            "age_max_ns": 30678620
+          },
+          {
+            "role": "client",
+            "group": 21474854733,
+            "lanes": 4,
+            "class": "Medium",
+            "accepted": 5,
+            "source_not_ready": 0,
+            "closed": 5,
+            "full": 0,
+            "partial": 5,
+            "k_hist": [
+              0,
+              5,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "r_planned": 10,
+            "r_sent": 10,
+            "expired_jobs": 0,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 0,
+            "age_max_ns": 4534639
+          },
+          {
+            "role": "client",
+            "group": 21474854733,
+            "lanes": 4,
+            "class": "Mtu",
+            "accepted": 162955,
+            "source_not_ready": 0,
+            "closed": 10998,
+            "full": 8221,
+            "partial": 2777,
+            "k_hist": [
+              0,
+              20,
+              42,
+              43,
+              46,
+              89,
+              108,
+              73,
+              69,
+              243,
+              265,
+              196,
+              203,
+              436,
+              411,
+              533,
+              8221
+            ],
+            "r_planned": 204909,
+            "r_sent": 185053,
+            "expired_jobs": 4,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 2893,
+            "age_max_ns": 15621595
+          }
+        ],
+        "old_rx": [
+          {
+            "role": "client",
+            "lanes": 4,
+            "source_offered": 175238,
+            "parity_offered": 203934,
+            "parity_copied": 203876,
+            "systematic_candidate": 60931,
+            "recovered_candidate": 4201,
+            "expired": 2932,
+            "failed": 10256,
+            "rplanned": 224125,
+            "rsent": 203876,
+            "retained_bytes": 0,
+            "fec_rx_invalid": 772,
+            "fec_rx_conflict": 9484,
+            "fec_rx_capacity": 0,
+            "fec_rx_codec": 0,
+            "fec_rx_state": 0,
+            "fec_rx_frame": 0
+          }
+        ]
+      },
+      "server_fec": {
+        "total": {
+          "planned": 84510,
+          "generated": 84507,
+          "offered": 84507,
+          "copied": 84507,
+          "sent": 84507,
+          "source_offered": 65132,
+          "expired_flights": 1,
+          "failed": 0,
+          "source_arena_refused": 0,
+          "source_owner_refused": 0,
+          "source_submit_refused": 0,
+          "stop_open_bytes": 0,
+          "stop_charged_bytes": 0,
+          "stop_queued_jobs": 0,
+          "stop_outstanding_jobs": 0,
+          "stop_flight_jobs": 0,
+          "final_charged_bytes": 0,
+          "final_outstanding_jobs": 0,
+          "copy_pct": 99.99645012424565,
+          "gen_pct": 99.99645012424565
+        },
+        "rows": [
+          {
+            "role": "server",
+            "group": 21474854733,
+            "lanes": 4,
+            "planned": 84510,
+            "generated": 84507,
+            "offered": 84507,
+            "copied": 84507,
+            "sent": 84507,
+            "source_offered": 65132,
+            "expired_flights": 1,
+            "failed": 0,
+            "source_arena_refused": 0,
+            "source_owner_refused": 0,
+            "source_submit_refused": 0,
+            "stop_open_bytes": 0,
+            "stop_charged_bytes": 0,
+            "stop_queued_jobs": 0,
+            "stop_outstanding_jobs": 0,
+            "stop_flight_jobs": 0,
+            "final_charged_bytes": 0,
+            "final_outstanding_jobs": 0
+          }
+        ],
+        "classes": [
+          {
+            "role": "server",
+            "group": 21474854733,
+            "lanes": 4,
+            "class": "Small",
+            "accepted": 65018,
+            "source_not_ready": 0,
+            "closed": 8503,
+            "full": 31,
+            "partial": 8472,
+            "k_hist": [
+              0,
+              64,
+              110,
+              196,
+              372,
+              716,
+              1268,
+              1638,
+              1416,
+              987,
+              613,
+              463,
+              305,
+              174,
+              98,
+              52,
+              31
+            ],
+            "r_planned": 84360,
+            "r_sent": 84357,
+            "expired_jobs": 0,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 1,
+            "age_max_ns": 15494485
+          },
+          {
+            "role": "server",
+            "group": 21474854733,
+            "lanes": 4,
+            "class": "Medium",
+            "accepted": 1,
+            "source_not_ready": 0,
+            "closed": 1,
+            "full": 0,
+            "partial": 1,
+            "k_hist": [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "r_planned": 2,
+            "r_sent": 2,
+            "expired_jobs": 0,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 0,
+            "age_max_ns": 3102530
+          },
+          {
+            "role": "server",
+            "group": 21474854733,
+            "lanes": 4,
+            "class": "Mtu",
+            "accepted": 113,
+            "source_not_ready": 0,
+            "closed": 14,
+            "full": 1,
+            "partial": 13,
+            "k_hist": [
+              0,
+              1,
+              1,
+              0,
+              0,
+              3,
+              1,
+              1,
+              0,
+              0,
+              3,
+              1,
+              1,
+              1,
+              0,
+              0,
+              1
+            ],
+            "r_planned": 148,
+            "r_sent": 148,
+            "expired_jobs": 0,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 0,
+            "age_max_ns": 3692175
+          }
+        ],
+        "old_rx": [
+          {
+            "role": "server",
+            "lanes": 4,
+            "source_offered": 65132,
+            "parity_offered": 84507,
+            "parity_copied": 84507,
+            "systematic_candidate": 175092,
+            "recovered_candidate": 146,
+            "expired": 1,
+            "failed": 354,
+            "rplanned": 84510,
+            "rsent": 84507,
+            "retained_bytes": 0,
+            "fec_rx_invalid": 0,
+            "fec_rx_conflict": 354,
+            "fec_rx_capacity": 0,
+            "fec_rx_codec": 0,
+            "fec_rx_state": 0,
+            "fec_rx_frame": 0
+          }
+        ]
+      },
+      "peer_parity_scope": "Normal authenticated PN accepted counts where exposed; Game unique logical repair receipt NA; old source/recovered candidates are not unique parity",
+      "cpu": {
+        "host_cores": {
+          "cpu0": {
+            "n": 24,
+            "mean": 38.65589856009216,
+            "max": 96.29629629629629,
+            "ge95": 1
+          },
+          "cpu1": {
+            "n": 24,
+            "mean": 85.84869598752637,
+            "max": 100,
+            "ge95": 11
+          },
+          "cpu2": {
+            "n": 24,
+            "mean": 87.24188627293832,
+            "max": 100,
+            "ge95": 16
+          },
+          "cpu3": {
+            "n": 24,
+            "mean": 86.36057673404684,
+            "max": 100,
+            "ge95": 12
+          }
+        },
+        "guest_cores": {
+          "cpu0": {
+            "n": 24,
+            "mean": 88.74006728074669,
+            "max": 100,
+            "ge95": 19
+          },
+          "cpu1": {
+            "n": 24,
+            "mean": 88.90777973311378,
+            "max": 100,
+            "ge95": 18
+          }
+        }
+      },
+      "cpu_window": {
+        "elapsed": 47.435267261,
+        "server_ticks": 1404,
+        "client_ticks": 3609,
+        "host_hz": 100,
+        "android_hz": "typically100; raw ticks retained"
+      },
+      "resource_units": {
+        "cpu_seconds": {
+          "client": 36.09,
+          "server": 14.04
+        },
+        "business_cpu_s_gib": {
+          "client": 202.4758189973402,
+          "server": 78.76864778948895
+        },
+        "observed_outer_cpu_s_gib": {
+          "client": 18.703085877050555,
+          "server": 7.276013458403706
+        },
+        "observed_outer_cpu_s_mpacket": {
+          "client": 16.491432817174488,
+          "server": 6.415619749324737
+        },
+        "outer_scope": "exact TCP443 tuple tc egress bytes and packets after impairment; not source accepted raw TX; generation lifetime and CPU scope approximate; not L3 exact driver bytes",
+        "interface_aggregate_cpu_s_gib": {
+          "client": 18.764061435199405,
+          "server": 6.606132072093197
+        },
+        "interface_aggregate_cpu_s_mpacket": {
+          "client": 17.750501430762224,
+          "server": 5.885339008521585
+        },
+        "interface_scope": "actual physical guest network and server WAN interface aggregate, includes other traffic and tail; no TUN; CPU sampling window approximate"
+      },
+      "outer": {
+        "m0droidtap0": {
+          "packets": 663939,
+          "bytes": 140745384,
+          "drops": 0
+        },
+        "m0droids0": {
+          "packets": 1524470,
+          "bytes": 1931177008,
+          "drops": 0
+        }
+      },
+      "interface_aggregate": {
+        "client": {
+          "iface": "wlan0",
+          "rx_bytes": 106012552,
+          "rx_packets": 508178,
+          "tx_bytes": 1959176936,
+          "tx_packets": 1525004
+        },
+        "server": {
+          "iface": "wan0",
+          "rx_bytes": 1937565290,
+          "rx_packets": 1610906,
+          "tx_bytes": 344456178,
+          "tx_packets": 774683
+        }
+      },
+      "wire_receipts": {
+        "client": [
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=524288 kernel_capped=true scope=OWNED_PACKET_RX_SOCKET_L3",
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=524288 kernel_capped=true scope=OWNED_PACKET_RX_SOCKET_L3",
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=524288 kernel_capped=true scope=OWNED_PACKET_RX_SOCKET_L3",
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=524288 kernel_capped=true scope=OWNED_PACKET_RX_SOCKET_L3",
+          "2026/12/29 07:29:37 V4_PUBLIC_GAME_OUTER role=client lanes=4 repair_enabled=0 outer_data_retransmitted=0 blocked_duplicate=0 first_lane_copied=1511527 first_record_wire_bytes=1910042987 copy_record_wire_bytes=0 parity_separate=1",
+          "WBD_GAME_FEC_PIPELINE_STOP depth=2 lanes=4 peak_flights=2 source_offered=175238 repair_copied=203876 pressure_turns=779 pressure_reserved_sources=1273"
+        ],
+        "server": [
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=8388608 kernel_capped=false scope=OWNED_PACKET_RX_SOCKET_L3",
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=8388608 kernel_capped=false scope=OWNED_PACKET_RX_SOCKET_L3",
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=8388608 kernel_capped=false scope=OWNED_PACKET_RX_SOCKET_L3",
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=8388608 kernel_capped=false scope=OWNED_PACKET_RX_SOCKET_L3",
+          "2026/12/29 07:28:46 V4_PUBLIC_GAME_OUTER role=server lanes=4 repair_enabled=1 outer_data_retransmitted=0 blocked_duplicate=0 first_lane_copied=0 first_record_wire_bytes=0 copy_record_wire_bytes=0 parity_separate=1",
+          "WBD_GAME_FEC_LINUX_NORMAL_OUTER_STOP copied_appearance=50958 first_record_wire_bytes=121778924 copy_record_wire_bytes=10488184 original_pn_seq_only=1 no_fec_credit=1 peer_ack_after_aead=1",
+          "WBD_GAME_FEC_PIPELINE_STOP depth=2 lanes=4 peak_flights=2 source_offered=65132 repair_copied=84507 pressure_turns=0 pressure_reserved_sources=0"
+        ]
+      },
+      "logical_retry": {
+        "client": {
+          "bytes_sent": 194670199,
+          "bytes_retrans": 224848,
+          "total_retrans": 188,
+          "timeouts": 0,
+          "recoveries": 48,
+          "dsack_dups": 132,
+          "first_bytes": 194445351,
+          "logical_retry_pct": 0.11563557515962415
+        },
+        "server": {
+          "bytes_sent": 131105,
+          "bytes_retrans": 0,
+          "total_retrans": 0,
+          "timeouts": 0,
+          "recoveries": 0,
+          "dsack_dups": 0,
+          "first_bytes": 131105,
+          "logical_retry_pct": 0
+        }
+      },
+      "delayed_pair_readback": {
+        "client": [
+          {
+            "carrier": "game2026/12/29",
+            "role": "client",
+            "phase": "NATIVE_LOOP",
+            "outcome": "ok",
+            "elapsed_ms": 76
+          }
+        ],
+        "server": [
+          {
+            "carrier": "game4",
+            "role": "server",
+            "enabled": 1,
+            "generation": 5
+          }
+        ]
+      },
+      "raw_profile_field": 2385589,
+      "job_id": 162327836360,
+      "artifact": {
+        "id": 18123938665,
+        "name": "h3329-android-game4-f6-up",
+        "size_in_bytes": 175092,
+        "url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18123938665",
+        "archive_download_url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18123938665/zip",
+        "expired": false,
+        "created_at": "2026-12-29T07:29:59Z",
+        "expires_at": "2027-01-12T07:29:58Z",
+        "updated_at": "2026-12-29T07:29:59Z",
+        "digest": "sha256:8a0e18dd240c37315f2a1155cf93ad6fcfa3f3c824051c99ae44263e77fffa66",
+        "workflow_run": {
+          "id": 52472668819,
+          "repository_id": 1417485603,
+          "head_repository_id": 1417485603,
+          "head_branch": "experiment/m0-h3317-linux-fec-audit",
+          "head_sha": "f5acbb4dc179c846b45e5c18fc8375f946fe7c14"
+        }
+      },
+      "verified_artifact_detail": {
+        "d": "game4-fixed4-up-C",
+        "arm": "C",
+        "status": "VALID",
+        "voice": {
+          "sent": 4000,
+          "received": 4000,
+          "loss_pct": 0,
+          "echo_rtt_ms": {
+            "50": 7.376336,
+            "95": 12.172024,
+            "99": 15.643848
+          },
+          "offer_qualified": true
+        },
+        "bulk": {
+          "sent": 8000,
+          "received": 8000,
+          "loss_pct": 0,
+          "offer_qualified": true
+        },
+        "ping": {
+          "sent": 40,
+          "received": 40,
+          "p99": 51.6
+        },
+        "raw": {
+          "partial_samples": 24,
+          "eagain_samples": 1
+        },
+        "markers": {
+          "H3319_FEC_ROW_PLANNER_STOP": [
+            "H3319_FEC_ROW_PLANNER_STOP mode=game4 generation=5 role=client fifth_planned=8672 fifth_attempted=8233 fifth_nonempty=7986 fifth_math_rows=30669 fifth_flush_copied_delta=30654"
+          ],
+          "H3319_GAME_SOURCE_DEBT_STOP": [
+            "H3319_GAME_SOURCE_DEBT_STOP mode=game4 generation=5 role=client capped_turns=5857 deferred_turns=5606 unspent_generated_seats=37505"
+          ],
+          "H3319_GAME_REPAIR_ADAPT_STOP": [
+            "H3319_GAME_REPAIR_ADAPT_STOP lanes=4 cap_min=1 cap_max=8 cap_final=8 samples=404 cuts=6 probes=9 idle_probes=9 terminal_resolved=224125 terminal_missing=20249"
+          ],
+          "H3329_ANDROID_ROW_COORD_STOP": [
+            "H3329_ANDROID_ROW_COORD_STOP lanes=4 enabled=1 raw_short_reports=96 raw_short_records=567 raw_reserved_turns=35"
+          ],
+          "M0_GAME_M4_TX_REJECT_BREAKDOWN": [
+            "M0_GAME_M4_TX_REJECT_BREAKDOWN offer=0 slab=0 record=0 policy=0 raw=567 raw_backpressure=322 raw_route=0 raw_mtu=0 total_rejected=27809"
+          ],
+          "WBD_M0_TCP_M4_CLOCK": [
+            "WBD_M0_TCP_M4_CLOCK carrier=game copied=161895 not_proven_copied=186 no_same_turn_m4=694"
+          ],
+          "H3285_RAW_STALL_DETECTED": [],
+          "H3286_GAME_RAW_STALL_RECOVERY_STOP": [
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=5 role=client lane=1 attempts=0 reopened=0",
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=5 role=client lane=2 attempts=0 reopened=0",
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=5 role=client lane=3 attempts=0 reopened=0",
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=5 role=client lane=4 attempts=0 reopened=0"
+          ],
+          "H3305_RAW_SNDBUF_ADAPT_RESULT": []
+        },
+        "server_m4": [
+          "WBD_M0_TCP_M4_CLOCK carrier=game copied=116 not_proven_copied=0 no_same_turn_m4=0"
+        ],
+        "tcp_exact": true,
+        "actual_selector": {
+          "arm": "C",
+          "client_pid": "2961",
+          "client": {
+            "WBD_H3329_ANDROID_ROW_COORD": "1"
+          },
+          "server_launch": {},
+          "server_pid": 5292,
+          "server_actual": {},
+          "keys": [
+            "WBD_H3329_ANDROID_ROW_COORD",
+            "WBD_H3313_FEC_MTU_GROUP_FILL",
+            "WBD_H3299_DELAYED_MIDDLE_RETRANS",
+            "WBD_H3307_DOWNLINK_PAIR",
+            "WBD_H3305_RAW_SNDBUF",
+            "WBD_H3305_RAW_SNDBUF_ADAPT",
+            "WBD_H3305_RAW_CREDIT",
+            "WBD_H3305_RAW_RELAY",
+            "WBD_H3306_ANDROID_GAME_RESERVE",
+            "WBD_H3306_ANDROID_GAME_TCP_ADMISSION",
+            "WBD_H3306_GAME_RAW_SNDBUF_ADAPT",
+            "WBD_XDP_GAME_DOWNLOAD_DIAG",
+            "WBD_H3289_GAME_RX_BATCH",
+            "WBD_M0_RX_PACKET_STATS",
+            "WBD_H3288_SPARSE_ISOLATION",
+            "WBD_H3288_BULK_PRESSURE",
+            "WBD_H3247_ECHO_READY",
+            "WBD_H3257_OFF_PARTIAL_REOBSERVE",
+            "WBD_H3221_SPARSE_UDP_ADMISSION",
+            "WBD_H3188_ELASTIC_RESERVE",
+            "WBD_M0_ACK_PROBE",
+            "WBD_H3227_UPLINK_WIRE_MBIT",
+            "WBD_H3220_UPLINK_WIRE_MBIT"
+          ]
+        },
+        "cap": null
+      },
+      "quality": {
+        "voice": {
+          "sent": 4000,
+          "received": 4000,
+          "loss_pct": 0,
+          "echo_rtt_ms": {
+            "50": 7.376336,
+            "95": 12.172024,
+            "99": 15.643848
+          },
+          "offer_qualified": true
+        },
+        "bulk": {
+          "sent": 8000,
+          "received": 8000,
+          "loss_pct": 0,
+          "offer_qualified": true
+        },
+        "ping": {
+          "sent": 40,
+          "received": 40,
+          "p99": 51.6
+        },
+        "raw": {
+          "partial_samples": 24,
+          "eagain_samples": 1
+        },
+        "markers": {
+          "H3319_FEC_ROW_PLANNER_STOP": [
+            "H3319_FEC_ROW_PLANNER_STOP mode=game4 generation=5 role=client fifth_planned=8672 fifth_attempted=8233 fifth_nonempty=7986 fifth_math_rows=30669 fifth_flush_copied_delta=30654"
+          ],
+          "H3319_GAME_SOURCE_DEBT_STOP": [
+            "H3319_GAME_SOURCE_DEBT_STOP mode=game4 generation=5 role=client capped_turns=5857 deferred_turns=5606 unspent_generated_seats=37505"
+          ],
+          "H3319_GAME_REPAIR_ADAPT_STOP": [
+            "H3319_GAME_REPAIR_ADAPT_STOP lanes=4 cap_min=1 cap_max=8 cap_final=8 samples=404 cuts=6 probes=9 idle_probes=9 terminal_resolved=224125 terminal_missing=20249"
+          ],
+          "H3329_ANDROID_ROW_COORD_STOP": [
+            "H3329_ANDROID_ROW_COORD_STOP lanes=4 enabled=1 raw_short_reports=96 raw_short_records=567 raw_reserved_turns=35"
+          ],
+          "M0_GAME_M4_TX_REJECT_BREAKDOWN": [
+            "M0_GAME_M4_TX_REJECT_BREAKDOWN offer=0 slab=0 record=0 policy=0 raw=567 raw_backpressure=322 raw_route=0 raw_mtu=0 total_rejected=27809"
+          ],
+          "WBD_M0_TCP_M4_CLOCK": [
+            "WBD_M0_TCP_M4_CLOCK carrier=game copied=161895 not_proven_copied=186 no_same_turn_m4=694"
+          ],
+          "H3285_RAW_STALL_DETECTED": [],
+          "H3286_GAME_RAW_STALL_RECOVERY_STOP": [
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=5 role=client lane=1 attempts=0 reopened=0",
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=5 role=client lane=2 attempts=0 reopened=0",
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=5 role=client lane=3 attempts=0 reopened=0",
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=5 role=client lane=4 attempts=0 reopened=0"
+          ],
+          "H3305_RAW_SNDBUF_ADAPT_RESULT": []
+        },
+        "server_m4": [
+          "WBD_M0_TCP_M4_CLOCK carrier=game copied=116 not_proven_copied=0 no_same_turn_m4=0"
+        ],
+        "actual_selector": {
+          "arm": "C",
+          "client_pid": "2961",
+          "client": {
+            "WBD_H3329_ANDROID_ROW_COORD": "1"
+          },
+          "server_launch": {},
+          "server_pid": 5292,
+          "server_actual": {},
+          "keys": [
+            "WBD_H3329_ANDROID_ROW_COORD",
+            "WBD_H3313_FEC_MTU_GROUP_FILL",
+            "WBD_H3299_DELAYED_MIDDLE_RETRANS",
+            "WBD_H3307_DOWNLINK_PAIR",
+            "WBD_H3305_RAW_SNDBUF",
+            "WBD_H3305_RAW_SNDBUF_ADAPT",
+            "WBD_H3305_RAW_CREDIT",
+            "WBD_H3305_RAW_RELAY",
+            "WBD_H3306_ANDROID_GAME_RESERVE",
+            "WBD_H3306_ANDROID_GAME_TCP_ADMISSION",
+            "WBD_H3306_GAME_RAW_SNDBUF_ADAPT",
+            "WBD_XDP_GAME_DOWNLOAD_DIAG",
+            "WBD_H3289_GAME_RX_BATCH",
+            "WBD_M0_RX_PACKET_STATS",
+            "WBD_H3288_SPARSE_ISOLATION",
+            "WBD_H3288_BULK_PRESSURE",
+            "WBD_H3247_ECHO_READY",
+            "WBD_H3257_OFF_PARTIAL_REOBSERVE",
+            "WBD_H3221_SPARSE_UDP_ADMISSION",
+            "WBD_H3188_ELASTIC_RESERVE",
+            "WBD_M0_ACK_PROBE",
+            "WBD_H3227_UPLINK_WIRE_MBIT",
+            "WBD_H3220_UPLINK_WIRE_MBIT"
+          ]
+        }
+      }
+    },
+    {
+      "status": "SKIPPED_CAP",
+      "profile": "game4-fixed4",
+      "direction": "up",
+      "arm": "C-cap",
+      "raw_profile_field": "game4-fixed4",
+      "job_id": 162327836360,
+      "artifact": {
+        "id": 18123938665,
+        "name": "h3329-android-game4-f6-up",
+        "size_in_bytes": 175092,
+        "url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18123938665",
+        "archive_download_url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18123938665/zip",
+        "expired": false,
+        "created_at": "2026-12-29T07:29:59Z",
+        "expires_at": "2027-01-12T07:29:58Z",
+        "updated_at": "2026-12-29T07:29:59Z",
+        "digest": "sha256:8a0e18dd240c37315f2a1155cf93ad6fcfa3f3c824051c99ae44263e77fffa66",
+        "workflow_run": {
+          "id": 52472668819,
+          "repository_id": 1417485603,
+          "head_repository_id": 1417485603,
+          "head_branch": "experiment/m0-h3317-linux-fec-audit",
+          "head_sha": "f5acbb4dc179c846b45e5c18fc8375f946fe7c14"
+        }
+      },
+      "verified_artifact_detail": {
+        "status": "SKIPPED_CAP",
+        "arm": "C-cap",
+        "cap": {
+          "status": "UNAVAILABLE",
+          "pid": 3330,
+          "requested_quota_us": 2000,
+          "requested_period_us": 4000,
+          "samples": [],
+          "errors": [
+            "RuntimeError(\"adb exited 1:  sh: can't create /sys/fs/cgroup/system/uid_0/pid_1645/wbd-h3329-3330/cpu.max: Permission denied\\n\")",
+            "RuntimeError(\"adb exited 1:  sh: can't create /dev/cpuctl/wbd-h3329-3330/cpu.cfs_period_us: Permission denied\\n\")"
+          ]
+        }
+      },
+      "cap": {
+        "status": "UNAVAILABLE",
+        "pid": 3330,
+        "requested_quota_us": 2000,
+        "requested_period_us": 4000,
+        "samples": [],
+        "errors": [
+          "RuntimeError(\"adb exited 1:  sh: can't create /sys/fs/cgroup/system/uid_0/pid_1645/wbd-h3329-3330/cpu.max: Permission denied\\n\")",
+          "RuntimeError(\"adb exited 1:  sh: can't create /dev/cpuctl/wbd-h3329-3330/cpu.cfs_period_us: Permission denied\\n\")"
+        ]
+      }
+    },
+    {
+      "status": "SKIPPED_CAP",
+      "profile": "game4-fixed4",
+      "direction": "up",
+      "arm": "A-cap",
+      "raw_profile_field": "game4-fixed4",
+      "job_id": 162327836360,
+      "artifact": {
+        "id": 18123938665,
+        "name": "h3329-android-game4-f6-up",
+        "size_in_bytes": 175092,
+        "url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18123938665",
+        "archive_download_url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18123938665/zip",
+        "expired": false,
+        "created_at": "2026-12-29T07:29:59Z",
+        "expires_at": "2027-01-12T07:29:58Z",
+        "updated_at": "2026-12-29T07:29:59Z",
+        "digest": "sha256:8a0e18dd240c37315f2a1155cf93ad6fcfa3f3c824051c99ae44263e77fffa66",
+        "workflow_run": {
+          "id": 52472668819,
+          "repository_id": 1417485603,
+          "head_repository_id": 1417485603,
+          "head_branch": "experiment/m0-h3317-linux-fec-audit",
+          "head_sha": "f5acbb4dc179c846b45e5c18fc8375f946fe7c14"
+        }
+      },
+      "verified_artifact_detail": {
+        "status": "SKIPPED_CAP",
+        "arm": "A-cap",
+        "cap": {
+          "status": "UNAVAILABLE",
+          "pid": 3566,
+          "requested_quota_us": 2000,
+          "requested_period_us": 4000,
+          "samples": [],
+          "errors": [
+            "RuntimeError(\"adb exited 1:  sh: can't create /sys/fs/cgroup/system/uid_0/pid_1645/wbd-h3329-3566/cpu.max: Permission denied\\n\")",
+            "RuntimeError(\"adb exited 1:  sh: can't create /dev/cpuctl/wbd-h3329-3566/cpu.cfs_period_us: Permission denied\\n\")"
+          ]
+        }
+      },
+      "cap": {
+        "status": "UNAVAILABLE",
+        "pid": 3566,
+        "requested_quota_us": 2000,
+        "requested_period_us": 4000,
+        "samples": [],
+        "errors": [
+          "RuntimeError(\"adb exited 1:  sh: can't create /sys/fs/cgroup/system/uid_0/pid_1645/wbd-h3329-3566/cpu.max: Permission denied\\n\")",
+          "RuntimeError(\"adb exited 1:  sh: can't create /dev/cpuctl/wbd-h3329-3566/cpu.cfs_period_us: Permission denied\\n\")"
+        ]
+      }
+    },
+    {
+      "status": "VALID",
+      "full_quality": true,
+      "profile": "game4-fixed4",
+      "direction": "down",
+      "arm": "A",
+      "coord": [
+        {
+          "lanes": 4,
+          "enabled": 0,
+          "raw_short_reports": 0,
+          "raw_short_records": 0,
+          "raw_reserved_turns": 0
+        }
+      ],
+      "planner_starts": [
+        {
+          "mode": "Game",
+          "profile": "Maximum",
+          "enabled": 0
+        }
+      ],
+      "grade": 6,
+      "stress": "clean",
+      "configured_fec": "fixed6",
+      "actual_fec": {
+        "android": "V4_PUBLIC_GAME_FEC_APPLIED role=client lanes=4 mode=fixed profile=6",
+        "linux": "V4_PUBLIC_GAME_FEC_APPLIED role=server lanes=4 mode=fixed profile=6",
+        "android_data": {
+          "source_offered": 140627,
+          "parity_copied": 167934,
+          "recovered_candidate": 63152
+        },
+        "linux_data": {
+          "source_offered": 223703,
+          "parity_copied": 285391,
+          "recovered_candidate": 12
+        }
+      },
+      "stop": {
+        "android": {
+          "generations": [
+            "5"
+          ],
+          "joined_reader": true
+        },
+        "linux": {
+          "generations": [
+            "5"
+          ],
+          "joined_reader": true
+        },
+        "owned_tuns_removed": true
+      },
+      "tcp_mbps": 44.1171864,
+      "tcp_exact": true,
+      "tcp_bytes": 220585932,
+      "tcp_total": 227721216,
+      "positive_bins": 40,
+      "first20_mbps": 42.3328496,
+      "last20_mbps": 45.9015232,
+      "client_fec": {
+        "total": {
+          "planned": 177695,
+          "generated": 167934,
+          "offered": 167934,
+          "copied": 167934,
+          "sent": 167934,
+          "source_offered": 140627,
+          "expired_flights": 1576,
+          "failed": 0,
+          "source_arena_refused": 0,
+          "source_owner_refused": 0,
+          "source_submit_refused": 0,
+          "stop_open_bytes": 0,
+          "stop_charged_bytes": 0,
+          "stop_queued_jobs": 0,
+          "stop_outstanding_jobs": 0,
+          "stop_flight_jobs": 0,
+          "final_charged_bytes": 0,
+          "final_outstanding_jobs": 0,
+          "copy_pct": 94.506879765891,
+          "gen_pct": 94.506879765891
+        },
+        "rows": [
+          {
+            "role": "client",
+            "group": 21474854733,
+            "lanes": 4,
+            "planned": 177695,
+            "generated": 167934,
+            "offered": 167934,
+            "copied": 167934,
+            "sent": 167934,
+            "source_offered": 140627,
+            "expired_flights": 1576,
+            "failed": 0,
+            "source_arena_refused": 0,
+            "source_owner_refused": 0,
+            "source_submit_refused": 0,
+            "stop_open_bytes": 0,
+            "stop_charged_bytes": 0,
+            "stop_queued_jobs": 0,
+            "stop_outstanding_jobs": 0,
+            "stop_flight_jobs": 0,
+            "final_charged_bytes": 0,
+            "final_outstanding_jobs": 0
+          }
+        ],
+        "classes": [
+          {
+            "role": "client",
+            "group": 21474854733,
+            "lanes": 4,
+            "class": "Small",
+            "accepted": 140568,
+            "source_not_ready": 0,
+            "closed": 10212,
+            "full": 5176,
+            "partial": 5036,
+            "k_hist": [
+              0,
+              11,
+              14,
+              31,
+              83,
+              119,
+              149,
+              217,
+              276,
+              348,
+              428,
+              510,
+              573,
+              640,
+              701,
+              936,
+              5176
+            ],
+            "r_planned": 177618,
+            "r_sent": 167865,
+            "expired_jobs": 1,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 1575,
+            "age_max_ns": 14373872
+          },
+          {
+            "role": "client",
+            "group": 21474854733,
+            "lanes": 4,
+            "class": "Medium",
+            "accepted": 1,
+            "source_not_ready": 0,
+            "closed": 1,
+            "full": 0,
+            "partial": 1,
+            "k_hist": [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "r_planned": 2,
+            "r_sent": 2,
+            "expired_jobs": 0,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 0,
+            "age_max_ns": 4435773
+          },
+          {
+            "role": "client",
+            "group": 21474854733,
+            "lanes": 4,
+            "class": "Mtu",
+            "accepted": 58,
+            "source_not_ready": 0,
+            "closed": 7,
+            "full": 1,
+            "partial": 6,
+            "k_hist": [
+              0,
+              3,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              2,
+              0,
+              0,
+              1,
+              1
+            ],
+            "r_planned": 75,
+            "r_sent": 67,
+            "expired_jobs": 0,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 1,
+            "age_max_ns": 5126606
+          }
+        ],
+        "old_rx": [
+          {
+            "role": "client",
+            "lanes": 4,
+            "source_offered": 140627,
+            "parity_offered": 167934,
+            "parity_copied": 167934,
+            "systematic_candidate": 160487,
+            "recovered_candidate": 63152,
+            "expired": 1576,
+            "failed": 73437,
+            "rplanned": 177695,
+            "rsent": 167934,
+            "retained_bytes": 0,
+            "fec_rx_invalid": 6422,
+            "fec_rx_conflict": 67015,
+            "fec_rx_capacity": 0,
+            "fec_rx_codec": 0,
+            "fec_rx_state": 0,
+            "fec_rx_frame": 0
+          }
+        ]
+      },
+      "server_fec": {
+        "total": {
+          "planned": 285403,
+          "generated": 285391,
+          "offered": 285391,
+          "copied": 285391,
+          "sent": 285391,
+          "source_offered": 223703,
+          "expired_flights": 2,
+          "failed": 0,
+          "source_arena_refused": 0,
+          "source_owner_refused": 0,
+          "source_submit_refused": 0,
+          "stop_open_bytes": 0,
+          "stop_charged_bytes": 0,
+          "stop_queued_jobs": 0,
+          "stop_outstanding_jobs": 0,
+          "stop_flight_jobs": 0,
+          "final_charged_bytes": 0,
+          "final_outstanding_jobs": 0,
+          "copy_pct": 99.99579541910911,
+          "gen_pct": 99.99579541910911
+        },
+        "rows": [
+          {
+            "role": "server",
+            "group": 21474854733,
+            "lanes": 4,
+            "planned": 285403,
+            "generated": 285391,
+            "offered": 285391,
+            "copied": 285391,
+            "sent": 285391,
+            "source_offered": 223703,
+            "expired_flights": 2,
+            "failed": 0,
+            "source_arena_refused": 0,
+            "source_owner_refused": 0,
+            "source_submit_refused": 0,
+            "stop_open_bytes": 0,
+            "stop_charged_bytes": 0,
+            "stop_queued_jobs": 0,
+            "stop_outstanding_jobs": 0,
+            "stop_flight_jobs": 0,
+            "final_charged_bytes": 0,
+            "final_outstanding_jobs": 0
+          }
+        ],
+        "classes": [
+          {
+            "role": "server",
+            "group": 21474854733,
+            "lanes": 4,
+            "class": "Small",
+            "accepted": 12093,
+            "source_not_ready": 0,
+            "closed": 8056,
+            "full": 0,
+            "partial": 8056,
+            "k_hist": [
+              0,
+              4051,
+              3985,
+              18,
+              0,
+              0,
+              0,
+              0,
+              0,
+              2,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "r_planned": 20153,
+            "r_sent": 20153,
+            "expired_jobs": 0,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 0,
+            "age_max_ns": 13391366
+          },
+          {
+            "role": "server",
+            "group": 21474854733,
+            "lanes": 4,
+            "class": "Medium",
+            "accepted": 2,
+            "source_not_ready": 0,
+            "closed": 2,
+            "full": 0,
+            "partial": 2,
+            "k_hist": [
+              0,
+              2,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "r_planned": 4,
+            "r_sent": 4,
+            "expired_jobs": 0,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 0,
+            "age_max_ns": 3058947
+          },
+          {
+            "role": "server",
+            "group": 21474854733,
+            "lanes": 4,
+            "class": "Mtu",
+            "accepted": 211608,
+            "source_not_ready": 0,
+            "closed": 13774,
+            "full": 11815,
+            "partial": 1959,
+            "k_hist": [
+              0,
+              13,
+              12,
+              28,
+              42,
+              40,
+              65,
+              83,
+              127,
+              95,
+              115,
+              130,
+              203,
+              267,
+              335,
+              404,
+              11815
+            ],
+            "r_planned": 265246,
+            "r_sent": 265234,
+            "expired_jobs": 0,
+            "pressure_jobs": 0,
+            "pressure_sources": 0,
+            "unknown_capacity": 2,
+            "age_max_ns": 10382020
+          }
+        ],
+        "old_rx": [
+          {
+            "role": "server",
+            "lanes": 4,
+            "source_offered": 223703,
+            "parity_offered": 285391,
+            "parity_copied": 285391,
+            "systematic_candidate": 140615,
+            "recovered_candidate": 12,
+            "expired": 2,
+            "failed": 36,
+            "rplanned": 285403,
+            "rsent": 285391,
+            "retained_bytes": 0,
+            "fec_rx_invalid": 0,
+            "fec_rx_conflict": 36,
+            "fec_rx_capacity": 0,
+            "fec_rx_codec": 0,
+            "fec_rx_state": 0,
+            "fec_rx_frame": 0
+          }
+        ]
+      },
+      "peer_parity_scope": "Normal authenticated PN accepted counts where exposed; Game unique logical repair receipt NA; old source/recovered candidates are not unique parity",
+      "cpu": {
+        "host_cores": {
+          "cpu0": {
+            "n": 24,
+            "mean": 49.78573128285854,
+            "max": 98.11320754716981,
+            "ge95": 1
+          },
+          "cpu1": {
+            "n": 24,
+            "mean": 85.07469673153794,
+            "max": 99.52153110047847,
+            "ge95": 7
+          },
+          "cpu2": {
+            "n": 24,
+            "mean": 87.87728281264975,
+            "max": 100,
+            "ge95": 14
+          },
+          "cpu3": {
+            "n": 24,
+            "mean": 87.92379043272119,
+            "max": 100,
+            "ge95": 15
+          }
+        },
+        "guest_cores": {
+          "cpu0": {
+            "n": 24,
+            "mean": 86.80780228607233,
+            "max": 98.08612440191388,
+            "ge95": 13
+          },
+          "cpu1": {
+            "n": 24,
+            "mean": 90.34255935775754,
+            "max": 100,
+            "ge95": 19
+          }
+        }
+      },
+      "cpu_window": {
+        "elapsed": 47.704671762,
+        "server_ticks": 1990,
+        "client_ticks": 3356,
+        "host_hz": 100,
+        "android_hz": "typically100; raw ticks retained"
+      },
+      "resource_units": {
+        "cpu_seconds": {
+          "client": 33.56,
+          "server": 19.9
+        },
+        "business_cpu_s_gib": {
+          "client": 163.35935518063772,
+          "server": 96.86684052725538
+        },
+        "observed_outer_cpu_s_gib": {
+          "client": 11.786664462297553,
+          "server": 6.989112717512553
+        },
+        "observed_outer_cpu_s_mpacket": {
+          "client": 9.84421442670211,
+          "server": 5.837302356715494
+        },
+        "outer_scope": "exact TCP443 tuple tc egress bytes and packets after impairment; not source accepted raw TX; generation lifetime and CPU scope approximate; not L3 exact driver bytes",
+        "interface_aggregate_cpu_s_gib": {
+          "client": 25.669659690290732,
+          "server": 6.495661979851801
+        },
+        "interface_aggregate_cpu_s_mpacket": {
+          "client": 15.837061366253282,
+          "server": 5.797646971079064
+        },
+        "interface_scope": "actual physical guest network and server WAN interface aggregate, includes other traffic and tail; no TUN; CPU sampling window approximate"
+      },
+      "outer": {
+        "m0droidtap0": {
+          "packets": 2164998,
+          "bytes": 2788721721,
+          "drops": 0
+        },
+        "m0droids0": {
+          "packets": 1244111,
+          "bytes": 268527913,
+          "drops": 0
+        }
+      },
+      "interface_aggregate": {
+        "client": {
+          "iface": "wlan0",
+          "rx_bytes": 1112744380,
+          "rx_packets": 874423,
+          "tx_bytes": 291044219,
+          "tx_packets": 1244657
+        },
+        "server": {
+          "iface": "wan0",
+          "rx_bytes": 499650959,
+          "rx_packets": 1260666,
+          "tx_bytes": 2789846303,
+          "tx_packets": 2171761
+        }
+      },
+      "wire_receipts": {
+        "client": [
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=524288 kernel_capped=true scope=OWNED_PACKET_RX_SOCKET_L3",
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=524288 kernel_capped=true scope=OWNED_PACKET_RX_SOCKET_L3",
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=524288 kernel_capped=true scope=OWNED_PACKET_RX_SOCKET_L3",
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=524288 kernel_capped=true scope=OWNED_PACKET_RX_SOCKET_L3",
+          "2026/12/29 07:28:54 V4_PUBLIC_GAME_OUTER role=client lanes=4 repair_enabled=0 outer_data_retransmitted=0 blocked_duplicate=0 first_lane_copied=1230210 first_record_wire_bytes=250645426 copy_record_wire_bytes=0 parity_separate=1",
+          "WBD_GAME_FEC_PIPELINE_STOP depth=2 lanes=4 peak_flights=2 source_offered=140627 repair_copied=167934 pressure_turns=0 pressure_reserved_sources=0"
+        ],
+        "server": [
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=8388608 kernel_capped=false scope=OWNED_PACKET_RX_SOCKET_L3",
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=8388608 kernel_capped=false scope=OWNED_PACKET_RX_SOCKET_L3",
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=8388608 kernel_capped=false scope=OWNED_PACKET_RX_SOCKET_L3",
+          "WBD_LINUX_RAW_RX_RCVBUF requested_bytes=4194304 effective_bytes=8388608 kernel_capped=false scope=OWNED_PACKET_RX_SOCKET_L3",
+          "2026/12/29 07:28:04 V4_PUBLIC_GAME_OUTER role=server lanes=4 repair_enabled=1 outer_data_retransmitted=0 blocked_duplicate=0 first_lane_copied=0 first_record_wire_bytes=0 copy_record_wire_bytes=0 parity_separate=1",
+          "WBD_GAME_FEC_LINUX_NORMAL_OUTER_STOP copied_appearance=114506 first_record_wire_bytes=2611800252 copy_record_wire_bytes=147401722 original_pn_seq_only=1 no_fec_credit=1 peer_ack_after_aead=1",
+          "WBD_GAME_FEC_PIPELINE_STOP depth=2 lanes=4 peak_flights=2 source_offered=223703 repair_copied=285391 pressure_turns=68 pressure_reserved_sources=117"
+        ]
+      },
+      "logical_retry": {
+        "client": {
+          "bytes_sent": 65577,
+          "bytes_retrans": 0,
+          "total_retrans": 0,
+          "timeouts": 0,
+          "recoveries": 0,
+          "dsack_dups": 0,
+          "first_bytes": 65577,
+          "logical_retry_pct": 0
+        },
+        "server": {
+          "bytes_sent": 240465335,
+          "bytes_retrans": 12613016,
+          "total_retrans": 10547,
+          "timeouts": 0,
+          "recoveries": 1042,
+          "dsack_dups": 10486,
+          "first_bytes": 227852319,
+          "logical_retry_pct": 5.535610107176482
+        }
+      },
+      "delayed_pair_readback": {
+        "client": [
+          {
+            "carrier": "game4",
+            "role": "client",
+            "enabled": 1,
+            "generation": 5
+          }
+        ],
+        "server": [
+          {
+            "carrier": "game4",
+            "role": "server",
+            "enabled": 1,
+            "generation": 5
+          }
+        ]
+      },
+      "raw_profile_field": 3432427,
+      "job_id": 162327836191,
+      "artifact": {
+        "id": 18124895895,
+        "name": "h3329-android-game4-f6-down",
+        "size_in_bytes": 117496,
+        "url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18124895895",
+        "archive_download_url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18124895895/zip",
+        "expired": false,
+        "created_at": "2026-12-29T07:29:10Z",
+        "expires_at": "2027-01-12T07:29:09Z",
+        "updated_at": "2026-12-29T07:29:10Z",
+        "digest": "sha256:a33f39d03d6d4b474ea8719dfbc594d90ac080fc3daee148e7cf93437a0c086d",
+        "workflow_run": {
+          "id": 52472668819,
+          "repository_id": 1417485603,
+          "head_repository_id": 1417485603,
+          "head_branch": "experiment/m0-h3317-linux-fec-audit",
+          "head_sha": "f5acbb4dc179c846b45e5c18fc8375f946fe7c14"
+        }
+      },
+      "verified_artifact_detail": {
+        "d": "game4-fixed4-down-A",
+        "arm": "A",
+        "status": "VALID",
+        "voice": {
+          "sent": 4000,
+          "received": 3996,
+          "loss_pct": 0.1,
+          "echo_rtt_ms": {
+            "50": 8.314304,
+            "95": 19.43994,
+            "99": 65.91385
+          },
+          "offer_qualified": true
+        },
+        "bulk": {
+          "sent": 8000,
+          "received": 7991,
+          "loss_pct": 0.1125,
+          "offer_qualified": true
+        },
+        "ping": {
+          "sent": 40,
+          "received": 40,
+          "p99": 14.8
+        },
+        "raw": {
+          "partial_samples": 0,
+          "eagain_samples": 0
+        },
+        "markers": {
+          "H3319_FEC_ROW_PLANNER_STOP": [
+            "H3319_FEC_ROW_PLANNER_STOP mode=game4 generation=5 role=client fifth_planned=0 fifth_attempted=0 fifth_nonempty=0 fifth_math_rows=0 fifth_flush_copied_delta=0"
+          ],
+          "H3319_GAME_SOURCE_DEBT_STOP": [
+            "H3319_GAME_SOURCE_DEBT_STOP mode=game4 generation=5 role=client capped_turns=0 deferred_turns=0 unspent_generated_seats=0"
+          ],
+          "H3319_GAME_REPAIR_ADAPT_STOP": [],
+          "H3329_ANDROID_ROW_COORD_STOP": [
+            "H3329_ANDROID_ROW_COORD_STOP lanes=4 enabled=0 raw_short_reports=0 raw_short_records=0 raw_reserved_turns=0"
+          ],
+          "M0_GAME_M4_TX_REJECT_BREAKDOWN": [
+            "M0_GAME_M4_TX_REJECT_BREAKDOWN offer=0 slab=0 record=0 policy=0 raw=0 raw_backpressure=0 raw_route=0 raw_mtu=0 total_rejected=90222"
+          ],
+          "WBD_M0_TCP_M4_CLOCK": [
+            "WBD_M0_TCP_M4_CLOCK carrier=game copied=61 not_proven_copied=0 no_same_turn_m4=0"
+          ],
+          "H3285_RAW_STALL_DETECTED": [],
+          "H3286_GAME_RAW_STALL_RECOVERY_STOP": [
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=5 role=client lane=1 attempts=0 reopened=0",
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=5 role=client lane=2 attempts=0 reopened=0",
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=5 role=client lane=3 attempts=0 reopened=0",
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=5 role=client lane=4 attempts=0 reopened=0"
+          ],
+          "H3305_RAW_SNDBUF_ADAPT_RESULT": []
+        },
+        "server_m4": [
+          "WBD_M0_TCP_M4_CLOCK carrier=game copied=201058 not_proven_copied=0 no_same_turn_m4=18"
+        ],
+        "tcp_exact": true,
+        "actual_selector": {
+          "arm": "A",
+          "client_pid": "2569",
+          "client": {
+            "WBD_H3329_ANDROID_ROW_COORD": "0"
+          },
+          "server_launch": {},
+          "server_pid": 4106,
+          "server_actual": {},
+          "keys": [
+            "WBD_H3329_ANDROID_ROW_COORD",
+            "WBD_H3313_FEC_MTU_GROUP_FILL",
+            "WBD_H3299_DELAYED_MIDDLE_RETRANS",
+            "WBD_H3307_DOWNLINK_PAIR",
+            "WBD_H3305_RAW_SNDBUF",
+            "WBD_H3305_RAW_SNDBUF_ADAPT",
+            "WBD_H3305_RAW_CREDIT",
+            "WBD_H3305_RAW_RELAY",
+            "WBD_H3306_ANDROID_GAME_RESERVE",
+            "WBD_H3306_ANDROID_GAME_TCP_ADMISSION",
+            "WBD_H3306_GAME_RAW_SNDBUF_ADAPT",
+            "WBD_XDP_GAME_DOWNLOAD_DIAG",
+            "WBD_H3289_GAME_RX_BATCH",
+            "WBD_M0_RX_PACKET_STATS",
+            "WBD_H3288_SPARSE_ISOLATION",
+            "WBD_H3288_BULK_PRESSURE",
+            "WBD_H3247_ECHO_READY",
+            "WBD_H3257_OFF_PARTIAL_REOBSERVE",
+            "WBD_H3221_SPARSE_UDP_ADMISSION",
+            "WBD_H3188_ELASTIC_RESERVE",
+            "WBD_M0_ACK_PROBE",
+            "WBD_H3227_UPLINK_WIRE_MBIT",
+            "WBD_H3220_UPLINK_WIRE_MBIT"
+          ]
+        },
+        "cap": null
+      },
+      "quality": {
+        "voice": {
+          "sent": 4000,
+          "received": 3996,
+          "loss_pct": 0.1,
+          "echo_rtt_ms": {
+            "50": 8.314304,
+            "95": 19.43994,
+            "99": 65.91385
+          },
+          "offer_qualified": true
+        },
+        "bulk": {
+          "sent": 8000,
+          "received": 7991,
+          "loss_pct": 0.1125,
+          "offer_qualified": true
+        },
+        "ping": {
+          "sent": 40,
+          "received": 40,
+          "p99": 14.8
+        },
+        "raw": {
+          "partial_samples": 0,
+          "eagain_samples": 0
+        },
+        "markers": {
+          "H3319_FEC_ROW_PLANNER_STOP": [
+            "H3319_FEC_ROW_PLANNER_STOP mode=game4 generation=5 role=client fifth_planned=0 fifth_attempted=0 fifth_nonempty=0 fifth_math_rows=0 fifth_flush_copied_delta=0"
+          ],
+          "H3319_GAME_SOURCE_DEBT_STOP": [
+            "H3319_GAME_SOURCE_DEBT_STOP mode=game4 generation=5 role=client capped_turns=0 deferred_turns=0 unspent_generated_seats=0"
+          ],
+          "H3319_GAME_REPAIR_ADAPT_STOP": [],
+          "H3329_ANDROID_ROW_COORD_STOP": [
+            "H3329_ANDROID_ROW_COORD_STOP lanes=4 enabled=0 raw_short_reports=0 raw_short_records=0 raw_reserved_turns=0"
+          ],
+          "M0_GAME_M4_TX_REJECT_BREAKDOWN": [
+            "M0_GAME_M4_TX_REJECT_BREAKDOWN offer=0 slab=0 record=0 policy=0 raw=0 raw_backpressure=0 raw_route=0 raw_mtu=0 total_rejected=90222"
+          ],
+          "WBD_M0_TCP_M4_CLOCK": [
+            "WBD_M0_TCP_M4_CLOCK carrier=game copied=61 not_proven_copied=0 no_same_turn_m4=0"
+          ],
+          "H3285_RAW_STALL_DETECTED": [],
+          "H3286_GAME_RAW_STALL_RECOVERY_STOP": [
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=5 role=client lane=1 attempts=0 reopened=0",
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=5 role=client lane=2 attempts=0 reopened=0",
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=5 role=client lane=3 attempts=0 reopened=0",
+            "H3286_GAME_RAW_STALL_RECOVERY_STOP generation=5 role=client lane=4 attempts=0 reopened=0"
+          ],
+          "H3305_RAW_SNDBUF_ADAPT_RESULT": []
+        },
+        "server_m4": [
+          "WBD_M0_TCP_M4_CLOCK carrier=game copied=201058 not_proven_copied=0 no_same_turn_m4=18"
+        ],
+        "actual_selector": {
+          "arm": "A",
+          "client_pid": "2569",
+          "client": {
+            "WBD_H3329_ANDROID_ROW_COORD": "0"
+          },
+          "server_launch": {},
+          "server_pid": 4106,
+          "server_actual": {},
+          "keys": [
+            "WBD_H3329_ANDROID_ROW_COORD",
+            "WBD_H3313_FEC_MTU_GROUP_FILL",
+            "WBD_H3299_DELAYED_MIDDLE_RETRANS",
+            "WBD_H3307_DOWNLINK_PAIR",
+            "WBD_H3305_RAW_SNDBUF",
+            "WBD_H3305_RAW_SNDBUF_ADAPT",
+            "WBD_H3305_RAW_CREDIT",
+            "WBD_H3305_RAW_RELAY",
+            "WBD_H3306_ANDROID_GAME_RESERVE",
+            "WBD_H3306_ANDROID_GAME_TCP_ADMISSION",
+            "WBD_H3306_GAME_RAW_SNDBUF_ADAPT",
+            "WBD_XDP_GAME_DOWNLOAD_DIAG",
+            "WBD_H3289_GAME_RX_BATCH",
+            "WBD_M0_RX_PACKET_STATS",
+            "WBD_H3288_SPARSE_ISOLATION",
+            "WBD_H3288_BULK_PRESSURE",
+            "WBD_H3247_ECHO_READY",
+            "WBD_H3257_OFF_PARTIAL_REOBSERVE",
+            "WBD_H3221_SPARSE_UDP_ADMISSION",
+            "WBD_H3188_ELASTIC_RESERVE",
+            "WBD_M0_ACK_PROBE",
+            "WBD_H3227_UPLINK_WIRE_MBIT",
+            "WBD_H3220_UPLINK_WIRE_MBIT"
+          ]
+        }
+      }
+    },
+    {
+      "status": "SKIPPED_CAP",
+      "profile": "game4-fixed4",
+      "direction": "down",
+      "arm": "A-cap",
+      "raw_profile_field": "game4-fixed4",
+      "job_id": 162327836191,
+      "artifact": {
+        "id": 18124895895,
+        "name": "h3329-android-game4-f6-down",
+        "size_in_bytes": 117496,
+        "url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18124895895",
+        "archive_download_url": "https://api.github.com/repos/lly8666/wbd-next/actions/artifacts/18124895895/zip",
+        "expired": false,
+        "created_at": "2026-12-29T07:29:10Z",
+        "expires_at": "2027-01-12T07:29:09Z",
+        "updated_at": "2026-12-29T07:29:10Z",
+        "digest": "sha256:a33f39d03d6d4b474ea8719dfbc594d90ac080fc3daee148e7cf93437a0c086d",
+        "workflow_run": {
+          "id": 52472668819,
+          "repository_id": 1417485603,
+          "head_repository_id": 1417485603,
+          "head_branch": "experiment/m0-h3317-linux-fec-audit",
+          "head_sha": "f5acbb4dc179c846b45e5c18fc8375f946fe7c14"
+        }
+      },
+      "verified_artifact_detail": {
+        "status": "SKIPPED_CAP",
+        "arm": "A-cap",
+        "cap": {
+          "status": "UNAVAILABLE",
+          "pid": 2984,
+          "requested_quota_us": 2000,
+          "requested_period_us": 4000,
+          "samples": [],
+          "errors": [
+            "RuntimeError(\"adb exited 1:  sh: can't create /sys/fs/cgroup/system/uid_0/pid_1646/wbd-h3329-2984/cpu.max: Permission denied\\n\")",
+            "RuntimeError(\"adb exited 1:  sh: can't create /dev/cpuctl/wbd-h3329-2984/cpu.cfs_period_us: Permission denied\\n\")"
+          ]
+        }
+      },
+      "cap": {
+        "status": "UNAVAILABLE",
+        "pid": 2984,
+        "requested_quota_us": 2000,
+        "requested_period_us": 4000,
+        "samples": [],
+        "errors": [
+          "RuntimeError(\"adb exited 1:  sh: can't create /sys/fs/cgroup/system/uid_0/pid_1646/wbd-h3329-2984/cpu.max: Permission denied\\n\")",
+          "RuntimeError(\"adb exited 1:  sh: can't create /dev/cpuctl/wbd-h3329-2984/cpu.cfs_period_us: Permission denied\\n\")"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+# H3329–H3331 Windows/Linux/Android FEC 满组、修复送达、实际CPU效率联合修复
+
+2026-12-29 UTC。用户要求针对 H3328 已证实异常修复，并同步排查 Linux/Android；线路有充分能力、持续业务满载时，软件应尽量利用本端处理能力、真实工作队列稳定、大MTU成组及真实规划修复行同时达标，而非用跌吞吐、碎组、小分母伪装高修复兑现率。低频业务仍需及时形成短组，不强行等待16源。
+
+产品起点 `a35fec999473726807460b411e935059d85ae05d`（仅H3328日志；runtime同ce1732d5、Linux同H3319 selected）。所有实验在原有唯一 scratch 通过 CAS、精确无probe构建、同机对照。用户态CPU时限是真实Job Object/CFS独立限制，不等同自然弱CPU；Android AVD cgroup操作被系统拒绝，明确跳过独立guest cap臂，不改虚拟机全局CPU或安全策略。
+
+```feature-impact
+{"kind":"updated","ids":["fec-fixed","fec-auto","game-fixed-fec"],"reason":"Select measured WinXDP Game Fixed work coordination (all seven grades in Game2/4) and Android Normal Fixed/Auto plus Game2 Fixed actual repair coordination; correct Android Stop diagnostic compile cfg. Keep Linux H3319 and existing WinDivert/Android Game4/Off defaults; reject unqualified experimental candidates. No wire, cryptographic, FEC code or deadline changes."}
+```
+
+## Windows: WinXDP 候选 C
+
+`3dcab8205835e0aec984833d6a691e028e8d5add` 精确生产包 [52471480324](https://github.com/lly8666/wbd-next/actions/runs/52471480324)，针对actual Game FEC（2/4 lanes, Fixed0–6）共用真实repair-work snapshot/旧H3314实际M4数学槽位（每个正M4在额外量子前结算），H3319 terminal row adaptation；closed真实ready/uncredited所需工作安排在原来既有turn中，无live时自然批次恢复。仅已有大Original TCP FIFO head受真实work cap，其他头部控制/ACK/Retx/UDP沿用原调度；不触碰Normal/Off、协议、TTL、加密或驱动。C3独立质量控制保留，C不使用原H3315长B/s token和H3314重复relay byte cap。拒绝用过期行算已偿还。
+
+- [H3329 8代表组 / 25臂](https://github.com/lly8666/wbd-next/actions/runs/52472668839)，16真实独立cap预算94.38–103.72%，TCP逐臂exact/EOF/owned stop，selector、真实terminal、bulk控制/不启长rate均有实际回执。XDP 4格加权95.829→99.862%，G4 F6最关键87.757→99.623%，TCP51.96→52.40M，MTU满91.85→94.24%, outer cost+2.75%，peer Middle拒20119→16177、网关P99306→262ms。G2F5 98.612→99.935%，TCP+1.25%，outer CPU−10.59%，MTU98.05→97.95%，retx5.846→5.708%。G4F4 95.763→99.840%，TCP−2.23%，outer CPU−.52%，该对scope实际WSL drop，不当纯网络因果。G2 F6 98.214→99.952%，TCP−4.02%，outer+6.40%。
+- 其余10个固定档精确same package、same absolute cap [52474203207](https://github.com/lly8666/wbd-next/actions/runs/52474203207)，30/30实际业务。合计WinXDP14固定档加权**实际修复96.424→99.860%**（G2 98.091→99.908，G4 93.579→99.779），TCP合计−1.38%，按真实路径收发字节加权CPU s/GiB6.480→6.447(−.52%)，MTU实际满组96.669→96.421%，小/大UDP未交付21/20→0/0，voice50/100丢5/22→0/0；C最低99.62%，12/14未观察到scope实际drop，加权96.38→99.86。仍有大量Linux peer Middle拒收、低档G2逻辑retx~19–23%，不是sender FEC修复能独立解决。
+- 人工CPU hardcap G2F2/F3/G4F3 voice100 P99 314.55→717.17、341.23→635.76、307.43→595.34ms，voice50同样尾部增大，不能掩盖。四组健康不限CPU同机复核 [52475727781](https://github.com/lly8666/wbd-next/actions/runs/52475727781) 8/8业务: G2F2/F3,G4F3/F6 voice100 P99 27.475→27.543/25.443→24.081/29.011→29.983/35.764→35.971ms，TCP变化+6.02/−2.76/+5.65/−.045%，outerCPU−5.10/+4.27/+.77/−1.17%，repair99.715→99.998/99.666→99.999/99.452→99.998/96.233→99.879%，全部gateway35/35,UDP零丢,direct175/175,scope actual zero loss。人工整进程暂停尾部现象在自然健康场景未复现。**实验证据支持WinXDP全固定档默认同planner；记录硬限额尾延迟例外，不声称远端消纳已解决。**
+
+## WinDivert D: 不照搬 WinXDP 的无债全放
+
+H3329 C 在 Divert G2 F6 同限额修复99.395→99.568、TCP+1.57、外层CPU+1.05、MTU97.91→98.16%；G4 F3/F4 mixed。关键G4F6 **不能**默认C: 未限CPU A→C TCP15.983→27.563M(+72.45%)、CPU.9964→1.0049，满组1.64→47.62%、outer s/GiB43.57→35.84(−17.75%)，但repair96.269→60.450%（计划156655→实际数学生成94710→真正提交94698，61957缺额中61945未生成）；真实age12.85ms，非Job暂停。限CPU TCP5.740→15.249M(+165.65%)、同绝对cap CPU.5413→.5500，满组1.01→50.78%、copy96.475→62.697%，实际真实欠缺38004行中37970未生成。真实终结missing高而每轮no-debt natural fill >98%，直接取消长期 gate 无法解决实际repair capacity。A旧H3315低rate（cap_min59466 B/s）4ms burst min1 MTU把低速大流切碎；长期修复欠额与吞吐折中是真正问题，不能纯粹拔掉H3315。
+
+D `6ec7972facfdca0f13d5956a39e22d0475670454` child C `WBD_H3329_WIN_DIVERT_GAME4_GROUP_WORK=1` requires C selector1 + actual Divert Game4 Fixed；保留自然已有open MTU组的最早完整尾，不让两个满重组同一offer撞短deadline，在持续真实terminal deficit且当轮实际pre消耗太多修复量子时只延后该turn逐批新Original；现有4–10机会，实际M4之后再查可推进工作，不累加新的timer/令牌、TTL、档位。单次同机6臂 `A-base, healthy-C, healthy-D, D, C, A` [52476008159](https://github.com/lly8666/wbd-next/actions/runs/52476008159)，D精确build [52474871822](https://github.com/lly8666/wbd-next/actions/runs/52474871822)。
+D 六臂真实完整，scope actual drop=0、direct175/175、peer拒0–8。健康 A/C/D：TCP17.03/29.63/25.83M，真实修复96.20/63.67/82.97%，大MTU满1.98/53.12/67.68%，真实外层CPU s/GiB40.86/33.26/34.09，voice100 P99 100/703/1048ms，网关35/21/9成功。相同硬cap1358 flags5 A/C/D：CPU.560/.543/.536，TCP4.97/16.02/14.11M，真正repair97.80/66.22/77.34%，满组.237/54.49/55.65%，outerCPU66.93/35.86/36.55，voice100 P99 173/879/1508ms，网关34/11/15。D真实dynamic post生成/复制健康119765/119765、cap75568/75535。D相C恢复更多修复/满组并保持较A更高吞吐，但相旧A真实保护和语音/Ping明显严重退化，不能选择。此次真实组closure工作密度调整改善了问题一部分，不等于已解决；没有继续重复调参数、加更多限速或扩其他档。**WinDivert 原H3317策略原样默认，其高档Game4低满组/吞吐及过长rate问题依然存在。**
+
+## Linux 当前真实审计和被证伪的 C
+
+原 [H3317历史176臂](H3317-LINUX-ANDROID-ALL-GRADE-FEC-AUDIT.md) 属pre-H3319：Normal F2/F3缺修复已由H3319选定解决；Game2满组高，Game4高档满组较低，即使多数修复兑现近100%。H3319 .35核 x64 RAW G4F6旧测试真实修复73.17→96.05%，TCP−18%，满组50.31→40.60%，因此不能仅评价兑现率。此轮 [52471480277](https://github.com/lly8666/wbd-next/actions/runs/52471480277) runtime相同，measurement only a0e190c13d4a01915773c8f238c4d5eb00ce4df0，现有Normal class/k_hist仅Stop打印，首构建format参数错误未进入业务，修正后4组8实际7/8严格、对端不限CPU，真实CFS 4ms period：
+- x64 RAW Normal F1 DOWN 517.87→295.99M,CPU.906→.498,repair100→100%,MTU满99.07→98.34%,full-source-mass99.938→99.854%, outerCPU10.22→9.80，很正常。
+- ARM XDP Game2 F6 DOWN 306.82→168.89M, .9997→.55, repair100→99.9968%,满组98.47→77.79%,full-source99.9005→85.7308%,外层CPU5.15→5.09。实际cap恒8/cuts0，成组变化不由gate收紧；短流P99 1850→6515ms，2s pass7/8→2/8，不能称各类业务均健康。
+- x64 RAW Game2 F6 UP 212.99→111.00M,1→.55,copy99.9998→99.9996%,满组97.34→93.90%,mass99.44→98.13%,outer7.67→7.98，正常降速。
+- ARM XDP Game4 F6 UP 166.37→63.33M,CPU1.1635→.6185,修复99.994→98.60%，满组95.29→76.36%，outer7.51→8.15，cap_min1/cuts41,deferred193306 vs9912. 两臂真实业务，但cap后验CFS sampled membership=false、未严格，诊断限定。实际夹具无scope/softnet/socket drop，UDP零丢。
+
+最小work-conserving C `14f84bb66d8b4268bac94c845591b23ed398e9d7`（单个v4_game_fec.rs；explicit1 otherwise old）仅无真正live/ready debt解除旧历史cap、单真实4行量子可处理时允许完成近尾group，不改协议/时限。Actual [52474247979](https://github.com/lly8666/wbd-next/actions/runs/52474247979) 6/6真实，5/6严格。x64 RAW G4F6 DOWN .35core E/C true same .34941/.34971，TCP26.25→30.60M +16.55%，满组40.97→48.24%，source mass58.95→66.97%、外层CPU10.15→9.77(−3.8%)，却真正repair95.75→**79.98%**（131426/125850/125842→148713/118947/118943，29770缺行），不能选。ARM .641目标 E/C actual .59647/.62471，TCP97.11→105.51M、outer5.43→4.97、mass88.40→91.60%、repair98.24→98.01%，E uncapped peer一次额外PID非严格。无链路实际drop/UDP loss。**保留Linux既有H3319，不默认此候选。** 说明过度cap有真实代价，但完全解除历史欠额限制会损坏修复，需真正工作密度协调，不再盲调。
+
+## Android 当前源码修复与C/D验证
+
+历史 [H3317 Android audit](H3317-LINUX-ANDROID-ALL-GRADE-FEC-AUDIT.md) clean Android 22档、GE20 10代表。G2 F6数学403989/405508=99.63%、M4358456/405508=88.40%，已有生成却未及时真实提交45533行，RAW确实队列满且non-writable；G4 F6 clean数学151661/162655=93.24%、copy151612=93.21%、MTU真实group满27.75%（source-mass34.83%），主要数学生成/TTL；不再复做H3306已证明显退化的盲扩sndbuf、H3313改单组。中央 H3319 后 Android Game stop 的变量及 parity_generated cfg 原本不一致会编译失败；独立最小修复 `1a9b97c69cb79f1c6814257da4ac61e1931d9a59`，C含相同修复，x64 ARM64实际native build均通过，非假构建。
+
+Android C `a70c5a781b62ec89554d9ccb9582c641cb8b4f70`：Normal复用H3319已有比例/实际repair row；Game只依据实际ready repair与真实RAW短提交（确定未复制prefix、无uncertain），借用已有最多4个新source席、复用既有5ms horizon，增加第5实际数学量子，保留现有CPU/物理M4和短组TTL，无扩缓冲/新poll/重放或额外线程。
+
+[52472668819](https://github.com/lly8666/wbd-next/actions/runs/52472668819) 4/4 jobs,7/7 natural实际，7个计划guest cap因原cgroup v2/v1实际权限写入denied**明确SKIPPED**，不做全模拟器限速。build [52471480393](https://github.com/lly8666/wbd-next/actions/runs/52471480393) x64/ARM64 true native release，peer [52471480355](https://github.com/lly8666/wbd-next/actions/runs/52471480355)。各对真实40s业务和SHA/EOF, proven selector；AVD guest/host可饱和，不是物理手机。
+- Normal F2 clean A/C repair94.073→99.973%, TCP193.465→186.374M(−3.67%), outer22.711→22.872(+.71%), actual rows+6852, repair/source .3574→.3798、计划/source约.3799不变，UDP0,retx.0662→.0499%, Normal exact class满组本轮NA。
+- Game2 F6 clean A/C repair97.802→98.141%, TCP62.347→67.340 (+8.01%), outer20.141→19.336 (−4%), MTU满96.96→95.89%, actual copied+26993,真实RAW short 7680/28200 records、reserved2347turns，语音丢194→11/4000，bulk382→19/8000，retx.943→.919%，Ping39/40不变、P99 31.4→31.5ms。说明真实工作协调有用；旧H3317 88.4%本次并未重现。
+- Game4 F6 clean A/C repair86.744→90.965%,TCP39.874→38.278(−4%),full80.95→74.75%,actual outer18.241→18.764(+2.87%)。C虽有真实数学/修复增量，切碎自然source turn。不能选择C直接生效Game4。
+- G4 DOWN Android receiver A: Linux sender plan285403/copy285391=99.996%, Android client TCP44.117M, inner retx5.536%, Middle拒18; conflict/invalid大数大部分是FEC先恢复后晚到原源/重复repair的既有拒口径，sys160487+recovered63152=223639 vs源223703差64。无AEAD/capacity/codec错，不修改认证或decoder。AVD tap egress 2,164,998包/2.789GB，guest wlan0 RX874,423包/1.113GB，量级差显著、不可宣称无损下行，AVD虚拟Wi-Fi或RX消纳不一致；FEC基本补回逻辑源，retx时序仍可受重排/晚恢复影响。
+Android D `aa754b5faea4d40f716dce47fc4129191e44ec78` child C，Game4 explicit early: 实际ready/closed/not-expired oldest deadline，前次真实source+flush wall span将穿截止时把原4/5 math中的1个提前，在新native_clocks产生前做真实Math/M4，无新增配额/TTL/组深、无强等；取消碎化8-source turn。Build [52474489481](https://github.com/lly8666/wbd-next/actions/runs/52474489481) x64/ARM64 true，peer [52474489397](https://github.com/lly8666/wbd-next/actions/runs/52474489397)；3 job/7 real [52475443825](https://github.com/lly8666/wbd-next/actions/runs/52475443825):
+- Game4F6 A/C/D TCP42.244/41.408/41.577M，copy91.933/95.738/95.615%，MTU满83.23/81.41/83.18%，full-source86.91/85.94/86.99%; client outerCPU17.053/17.299/17.032，D比A−.12%，server8.105/7.995/8.125；repair实际copy225702/230373/230612，D真实294早quanta、1028 rows/1028 flush-copy delta、oldest slack21µs，max source span7.91ms；not_proven198/181/55、no_same_turn675/822/631（非零），RAW reject574/650/433、backpressure377/473/249，D两UDP零丢/retx.252→.121，PingP99 65.4→61.5ms。D恢复满组/效率、较旧实际保护增强，仍非全组16/99%copy，不宣称物理弱Android已解决。
+- Normal F6 clean A/C TCP150.14→151.92M(+1.19%), repair99.9867→99.9985, outer18.37→17.85(-2.87%), 双臂UDP0/Ping40, retx.0559→.062%.
+- G2 F6 GE20 A/C TCP38.89→47.00M(+20.85%), copy93.786→98.558%, retx6.242→.560%, full87.96→89.06%, voice87→30/bulk187→46, outer21.86→21.62, peer9.22→8.82、RAW55742→14891、M4 not_proven10890→1969, Ping39/40→40/40 p99 432→837ms (保留长尾)。Normal Fixed/Auto、Game2 Fixed各真实模式共用row planner，没有逐档调参，cold selector `6ec12402b65201bfa32d0e80181e14613829a90c` actual mode/lanes before owner constructed, 0 rollback，Game4另按D实际决定。
+低/中档补证使用已构建D同包、不重复guest quota [52476554317](https://github.com/lly8666/wbd-next/actions/runs/52476554317)，G4 F0 A/D实际完整，两臂健康近100%：D early0（未真实触发）、TCP70.02→70.85M，copy99.949→99.976%，满组89.05→89.54%，client outer+0.67%，server+5.28%，retx.129→.200%，voice丢5→6、bulk17→14，Ping39→40/40但P99 37.2→66.1ms，source arena拒0→47。G4 F3 D真实84.073M、copy99.789%、early15/30rows，但A origin第13秒后接收全0、2长流各15次timeout/Closed、无正式origin SHA/EOF导致wait20s超时，真实业务失败不是summary解析错误，scope根因不能定，不能当成D性能提升。保留原始半程业务/Stop与raw artifact，不为了配对重跑。D只是一轮有价值比较候选，低中档补证不足证明广泛改善且高档未达到理想双高，**Android Game4保留原默认，D不进入最终产品默认/源码。** 所有Android合计17有效自然业务臂、1个partial实际中断、7明确cap skip。
+## 最终选择
+
+最终精确整合源码 `8bc0eaff4e4435c23260bcac52d681e9e9c98231`（parent `a35fec99`，9个 runtime files，两个开发者独立merge复核三个共享文件）。Win-specific C仅选**实际 WinXDP Game2/Game4 Fixed0–6**，unset启用、显式0回退，Divert/Off/Normal及手动gate优先不变；Android **Normal Fixed0–6/Auto、Game2 Fixed0–6**共用实际row planner默认开启，构造owner时一次基于实际mode/lanes决定并打印实际START，显式0回退；Android Game4 unset原逻辑、D不在最终源码。Android编译guard bug按原真实受理/Stop scope修复，无协议改变。Linux H3319与现有默认原样，本轮Linux C、WinDivert C/D、Android Game4 C/D均不默认；WinDivert Game2原H3317也保留。没有增加另一个跨端控制器。
+
+最终 exact no-probe release build 五架构全部PASS：[Win x64 52477669964](https://github.com/lly8666/wbd-next/actions/runs/52477669964) (ABI99 + selected scope及真实work unit), [Android x64/ARM64 52477669963](https://github.com/lly8666/wbd-next/actions/runs/52477669963) (Android cold scope/ROW unit), [Linux x64/ARM64 52477669988](https://github.com/lly8666/wbd-next/actions/runs/52477669988) (原H3319及新scope回归)。Artifacts ID18126209779/18126253817/18126113141/18126642197/18126957599。
+
+最终 exact source 两端同源**unset实际烟测**：
+- [WinXDP Game4 F6 52478900215](https://github.com/lly8666/wbd-next/actions/runs/52478900215/artifacts/18126349999)，未设实验开关，真实 START enabled1 lanes4 backend=xdp baseline16 relay_rate0，STOP planned400632/generated399524/copied399520=99.7224%，terminal resolved400632/missing1112；TCP76.2868M双流exact SHA EOF owned Stop PASS，UDP0丢、voice100 P99 43.213ms、网关34/35 P99 22ms、scope无实际drop。
+- [Android G2 F6 unset](https://github.com/lly8666/wbd-next/actions/runs/52478899781/artifacts/18127380901) 真实coord/planner enabled1、RAW short reports29023/records113673/reserved5111，TCP70.628M、plan412718/gen412032/copy384588=93.184%，MTU group18726/20011=93.579%，40/40 bins exact SHA EOF owned Stop；此AVD烟测仅证明真实开启，新机制不保证任何压力都修复99%，无同机对照不与前pair强行算变化。
+- [Android G4 F6 unset](https://github.com/lly8666/wbd-next/actions/runs/52478899781/artifacts/18126966731) 真实coord/planner enabled0、early marker absent、RAW reserved0，TCP36.082M、copy208935/214180=97.5511%，40/40 exact SHA EOF owned stop，原路径实际验证。
+- final smoke只验selector真实生效，非重复性能对照。Android的完整真机、上下行全档实际弱CPU资格和Game4高满组/全修复尚未解决验证；WinDivert此轮核心问题仍未同时解决、Linux extreme Game4不动。不能以只提升实际修复提交率、或强制降低应用速度的实验换取表面成功。
+
+**选择结果明确：WinXDP Game已大幅减少真实修复欠额且整体CPU/吞吐接近持平，Android Normal与Game2已取得有证据的本端改善；未达到用户要求的WinDivert G4、Linux G4、Android G4候选不推广。** 不额外开启跨端调节或无关夹具；主分支未合并。
+
+完整证据：Windows代表 A/C、14档、健康、Divert D；Linux 8臂audit与6臂候选；Android 7臂+7skip和7臂D、低中档，见本目录及 evidence JSON 原始日志索引。用户没有要求本次交付安装包；实际无probe build用于验证源，产品默认以最终中央选定commit和对应实际编译为准。

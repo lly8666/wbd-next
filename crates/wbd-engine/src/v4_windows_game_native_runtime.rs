@@ -71,6 +71,11 @@ fn h3315_feedback_selected(value:Option<&std::ffi::OsStr>)->bool{
 fn h3314_row_selected(divert_fec:bool,value:Option<&std::ffi::OsStr>)->bool{
     divert_fec&&value.is_none_or(|v|v==std::ffi::OsStr::new("1"))
 }
+fn h3329_game_work_selected(winxdp:bool,fec:bool,lanes:usize,value:Option<&std::ffi::OsStr>)->bool{
+    // Selected actual WinXDP Game Fixed scope only. An explicit comparison
+    // flag cannot silently replace the separate WinDivert production path.
+    winxdp&&fec&&matches!(lanes,2|4)&&value.is_none_or(|v|v==std::ffi::OsStr::new("1"))
+}
 fn game_due_quantum_limit(l3:bool,fec:bool)->usize{
     if l3&&fec{4}else{1}
 }
@@ -719,16 +724,19 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         (origin,evidence,game::native_game_adaptive_strength(&g))
     };
     let divert_fec=cfg.first.is_l3()&&cfg.fec==1;
-    let row_mode=divert_fec&&h3314_row_selected(divert_fec,std::env::var_os("WBD_H3314_DIVERT_GAME_REPAIR_ROWS").as_deref());
-    let feedback_scope=h3315_feedback_scope(row_mode,lanes.len());
-    let feedback_requested=feedback_scope&&h3315_feedback_selected(std::env::var_os("WBD_H3315_DIVERT_GAME_REPAIR_LOSS_FEEDBACK").as_deref());
+    let unified_requested=h3329_game_work_selected(cfg!(feature="winxdp_native_trial")&&!cfg.first.is_l3(),cfg.fec==1,lanes.len(),
+        std::env::var_os("WBD_H3329_WIN_GAME_FEC_WORK").as_deref());
     let mut row_was_limited=false;
     let adaptive_mode=crate::v4_uplink_wire_budget::h3303_mode(crate::v4_uplink_wire_budget::h3303_default_game(lanes.len(),cfg.fec==1));
-    let (manual_wire,manual_relay,sentinel)=if divert_fec||adaptive_mode.is_some(){
+    let (manual_wire,manual_relay,sentinel)=if divert_fec||adaptive_mode.is_some()||unified_requested{
         (crate::v4_uplink_wire_budget::configured_rate().is_some(),
          crate::v4_uplink_wire_budget::relay_configured_rate().is_some(),
          super::native_runtime::rust_tcp::h3303_legacy_sentinel_requested())
     }else{(false,false,false)};
+    let unified_work=unified_requested&&!manual_wire&&!manual_relay&&!sentinel;
+    let row_mode=unified_work||divert_fec&&h3314_row_selected(divert_fec,std::env::var_os("WBD_H3314_DIVERT_GAME_REPAIR_ROWS").as_deref());
+    let feedback_scope=!unified_work&&h3315_feedback_scope(row_mode,lanes.len());
+    let feedback_requested=feedback_scope&&h3315_feedback_selected(std::env::var_os("WBD_H3315_DIVERT_GAME_REPAIR_LOSS_FEEDBACK").as_deref());
     if let Some(mode)=adaptive_mode{
         let carrier=if lanes.len()==4{"windows-game4"}else{"windows-game2"};
         // The legacy selectors remain explicit and take precedence; no
@@ -740,13 +748,16 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             tcp.h3303_grade(adaptive_strength);
         }
     }
-    if divert_fec{
+    if divert_fec||unified_work{
         match group.lock(){
             Ok(mut g)=>{
                 let gate=!manual_wire&&!manual_relay&&!sentinel;
                 game::native_game_enable_repair_debt(&mut g,!row_mode&&gate);
-                game::native_game_enable_row_repair(&mut g,row_mode,gate);
-                if feedback_scope{game::native_game_enable_repair_feedback(&mut g,feedback_requested&&gate);}
+                game::native_game_enable_row_repair(&mut g,row_mode,gate&&!unified_work);
+                if unified_work{
+                    game::native_game_enable_repair_feedback(&mut g,false);
+                    game::native_game_enable_unified_work(&mut g,if cfg.first.is_l3(){"divert"}else{"xdp"},BATCH);
+                }else if feedback_scope{game::native_game_enable_repair_feedback(&mut g,feedback_requested&&gate);}
             },
             Err(_)=>return BAD_STAGE,
         }
@@ -834,7 +845,13 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             tcp.h3303_game_lanes(h3303_game_tx_lanes(&active));
         }
         let mut row_limit=None;let mut row_actual_grant=None;let mut row_pre_budget=0usize;
-        let repair_paused=if row_mode{
+        let repair_paused=if unified_work{
+            row_pre_budget=match group.lock(){Ok(g)=>game::native_game_unified_pre_budget(&g),Err(_)=>return BAD_STAGE};
+            // Keep the independent C3 quality control; no H3314 relay cap
+            // or H3315 long-rate grant in the unified work candidate.
+            tcp.h3303_refresh(adaptive_now);
+            false
+        }else if row_mode{
             let feedback_limit;
             (row_limit,feedback_limit,row_pre_budget)=match group.lock(){
                 Ok(mut g)=>game::native_game_sample_row_repair(&mut g,adaptive_now,tcp.uplink_relay_credit()),
@@ -959,7 +976,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         // post-source due turn for newly closed blocks. No stagger-only
         // work gets an extra pre-source poll.
         let mut pre_repair_quanta=0usize;
-        if divert_fec{
+        if divert_fec||unified_work{
             for _ in 0..(if row_mode{row_pre_budget}else{3}){
                 if c.stop.load(Ordering::Acquire){return OK}
                 #[cfg(feature="winxdp_native_trial")]
@@ -986,19 +1003,20 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         #[cfg(not(feature="winxdp_native_trial"))]
         let source_credit=32;
         let source_limit=game_source_limit(source_credit,lanes.len(),cfg.fec==1);
-        let (source_limit,base_source_limit)=if cfg.fec==1{
+        let (source_limit,base_source_limit,bulk_limit)=if cfg.fec==1{
             match group.lock(){
                 Ok(mut g)=>{
                     let base=game::native_game_source_cap(&mut g,source_limit);
-                    let cap=if row_mode{
+                    let cap=if row_mode&&!unified_work{
                         game::native_game_row_grant(&mut g,row_limit,row_actual_grant);
                         game::native_game_row_source_cap(&mut g,base)
                     }else{base};
-                    (cap,base)
+                    let bulk=if unified_work{game::native_game_unified_bulk_cap(&mut g,BATCH)}else{BATCH};
+                    (cap,base,bulk)
                 },
                 Err(_)=>return BAD_STAGE
             }
-        }else{(source_limit,source_limit)};
+        }else{(source_limit,source_limit,BATCH)};
         // Row pacing is real repair work, not simulated physical credit.
         // Preserve the existing sparse/ordinary physical-pressure decision.
         let credit_limited=base_source_limit<game_source_limit(32,lanes.len(),cfg.fec==1);
@@ -1012,6 +1030,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         let mut kinds=[SourceKind::Other;BATCH];
         let mut captured=0usize;
         let mut tcp_consumed=0usize;
+        let mut bulk_used=0usize;let mut bulk_blocked=false;
         let mut pressure_scratch=[0u8;MAX_IPV4];
         loop{
             let room=count<source_limit;
@@ -1035,9 +1054,13 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 lengths[count]=len;count+=1;continue
             }}
             if room&&(captured==BATCH||!tcp.source_local_first(count)){
-                if let Some((p,kind))=tcp.pop_tunnel_tagged(){
-                    lengths[count]=p.len();kinds[count]=kind;generated[count]=Some(p);count+=1;continue
-                }
+                let bulk=unified_work&&tcp.tunnel_head_is_bulk_original();
+                if !bulk||bulk_used<bulk_limit{
+                    if let Some((p,kind))=tcp.pop_tunnel_tagged(){
+                        bulk_used+=usize::from(bulk);
+                        lengths[count]=p.len();kinds[count]=kind;generated[count]=Some(p);count+=1;continue
+                    }
+                }else{bulk_blocked=true;}
             }
             if captured==BATCH||!tcp.can_accept()||tcp.settle_before_local(count){break}
             if room{if let Some(p)=tcp.take_pressure_deferred(){
@@ -1097,9 +1120,15 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 Ok(ReadResult::NoPacket|ReadResult::EndOfStream)=>{
                     pressure_overflow=false; // drained capture queue
                     pressure_drained=true;
-                    if room{if let Some((p,kind))=tcp.pop_tunnel_tagged(){
-                        lengths[count]=p.len();kinds[count]=kind;generated[count]=Some(p);count+=1;continue
-                    }}
+                    if room{
+                        let bulk=unified_work&&tcp.tunnel_head_is_bulk_original();
+                        if !bulk||bulk_used<bulk_limit{
+                            if let Some((p,kind))=tcp.pop_tunnel_tagged(){
+                                bulk_used+=usize::from(bulk);
+                                lengths[count]=p.len();kinds[count]=kind;generated[count]=Some(p);count+=1;continue
+                            }
+                        }else{bulk_blocked=true;}
+                    }
                     break
                 },
                 Ok(ReadResult::Skipped|ReadResult::SkippedIpv6)=>{
@@ -1122,8 +1151,11 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             let mut ids=[None;BATCH];
             let offered_at=Instant::now();
             let (rows,accepted)=match group.lock(){
-                Ok(mut g)=>match game::native_game_offer_batch(&mut g,cfg.group,&ready[..count],source_credit,&mut ids[..count]){
-                    Ok(v)=>v,Err(e)=>return e
+                Ok(mut g)=>{
+                    if unified_work{game::native_game_unified_bulk_used(&mut g,bulk_used,bulk_blocked);}
+                    match game::native_game_offer_batch(&mut g,cfg.group,&ready[..count],source_credit,&mut ids[..count]){
+                        Ok(v)=>v,Err(e)=>return e
+                    }
                 },
                 Err(_)=>return BAD_STAGE,
             };
@@ -1180,7 +1212,9 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         // delayed Game4 copies). Divert FEC can use the remaining portion
         // of the same total four-quanta budget; a real M4 settlement always
         // precedes each additional ready-only quantum.
-        let post_repair_budget=if row_mode{
+        let post_repair_budget=if unified_work{
+            match group.lock(){Ok(g)=>game::native_game_unified_post_budget(&g,pre_repair_quanta),Err(_)=>return BAD_STAGE}
+        }else if row_mode{
             match group.lock(){Ok(mut g)=>game::native_game_row_post_budget(&mut g,pre_repair_quanta),Err(_)=>return BAD_STAGE}
         }else{game_due_quantum_limit(cfg.first.is_l3(),cfg.fec==1).saturating_sub(pre_repair_quanta)};
         for quantum in 0..post_repair_budget{
@@ -1281,7 +1315,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             let group=match group.lock(){Ok(g)=>g,Err(_)=>return BAD_STAGE};
             // Expiry can clear the debt without a copied repair row. Do
             // not park with the old zero relay grant once debt is gone.
-            if row_mode{
+            if row_mode&&!unified_work{
                 if row_limit!=game::native_game_row_relay_limit(&group){continue}
             }else if repair_paused&&!game::native_game_repair_debt_now(&group){continue}
             let (now,due)=game::native_game_wait_deadline(&group);
@@ -2533,6 +2567,18 @@ mod tests{
         }
         assert!(!h3315_feedback_scope(true,1));
         assert!(!h3315_feedback_scope(true,3));
+    }
+    #[test]
+    fn h3329_work_selector_only_selected_winxdp_game_fec(){
+        use std::ffi::OsStr;
+        for winxdp in [false,true]{for fec in [false,true]{for lanes in [1,2,3,4]{
+            let selected=winxdp&&fec&&matches!(lanes,2|4);
+            assert_eq!(h3329_game_work_selected(winxdp,fec,lanes,None),selected);
+            assert_eq!(h3329_game_work_selected(winxdp,fec,lanes,Some(OsStr::new("1"))),selected);
+            for value in ["0","true","","01"]{
+                assert!(!h3329_game_work_selected(winxdp,fec,lanes,Some(OsStr::new(value))))
+            }
+        }}}
     }
     #[test]
     fn h3314_row_selector_exact_divert_fec_only(){
