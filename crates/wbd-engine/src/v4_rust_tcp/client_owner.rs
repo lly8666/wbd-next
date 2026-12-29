@@ -99,12 +99,16 @@ pub(crate) struct ClientOwner{
     // Cold per-owner selection; inspected only while opening a new flow.
     h3303_retry_marks:bool,
     #[cfg(any(target_os="linux",target_os="android"))]
+    first_data_grant_enabled:bool,
+    #[cfg(any(target_os="linux",target_os="android"))]
     h3307_pair_observing:bool,
     uplink_observe:Option<UplinkOwnerObserve>,
 }
 impl ClientOwner{
     pub(crate) fn new(local_mtu:u16,middle_mtu:u16)->Self{
         Self{local_mtu,middle_mtu,next_id:1,uplink_relay_credit:None,h3303_retry_marks:false,
+            #[cfg(any(target_os="linux",target_os="android"))]
+            first_data_grant_enabled:false,
             #[cfg(any(target_os="linux",target_os="android"))]
             h3307_pair_observing:false,
             uplink_observe:(std::env::var_os("WBD_H3230_UPLINK_OBSERVE").as_deref()==Some(std::ffi::OsStr::new("1"))).then(||UplinkOwnerObserve::new(Instant::now())),align_plain_syn:false,private_peer:PrivatePeerTcp::default(),keys:HashMap::new(),flows:HashMap::new(),
@@ -117,6 +121,7 @@ impl ClientOwner{
     pub(crate) fn set_private_peer(&mut self, peer:PrivatePeerTcp) {self.private_peer=peer;}
     #[cfg(any(target_os="linux",target_os="android"))]
     pub(super) fn set_new_flow_mtu(&mut self,local_mtu:u16,middle_mtu:u16){
+        self.set_first_data_grant_selected(false);
         self.local_mtu=local_mtu;
         self.middle_mtu=middle_mtu;
     }
@@ -135,7 +140,25 @@ impl ClientOwner{
         self.h3307_pair_observing=enabled;
         for entry in self.flows.values_mut(){entry.flow.h3307_set_pair_observe(enabled);}
     }
+    #[cfg(any(target_os="linux",target_os="android"))]
+    pub(crate) fn enable_first_data_grant(&mut self,enabled:bool)->io::Result<()>{self.set_first_data_grant_selected(enabled);Ok(())}
+    #[cfg(any(target_os="linux",target_os="android"))]
+    pub(super) fn set_first_data_grant_selected(&mut self,enabled:bool){
+        if self.first_data_grant_enabled==enabled{return}
+        self.first_data_grant_enabled=enabled;
+        // Cold selection/handoff only. Reconcile existing timers using
+        // original BTreeSet; no new per-turn connection scan.
+        for (&id,e) in &mut self.flows{
+            e.flow.set_first_data_grant(enabled);
+            let next=e.flow.next_deadline();if next!=e.deadline{
+                if let Some(d)=e.deadline.take(){self.deadlines.remove(&(d,id));}
+                if let Some(d)=next{self.deadlines.insert((d,id));}e.deadline=next;
+            }
+        }
+    }
     fn insert(&mut self,tuple:Tuple,mut flow:ClientFlow)->io::Result<()>{
+        #[cfg(any(target_os="linux",target_os="android"))]
+        if self.first_data_grant_enabled{flow.set_first_data_grant(true);}
         #[cfg(any(target_os="linux",target_os="android"))]
         if self.h3307_pair_observing{flow.h3307_set_pair_observe(true);}
         let id=self.next_id;self.next_id+=1;
@@ -363,6 +386,12 @@ impl ClientOwner{
     pub(crate) fn admit_header_at(&mut self,local:bool,ip:&[u8],packet_len:usize,now:Instant,edt:Option<Instant>)->io::Result<()>{
         let Some((id,seq,len))=self.native_data(local,ip,packet_len)else{return Ok(())};
         let e=self.flows.get_mut(&id).unwrap();let changed=e.flow.admit_at(local,seq,len,now,edt);
+        if changed{self.refresh(id)?;}Ok(())
+    }
+    #[cfg(any(target_os="linux",target_os="android"))]
+    pub(crate) fn admit_middle_copy(&mut self,ip:&[u8],packet_len:usize,now:Instant,copied:bool)->io::Result<()>{
+        let Some((id,seq,len))=self.native_data(false,ip,packet_len)else{return Ok(())};
+        let e=self.flows.get_mut(&id).unwrap();let changed=e.flow.admit_middle_copy(seq,len,now,copied);
         if changed{self.refresh(id)?;}Ok(())
     }
     // Experiment only: sample during existing owner service turns; no extra wake/deadline.

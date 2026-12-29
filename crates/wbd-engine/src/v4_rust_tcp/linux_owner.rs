@@ -233,6 +233,7 @@ impl LinuxRelayGate{
 }
 pub(crate) struct Owner{
     relay_gate:Option<LinuxRelayGate>,h3307_pair_observing:bool,
+    first_data_grant_enabled:bool,first_data_parallel_before:Option<bool>,
     client:Option<ClientOwner>,middle_mtu:u16,private_peer:PrivatePeerTcp,
     ep:OwnedFd,wake:Arc<Wake>,next_id:u64,
     keys:HashMap<Tuple,u64>,flows:HashMap<u64,Entry>,
@@ -276,7 +277,7 @@ impl Owner{
         change(ep.as_raw_fd(),1,wake.fd.as_raw_fd(),0,IN)?;
         let parallel_ack=server&&std::env::var_os("WBD_H3171_ACK_PARALLEL").as_deref()==Some(std::ffi::OsStr::new("1"));
         let budget=server&&std::env::var_os("WBD_H3171_BUDGET").as_deref()==Some(std::ffi::OsStr::new("1"));
-        Ok(Self{relay_gate:None,h3307_pair_observing:false,client:(!server).then(||ClientOwner::new(local_mtu,middle_mtu)),middle_mtu,private_peer:PrivatePeerTcp::default(),ep,wake,next_id:1,keys:HashMap::new(),
+        Ok(Self{relay_gate:None,h3307_pair_observing:false,first_data_grant_enabled:false,first_data_parallel_before:None,client:(!server).then(||ClientOwner::new(local_mtu,middle_mtu)),middle_mtu,private_peer:PrivatePeerTcp::default(),ep,wake,next_id:1,keys:HashMap::new(),
             flows:HashMap::new(),deadlines:BTreeSet::new(),scratch:vec![0;65536],
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
             probe_next:crate::v4_rust_tcp::m0_ack_probe_enabled().then(Instant::now),
@@ -331,6 +332,7 @@ impl Owner{
     // Refresh only when the logical owner moves to a published carrier;
     // existing TCP sockets, their negotiated MSS, and queued data are intact.
     pub(crate) fn set_new_flow_mtu(&mut self,mtu:u16)->Option<u16>{
+        self.set_first_data_grant_selected(false);
         if let Some(shard)=self.secondary.as_mut(){shard.set_new_flow_mtu(mtu);}
         if self.middle_mtu==mtu{return None}
         let previous=std::mem::replace(&mut self.middle_mtu,mtu);
@@ -345,7 +347,28 @@ impl Owner{
         if let Some(client)=self.client.as_mut(){client.h3307_set_pair_observe(enabled);}
         for entry in self.flows.values_mut(){entry.flow.h3307_set_pair_observe(enabled);}
     }
+    pub(crate) fn enable_first_data_grant(&mut self,enabled:bool)->io::Result<()>{
+        if enabled&&self.secondary.is_some(){return Err(io::ErrorKind::Unsupported.into())}
+        // Existing Game owner is synchronous. Never loan selected flows
+        // to a helper with a different thread-local grant.
+        self.set_first_data_grant_selected(enabled);Ok(())
+    }
+    fn set_first_data_grant_selected(&mut self,enabled:bool){
+        if self.first_data_grant_enabled==enabled{return}
+        self.first_data_grant_enabled=enabled;
+        if enabled{self.first_data_parallel_before=Some(self.parallel_ack);self.parallel_ack=false;}
+        else if let Some(before)=self.first_data_parallel_before.take(){self.parallel_ack=before;}
+        if let Some(client)=self.client.as_mut(){client.set_first_data_grant_selected(enabled);}
+        for (&id,e) in &mut self.flows{
+            e.flow.set_first_data_grant(enabled);
+            let next=e.flow.next_deadline();if next!=e.deadline{
+                if let Some(d)=e.deadline.take(){self.deadlines.remove(&(d,id));}
+                if let Some(d)=next{self.deadlines.insert((d,id));}e.deadline=next;
+            }
+        }
+    }
     fn insert(&mut self,tuple:Tuple,mut flow:ServerFlow)->io::Result<()>{
+        if self.first_data_grant_enabled{flow.set_first_data_grant(true);}
         if self.h3307_pair_observing{flow.h3307_set_pair_observe(true);}
         let id=self.next_id;self.next_id+=self.id_stride;
         self.keys.insert(tuple,id);
@@ -467,6 +490,12 @@ impl Owner{
     pub(crate) fn admit_header(&mut self,local:bool,ip:&[u8],packet_len:usize,now:Instant)->io::Result<()>{
         self.admit_header_at(local,ip,packet_len,now,None)
     }
+    pub(crate) fn admit_middle_copy(&mut self,ip:&[u8],packet_len:usize,now:Instant,copied:bool)->io::Result<()>{
+        if let Some(c)=self.client.as_mut(){return c.admit_middle_copy(ip,packet_len,now,copied)}
+        let Some((id,seq,len))=self.native_data(false,ip,packet_len)else{return if let Some(other)=self.secondary.as_mut(){other.admit_middle_copy(ip,packet_len,now,copied)}else{Ok(())}};
+        let e=self.flows.get_mut(&id).unwrap();let changed=e.flow.admit_middle_copy(seq,len,now,copied);
+        if changed{self.refresh(id)?;}Ok(())
+    }
     pub(crate) fn admit_header_at(&mut self,local:bool,ip:&[u8],packet_len:usize,now:Instant,edt:Option<Instant>)->io::Result<()>{
         if let Some(c)=self.client.as_mut(){return c.admit_header_at(local,ip,packet_len,now,edt)}
         let Some((id,seq,len))=self.native_data(local,ip,packet_len)else{return if let Some(other)=self.secondary.as_mut(){other.admit_header_at(local,ip,packet_len,now,edt)}else{Ok(())}};
@@ -518,7 +547,7 @@ impl Owner{
     // turn. The manager owns keys, IDs, epoll and actual receipts throughout.
     // While entries are lent, neither readiness/timers nor M4 may use them.
     pub(crate) fn parallel_middle_batch(&mut self,helper:&OwnerHelper,inputs:Vec<(u64,Vec<u8>)>)->io::Result<AckBatchOutput>{
-        if inputs.len()<2||inputs.len()>4{return Ok(self.serial_ack_batch(inputs))}
+        if self.first_data_grant_enabled||inputs.len()<2||inputs.len()>4{return Ok(self.serial_ack_batch(inputs))}
         self.finish_middle_turn()?;
         if inputs.iter().enumerate().any(|(i,(id,frame))|self.parallel_ack_id(frame)!=Some(*id)||inputs[..i].iter().any(|(prior,_)|prior==id)){
             return Ok(self.serial_ack_batch(inputs))
@@ -874,6 +903,31 @@ impl Owner{
     /// A zero duration services only already-ready work.
     pub(crate) fn service(&mut self,wait:Duration)->io::Result<ClientOutput>{
         self.service_with_input(wait,None)
+    }
+    // Selected Game owner can park outside a generation scope; observe
+    // the same level-triggered epoll/deadline, never consume readiness or
+    // produce TCP packets until the next actual scoped owner turn.
+    pub(crate) fn wait_first_data_ready(&mut self,wait:Duration)->io::Result<()>{
+        if !self.first_data_grant_enabled||self.secondary.is_some(){return Err(io::ErrorKind::Unsupported.into())}
+        self.finish_middle_turn()?;
+        let now=Instant::now();
+        let deadline=self.client.as_ref().and_then(ClientOwner::next_deadline).or_else(||self.deadlines.first().map(|(d,_)|*d));
+        let wait=deadline.map_or(wait,|d|wait.min(d.saturating_duration_since(now)));
+        if !wait.is_zero(){
+            let mut fd=PollFd{fd:self.ep.as_raw_fd(),events:1,revents:0};
+            let ts=Timespec{sec:wait.as_secs() as i64,nsec:wait.subsec_nanos() as i64};
+            let n=unsafe{ppoll(&mut fd,1,&ts,std::ptr::null())};
+            if n<0&&io::Error::last_os_error().kind()!=io::ErrorKind::Interrupted{return Err(io::Error::last_os_error())}
+        }
+        Ok(())
+    }
+    // Follow a selected wait under the NEW actual generation scope. The
+    // old client service(0) fast precheck may skip epoll_wake clearing;
+    // preserve service(wait>0)'s real post-wait readiness turn instead.
+    pub(crate) fn service_first_data_ready(&mut self)->io::Result<ClientOutput>{
+        if !self.first_data_grant_enabled||self.secondary.is_some(){return Err(io::ErrorKind::Unsupported.into())}
+        self.finish_middle_turn()?;
+        self.ready_turn(true)
     }
     // The same owner waits for genuine TCP readiness/deadline or its
     // source TUN (or confirmed blocked RAW socket) in one ppoll.

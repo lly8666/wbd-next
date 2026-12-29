@@ -42,6 +42,79 @@ use super::seqspace::{
     seq_after, seq_after_eq, seq_before, seq_before_eq, seq_in_range, seq_in_range_inclusive,
 };
 
+// H3338: actual Middle first-DATA allowance owned by one synchronous
+// native Game turn. This is a generator authorization, never a receipt
+// or congestion controller. Small-class DATA and all control/retx stay
+// independent. The ordinary ungated path does not access this TLS.
+#[cfg(any(target_os="linux",target_os="android",test))]
+#[derive(Clone,Copy,Debug)]
+pub(crate) struct FirstDataGrant{
+    pub(crate) remaining_mtu:usize,pub(crate) remaining_bytes:usize,
+    retry_at:Option<Instant>,
+    pub(crate) generated_packets:u64,pub(crate) generated_bytes:u64,
+    pub(crate) mtu_generated:u64,pub(crate) mtu_bytes:u64,
+    pub(crate) small_generated:u64,pub(crate) small_bytes:u64,
+    pub(crate) blocked:u64,pub(crate) receipt_waits:u64,
+    pub(crate) owner_waits:u64,pub(crate) deadline_waits:u64,
+    pub(crate) receipt_resumes:u64,pub(crate) failed_resumes:u64,
+}
+#[cfg(any(target_os="linux",target_os="android",test))]
+impl FirstDataGrant{
+    pub(crate) fn new(mtu_seats:usize,payload_bytes:usize,retry_at:Option<Instant>)->Self{
+        Self{remaining_mtu:mtu_seats,remaining_bytes:payload_bytes,retry_at,
+            generated_packets:0,generated_bytes:0,mtu_generated:0,mtu_bytes:0,small_generated:0,small_bytes:0,
+            blocked:0,receipt_waits:0,owner_waits:0,deadline_waits:0,receipt_resumes:0,failed_resumes:0}
+    }
+    fn charge(&mut self,len:usize,mtu:bool)->Result<(),Option<Instant>>{
+        if mtu{
+            if self.remaining_mtu==0||self.remaining_bytes<len{self.blocked+=1;return Err(self.retry_at)}
+            self.remaining_mtu-=1;self.remaining_bytes-=len;
+            self.mtu_generated+=1;self.mtu_bytes=self.mtu_bytes.saturating_add(len as u64);
+        }else{
+            self.small_generated+=1;self.small_bytes=self.small_bytes.saturating_add(len as u64);
+        }
+        self.generated_packets+=1;self.generated_bytes=self.generated_bytes.saturating_add(len as u64);Ok(())
+    }
+}
+#[cfg(any(target_os="linux",target_os="android",test))]
+std::thread_local!{
+    static FIRST_DATA_GRANT:std::cell::Cell<Option<FirstDataGrant>>=const{std::cell::Cell::new(None)};
+}
+#[cfg(any(target_os="linux",target_os="android",test))]
+pub(crate) struct FirstDataScope{active:bool,_thread:std::marker::PhantomData<std::rc::Rc<()>>}
+#[cfg(any(target_os="linux",target_os="android",test))]
+impl FirstDataScope{
+    pub(crate) fn begin(grant:FirstDataGrant)->Self{
+        FIRST_DATA_GRANT.with(|s|{assert!(s.get().is_none(),"nested first DATA owner turn");s.set(Some(grant));});
+        Self{active:true,_thread:std::marker::PhantomData}
+    }
+    pub(crate) fn finish(mut self)->FirstDataGrant{
+        self.active=false;FIRST_DATA_GRANT.with(|s|s.take().expect("first DATA owner turn"))
+    }
+}
+#[cfg(any(target_os="linux",target_os="android",test))]
+impl Drop for FirstDataScope{fn drop(&mut self){if self.active{FIRST_DATA_GRANT.with(|s|{let _=s.take();});}}}
+#[cfg(any(target_os="linux",target_os="android",test))]
+enum FirstDataCharge{Allowed,Denied(Option<Instant>),MissingScope}
+#[cfg(any(target_os="linux",target_os="android",test))]
+fn first_data_charge(len:usize,mtu:bool)->FirstDataCharge{
+    FIRST_DATA_GRANT.with(|s|{
+        let Some(mut grant)=s.get()else{return FirstDataCharge::MissingScope};
+        let result=match grant.charge(len,mtu){Ok(())=>FirstDataCharge::Allowed,Err(at)=>FirstDataCharge::Denied(at)};
+        s.set(Some(grant));result
+    })
+}
+#[cfg(any(target_os="linux",target_os="android",test))]
+fn first_data_wait_note(receipt:bool,owner:bool){
+    FIRST_DATA_GRANT.with(|s|{if let Some(mut g)=s.get(){
+        if receipt{g.receipt_waits+=1;}else if owner{g.owner_waits+=1;}else{g.deadline_waits+=1;}
+        s.set(Some(g));
+    }});
+}
+#[cfg(any(target_os="linux",target_os="android",test))]
+fn first_data_note_resume(copied:bool){
+    FIRST_DATA_GRANT.with(|s|{if let Some(mut g)=s.get(){if copied{g.receipt_resumes+=1;}else{g.failed_resumes+=1;}s.set(Some(g));}});
+}
 // --- Tunables -------------------------------------------------------------
 
 /// The most free send buffer a blocked writer waits for (see
@@ -790,6 +863,12 @@ pub struct Conn {
     /// held back by pacing alone.
     pace_deadline: std::option::Option<Instant>,
     native_resume: Option<Instant>,
+    #[cfg(any(target_os="linux",target_os="android",test))]
+    first_data_grant_enabled:bool,
+    #[cfg(any(target_os="linux",target_os="android",test))]
+    first_data_grant_wait:bool,
+    #[cfg(any(target_os="linux",target_os="android",test))]
+    first_data_missing_logged:bool,
     // Latest accepted planned departure, not the connection event clock.
     native_edt_tail: Option<Instant>,
     native_credit: usize,
@@ -1095,6 +1174,12 @@ impl Conn {
             pace_stamp: now,
             pace_deadline: None,
             native_resume: None,
+            #[cfg(any(target_os="linux",target_os="android",test))]
+            first_data_grant_enabled:false,
+            #[cfg(any(target_os="linux",target_os="android",test))]
+            first_data_grant_wait:false,
+            #[cfg(any(target_os="linux",target_os="android",test))]
+            first_data_missing_logged:false,
             native_edt_tail: None,
             native_credit: usize::MAX,
             native_waiting:false,
@@ -4958,8 +5043,7 @@ impl Conn {
             let room = self.payload_room(&opts);
             let rcv_room = self.snd_wnd.saturating_sub(unacked) as usize;
             let n = room.min(pending).min(rcv_room);
-            if n > 0 {
-                self.send_new(n, opts);
+            if n > 0 && self.send_new(n, opts) {
                 self.tlp_retrans = false;
             } else if let Some((seq, len, fin)) = self.score.last(room as u32) {
                 self.resend(seq, len, fin);
@@ -5145,10 +5229,58 @@ impl Conn {
     }
 
     /// Send `n` bytes of new data as one segment carrying `opts`.
-    fn send_new(&mut self, n: usize, opts: Vec<TcpOption>) {
+    #[cfg(any(target_os="linux",target_os="android",test))]
+    pub(crate) fn set_first_data_grant(&mut self,enabled:bool){
+        if self.first_data_grant_enabled==enabled{return}
+        self.first_data_grant_enabled=enabled;self.first_data_missing_logged=false;
+        if !enabled&&self.first_data_grant_wait{
+            // A generation handoff must not preserve a virtual grant
+            // deadline from the old carrier. Do not alter TCP/EDT debt.
+            self.first_data_grant_wait=false;self.native_waiting=false;
+            if !self.closed&&self.send_buf.as_ref().is_some_and(|b|b.pending()!=0){
+                self.native_resume=Some(self.native_edt_tail.map_or(self.now,|t|t.max(self.now)));
+            }else{self.native_resume=None;}
+        }
+    }
+    #[cfg(any(target_os="linux",target_os="android",test))]
+    fn defer_first_data_grant(&mut self,retry:Option<Instant>){
+        self.first_data_grant_wait=true;
+        if let Some(at)=retry{
+            // The caller supplied the actual next service deadline, not
+            // an independent fixed retry. A due-now value is a normal
+            // existing owner turn, not a new timer.
+            self.native_resume=Some(at.max(self.now));self.native_waiting=false;
+            first_data_wait_note(false,false);
+        }else if self.cfg.native_owner_turn&&self.score.native_pending_count()!=0{
+            // Existing native attempt/receipt wakes the owner; this is
+            // not a claim that a negative attempt repays physical debt.
+            self.native_waiting=true;self.native_resume=None;
+            first_data_wait_note(true,false);
+        }else{
+            self.native_resume=Some(self.now);
+            first_data_wait_note(false,true);
+        }
+    }
+    fn send_new(&mut self, n: usize, opts: Vec<TcpOption>) -> bool {
         let len = self.send_buf.as_ref().unwrap().peek_unsent(n).len();
-        if len == 0 {
-            return;
+        if len == 0 {return false;}
+        #[cfg(any(target_os="linux",target_os="android",test))]
+        if self.first_data_grant_enabled{
+            let mtu=len+self.header_overhead() as usize+options::options_len(&opts)>512;
+            match first_data_charge(len,mtu){
+                FirstDataCharge::Allowed=>self.first_data_grant_wait=false,
+                FirstDataCharge::Denied(at)=>{self.defer_first_data_grant(at);return false}
+                FirstDataCharge::MissingScope=>{
+                    // Unscoped owner transfer must not freeze a TCP
+                    // generation. A selected active runtime must provide
+                    // its scope; the explicit witness makes leaks visible.
+                    if !self.first_data_missing_logged{
+                        self.first_data_missing_logged=true;
+                        eprintln!("H3338_FIRST_DATA_MISSING_SCOPE src={} dst={}",self.cfg.local_port,self.cfg.remote_port);
+                    }
+                    self.first_data_grant_wait=false;
+                }
+            }
         }
         let snd_nxt = self.send_buf.as_ref().unwrap().nxt();
         let rcv_nxt = self.recv_buf.as_ref().unwrap().nxt();
@@ -5189,6 +5321,7 @@ impl Conn {
             self.rto.start_timing(snd_nxt,self.now);
             if self.rto_deadline.is_none(){self.start_rto();}
         }
+        true
     }
 
     pub(crate) fn native_edt_rate(&self,seq:u32,len:u32)->Option<(u64,Option<Instant>)>{
@@ -5200,6 +5333,13 @@ impl Conn {
         self.native_admit_at(seq,len,now,None)
     }
     pub(crate) fn native_admit_at(&mut self,seq:u32,len:u32,now:Instant,edt:Option<Instant>)->bool{
+        self.native_admit_at_inner(seq,len,now,edt,None)
+    }
+    #[cfg(any(target_os="linux",target_os="android",test))]
+    pub(crate) fn native_admit_copy(&mut self,seq:u32,len:u32,now:Instant,copied:bool)->bool{
+        self.native_admit_at_inner(seq,len,now,None,Some(copied))
+    }
+    fn native_admit_at_inner(&mut self,seq:u32,len:u32,now:Instant,edt:Option<Instant>,actual_copy:Option<bool>)->bool{
         let send_at=edt.map_or(now,|t|t.max(now));
         if self.recovery_probe.is_some_and(|p|p.due.is_none() && (seq,len)==(p.seq,p.len) && send_at>=p.issued) {
                 // This is the old retry, not new-data admission. Refresh
@@ -5221,9 +5361,22 @@ impl Conn {
         self.rto.start_timing(seq,timer_at);
         let first=self.rto_deadline.is_none();
         if first{self.start_rto();}
-        let resume=(self.native_waiting&&self.score.native_pending_count()<32)||
+        #[cfg(any(target_os="linux",target_os="android",test))]
+        let gate_wait=self.first_data_grant_wait&&self.native_waiting;
+        #[cfg(not(any(target_os="linux",target_os="android",test)))]
+        let gate_wait=false;
+        let resume=(self.native_waiting&&self.score.native_pending_count()<32&&(!gate_wait||actual_copy==Some(true)))||
             (self.fin_queued&&self.score.native_pending()==0&&self.send_buf.as_ref().is_some_and(|s|s.pending()==0));
-        if resume{self.native_waiting=false;self.native_resume=Some(self.native_edt_tail.map_or(self.now,|t|t.max(self.now)));}
+        // Attempt accounting remains original. Only a positive copy is a
+        // grant-induced receipt wake. If the last pending attempt failed
+        // there is no genuine return to wait for; recheck the owner's
+        // actual source availability on its existing next turn.
+        let failed_last=gate_wait&&actual_copy!=Some(true)&&self.score.native_pending_count()==0;
+        if resume||failed_last{
+            self.native_waiting=false;self.native_resume=Some(self.native_edt_tail.map_or(self.now,|t|t.max(self.now)));
+            #[cfg(any(target_os="linux",target_os="android",test))]
+            {if gate_wait{first_data_note_resume(actual_copy==Some(true));}self.first_data_grant_wait=false;}
+        }
         let last=self.score.native_pending()==0;
         if last{
             // A local pending interval is not an independent pacing grant.
@@ -5233,7 +5386,7 @@ impl Conn {
             if self.native_source_dry { self.check_app_limited(); }
             self.schedule_loss_probe();
         }
-        first||resume||last
+        first||resume||failed_last||last
     }
 
     fn flush_send_queue(&mut self) {
@@ -5281,7 +5434,7 @@ impl Conn {
                     break;
                 }
                 let start = self.send_buf.as_ref().unwrap().nxt();
-                self.send_new(n, opts);
+                if !self.send_new(n, opts){break}
                 self.mtu_probe = Some(Probe {
                     start,
                     end: start.wrapping_add(n as u32),
@@ -5325,7 +5478,7 @@ impl Conn {
                 self.pace_wait();
                 break;
             }
-            self.send_new(n, opts);
+            if !self.send_new(n, opts){break}
             if self.cfg.linux_parity && n < room {
                 self.snd_small_end = Some(self.send_buf.as_ref().unwrap().nxt());
             }
@@ -12363,6 +12516,62 @@ mod tests {
         }
     }
 
+    #[test]
+    fn h3338_shared_actual_mtu_grant_and_small_data_independence(){
+        let mut a=Conn::new(cfg(41821,80));let mut ar=Conn::new(cfg(80,41821));drive_handshake(&mut a,&mut ar);
+        let mut b=Conn::new(cfg(41822,80));let mut br=Conn::new(cfg(80,41822));drive_handshake(&mut b,&mut br);
+        let mut c=Conn::new(cfg(41823,80));let mut cr=Conn::new(cfg(80,41823));drive_handshake(&mut c,&mut cr);
+        for flow in [&mut a,&mut b,&mut c]{flow.set_first_data_grant(true);}
+        let due=test_now()+Duration::from_secs(30);
+        let scope=FirstDataScope::begin(FirstDataGrant::new(1,1460,Some(due)));
+        let (n,out)=a.write(&[7;1460]);assert_eq!(n,1460);assert_eq!(out.len(),1);assert_eq!(parse(&out[0]).payload.len(),1460);
+        let (n,out)=b.write(&[8;1460]);assert_eq!(n,1460);assert!(out.is_empty());
+        assert_eq!(b.send_buf.as_ref().unwrap().pending(),1460);
+        assert_eq!(b.native_resume,Some(due));
+        let (n,out)=c.write(&[9;100]);assert_eq!(n,100);assert_eq!(out.len(),1);assert_eq!(parse(&out[0]).payload.len(),100);
+        let g=scope.finish();
+        assert_eq!((g.remaining_mtu,g.remaining_bytes,g.mtu_generated,g.mtu_bytes,g.small_generated,g.small_bytes),(0,0,1,1460,1,100));
+        assert_eq!((g.generated_packets,g.generated_bytes,g.blocked,g.deadline_waits),(2,1560,1,1));
+    }
+    #[test]
+    fn h3338_zero_grant_does_not_charge_ack_or_retransmission(){
+        let mut a=Conn::new(cfg(41824,80));let mut r=Conn::new(cfg(80,41824));drive_handshake(&mut a,&mut r);a.set_first_data_grant(true);
+        let scope=FirstDataScope::begin(FirstDataGrant::new(1,1460,None));
+        let (_,out)=a.write(&[3;1460]);let p=parse(&out[0]);assert_eq!(p.payload.len(),1460);assert_eq!(scope.finish().mtu_bytes,1460);
+        let scope=FirstDataScope::begin(FirstDataGrant::new(0,0,Some(test_now()+Duration::from_secs(30))));
+        a.queue_ack();let ack=a.take_outgoing();assert!(!ack.is_empty());assert!(ack.iter().all(|x|parse(x).payload.is_empty()));
+        a.resend(p.seq,p.payload.len() as u32,false);
+        let out=a.take_outgoing();assert!(out.iter().any(|x|parse(x).payload.len()==1460));
+        let g=scope.finish();assert_eq!((g.generated_packets,g.generated_bytes,g.blocked),(0,0,0));
+    }
+    #[test]
+    fn h3338_handoff_and_unscoped_owner_never_strand_real_pending_data(){
+        let mut a=Conn::new(cfg(41825,80));let mut r=Conn::new(cfg(80,41825));drive_handshake(&mut a,&mut r);a.set_first_data_grant(true);
+        let due=test_now()+Duration::from_secs(30);
+        let scope=FirstDataScope::begin(FirstDataGrant::new(0,0,Some(due)));
+        let (n,out)=a.write(&[4;1460]);assert_eq!(n,1460);assert!(out.is_empty());assert_eq!(a.native_resume,Some(due));
+        assert_eq!(scope.finish().blocked,1);
+        a.set_first_data_grant(false);assert!(a.native_resume.is_some_and(|at|at<due));assert!(!a.first_data_grant_wait);
+        let out=a.tick();assert_eq!(out.iter().map(|wire|parse(wire).payload.len()).sum::<usize>(),1460);
+        let mut b=Conn::new(cfg(41826,80));let mut r=Conn::new(cfg(80,41826));drive_handshake(&mut b,&mut r);b.set_first_data_grant(true);
+        // No selected active caller should omit the scope, but if a
+        // handoff temporarily did, the ordinary connection still lives.
+        let (_,out)=b.write(&[4;1460]);assert_eq!(out.iter().map(|wire|parse(wire).payload.len()).sum::<usize>(),1460);
+        assert!(b.first_data_missing_logged);
+    }
+    #[test]
+    fn h3338_natural_quota_uses_existing_native_receipt_wake(){
+        let mut a=Conn::new(cfg(41827,80));let mut r=Conn::new(cfg(80,41827));drive_handshake(&mut a,&mut r);
+        a.cfg.native_owner_turn=true;a.begin_native_turn();a.set_first_data_grant(true);
+        let scope=FirstDataScope::begin(FirstDataGrant::new(1,1460,None));
+        let (n,out)=a.write(&[5;2920]);assert_eq!(n,2920);assert_eq!(out.len(),1);
+        let p=parse(&out[0]);assert_eq!(p.payload.len(),1460);
+        assert!(a.native_waiting);assert!(a.native_resume.is_none());
+        let at=test_now();let expected=a.now.max(at);assert!(a.native_edt_tail.is_none());
+        assert!(a.native_admit_copy(p.seq,p.payload.len() as u32,at,true));
+        assert!(!a.native_waiting);assert_eq!(a.native_resume,Some(expected));
+        let g=scope.finish();assert_eq!(g.mtu_bytes,1460);assert!(g.blocked!=0&&g.receipt_waits!=0&&g.receipt_resumes!=0);
+    }
     #[test]
     fn native_pure_ack_turn_advances_ack_before_existing_send_grant(){
         let mut sender=Conn::new(big(40694,80));

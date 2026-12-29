@@ -863,8 +863,9 @@ impl GameAdapter{
         let mut slab=arena.allocate().map_err(|_|Error::Capacity)?;
         let end=14+packet.len();
         slab.writable()[14..end].copy_from_slice(&packet);
-        let offered=tx.offer(slab,14..end,Mode::Game,31+packet.len(),
-            None,now).map_err(|(e,_)|Error::Game(e))?;
+        let kind=if tx.physical_audit_enabled(){match bytes.first().copied(){Some(2)=>1,Some(3)=>2,_=>0}}else{0};
+        let offered=tx.offer_typed(slab,14..end,Mode::Game,31+packet.len(),
+            None,now,kind).map_err(|(e,_)|Error::Game(e))?;
         if offered!=Some(id){return Err(Error::Invalid)}
         Ok(id)
     }
@@ -912,6 +913,39 @@ impl GameAdapter{
         {let _=now;None}
     }
 
+    #[cfg(any(target_os="linux",target_os="android"))]
+    pub(crate) fn game4_native_first_source_room(&mut self,limit:usize)->usize{
+        #[cfg(feature="fec2_product_record")]
+        if let Some(fec)=self.fec.as_mut(){
+            let bytes=self.inner_mtu.saturating_add(16);
+            let raw=fec.available_source_credit(limit);
+            return self.tx.staggered_fresh_credit(self.arena.source_credit(raw),bytes,bytes.saturating_add(31))
+        }
+        0
+    }
+    #[cfg(any(target_os="linux",target_os="android"))]
+    pub(crate) fn game4_native_first_physical_work(&self,now:MonoNs,horizon_ns:u64)
+        ->crate::runtime::game_shared::Game4NativePhysicalWork{
+        self.tx.game4_native_physical_work(now,horizon_ns)
+    }
+    #[cfg(any(target_os="linux",target_os="android"))]
+    pub(crate) fn enable_game4_native_preserve_obligations(&mut self){
+        self.tx.set_physical_preserve(true);
+        #[cfg(feature="fec2_product_record")]
+        if let Some(fec)=self.fec.as_mut(){fec.enable_h3338_upstream();}
+    }
+    #[cfg(any(target_os="linux",target_os="android"))]
+    pub(crate) fn disable_game4_native_preserve_obligations(&mut self){
+        self.tx.set_physical_preserve(false);
+        #[cfg(feature="fec2_product_record")]
+        if let Some(fec)=self.fec.as_mut(){fec.disable_h3338_upstream();}
+    }
+    pub(crate) fn try_enable_physical_audit(&mut self)->bool{self.tx.try_enable_physical_audit()}
+    pub(crate) fn physical_audit_enabled(&self)->bool{self.tx.physical_audit_enabled()}
+    pub(crate) fn note_physical_m4(&mut self,lane:u32,kind:u8,sent:bool,bytes:usize){
+        self.tx.note_physical_m4(lane,kind,sent,bytes);
+    }
+    pub(crate) fn physical_stop(&mut self,now:MonoNs){self.tx.physical_stop(now)}
     pub fn game4_stagger_enabled(&self)->bool{self.tx.staggered()}
     pub fn offer(&mut self,data:&[u8],now:MonoNs)->Result<LogicalPacketId,Error>{
         if self.stopped{return Err(Error::Stopped)}
@@ -992,6 +1026,7 @@ impl GameAdapter{
             }
         }
         let audit_mtu=self.inner_mtu;
+        let physical_audit=self.tx.physical_audit_enabled();
         let tx_wire_cap=self.native_tx_record_wire_mtu.unwrap_or(usize::MAX);
         let lanes=&mut self.lanes;
         let scratch=&mut self.wire_scratch;
@@ -1031,7 +1066,7 @@ impl GameAdapter{
             wire[14..14+len].copy_from_slice(view.common_payload);
             let Ok((pn,n))=lane.tx.seal_in_place(1,wire,len,pad)
             else{return DispatchOutcome::PressureDrop};
-            let kind=if audit_kind{Self::fec_copy_kind(view.common_payload,audit_mtu)}else{0};
+            let kind=if physical_audit{view.physical_kind}else if audit_kind{Self::fec_copy_kind(view.common_payload,audit_mtu)}else{0};
             if kernel_copy(view.lane,id,pn,&wire[..n],pad,kind){
                 #[cfg(feature="fec2_product_record")]
                 if copied_by_native_kernel {
@@ -1073,7 +1108,7 @@ impl GameAdapter{
         self.stopped=true;
         #[cfg(feature="fec2_product_record")]
         if let Some(f)=self.fec.as_mut(){f.stop()}
-        self.tx.stop();self.arena.stop();self.arena.drain_returns();
+        self.tx.stop();self.tx.log_physical_stop();self.arena.stop();self.arena.drain_returns();
         #[cfg(any(target_os="windows",any(target_os="linux",target_os="android"),test))]
         {self.startup_padding=None;self.startup_pad_wire_limit=0;}
         if let Ok(mut receiver)=self.rx_owner.lock(){receiver.stop();}

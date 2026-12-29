@@ -15,6 +15,45 @@ use std::sync::mpsc::{self,Receiver,SyncSender};
 // The native TUN reader already reads up to eight packets per batch.
 const GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN:usize=8;
 use crate::v4_rust_tcp::delayed_retrans::{SourceKind,H3299Copies};
+use crate::v4_rust_tcp::{FirstDataGrant,FirstDataScope};
+fn h3338_game4_first_selected(lanes:usize,fixed6_depth2:bool,value:Option<&std::ffi::OsStr>)->bool{
+    lanes==4&&fixed6_depth2&&value==Some(std::ffi::OsStr::new("1"))
+}
+fn h3338_first_mtu_grant(bulk:usize,room:usize,reserve:usize,existing:usize)->usize{
+    bulk.min(room.saturating_sub(reserve)).saturating_sub(existing)
+}
+#[derive(Default)]
+struct H3338FirstAudit{
+    turns:u64,grant_mtu:u64,generated:u64,bytes:u64,mtu_generated:u64,mtu_bytes:u64,
+    small_generated:u64,small_bytes:u64,blocked:u64,receipt_waits:u64,owner_waits:u64,deadline_waits:u64,
+    receipt_resumes:u64,failed_resumes:u64,existing:u64,room_zero:u64,raw_short:u64,
+    pending_peak:usize,ready_lanes_peak:usize,near_lanes_peak:usize,physical_bytes_peak:usize,
+    attach_count:u64,unsupported:u64,waits:u64,services:u64,
+}
+impl H3338FirstAudit{
+    fn settle(&mut self,g:FirstDataGrant){
+        self.generated+=g.generated_packets;self.bytes+=g.generated_bytes;
+        self.mtu_generated+=g.mtu_generated;self.mtu_bytes+=g.mtu_bytes;
+        self.small_generated+=g.small_generated;self.small_bytes+=g.small_bytes;
+        self.blocked+=g.blocked;self.receipt_waits+=g.receipt_waits;self.owner_waits+=g.owner_waits;
+        self.deadline_waits+=g.deadline_waits;self.receipt_resumes+=g.receipt_resumes;self.failed_resumes+=g.failed_resumes;
+    }
+}
+#[cfg(test)]
+#[test]
+fn h3338_first_selection_and_existing_fifo_grant(){
+    let one=std::ffi::OsStr::new("1");
+    assert!(h3338_game4_first_selected(4,true,Some(one)));
+    assert!(!h3338_game4_first_selected(2,true,Some(one)));
+    assert!(!h3338_game4_first_selected(4,false,Some(one)));
+    assert!(!h3338_game4_first_selected(4,true,None));
+    assert_eq!(h3338_first_mtu_grant(8,20,4,0),8);
+    assert_eq!(h3338_first_mtu_grant(4,20,4,2),2);
+    assert_eq!(h3338_first_mtu_grant(8,7,4,2),1);
+    assert_eq!(h3338_first_mtu_grant(8,3,4,0),0);
+    assert_eq!(h3338_first_mtu_grant(8,20,4,8),0);
+}
+
 use crate::v4_embedded_go::{OriginalTunIngress,NativeM4Clock,NativeTcpRun,NativeTxFrame,SharedTunSession,SharedTunPacket,NativeTcpLogical,NativeMiddleOffer};
 use crate::v4_ingress_fair::{ServiceTurn,WorkClass,WorkMeta,mailbox::WorkRx};
 use wbd_codec::path_budget::{FrameBudget,FrameBudgetInput,FecReservation,MAX_CONNECTION_MTU};
@@ -841,12 +880,19 @@ impl GameKernelOwner{
         let tx_outer_first_bytes=Arc::clone(&outer_first_wire_bytes);
         let tx_outer_repair_bytes=Arc::clone(&outer_repair_wire_bytes);
         #[allow(unused_variables)]
-        let (inner_mtu,rx_owner,fec_enabled,fixed6_depth2,health_origin,health_rx)={
+        let (inner_mtu,rx_owner,fec_enabled,fixed6_depth2,health_origin,health_rx,h3338_requested,h3338_physical_audit)={
             let mut game=adapter.lock().map_err(|_|())?;
             let (origin,evidence)=game.health_context();
             let business=game.business_mtu(carrier_wire_mtu).map_err(|_|())?;
             eprintln!("H3281_LOCAL_TX_OUTER_GAME generation={} local_configured={:?} lane_wire_min={} tx_business_mtu={}",generation,local_tx_outer_mtu,carrier_wire_mtu,business);
-            (business,game.receiver_handle(),game.has_game_fec(),game.has_game_fixed6_depth_two(),origin,evidence)
+            let fixed6=game.has_game_fixed6_depth_two();
+            let requested=h3338_game4_first_selected(n,fixed6,std::env::var_os("WBD_H3338_GAME4_FIRST_DATA").as_deref());
+            let physical_audit=n==4&&fixed6&&(requested||
+                std::env::var_os("WBD_H3332_GAME_PHYSICAL_AUDIT").as_deref()==Some(std::ffi::OsStr::new("1")));
+            if physical_audit&&!game.try_enable_physical_audit(){return Err(())}
+            if n==4&&fixed6{eprintln!("H3338_GAME4_FIRST_START role={} generation={} enabled={} physical_audit={}",
+                if server{"server"}else{"client"},generation,u8::from(requested),u8::from(physical_audit));}
+            (business,game.receiver_handle(),game.has_game_fec(),fixed6,origin,evidence,requested,physical_audit)
         };
         let h3303_diag=crate::v4_embedded_go::h3303_diag_requested(std::env::var_os("WBD_H3303_DIAG").as_deref());
         let rx_batch_request=std::env::var_os("WBD_H3289_GAME_RX_BATCH");
@@ -915,6 +961,8 @@ impl GameKernelOwner{
                 // a timer consume and drop source data.
                 let mut wakeup_shared=None::<OriginalTunIngress>;
                 let mut native_tcp:Option<NativeTcpOwner>=None;
+                let mut h3338_active=false;let mut h3338_service_pending=false;let mut h3338_service_waited=false;
+                let mut h3338=H3338FirstAudit::default();let mut h3338_short_until=0u64;
                 let mut shared_ingress:Option<WorkRx<OriginalTunIngress>>=None;
                 let mut middle_ingress:Option<WorkRx<OriginalTunIngress>>=None;
                 // One logical group TX owner, not one timer per physical lane.
@@ -979,6 +1027,16 @@ impl GameKernelOwner{
                                 // No Game budget yet: each delayed lane-copy and
                                 // parity liability needs a separately measured contract.
                                 run.owner.configure_linux_relay_gate(None);
+                                if h3338_requested{
+                                    h3338_active=run.owner.enable_first_data_grant(true).is_ok();
+                                    h3338_service_pending=false;h3338_service_waited=false;
+                                    if h3338_active{
+                                        h3338.attach_count+=1;
+                                        if let Ok(mut game)=tx_adapter.lock(){game.enable_game4_native_preserve_obligations();}
+                                    }else{h3338.unsupported+=1;}
+                                    eprintln!("H3338_GAME4_FIRST_ATTACH role={} generation={} enabled={} unsupported={}",
+                                        if server{"server"}else{"client"},generation,u8::from(h3338_active),u8::from(!h3338_active));
+                                }
                                 if cfg!(any(target_os="linux",target_os="android"))&&pair_mode.is_none(){run.owner.h3307_set_pair_observe(copies.observing());}
                                 // Only an actual active Game owner, never a failed
                                 // cold candidate, releases any inherited Normal A4 role.
@@ -997,7 +1055,10 @@ impl GameKernelOwner{
                             }
                         }
                     }else{
-                        if let Some(owner)=native_tcp.take(){
+                        if let Some(mut owner)=native_tcp.take(){
+                        if h3338_active{let _=owner.enable_first_data_grant(false);h3338_active=false;h3338_service_pending=false;h3338_service_waited=false;
+                            if let Ok(mut game)=tx_adapter.lock(){game.disable_game4_native_preserve_obligations();}
+                        }
                         if isolation_active{
                             if let Some(rx)=shared_ingress.as_ref(){rx.bulk_isolation_set_active(false);}
                             eprintln!("H3288_SPARSE_ISOLATION_OWNER_STOP generation={} carrier={} role={} reason=handoff",generation,qos_carrier,if server{"server"}else{"client"});
@@ -1233,6 +1294,7 @@ impl GameKernelOwner{
                     }
                     let mut did_business=false;
                     let mut native_turn=false;
+                    let mut h3338_scope:Option<FirstDataScope>=None;
                     if let Some(native_tcp)=native_tcp.as_mut(){
                     let out=std::mem::take(&mut native_pending);
                     publish_game_tcp(native_tcp,&tx_tun,generation,out,&mut tcp_out,&tx_rejected,&mut local_gso);
@@ -1256,10 +1318,47 @@ impl GameKernelOwner{
                         2*GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN
                     };
                     let max_sources=game.game_fec_source_cap(max_sources);
+                    let room=if h3338_active{game.game4_native_first_source_room(max_sources.saturating_add(4))}else{max_sources};
+                    let max_sources=max_sources.min(room);
                     #[cfg(any(target_os="linux",target_os="android"))]
                     let bulk_cap=game.game_fec_generated_bulk_cap(now,GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN);
                     #[cfg(any(target_os="linux",target_os="android"))]
-                    let bulk_limited=bulk_cap<GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN;
+                    let bulk_limited=!h3338_active&&bulk_cap<GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN;
+                    if h3338_active{
+                        let p=game.game4_native_first_physical_work(now,5_000_000);
+                        let fec_due=game.game_fec_next_due_ns(now);
+                        let reserve=if p.near_lanes!=0||fec_due.is_some_and(|d|d<=now.0){4}else{0};
+                        let existing=tcp_out.len().min(GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN);
+                        // A definite real previous native short is one existing
+                        // repair horizon of reduced fresh bulk, not a rate guess.
+                        let bulk=if h3338_short_until>now.0{bulk_cap.min(4)}else{bulk_cap};
+                        let seats=h3338_first_mtu_grant(bulk.min(max_sources),room,reserve,existing);
+                        let next=p.earliest_due_ns.into_iter().chain(fec_due).min();
+                        // With queued output and actual room, the normal owner
+                        // turn is the wake. When no room/progress is possible,
+                        // use the existing nearest physical/FEC deadline or
+                        // existing owner's <=10ms idle wait, not a new 1ms poll.
+                        let natural=max_sources!=0&&existing!=0||next.is_some_and(|d|d<=now.0);
+                        let retry=if seats==0&&!natural{
+                            Some(start+Duration::from_nanos(next.filter(|d|*d>now.0)
+                                .unwrap_or(now.0.saturating_add(10_000_000))))
+                        }else{None};
+                        h3338.turns+=1;h3338.grant_mtu+=seats as u64;h3338.existing+=existing as u64;
+                        h3338.room_zero+=u64::from(room==0);h3338.pending_peak=h3338.pending_peak.max(p.pending);
+                        h3338.physical_bytes_peak=h3338.physical_bytes_peak.max(p.pending_bytes);
+                        h3338.ready_lanes_peak=h3338.ready_lanes_peak.max(p.ready_lanes);
+                        h3338.near_lanes_peak=h3338.near_lanes_peak.max(p.near_lanes);
+                        h3338_scope=Some(FirstDataScope::begin(FirstDataGrant::new(seats,seats.saturating_mul(inner_mtu),retry)));
+                        if h3338_service_pending{
+                            h3338_service_pending=false;h3338.services+=1;
+                            let out=if h3338_service_waited{native_tcp.service_first_data_ready()}else{native_tcp.service(Duration::ZERO)};
+                            h3338_service_waited=false;
+                            match out{
+                                Ok(out)=>publish_game_tcp(native_tcp,&tx_tun,generation,out,&mut tcp_out,&tx_rejected,&mut local_gso),
+                                Err(_)=>{tx_rejected.fetch_add(1,Ordering::Relaxed);break}
+                            }
+                        }
+                    }
                     #[cfg(any(target_os="linux",target_os="android"))]
                     let mut bulk_this_turn=0usize;
                     #[cfg(any(target_os="linux",target_os="android"))]
@@ -1417,7 +1516,7 @@ impl GameKernelOwner{
                                 source_rejected+=1;
                                 if let Some(clock)=clock{
                                     native_m4_counts[2]+=1;
-                                    if native_tcp.admit_header(false,&clock.header,clock.len,clock.at).is_err(){tx_rejected.fetch_add(1,Ordering::Relaxed);}
+                                    if (if h3338_active{native_tcp.admit_middle_copy(&clock.header,clock.len,clock.at,false)}else{native_tcp.admit_header(false,&clock.header,clock.len,clock.at)}).is_err(){tx_rejected.fetch_add(1,Ordering::Relaxed);}
                                 }
                             }
                         }
@@ -1427,7 +1526,9 @@ impl GameKernelOwner{
                     if did_business{
                         health.on_local_business(health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
                     }
-                    let fragment_limit=if pending_ip_fragments.is_empty(){0}else{game.game_fec_source_cap(4)};
+                    let fragment_limit=if pending_ip_fragments.is_empty(){0}else{
+                        let n=game.game_fec_source_cap(4);if h3338_active{game.game4_native_first_source_room(n)}else{n}
+                    };
                     for _ in 0..fragment_limit {
                         let Some(part)=pending_ip_fragments.pop_front()else{break};
                         source_turn.charge(WorkMeta::source(&part));
@@ -1455,7 +1556,7 @@ impl GameKernelOwner{
                             lanes.get(i).map_or(0,|l|l.seq));
                         let mut last_id:[Option<u64>;4]=std::array::from_fn(|i|
                             lanes.get(i).and_then(|l|l.last_initial_id));
-                        game.stage_for_windows_native_with_kind(due_now,h3203_observe,|lane,id,pn,wire,pad,kind|{
+                        game.stage_for_windows_native_with_kind(due_now,h3203_observe||h3338_physical_audit,|lane,id,pn,wire,pad,kind|{
                             let Some(index)=lane.slot.checked_sub(1).map(|v|v as usize)else{
                                 tx_rejected.fetch_add(1,Ordering::Relaxed);return false
                             };
@@ -1565,6 +1666,16 @@ impl GameKernelOwner{
                                     f.ipv4_tuple(server),presentations.as_slice())
                             };
                             let copied=report.outcome.accepted_prefix.min(records.len());
+                            if h3338_physical_audit{
+                                for (i,(record,&(_,_,kind))) in records.iter().zip(ids.iter()).enumerate(){
+                                    game.note_physical_m4(item.key.slot,kind,i<copied,record.bytes().len());
+                                }
+                            }
+                            if h3338_active&&copied<records.len()&&report.outcome.uncertain_index.is_none()&&
+                                matches!(report.signal,KernelSendSignal::Backpressure|KernelSendSignal::PartialErrnoUnavailable){
+                                h3338_short_until=MonoNs(start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64).0.saturating_add(5_000_000);
+                                h3338.raw_short+=(records.len()-copied) as u64;
+                            }
                             #[cfg(target_os="android")]
                             if !server&&!item.raw.uses_l4()&&copied<records.len()
                                 &&report.outcome.uncertain_index.is_none()
@@ -1747,8 +1858,9 @@ impl GameKernelOwner{
                         if clock.kind==SourceKind::Extra{copies.note_extra_copied(clock.len,clock.copied,copy_receipt_now.unwrap());continue;}
                         if clock.copied{if let Some(at)=copy_receipt_now{copies.record_original_copied(clock.kind,clock.len,at);if let Some(bytes)=clock.retained_plain.take(){copies.enqueue_retrans(bytes,at);}}}
                         native_m4_counts[if clock.copied{0}else if clock.attempted(){1}else{2}]+=1;
-                        if let Some(owner)=native_tcp.as_mut(){if owner.admit_header(false,&clock.header,clock.len,clock.at).is_err(){tx_rejected.fetch_add(1,Ordering::Relaxed);}}
+                        if let Some(owner)=native_tcp.as_mut(){if (if h3338_active{owner.admit_middle_copy(&clock.header,clock.len,clock.at,clock.copied)}else{owner.admit_header(false,&clock.header,clock.len,clock.at)}).is_err(){tx_rejected.fetch_add(1,Ordering::Relaxed);}}
                     }
+                    if let Some(scope)=h3338_scope.take(){h3338.settle(scope.finish());}
                     // Whether Game FEC is OFF or fixed, an enabled original
                     // outer policy may replay one sparse frozen TCP-looking
                     // ciphertext; neither mode may mint a second PN/source.
@@ -1842,15 +1954,24 @@ impl GameKernelOwner{
                         let wait=if native_turn||did_business||parity_ready||wakeup_shared.is_some()||!pending_ip_fragments.is_empty(){Duration::ZERO}
                             else{Duration::from_nanos(remain.min(10_000_000))};
                         if let Some(owner)=native_tcp.as_mut(){
-                            match owner.service(wait){
-                                Ok(out)=>native_pending=out,
-                                Err(_)=>{tx_rejected.fetch_add(1,Ordering::Relaxed);break}
+                            if h3338_active{
+                                // No grant, TLS epoch or generated frame crosses ppoll.
+                                // The next actual source turn computes fresh room, then
+                                // services this original level-triggered readiness once.
+                                if owner.wait_first_data_ready(wait).is_err(){tx_rejected.fetch_add(1,Ordering::Relaxed);break}
+                                h3338_service_pending=true;h3338_service_waited=!wait.is_zero();h3338.waits+=1;
+                            }else{
+                                match owner.service(wait){
+                                    Ok(out)=>native_pending=out,
+                                    Err(_)=>{tx_rejected.fetch_add(1,Ordering::Relaxed);break}
+                                }
                             }
                         }else if !wait.is_zero(){thread::sleep(wait);}
                     }
                     arena.drain_returns();
                 }
-                if let Some(owner)=native_tcp.take(){
+                if let Some(mut owner)=native_tcp.take(){
+                        if h3338_active{let _=owner.enable_first_data_grant(false);h3338_active=false;h3338_service_pending=false;}
                         if isolation_active{
                             if let Some(rx)=shared_ingress.as_ref(){rx.bulk_isolation_set_active(false);}
                             eprintln!("H3288_SPARSE_ISOLATION_OWNER_STOP generation={} carrier={} role={} reason=stop",generation,qos_carrier,if server{"server"}else{"client"});
@@ -1861,6 +1982,17 @@ impl GameKernelOwner{
                             output:std::mem::take(&mut tcp_out),ready:std::mem::take(&mut native_pending),
                             wakeup:wakeup_shared.take(),deferred:None});
                     }
+                if h3338_physical_audit{if let Ok(mut game)=tx_adapter.lock(){
+                    game.physical_stop(MonoNs(start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64));
+                }}
+                if n==4&&fixed6_depth2{
+                    eprintln!("H3338_GAME4_FIRST_STOP role={} generation={} enabled={} turns={} grant_mtu={} generated={} bytes={} mtu_generated={} mtu_bytes={} small_generated={} small_bytes={} blocked={} receipt_waits={} owner_waits={} deadline_waits={} receipt_resumes={} failed_resumes={} existing={} room_zero={} raw_short={} pending_peak={} physical_bytes_peak={} ready_lanes_peak={} near_lanes_peak={} attach_count={} unsupported={} waits={} services={}",
+                        if server{"server"}else{"client"},generation,u8::from(h3338.attach_count!=0),h3338.turns,h3338.grant_mtu,
+                        h3338.generated,h3338.bytes,h3338.mtu_generated,h3338.mtu_bytes,h3338.small_generated,h3338.small_bytes,
+                        h3338.blocked,h3338.receipt_waits,h3338.owner_waits,h3338.deadline_waits,h3338.receipt_resumes,h3338.failed_resumes,
+                        h3338.existing,h3338.room_zero,h3338.raw_short,h3338.pending_peak,h3338.physical_bytes_peak,h3338.ready_lanes_peak,h3338.near_lanes_peak,
+                        h3338.attach_count,h3338.unsupported,h3338.waits,h3338.services);
+                }
                 if copies.enabled(){tcp_out.retain(|f|{if f.kind==SourceKind::Extra{copies.note_extra_copied(f.len(),false,Instant::now());false}else{true}});}
                 copies.clear();copies.report();
                 if let Some(a)=a4_seat.as_ref(){a.report(server,generation,n,fec_enabled);}

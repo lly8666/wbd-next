@@ -494,3 +494,48 @@ fn h3289_win_game_source_credit_bounds_jobs_bytes_and_real_lanes(){
     stagger.configure_game4_stagger().unwrap();
     assert_eq!(stagger.fresh_source_credit(16,64,128),16);
 }
+
+#[test]
+fn h3338_game4_native_physical_ledger_typed_real_m4_and_future_stop(){
+    let mut a=arena(32);let mut tx=GameTx::new(snap(FlowDirection::Tx,1,&[1,2,3,4],256),
+        limits(8,1024)).unwrap();
+    tx.configure_game4_stagger_offsets([0,4_000_000,50_000_000,140_000_000]).unwrap();
+    assert!(tx.try_enable_physical_audit());
+    assert_eq!(tx.staggered_fresh_credit(8,1,2),8);
+    assert_eq!(tx.staggered_fresh_credit(8,1,257),0);
+    tx.offer_typed(input(&mut a,2),0..1,Mode::Game,2,None,MonoNs(1),1).unwrap();
+    tx.offer_typed(input(&mut a,3),0..1,Mode::Game,2,None,MonoNs(1),2).unwrap();
+    let w=tx.game4_native_physical_work(MonoNs(1),5_000_000);
+    assert_eq!((w.pending,w.pending_bytes,w.ready_lanes,w.near_lanes),(8,16,1,2));
+    assert_eq!(w.earliest_due_ns,Some(1));
+    let mut staged=Vec::new();
+    tx.drain_ready(MonoNs(1),32,|v|{
+        staged.push((v.lane.slot,v.physical_kind));DispatchOutcome::Accepted
+    });
+    assert_eq!(staged,vec![(1,1),(1,2)]);
+    assert_eq!(tx.physical_staged(),[0,1,1]);
+    assert_eq!(tx.physical_copied(),[0,0,0]);
+    tx.note_physical_m4(1,1,true,37);
+    tx.note_physical_m4(1,2,false,0);
+    assert_eq!(tx.physical_copied(),[0,1,0]);
+    tx.physical_stop(MonoNs(1));assert_eq!(tx.stop(),6);
+    assert_eq!(tx.physical_ledger_test(),(true,[0,3,3]));
+}
+
+#[test]
+fn h3338_game4_native_credit_is_all_lane_and_preserves_old_obligations(){
+    let mut a=arena(32);let mut tx=GameTx::new(snap(FlowDirection::Tx,1,&[1,2,3,4],256),
+        limits(8,1024)).unwrap();
+    tx.configure_game4_stagger().unwrap();tx.limits.logical_bytes=2;
+    tx.offer(input(&mut a,1),0..1,Mode::Game,2,None,MonoNs(1)).unwrap();
+    assert_eq!(tx.staggered_fresh_credit(8,1,2),1);
+    assert_eq!(tx.staggered_fresh_credit(8,2,2),0);
+    tx.set_physical_preserve(true);
+    tx.reserve_game4_first(2,2);
+    assert_eq!(tx.in_use(),(1,1));
+    assert_eq!(tx.counters().capacity_evicted,[0;4]);
+    tx.set_physical_preserve(false);
+    tx.reserve_game4_first(2,2);
+    assert_eq!(tx.in_use(),(0,0));
+    assert_eq!(tx.counters().capacity_evicted,[1;4]);
+}

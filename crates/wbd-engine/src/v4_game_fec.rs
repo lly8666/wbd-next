@@ -140,6 +140,12 @@ pub(crate) struct GameFecTx{
     #[cfg(any(target_os="linux",target_os="android"))]
     source_debt:bool,
     #[cfg(any(target_os="linux",target_os="android"))]
+    h3338_upstream:bool,
+    #[cfg(any(target_os="linux",target_os="android"))]
+    h3338_saved_debt:bool,
+    #[cfg(any(target_os="linux",target_os="android"))]
+    h3338_created_adapt:bool,
+    #[cfg(any(target_os="linux",target_os="android"))]
     repair_adapt:Option<GameRepairAdapt>,
     #[cfg(target_os="android")]
     android_raw_short_until:Option<MonoNs>,
@@ -195,6 +201,12 @@ impl GameFecTx{
             source_arena,flights:std::array::from_fn(|_|None),depth,cursor:0,peak_flights:0,budget,lanes,
             backend:selected_game_fec_backend(),
             counters:GameFecCounters::default(),
+            #[cfg(any(target_os="linux",target_os="android"))]
+            h3338_upstream:false,
+            #[cfg(any(target_os="linux",target_os="android"))]
+            h3338_saved_debt:false,
+            #[cfg(any(target_os="linux",target_os="android"))]
+            h3338_created_adapt:false,
             #[cfg(any(target_os="linux",target_os="android"))]
             source_debt:{
                 #[cfg(target_os="android")]
@@ -281,7 +293,7 @@ impl GameFecTx{
             open_mtu_tail:self.owner.open_mtu_remaining(now),
             terminal:terminal.then(||self.terminal_repair_rows())}
     }
-    #[cfg(any(target_os="windows",test))]
+    #[cfg(any(target_os="windows",target_os="linux",target_os="android",test))]
     pub(crate) fn available_source_credit(&mut self,limit:usize)->usize{
         self.source_arena.source_credit(limit)
     }
@@ -311,9 +323,26 @@ impl GameFecTx{
         self.android_raw_short_reports+=1;
         self.android_raw_short_records=self.android_raw_short_records.saturating_add(missed as u64);
     }
+    // Cold, exact Game4 Fixed6 native upstream experiment. Android Game4's
+    // selected default had neither H3319 component; reuse real row debt and
+    // actual terminal feedback only for this explicit candidate.
+    #[cfg(any(target_os="linux",target_os="android"))]
+    pub(crate) fn enable_h3338_upstream(&mut self){
+        if self.h3338_upstream{return}
+        self.h3338_saved_debt=self.source_debt;self.h3338_upstream=true;self.source_debt=true;
+        self.h3338_created_adapt=self.repair_adapt.is_none();
+        if self.h3338_created_adapt{self.repair_adapt=Some(GameRepairAdapt::new());}
+    }
+    #[cfg(any(target_os="linux",target_os="android"))]
+    pub(crate) fn disable_h3338_upstream(&mut self){
+        if !self.h3338_upstream{return}
+        self.h3338_upstream=false;self.source_debt=self.h3338_saved_debt;
+        if self.h3338_created_adapt{self.repair_adapt=None;}
+        self.h3338_created_adapt=false;
+    }
     #[cfg(any(target_os="linux",target_os="android"))]
     pub(crate) fn repair_turn_quanta(&self,now:MonoNs)->usize{
-        if !self.owner.row_planner_enabled(){return 4}
+        if !self.owner.row_planner_enabled()&&!self.h3338_upstream{return 4}
         4+usize::from(crate::runtime::fec2_owner::repair_slot_bonus(self.ready_repair_rows(now),16,4)>0)
     }
     // The application-TCP generated-source budget is a real 8-seat turn,

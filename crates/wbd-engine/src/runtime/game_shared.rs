@@ -58,7 +58,7 @@ pub enum DispatchOutcome {Accepted,PressureDrop}
 pub struct SendView<'a>{
     pub scope:GameScope,pub lane:LaneKey,pub mode:Mode,
     pub logical_id:Option<LogicalPacketId>,pub block:Option<BlockIdExt>,
-    pub common_payload:&'a [u8],
+    pub common_payload:&'a [u8],pub(crate) physical_kind:u8,
 }
 #[derive(Clone,Copy,Debug,Default,Eq,PartialEq)]
 pub struct GameCounters{
@@ -72,10 +72,35 @@ pub struct GameCounters{
     // Lane skips before a copy is even scheduled, indexed by lane.
     pub mtu_skipped:[u64;4],pub queue_skipped:[u64;4],
 }
+// Only actual four-lane FIFO heads; no queue walk or guessed future packet arrival.
+#[derive(Clone,Copy,Debug,Default)]
+pub(crate) struct Game4NativePhysicalWork{
+    pub pending:usize,pub pending_bytes:usize,pub ready_lanes:usize,pub near_lanes:usize,
+    pub earliest_due_ns:Option<u64>,pub earliest_deadline_ns:Option<u64>,
+}
+// Cold-selected opt-in native Game audit only. Index is authenticated lane slot (1..8),
+// never relative stagger position; kind 0 other, 1 FEC source, 2 FEC repair.
+#[derive(Clone,Copy,Debug,Default)]
+struct PhysicalLaneAudit {
+    scheduled:[u64;3],staged:[u64;3],m4_positive:[u64;3],m4_negative:[u64;3],
+    skip_mtu:[u64;3],skip_queue:[u64;3],dispatch_drop:[u64;3],
+    deadline_expired:[u64;3],capacity_evicted:[u64;3],
+    stop_future:[u64;3],stop_due:[u64;3],stop_expired:[u64;3],stop_unknown:[u64;3],m4_positive_bytes:[u64;3],
+}
+#[derive(Debug,Default)]
+struct PhysicalAudit {
+    lane:[PhysicalLaneAudit;MAX_LANES],copied:[u64;3],staged:[u64;3],
+    stop_now:Option<MonoNs>,
+}
+impl PhysicalAudit {
+    fn lane(&mut self,slot:u32)->Option<&mut PhysicalLaneAudit>{
+        slot.checked_sub(1).and_then(|i|self.lane.get_mut(i as usize))
+    }
+}
 struct Job{
     buffer:UniqueBuffer,wire:Range<usize>,mode:Mode,
     packet_id:Option<LogicalPacketId>,block:Option<BlockIdExt>,
-    pending:usize,
+    pending:usize,physical_kind:u8,
 }
 #[derive(Clone,Copy)]
 struct Pending {slot:usize,wire_bytes:usize,due:MonoNs,position:u8}
@@ -88,6 +113,7 @@ pub struct GameTx{
     slots:Vec<Option<Job>>,free:Vec<usize>,used:usize,
     cursor:usize,next_packet:u64,stopped:bool,
     copy_offsets_ns:[u64;4],staggered:bool,counters:GameCounters,
+    physical:Option<Box<PhysicalAudit>>,preserve_obligations:bool,
 }
 impl GameTx {
     pub fn new(snapshot:ActiveLaneSnapshot,limits:GameLimits)->Option<Self>{
@@ -102,7 +128,87 @@ impl GameTx {
         let free=(0..limits.jobs).rev().collect();
         Some(Self{scope,limits,lanes,slots,free,used:0,cursor:0,
             next_packet:0,stopped:false,copy_offsets_ns:[0;4],staggered:false,
-            counters:GameCounters::default()})
+            counters:GameCounters::default(),physical:None,preserve_obligations:false})
+    }
+    pub(crate) fn enable_physical_audit(&mut self){
+        // Only before any work or copy event; no incomplete mid-session ledger.
+        assert!(self.counters.logical_jobs==0 && self.in_use().0==0);
+        self.physical.get_or_insert_with(||Box::new(PhysicalAudit::default()));
+    }
+    pub(crate) fn try_enable_physical_audit(&mut self)->bool{
+        if self.counters.logical_jobs!=0||self.in_use().0!=0{return false}
+        self.enable_physical_audit();true
+    }
+    pub(crate) fn physical_audit_enabled(&self)->bool{self.physical.is_some()}
+    pub(crate) fn physical_copied(&self)->[u64;3]{
+        self.physical.as_ref().map_or([0;3],|a|a.copied)
+    }
+    pub(crate) fn physical_staged(&self)->[u64;3]{
+        self.physical.as_ref().map_or([0;3],|a|a.staged)
+    }
+    pub(crate) fn note_physical_m4(&mut self,lane:u32,kind:u8,sent:bool,bytes:usize){
+        let Some(a)=self.physical.as_mut()else{return};
+        let k=usize::from(kind.min(2));
+        let Some(l)=a.lane(lane)else{return};
+        if sent{l.m4_positive[k]+=1;l.m4_positive_bytes[k]+=bytes as u64;
+            a.copied[k]+=1;
+        }else{l.m4_negative[k]+=1;}
+    }
+    pub(crate) fn physical_stop(&mut self,now:MonoNs){
+        if let Some(a)=self.physical.as_mut(){a.stop_now=Some(now)}
+    }
+    #[cfg(test)]
+    pub(crate) fn physical_ledger_test(&self)->(bool,[u64;3]){
+        let a=self.physical.as_ref().expect("audit");
+        let mut valid=true;let mut future=[0;3];
+        for l in &a.lane{for k in 0..3{
+            future[k]+=l.stop_future[k];
+            valid &= l.staged[k]==l.m4_positive[k]+l.m4_negative[k] &&
+                l.scheduled[k]==l.m4_positive[k]+l.m4_negative[k]+l.dispatch_drop[k]+
+                    l.deadline_expired[k]+l.capacity_evicted[k]+l.stop_future[k]+
+                    l.stop_due[k]+l.stop_expired[k]+l.stop_unknown[k];
+        }}
+        (valid,future)
+    }
+    pub(crate) fn log_physical_stop(&self){
+        let Some(a)=self.physical.as_ref()else{return};
+        for (i,l) in a.lane.iter().enumerate(){
+            if l.scheduled==[0;3] && l.skip_mtu==[0;3] && l.skip_queue==[0;3]{continue}
+            eprintln!("H3332_GAME_PHYSICAL_STOP lane={} scheduled={:?} staged={:?} m4_positive={:?} m4_negative={:?} skip_mtu={:?} skip_queue={:?} dispatch_drop={:?} deadline_expired={:?} capacity_evicted={:?} stop_future={:?} stop_due={:?} stop_expired={:?} stop_unknown={:?} m4_positive_bytes={:?}",
+                i+1,l.scheduled,l.staged,l.m4_positive,l.m4_negative,l.skip_mtu,l.skip_queue,
+                l.dispatch_drop,l.deadline_expired,l.capacity_evicted,l.stop_future,l.stop_due,
+                l.stop_expired,l.stop_unknown,l.m4_positive_bytes);
+        }
+    }
+
+    // Opt-in only. Preserve earlier arranged physical obligations; do not change the
+    // incumbent round-robin dispatch, expiry, copy offsets, or per-lane FIFO.
+    pub(crate) fn set_physical_preserve(&mut self,value:bool){self.preserve_obligations=value;}
+    pub(crate) fn staggered_fresh_credit(&self,limit:usize,max_bytes:usize,max_wire:usize)->usize{
+        if self.stopped||!self.staggered||max_bytes==0||max_wire==0{return 0}
+        let active=self.lanes.iter().filter(|l|l.active).count();
+        if active!=4{return 0}
+        let lanes=self.lanes.iter().filter(|l|l.active)
+            .map(|l|if l.info.mss<max_wire{0}else{self.limits.lane_slots.saturating_sub(l.q.len())
+                .min(self.limits.lane_bytes.saturating_sub(l.bytes)/max_wire)})
+            .min().unwrap_or(0);
+        limit.min(self.free.len()).min(self.limits.logical_bytes.saturating_sub(self.used)/max_bytes).min(lanes)
+    }
+    pub(crate) fn game4_native_physical_work(&self,now:MonoNs,horizon_ns:u64)->Game4NativePhysicalWork{
+        let mut out=Game4NativePhysicalWork::default();
+        let near=now.0.saturating_add(horizon_ns);
+        for l in &self.lanes{
+            out.pending+=l.q.len();out.pending_bytes+=l.bytes;
+            if let Some(p)=l.q.front(){
+                let due=p.due.0;
+                out.ready_lanes+=usize::from(due<=now.0);
+                out.near_lanes+=usize::from(due<=near);
+                out.earliest_due_ns=Some(out.earliest_due_ns.map_or(due,|v|v.min(due)));
+                let deadline=due.saturating_add(self.limits.max_age_ns);
+                out.earliest_deadline_ns=Some(out.earliest_deadline_ns.map_or(deadline,|v|v.min(deadline)));
+            }
+        }
+        out
     }
     pub fn counters(&self)->GameCounters{self.counters}
     pub fn staggered(&self)->bool{self.staggered}
@@ -147,7 +253,7 @@ impl GameTx {
     /// An older unsent first is droppable only on genuine saturation.
     /// All cancellations are PRODUCT abandonments, not carrier loss.
     pub fn reserve_game4_first(&mut self,new_bytes:usize,predicted_wire:usize){
-        if !self.staggered||self.stopped{return}
+        if !self.staggered||self.stopped||self.preserve_obligations{return}
         for _ in 0..4{
             let full=self.free.is_empty()||
                 new_bytes>self.limits.logical_bytes.saturating_sub(self.used)||
@@ -176,6 +282,10 @@ impl GameTx {
                     self.counters.lane_copy_drop+=1;
                     self.counters.abandoned[p.position as usize]+=1;
                     self.counters.capacity_evicted[p.position as usize]+=1;
+                    if let Some(a)=self.physical.as_mut(){
+                        let k=usize::from(slots[p.slot].as_ref().expect("pending job").physical_kind);
+                        if let Some(l)=a.lane(lane.info.key.slot){l.capacity_evicted[k]+=1;}
+                    }
                 }
             }
             if count==0{break}
@@ -238,9 +348,16 @@ impl GameTx {
     }
     /// predicted_wire is the caller's conservative per-lane seal budget,
     /// not the logical payload length. No actual seal/packet-copy here.
-    pub fn offer(&mut self,mut buffer:UniqueBuffer,wire:Range<usize>,
+    pub fn offer(&mut self,buffer:UniqueBuffer,wire:Range<usize>,
         mode:Mode,predicted_wire:usize,block:Option<BlockIdExt>,now:MonoNs)
         ->Result<Option<LogicalPacketId>,(GameError,UniqueBuffer)>{
+        self.offer_typed(buffer,wire,mode,predicted_wire,block,now,0)
+    }
+    pub(crate) fn offer_typed(&mut self,mut buffer:UniqueBuffer,wire:Range<usize>,
+        mode:Mode,predicted_wire:usize,block:Option<BlockIdExt>,now:MonoNs,kind:u8)
+        ->Result<Option<LogicalPacketId>,(GameError,UniqueBuffer)>{
+        let kind=kind.min(2);
+        let k=usize::from(kind);
         if self.stopped{return Err((GameError::Stopped,buffer));}
         let range=match checked_wire_range(buffer.writable().len(),wire){
             Ok(x)=>x,Err(_)=>return Err((GameError::InvalidWindow,buffer))
@@ -264,12 +381,14 @@ impl GameTx {
             if predicted_wire>lane.info.mss{
                 self.counters.lane_copy_drop+=1;
                 self.counters.mtu_skipped[index.min(3)]+=1;
+                if let Some(l)=self.physical.as_mut().and_then(|a|a.lane(lane.info.key.slot)){l.skip_mtu[k]+=1;}
                 continue;
             }
             if lane.q.len()>=self.limits.lane_slots||
                 predicted_wire>self.limits.lane_bytes.saturating_sub(lane.bytes){
                 self.counters.lane_copy_drop+=1;
                 self.counters.queue_skipped[index.min(3)]+=1;
+                if let Some(l)=self.physical.as_mut().and_then(|a|a.lane(lane.info.key.slot)){l.skip_queue[k]+=1;}
                 continue;
             }
             choices[count]=index;count+=1;
@@ -286,7 +405,7 @@ impl GameTx {
         let slot=self.free.pop().expect("free checked");
         self.used+=bytes;
         self.slots[slot]=Some(Job{
-            buffer,wire:range,mode,packet_id,block,pending:count
+            buffer,wire:range,mode,packet_id,block,pending:count,physical_kind:kind
         });
         for (position,&idx) in choices[..count].iter().enumerate(){
             let l=&mut self.lanes[idx];
@@ -296,6 +415,7 @@ impl GameTx {
             l.q.push_back(Pending{slot,wire_bytes:predicted_wire,
                 due:MonoNs(now.0.saturating_add(delay)),position:position as u8});
             l.bytes+=predicted_wire;
+            if let Some(a)=self.physical.as_mut().and_then(|a|a.lane(l.info.key.slot)){a.scheduled[k]+=1;}
             if mode==Mode::Game&&self.staggered{
                 self.counters.scheduled[position]+=1;
             }
@@ -341,8 +461,11 @@ impl GameTx {
             let late=now.elapsed_since(entry.due);
             let expired=late>self.limits.max_age_ns;
             let pos=entry.position as usize;
+            let slot=self.lanes[index].info.key.slot;
+            let kind=usize::from(self.slots[entry.slot].as_ref().expect("queued job").physical_kind);
             if expired{
                 self.counters.lane_copy_drop+=1;
+                if let Some(l)=self.physical.as_mut().and_then(|a|a.lane(slot)){l.deadline_expired[kind]+=1;}
                 if self.staggered{
                     self.counters.abandoned[pos]+=1;
                     self.counters.deadline_expired[pos]+=1;
@@ -352,11 +475,14 @@ impl GameTx {
                 let view=SendView{
                     scope:self.scope,lane:self.lanes[index].info.key,
                     mode:job.mode,logical_id:job.packet_id,block:job.block,
-                    common_payload:&job.buffer.writable()[job.wire.clone()]
+                    common_payload:&job.buffer.writable()[job.wire.clone()],physical_kind:job.physical_kind
                 };
                 match dispatch(view){
                     DispatchOutcome::Accepted=>{
                         self.counters.lane_dispatch+=1;
+                        if let Some(a)=self.physical.as_mut(){
+                            if let Some(l)=a.lane(slot){l.staged[kind]+=1;a.staged[kind]+=1;}
+                        }
                         if self.staggered{
                             self.counters.sent[pos]+=1;
                             self.counters.late_total_ns[pos]=
@@ -366,6 +492,7 @@ impl GameTx {
                     },
                     DispatchOutcome::PressureDrop=>{
                         self.counters.lane_copy_drop+=1;
+                        if let Some(l)=self.physical.as_mut().and_then(|a|a.lane(slot)){l.dispatch_drop[kind]+=1;}
                         if self.staggered{
                             self.counters.abandoned[pos]+=1;
                             self.counters.dispatch_pressure[pos]+=1;
@@ -388,6 +515,17 @@ impl GameTx {
             while let Some(p)=lane.q.pop_front(){
                 let job=self.slots[p.slot].as_mut().expect("pending job");
                 job.pending-=1;
+                if let Some(a)=self.physical.as_mut(){
+                    let now=a.stop_now;
+                    let k=usize::from(job.physical_kind);
+                    if let Some(l)=a.lane(lane.info.key.slot){
+                        if let Some(now)=now{
+                            if p.due.0>now.0{l.stop_future[k]+=1;}
+                            else if now.elapsed_since(p.due)>self.limits.max_age_ns{l.stop_expired[k]+=1;}
+                            else{l.stop_due[k]+=1;}
+                        }else{l.stop_unknown[k]+=1;}
+                    }
+                }
                 canceled+=1;
             }
             lane.bytes=0;

@@ -1,6 +1,8 @@
 //! M0 dual native TCP: shared endpoints and native owner integration.
 #![allow(dead_code)]
 mod pktkit;
+#[cfg(any(target_os="linux",target_os="android"))]
+pub(crate) use pktkit::vtcp::conn::{FirstDataGrant,FirstDataScope};
 mod ipv4;
 mod flow;
 #[cfg(any(target_os="linux",target_os="android"))]

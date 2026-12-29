@@ -305,6 +305,8 @@ impl ClientFlow {
         Ok((flow, out))
     }
     #[cfg(any(target_os="linux",target_os="android"))]
+    pub(super) fn set_first_data_grant(&mut self,enabled:bool){self.middle.conn.set_first_data_grant(enabled);}
+    #[cfg(any(target_os="linux",target_os="android"))]
     pub(super) fn h3307_set_pair_observe(&mut self,enabled:bool){
         self.middle.conn.h3307_set_middle_pair_observe(enabled);
     }
@@ -343,6 +345,8 @@ impl ClientFlow {
     pub(crate) fn admit_at(&mut self,local:bool,seq:u32,len:u32,now:Instant,edt:Option<Instant>)->bool{
         if local{self.local.conn.native_admit(seq,len,now)}else{self.middle.conn.native_admit_at(seq,len,now,edt)}
     }
+    #[cfg(any(target_os="linux",target_os="android"))]
+    pub(super) fn admit_middle_copy(&mut self,seq:u32,len:u32,now:Instant,copied:bool)->bool{self.middle.conn.native_admit_copy(seq,len,now,copied)}
     pub(crate) fn on_local(&mut self, p: &Packet) -> io::Result<ClientOutput> {
         self.on_local_limited(p,&mut None)
     }
@@ -532,6 +536,8 @@ impl ServerFlow {
         Ok((Self { middle, stream, connected, origin_eof: false, origin_write_closed: false,ack_drain }, out))
     }
     #[cfg(any(target_os="linux",target_os="android"))]
+    pub(super) fn set_first_data_grant(&mut self,enabled:bool){self.middle.conn.set_first_data_grant(enabled);}
+    #[cfg(any(target_os="linux",target_os="android"))]
     pub(super) fn h3307_set_pair_observe(&mut self,enabled:bool){
         self.middle.conn.h3307_set_middle_pair_observe(enabled);
     }
@@ -555,6 +561,8 @@ impl ServerFlow {
     }
     pub(crate) fn admit(&mut self,seq:u32,len:u32,now:Instant)->bool{self.admit_at(seq,len,now,None)}
     pub(crate) fn admit_at(&mut self,seq:u32,len:u32,now:Instant,edt:Option<Instant>)->bool{self.middle.conn.native_admit_at(seq,len,now,edt)}
+    #[cfg(any(target_os="linux",target_os="android"))]
+    pub(super) fn admit_middle_copy(&mut self,seq:u32,len:u32,now:Instant,copied:bool)->bool{self.middle.conn.native_admit_copy(seq,len,now,copied)}
     pub(crate) fn take_retrans(&mut self)->Vec<usize>{std::mem::take(&mut self.middle.retrans)}
     pub(crate) fn on_packet(&mut self, p: &Packet) -> io::Result<Packets> {
         self.middle.retrans.clear();
