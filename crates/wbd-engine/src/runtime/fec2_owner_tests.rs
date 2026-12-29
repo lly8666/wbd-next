@@ -335,3 +335,26 @@ fn h3314_queued_rows_conserved_close_take_expiry_stop(){
     for i in 6_000_001..6_000_017{push(&mut o,&mut a,1024,i);}
     assert_eq!(o.queued_parity_rows(),20);o.stop();assert_eq!(o.queued_parity_rows(),0);
 }
+
+#[cfg(target_os="linux")]
+#[test]
+fn h3319_game_source_debt_open_mtu_tail_follows_interleave(){
+    let mut o=owner(FecMode::Game,PENDING_BYTES_DEFAULT);
+    let mut a=arena(919,64,1536);
+    o.set_interleave_depth(2);
+    push(&mut o,&mut a,400,0);
+    assert_eq!(o.open_mtu_remaining(MonoNs(0)),None); // Medium class slot 2
+    for i in 0..29{push(&mut o,&mut a,1000,i+1);}
+    // Slot 4 has 15, slot 5 has 14, and the next Mtu selects slot 5.
+    // 2 sources finish slot 4 before 3 sources would finish slot 5.
+    assert_eq!(o.open_mtu_remaining(MonoNs(29)),Some(2));
+    push(&mut o,&mut a,1000,30);
+    assert_eq!(o.open_mtu_remaining(MonoNs(30)),Some(1));
+    assert!(push(&mut o,&mut a,1000,31).closed_full);
+    assert_eq!(o.open_mtu_remaining(MonoNs(31)),Some(1));
+    assert!(push(&mut o,&mut a,1000,32).closed_full);
+    assert_eq!(o.open_mtu_remaining(MonoNs(32)),None);
+    push(&mut o,&mut a,1000,33);
+    assert_eq!(o.open_mtu_remaining(MonoNs(u64::MAX)),None);
+    o.stop();a.stop();assert!(a.quiesced());
+}

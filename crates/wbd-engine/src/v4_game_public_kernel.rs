@@ -953,6 +953,10 @@ impl GameKernelOwner{
                 let mut ack_last_ns=vec![0u64;n];
                 let mut observed_offers=0u64;
                 let mut observed_polls=0u64;
+                #[cfg(target_os="linux")]
+                let mut h3319_fifth=[0u64;5]; // planned, attempted, nonempty, math rows, flush copy delta
+                #[cfg(target_os="linux")]
+                let mut h3319_bulk_debt=[0u64;3]; // capped turns, deferred turns, unspent generated seats
                 let mut lane_copied=[0u64;4];
                 let mut lane_first_ns=[0u64;4];
                 let mut lane_last_ns=[0u64;4];
@@ -1252,13 +1256,34 @@ impl GameKernelOwner{
                         2*GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN
                     };
                     let max_sources=game.game_fec_source_cap(max_sources);
+                    #[cfg(target_os="linux")]
+                    let bulk_cap=game.game_fec_generated_bulk_cap(now,GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN);
+                    #[cfg(target_os="linux")]
+                    let bulk_limited=bulk_cap<GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN;
+                    #[cfg(target_os="linux")]
+                    let mut bulk_this_turn=0usize;
+                    #[cfg(target_os="linux")]
+                    if bulk_limited{h3319_bulk_debt[0]+=1;}
+                    // The Mtu class starts above 512B (ordinary TCP ACK/control
+                    // cannot be that size). Only Original bulk is borrowed;
+                    // Retx/Extra/control at the FIFO head remain eligible.
+                    // Never scan/reorder the generated queue to bypass a flow.
+                    macro_rules! generated_allowed{()=>{{
+                        #[cfg(target_os="linux")]
+                        { !bulk_limited||bulk_this_turn<bulk_cap||
+                            !tcp_out.front().is_some_and(|frame|frame.kind==SourceKind::Original&&frame.len()>512) }
+                        #[cfg(not(target_os="linux"))]
+                        { true }
+                    }}}
                     macro_rules! stage_generated{()=>{{
                         let frame=tcp_out.pop_front().expect("selected TCP source");
+                        #[cfg(target_os="linux")]
+                        if bulk_limited&&frame.kind==SourceKind::Original&&frame.len()>512{bulk_this_turn+=1;}
                         source_turn.charge(WorkMeta::packet(WorkClass::Middle,frame.len(),None));
                         qos_sources.push(GameQosSource::Tcp(frame));
                     }}}
                     for turn in 0..GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN{
-                        if elastic_turn&&qos_sources.len()<max_sources&&generated_this_turn<GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN&&!tcp_out.is_empty()&&
+                        if elastic_turn&&qos_sources.len()<max_sources&&generated_this_turn<GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN&&!tcp_out.is_empty()&&generated_allowed!()&&
                             source_turn.choose([true,false,true])==Some(WorkClass::Middle){
                             stage_generated!();generated_this_turn+=1;
                         }
@@ -1339,7 +1364,16 @@ impl GameKernelOwner{
                     // the assembled ready quantum before original Game sealing.
                     for _ in generated_this_turn..GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN{
                         if tcp_out.is_empty()||qos_sources.len()>=max_sources{break}
+                        if !generated_allowed!(){
+                            #[cfg(target_os="linux")]
+                            {
+                                h3319_bulk_debt[1]+=1;
+                                h3319_bulk_debt[2]+=GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN.saturating_sub(generated_this_turn) as u64;
+                            }
+                            break
+                        }
                         stage_generated!();
+                        generated_this_turn+=1;
                     }
                     if crate::v4_ingress_fair::schedule_ready(&mut qos_sources,qos_small,|p|
                         crate::v4_ingress_fair::QosReady::from_ip(p.ip())){
@@ -1613,7 +1647,19 @@ impl GameKernelOwner{
                         // Fixed FEC can close a block/partial due even when
                         // TUN becomes silent. Process bounded 4 SIMD quanta;
                         // no sleep while this owner has ready parity work.
-                        for _ in 0..4{
+                        #[cfg(target_os="linux")]
+                        let quanta=game.game_fec_repair_turn_quanta(MonoNs(start.elapsed().as_nanos()
+                            .min(u128::from(u64::MAX)) as u64));
+                        #[cfg(not(target_os="linux"))]
+                        let quanta=4;
+                        #[cfg(target_os="linux")]
+                        if quanta>4{h3319_fifth[0]+=1;}
+                        for _quantum in 0..quanta{
+                            #[cfg(target_os="linux")]
+                            let h3319_before=(_quantum==4).then(||{
+                                h3319_fifth[1]+=1;
+                                game.game_fec_repair_row_totals()
+                            });
                             // Refresh the actual clock at every bounded FEC
                             // quantum, not only once before a potentially
                             // long continuous TX/parity round.
@@ -1626,6 +1672,12 @@ impl GameKernelOwner{
                             if let Some(t)=start_poll{
                                 tx_sample_worker.observe(t.elapsed(),false);
                             }
+                            // Actual math delta even when an offer is refused; never infer
+                            // generated rows from the fact a fifth quantum was planned.
+                            #[cfg(target_os="linux")]
+                            if let Some((generated,_))=h3319_before{
+                                h3319_fifth[3]+=game.game_fec_repair_row_totals().0.saturating_sub(generated);
+                            }
                             match poll_result{
                                 Ok(0)=>break,
                                 Ok(_)=>{
@@ -1633,6 +1685,13 @@ impl GameKernelOwner{
                                     let flush_now=MonoNs(start.elapsed().as_nanos()
                                         .min(u128::from(u64::MAX)) as u64);
                                     flush(&mut game,flush_now,true);
+                                    #[cfg(target_os="linux")]
+                                    if let Some((_,copied))=h3319_before{
+                                        h3319_fifth[2]+=1;
+                                        // Native M4 proofs in this flush (may include already
+                                        // ready older parity); not a wire-delivery claim.
+                                        h3319_fifth[4]+=game.game_fec_repair_row_totals().1.saturating_sub(copied);
+                                    }
                                 }
                                 Err(_)=>{
                                     tx_rejected.fetch_add(1,Ordering::Relaxed);
@@ -1816,6 +1875,16 @@ impl GameKernelOwner{
                         eprintln!("H3286_GAME_RAW_STALL_RECOVERY_STOP generation={} role={} lane={} attempts={} reopened={}",
                             generation,if server{"server"}else{"client"},slot+1,lane.raw_recovery.attempts,lane.raw_recovery.reopened);
                     }
+                }
+                #[cfg(target_os="linux")]
+                if fec_enabled{
+                    eprintln!("H3319_FEC_ROW_PLANNER_STOP mode=game{} generation={} role={} fifth_planned={} fifth_attempted={} fifth_nonempty={} fifth_math_rows={} fifth_flush_copied_delta={}",
+                        n,generation,if server{"server"}else{"client"},h3319_fifth[0],h3319_fifth[1],h3319_fifth[2],h3319_fifth[3],h3319_fifth[4]);
+                }
+                #[cfg(target_os="linux")]
+                if fec_enabled{
+                    eprintln!("H3319_GAME_SOURCE_DEBT_STOP mode=game{} generation={} role={} capped_turns={} deferred_turns={} unspent_generated_seats={}",
+                        n,generation,if server{"server"}else{"client"},h3319_bulk_debt[0],h3319_bulk_debt[1],h3319_bulk_debt[2]);
                 }
                 eprintln!("H3285_HEALTH_TX_STOP carrier=game generation={} role={} accepted={} failed={} blocked={}",
                     generation,if server{"server"}else{"client"},health_tx_counts[0],health_tx_counts[1],health_tx_counts[2]);

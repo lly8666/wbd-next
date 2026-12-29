@@ -24,7 +24,7 @@ use wbd_types::buffer_contract::UniqueSealable;
 #[derive(Clone,Copy,Debug,Default)]
 pub(crate) struct GameFecCounters{
     pub source_offered:u64,pub parity_offered:u64,
-    #[cfg(any(target_os="windows",test))]
+    #[cfg(any(target_os="windows",target_os="linux",test))]
     pub parity_generated:u64,
     pub parity_kernel_copied:u64,pub recovered_candidate:u64,
     pub source_first_candidate:u64,pub expired:u64,pub failed:u64,
@@ -46,12 +46,65 @@ struct Flight{
     job:ParityJob,prepared:StagedParity,copied:u8,
     rows:Vec<(LogicalPacketId,bool)>,
 }
+#[cfg(target_os="linux")]
+struct GameRepairAdapt{
+    cap:usize,min_cap:usize,max_cap:usize,
+    checked_at:u64,sampled_at:u64,last:(u64,u64),healthy:u8,
+    samples:u64,cuts:u64,probes:u64,idle_probes:u64,
+}
+#[cfg(target_os="linux")]
+impl GameRepairAdapt{
+    fn new()->Self{
+        Self{cap:usize::MAX,min_cap:usize::MAX,max_cap:0,checked_at:0,sampled_at:0,
+            last:(0,0),healthy:0,samples:0,cuts:0,probes:0,idle_probes:0}
+    }
+    fn due(&self,now:MonoNs)->bool{now.0.saturating_sub(self.checked_at)>=100_000_000}
+    fn cap(&mut self,baseline:usize)->usize{
+        self.cap=self.cap.min(baseline);
+        self.min_cap=self.min_cap.min(self.cap);
+        self.max_cap=self.max_cap.max(self.cap);
+        self.cap
+    }
+    fn observe(&mut self,now:MonoNs,terminal:(u64,u64),baseline:usize){
+        self.checked_at=now.0;
+        self.cap(baseline);
+        let total=terminal.0.saturating_sub(self.last.0);
+        let missing=terminal.1.saturating_sub(self.last.1);
+        // Low grades / idle owners may not have 64 rows every 100ms.
+        // Keep accumulating without revisiting the ledger each turn.
+        let old=now.0.saturating_sub(self.sampled_at)>=500_000_000;
+        if total<64&&!old{return}
+        self.last=terminal;self.sampled_at=now.0;
+        if total==0{
+            self.healthy=0;
+            if self.cap<baseline{self.cap+=1;self.probes+=1;self.idle_probes+=1;}
+        }else{
+            self.samples+=1;
+            if missing.saturating_mul(100)>total.saturating_mul(2){
+                let next=(self.cap*3/4).max(1);
+                if next<self.cap{self.cuts+=1;self.cap=next;}
+                self.healthy=0;
+            }else if missing.saturating_mul(100)<=total{
+                self.healthy=self.healthy.saturating_add(1);
+                if self.healthy>=3{
+                    if self.cap<baseline{self.cap+=1;self.probes+=1;}
+                    self.healthy=0;
+                }
+            }else{self.healthy=0;}
+        }
+        self.cap(baseline);
+    }
+}
 pub(crate) struct GameFecTx{
     owner:Fec2Owner,
     rs:Rs16,profile:CodecProfile,math_scratch:[Vec<u8>;2],
     repair_scratch:[Vec<u8>;MAX_BATCH_ROWS],
     source_arena:Arena,flights:[Option<Flight>;2],depth:usize,cursor:usize,peak_flights:usize,
     budget:usize,lanes:usize,backend:BackendChoice,counters:GameFecCounters,
+    #[cfg(target_os="linux")]
+    source_debt:bool,
+    #[cfg(target_os="linux")]
+    repair_adapt:Option<GameRepairAdapt>,
     #[cfg(any(target_os="windows",test))]
     feedback_source_bytes:Option<u64>,
 }
@@ -91,6 +144,18 @@ impl GameFecTx{
             source_arena,flights:std::array::from_fn(|_|None),depth,cursor:0,peak_flights:0,budget,lanes,
             backend:selected_game_fec_backend(),
             counters:GameFecCounters::default(),
+            #[cfg(target_os="linux")]
+            source_debt:{
+                let enabled=std::env::var_os("WBD_H3319_GAME_SOURCE_DEBT").as_deref().map_or(true,|v|v==std::ffi::OsStr::new("1"));
+                eprintln!("H3319_GAME_SOURCE_DEBT_START lanes={} profile={} enabled={}",lanes,profile,u8::from(enabled));
+                enabled
+            },
+            #[cfg(target_os="linux")]
+            repair_adapt:{
+                let enabled=std::env::var_os("WBD_H3319_GAME_REPAIR_ADAPT").as_deref().map_or(true,|v|v==std::ffi::OsStr::new("1"));
+                eprintln!("H3319_GAME_REPAIR_ADAPT_START lanes={} profile={} enabled={}",lanes,profile,u8::from(enabled));
+                enabled.then(GameRepairAdapt::new)
+            },
             #[cfg(any(target_os="windows",test))]
             feedback_source_bytes:None})
     }
@@ -137,6 +202,67 @@ impl GameFecTx{
     #[cfg(any(target_os="windows",test))]
     pub(crate) fn available_source_credit(&mut self,limit:usize)->usize{
         self.source_arena.source_credit(limit)
+    }
+    #[cfg(target_os="linux")]
+    fn ready_repair_rows(&self,now:MonoNs)->usize{
+        let mut ready=0usize;
+        let mut free=false;
+        for slot in &self.flights[..self.depth]{
+            match slot{
+                Some(f) if f.job.expire_at.0>=now.0=>{
+                    if f.rows.iter().all(|(_,credited)|*credited){ready+=f.prepared.remaining_rows();}
+                }
+                _=>free=true,
+            }
+        }
+        // A ready flight can finish and release a seat within the old turn.
+        if free||ready>0{ready=ready.saturating_add(self.owner.ready_queued_rows(now));}
+        ready
+    }
+    #[cfg(target_os="linux")]
+    pub(crate) fn repair_turn_quanta(&self,now:MonoNs)->usize{
+        if !self.owner.row_planner_enabled(){return 4}
+        4+usize::from(crate::runtime::fec2_owner::repair_slot_bonus(self.ready_repair_rows(now),16,4)>0)
+    }
+    // The application-TCP generated-source budget is a real 8-seat turn,
+    // unlike the aggregate (16-seat) Game input cap. Reserve up to four of
+    // those opportunities only against ready old math beyond the original
+    // 4x4 service turn. Let a nearly full Mtu group finish within this turn.
+    #[cfg(target_os="linux")]
+    fn terminal_repair_rows(&self)->(u64,u64){
+        // Conservation under the single Game TX owner. Closed jobs either
+        // queued, live in a flight, or terminal. Do NOT equate expiry or
+        // math generation with repayment. No Stop cancellation is sampled.
+        let planned=self.owner.planned_repair_rows();
+        let queued=self.owner.queued_parity_rows() as u64;
+        let (live,live_copied)=self.flights[..self.depth].iter().flatten()
+            .fold((0u64,0u64),|(r,c),f|(r+u64::from(f.job.r),c+u64::from(f.copied)));
+        let terminal=planned.saturating_sub(queued).saturating_sub(live);
+        let terminal_copied=self.counters.parity_kernel_copied.saturating_sub(live_copied);
+        (terminal,terminal.saturating_sub(terminal_copied))
+    }
+    #[cfg(target_os="linux")]
+    pub(crate) fn generated_bulk_cap(&mut self,now:MonoNs,baseline:usize)->usize{
+        if !self.source_debt&&self.repair_adapt.is_none(){return baseline}
+        if baseline<=1{return baseline}
+        let sample=self.repair_adapt.as_ref().filter(|a|a.due(now)).map(|_|self.terminal_repair_rows());
+        let adapt=if let Some(a)=self.repair_adapt.as_mut(){
+            if let Some(rows)=sample{a.observe(now,rows,baseline);}
+            a.cap(baseline)
+        }else{baseline};
+        let debt=if self.source_debt{
+            crate::runtime::fec2_owner::repair_slot_bonus(self.ready_repair_rows(now),16,baseline.saturating_sub(1))
+        }else{0};
+        if adapt==baseline&&debt==0{return baseline}
+        let mut allowed=baseline.saturating_sub(debt).max(1);
+        if let Some(tail)=self.owner.open_mtu_remaining(now).filter(|&tail|tail<=baseline){
+            allowed=allowed.max(tail);
+            // L2 group completion remains unchanged without adaptation.
+            // A persistent terminal deficit can be softened by at most
+            // one extra closing seat, never bypassing a severe cap of 1/2.
+            let adapt_tail=if adapt>2&&tail==adapt.saturating_add(1){tail}else{adapt};
+            allowed.min(adapt_tail)
+        }else{allowed.min(adapt)}
     }
     pub(crate) fn max_original(&self)->usize{
         self.budget.saturating_sub(14)
@@ -253,7 +379,7 @@ impl GameFecTx{
             &self.rs,self.budget,self.backend,
             &mut self.repair_scratch
         ).map_err(|_|GameError::Invalid)? else{return Ok(0)};
-        #[cfg(any(target_os="windows",test))]
+        #[cfg(any(target_os="windows",target_os="linux",test))]
         {self.counters.parity_generated+=count as u64;}
         match used{
             BackendUsed::NativeIsaL=>self.counters.tx_native_quanta+=1,
@@ -301,6 +427,14 @@ impl GameFecTx{
         }
     }
     pub(crate) fn stop(&mut self){
+        #[cfg(target_os="linux")]
+        if let Some(a)=self.repair_adapt.as_ref(){
+            // Cold snapshot BEFORE canceling any live/queued repair.
+            let (terminal,missing)=self.terminal_repair_rows();
+            eprintln!("H3319_GAME_REPAIR_ADAPT_STOP lanes={} cap_min={} cap_max={} cap_final={} samples={} cuts={} probes={} idle_probes={} terminal_resolved={} terminal_missing={}",
+                self.lanes,if a.min_cap==usize::MAX{0}else{a.min_cap},a.max_cap,
+                if a.cap==usize::MAX{0}else{a.cap},a.samples,a.cuts,a.probes,a.idle_probes,terminal,missing);
+        }
         for idx in 0..self.depth{
             if let Some(f)=self.flights[idx].take(){
                 self.math_scratch[idx]=f.prepared.into_workspace();
@@ -524,4 +658,44 @@ fn h3314_active_rows_not_double_counted_after_generation_and_copy(){
     for i in 33..=36{tx.copied(LogicalPacketId(i));}
     let r=tx.repair_rows();assert_eq!((r.queued,r.active,r.uncredited),(20,16,0));
     assert_eq!(tx.counters().parity_kernel_copied,4);
+}
+
+#[cfg(all(test,target_os="linux"))]
+#[test]
+fn h3319_game_repair_adapt_terminal_deficit_cuts_and_recovers(){
+    let mut a=GameRepairAdapt::new();
+    assert_eq!(a.cap(8),8);
+    a.observe(MonoNs(100_000_000),(100,10),8);
+    assert_eq!(a.cap(8),6);
+    a.observe(MonoNs(200_000_000),(200,20),8);
+    assert_eq!(a.cap(8),4);
+    a.observe(MonoNs(300_000_000),(300,20),8);
+    a.observe(MonoNs(400_000_000),(400,20),8);
+    assert_eq!(a.cap(8),4);
+    a.observe(MonoNs(500_000_000),(500,20),8);
+    assert_eq!(a.cap(8),5);
+    a.observe(MonoNs(600_000_000),(500,20),8);
+    assert_eq!(a.cap(8),5);
+    a.observe(MonoNs(1_000_000_000),(500,20),8);
+    assert_eq!(a.cap(8),6);
+    assert_eq!((a.samples,a.cuts,a.probes,a.idle_probes),(5,2,2,1));
+}
+
+#[cfg(all(test,target_os="linux"))]
+#[test]
+fn h3319_game_repair_adapt_terminal_ledger_excludes_live_debt(){
+    let scope=VerifiedReceiveEpoch{generation:9,epoch:[9;16],negotiated_features:7,direction_s2c:true};
+    let mut tx=GameFecTx::new(6,scope,1353,2,1).unwrap();
+    let mut id=0u64;
+    let mut submit=|_:&[u8]|{id+=1;Ok(LogicalPacketId(id))};
+    for i in 0..32u64{tx.offer(&[0x31;1000],MonoNs(i+1),&mut submit).unwrap();}
+    assert_eq!(tx.owner.planned_repair_rows(),40);
+    assert_eq!(tx.terminal_repair_rows(),(0,0)); // planned, queued only
+    assert_eq!(tx.poll(MonoNs(33),false,&mut submit).unwrap(),4);
+    tx.copied(LogicalPacketId(33));
+    tx.copied(LogicalPacketId(34));
+    assert_eq!(tx.terminal_repair_rows(),(0,0)); // live debt and copies excluded
+    assert_eq!(tx.poll(MonoNs(5_000_100),false,&mut submit).unwrap(),0);
+    assert_eq!(tx.terminal_repair_rows(),(40,38)); // queued and live expiry
+    tx.stop();
 }

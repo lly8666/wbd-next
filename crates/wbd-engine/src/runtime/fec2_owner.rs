@@ -190,7 +190,7 @@ impl Fec2Owner {
     pub fn new(mode: FecMode, profile: Profile, revision: ConfigRevision, limits: Limits) -> Option<Self> {
         if !limits.valid() { return None; }
         #[cfg(target_os="linux")]
-        let row_planner=std::env::var_os("WBD_H3319_FEC_ROW_PLANNER").as_deref().map_or(mode==FecMode::Normal,|v|v==std::ffi::OsStr::new("1"));
+        let row_planner=std::env::var_os("WBD_H3319_FEC_ROW_PLANNER").as_deref().map_or(mode!=FecMode::Off,|v|v==std::ffi::OsStr::new("1"));
         #[cfg(target_os="linux")]
         eprintln!("H3319_FEC_ROW_PLANNER_START mode={mode:?} profile={profile:?} enabled={}",u8::from(row_planner));
         Some(Self {
@@ -381,9 +381,32 @@ impl Fec2Owner {
     pub(crate) fn row_planner_enabled(&self)->bool{self.row_planner}
     #[cfg(target_os="linux")]
     pub(crate) fn has_open_sources(&self)->bool{self.open.iter().any(|o|o.as_ref().is_some_and(|b|!b.sources.is_empty()))}
+    // Game's generated bulk TCP belongs to the existing Mtu class.
+    // Read only its actual not-yet-expired open group, never a repair estimate.
+    #[cfg(target_os="linux")]
+    pub(crate) fn open_mtu_remaining(&self,now:MonoNs)->Option<usize>{
+        let idx=Class::Mtu.index();
+        let depth=self.interleave_depth;
+        let next=self.class_turn[idx];
+        // Match push_source's class-specific round-robin exactly. A tail
+        // of r needs (r-1)*depth + offset + 1 consecutive Mtu sources.
+        (0..depth).filter_map(|offset|{
+            let slot=idx*2+(next+offset)%depth;
+            let b=self.open[slot].as_ref()?;
+            if now.0>=b.deadline.0||b.sources.is_empty(){return None}
+            let tail=SOURCE_MAX.checked_sub(b.sources.len())?;
+            (tail>0).then(||(tail-1)*depth+offset+1)
+        }).min()
+    }
     #[cfg(target_os="linux")]
     pub(crate) fn ready_queued_rows(&self,now:MonoNs)->usize{
         if self.pending.front().is_some_and(|j|now.0<=j.expire_at.0){self.queued_rows}else{0}
+    }
+    // Three existing class counters; only sampled by cold-selected Game
+    // repair adaptation. No new per-source or per-job update.
+    #[cfg(target_os="linux")]
+    pub(crate) fn planned_repair_rows(&self)->u64{
+        self.stats.iter().map(|s|s.r_planned).sum()
     }
     #[cfg(target_os="linux")]
     pub(crate) fn last_observed_clock(&self)->MonoNs{self.last_clock}

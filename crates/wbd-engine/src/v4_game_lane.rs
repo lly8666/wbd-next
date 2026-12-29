@@ -735,6 +735,12 @@ impl GameAdapter{
         if let Some(fec)=self.fec.as_mut(){return fec.source_cap(baseline)}
         baseline
     }
+    #[cfg(target_os="linux")]
+    pub(crate) fn game_fec_generated_bulk_cap(&mut self,_now:MonoNs,baseline:usize)->usize{
+        #[cfg(feature="fec2_product_record")]
+        if let Some(fec)=self.fec.as_mut(){return fec.generated_bulk_cap(_now,baseline)}
+        baseline
+    }
     // Native Windows only: cap BEFORE Wintun/generated sources are consumed.
     // Linux retains its established mailbox/source admission contract.
     #[cfg(all(feature="fec2_product_record",any(target_os="windows",test)))]
@@ -761,6 +767,16 @@ impl GameAdapter{
     #[cfg(all(feature="fec2_product_record",any(target_os="windows",test)))]
     pub(crate) fn game_fec_repair_rows(&self)->crate::v4_game_fec::GameRepairRows{
         self.fec.as_ref().map_or_else(Default::default,|fec|fec.repair_rows())
+    }
+    #[cfg(all(feature="fec2_product_record",target_os="linux"))]
+    pub(crate) fn game_fec_repair_turn_quanta(&self,now:MonoNs)->usize{
+        self.fec.as_ref().map_or(4,|f|f.repair_turn_quanta(now))
+    }
+    #[cfg(all(feature="fec2_product_record",target_os="linux"))]
+    pub(crate) fn game_fec_repair_row_totals(&self)->(u64,u64){
+        self.fec.as_ref().map_or((0,0),|f|{
+            let c=f.counters();(c.parity_generated,c.parity_kernel_copied)
+        })
     }
     pub(crate) fn has_game_fec(&self)->bool{
         #[cfg(feature="fec2_product_record")]
