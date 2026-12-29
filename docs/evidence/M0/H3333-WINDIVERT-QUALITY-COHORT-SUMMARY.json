@@ -1,0 +1,4462 @@
+{
+  "test": "H3333 WinDivert four real business arms, offline corrected post-observer assertion",
+  "source": "d005c71d77297215c446962ce04e16942b2d7245",
+  "peer": "8bc0eaff4e4435c23260bcac52d681e9e9c98231",
+  "run": 52502835623,
+  "artifact": 18138320163,
+  "job_conclusion": "failure (post-observer assertion in B arms; real business+owned stop verified all four)",
+  "observer_correction": "peak reservation is one-cohort max, cumulative reservation>=peak and <=starts*peak",
+  "rows": [
+    {
+      "arm": "A-base",
+      "business_exact": true,
+      "owned_stop": "PASS_BOTH_OWNED",
+      "source_binding": {
+        "tag": "A-base",
+        "product": "d005c71d77297215c446962ce04e16942b2d7245",
+        "peer": "8bc0eaff4e4435c23260bcac52d681e9e9c98231",
+        "workflow": "c42018e2fc11d9d430fd0fcbae7bcb169177b34f",
+        "peer_run": "52477669988",
+        "package_run": "52501743784",
+        "formal_seconds": "35",
+        "mode": "game4-fec",
+        "grade": "6",
+        "stress": "clean",
+        "order": [
+          "A-base",
+          "healthy-B",
+          "B",
+          "A"
+        ],
+        "backend": "divert",
+        "cell": "divert-game4-fec-f6",
+        "cpu_cap_scope": "WBD client process only",
+        "candidate": "0",
+        "physical": "1",
+        "observer": "1",
+        "previous_budget": "0"
+      },
+      "original_result_status": "MEASURED",
+      "tcp": {
+        "exact_hash_and_eof": true,
+        "business_bytes": 115187530,
+        "business_mbps": 26.328578285714286,
+        "received_per_second_bytes": [
+          4044987,
+          3596210,
+          3428721,
+          3355291,
+          3337341,
+          3253031,
+          3290287,
+          3333002,
+          3387705,
+          3474326,
+          3446515,
+          3228554,
+          3163310,
+          3167012,
+          3220952,
+          3049826,
+          3082502,
+          3149011,
+          3285268,
+          3377661,
+          3265105,
+          3178423,
+          3107958,
+          3057023,
+          3089780,
+          2915611,
+          3201285,
+          3136017,
+          3232735,
+          3416888,
+          3404100,
+          3401886,
+          3410178,
+          3347507,
+          3351522
+        ],
+        "max_silence_s": 0.1014738389999934
+      },
+      "flows": {
+        "tcp0": {
+          "source_target_mbps": 0,
+          "accepted_bytes": 68222976,
+          "delivered_bytes": 68222976,
+          "business_bytes": 58568506,
+          "tail_bytes": 9654470,
+          "exact_hash_and_eof": true
+        },
+        "tcp1": {
+          "source_target_mbps": 0,
+          "accepted_bytes": 67305472,
+          "delivered_bytes": 67305472,
+          "business_bytes": 56619024,
+          "tail_bytes": 10686448,
+          "exact_hash_and_eof": true
+        }
+      },
+      "ping": {
+        "configured_attempts": 35,
+        "actual_sent": 35,
+        "parsed_success": 35,
+        "observed_missing": 0,
+        "p50_ms": 4,
+        "p99_ms": 32,
+        "max_ms": 32,
+        "raw": "\nPinging 10.66.0.1 with 32 bytes of data:\nReply from 10.66.0.1: bytes=32 time=21ms TTL=64\nReply from 10.66.0.1: bytes=32 time=32ms TTL=64\nReply from 10.66.0.1: bytes=32 time=3ms TTL=64\nReply from 10.66.0.1: bytes=32 time=6ms TTL=64\nReply from 10.66.0.1: bytes=32 time=6ms TTL=64\nReply from 10.66.0.1: bytes=32 time=19ms TTL=64\nReply from 10.66.0.1: bytes=32 time=2ms TTL=64\nReply from 10.66.0.1: bytes=32 time=7ms TTL=64\nReply from 10.66.0.1: bytes=32 time=4ms TTL=64\nReply from 10.66.0.1: bytes=32 time=1ms TTL=64\nReply from 10.66.0.1: bytes=32 time=19ms TTL=64\nReply from 10.66.0.1: bytes=32 time=4ms TTL=64\nReply from 10.66.0.1: bytes=32 time=3ms TTL=64\nReply from 10.66.0.1: bytes=32 time=4ms TTL=64\nReply from 10.66.0.1: bytes=32 time=1ms TTL=64\nReply from 10.66.0.1: bytes=32 time=5ms TTL=64\nReply from 10.66.0.1: bytes=32 time=9ms TTL=64\nReply from 10.66.0.1: bytes=32 time=5ms TTL=64\nReply from 10.66.0.1: bytes=32 time=7ms TTL=64\nReply from 10.66.0.1: bytes=32 time=7ms TTL=64\nReply from 10.66.0.1: bytes=32 time=4ms TTL=64\nReply from 10.66.0.1: bytes=32 time=2ms TTL=64\nReply from 10.66.0.1: bytes=32 time=2ms TTL=64\nReply from 10.66.0.1: bytes=32 time=4ms TTL=64\nReply from 10.66.0.1: bytes=32 time=3ms TTL=64\nReply from 10.66.0.1: bytes=32 time=3ms TTL=64\nReply from 10.66.0.1: bytes=32 time=1ms TTL=64\nReply from 10.66.0.1: bytes=32 time=1ms TTL=64\nReply from 10.66.0.1: bytes=32 time=6ms TTL=64\nReply from 10.66.0.1: bytes=32 time=3ms TTL=64\nReply from 10.66.0.1: bytes=32 time=4ms TTL=64\nReply from 10.66.0.1: bytes=32 time=2ms TTL=64\nReply from 10.66.0.1: bytes=32 time=4ms TTL=64\nReply from 10.66.0.1: bytes=32 time=3ms TTL=64\nReply from 10.66.0.1: bytes=32 time=4ms TTL=64\n\nPing statistics for 10.66.0.1:\n    Packets: Sent = 35, Received = 35, Lost = 0 (0% loss),\nApproximate round trip times in milli-seconds:\n    Minimum = 1ms, Maximum = 32ms, Average = 6ms\n",
+        "process_rc": 0,
+        "cutoff_terminated": false,
+        "scope": "native 10.66.0.1 ICMP; cutoff before formal end capture; <1ms assigned .5 for quantiles; if no summary actual sent unknown"
+      },
+      "job_readback": {
+        "setup": null,
+        "begin": null,
+        "end": null,
+        "expected_cores": null,
+        "requested_rate": 0,
+        "host_logical_cpu": 4
+      },
+      "resources": {
+        "window_s": 41.78200000000001,
+        "sample_count": 8,
+        "delivery_GiB": 0.111446687951684,
+        "planes": {
+          "windows_host": {
+            "process_cpu_s": 37.65625,
+            "cpu_core_equivalent": 0.901255325259681,
+            "cpu_s_per_gib": 337.8857702467146,
+            "whole_runner_busy_pct": 85.46728971962617,
+            "interval_busy_pct": [
+              33.85057471264368,
+              95.83333333333333,
+              96.25,
+              95.3125,
+              94.53125,
+              96.015625,
+              95.27529761904762
+            ],
+            "busy_intervals_ge95": 5,
+            "peak_rss_kib": 90648
+          },
+          "linux_guest": {
+            "process_cpu_s": 52.45,
+            "cpu_core_equivalent": 1.2553252596812021,
+            "cpu_s_per_gib": 470.62861143741566,
+            "whole_runner_busy_pct": 57.14853734734452,
+            "interval_busy_pct": [
+              19.65841756709655,
+              65.51172707889133,
+              65.79819990525813,
+              64.39865836128412,
+              64.06619385342795,
+              64.15887850467298,
+              63.694122986158376
+            ],
+            "busy_intervals_ge95": 0,
+            "peak_rss_kib": 48524
+          }
+        }
+      },
+      "logical": {
+        "role": "client",
+        "generation": 5,
+        "lanes": 4,
+        "planned": 172010,
+        "generated": 165706,
+        "offered": 165706,
+        "copied": 165706,
+        "sent": 165706,
+        "source_offered": 130612,
+        "expired_flights": 1001,
+        "failed": 0,
+        "stop_open_bytes": 0,
+        "stop_queued_jobs": 0,
+        "stop_outstanding_jobs": 0,
+        "rx_source_candidate": 34598,
+        "rx_recovered_candidate": 1,
+        "rx_invalid": 0,
+        "rx_conflict": 2,
+        "rx_capacity": 0,
+        "rx_codec": 0,
+        "rx_state": 0,
+        "rx_frame": 0,
+        "rx_late_complete_repair_skips": 46368
+      },
+      "classes": [
+        {
+          "role": "client",
+          "generation": 5,
+          "lanes": 4,
+          "class": "Small",
+          "accepted": 13884,
+          "source_not_ready": 0,
+          "closed": 7541,
+          "full": 0,
+          "partial": 7541,
+          "k_hist": [
+            0,
+            2685,
+            3528,
+            1177,
+            144,
+            6,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "r_planned": 21432,
+          "r_sent": 21356,
+          "expired_jobs": 18,
+          "pressure_jobs": 0,
+          "pressure_sources": 0,
+          "unknown_capacity": 7,
+          "age_max_ns": 15719400,
+          "configured_planned": 21432,
+          "hist_consistent": true,
+          "plan_matches_hist": true,
+          "full_pct": 0
+        },
+        {
+          "role": "client",
+          "generation": 5,
+          "lanes": 4,
+          "class": "Medium",
+          "accepted": 4868,
+          "source_not_ready": 0,
+          "closed": 4237,
+          "full": 0,
+          "partial": 4237,
+          "k_hist": [
+            0,
+            3649,
+            547,
+            39,
+            2,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "r_planned": 9105,
+          "r_sent": 9053,
+          "expired_jobs": 11,
+          "pressure_jobs": 0,
+          "pressure_sources": 0,
+          "unknown_capacity": 14,
+          "age_max_ns": 10506200,
+          "configured_planned": 9105,
+          "hist_consistent": true,
+          "plan_matches_hist": true,
+          "full_pct": 0
+        },
+        {
+          "role": "client",
+          "generation": 5,
+          "lanes": 4,
+          "class": "Mtu",
+          "accepted": 111860,
+          "source_not_ready": 0,
+          "closed": 7993,
+          "full": 3500,
+          "partial": 4493,
+          "k_hist": [
+            0,
+            33,
+            11,
+            6,
+            10,
+            26,
+            51,
+            136,
+            135,
+            188,
+            331,
+            387,
+            577,
+            581,
+            772,
+            1249,
+            3500
+          ],
+          "r_planned": 141473,
+          "r_sent": 135297,
+          "expired_jobs": 8,
+          "pressure_jobs": 0,
+          "pressure_sources": 0,
+          "unknown_capacity": 980,
+          "age_max_ns": 14861900,
+          "configured_planned": 141473,
+          "hist_consistent": true,
+          "plan_matches_hist": true,
+          "full_pct": 43.7883147754285
+        }
+      ],
+      "physical": [
+        {
+          "scheduled": [
+            0,
+            130612,
+            165706
+          ],
+          "staged": [
+            0,
+            130610,
+            165706
+          ],
+          "m4_positive": [
+            0,
+            130610,
+            165706
+          ],
+          "m4_negative": [
+            0,
+            0,
+            0
+          ],
+          "skip_mtu": [
+            0,
+            0,
+            0
+          ],
+          "skip_queue": [
+            0,
+            0,
+            0
+          ],
+          "dispatch_drop": [
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            2,
+            0
+          ],
+          "capacity_evicted": [
+            0,
+            0,
+            0
+          ],
+          "stop_future": [
+            0,
+            0,
+            0
+          ],
+          "stop_due": [
+            0,
+            0,
+            0
+          ],
+          "stop_expired": [
+            0,
+            0,
+            0
+          ],
+          "stop_unknown": [
+            0,
+            0,
+            0
+          ],
+          "m4_positive_bytes": [
+            0,
+            155111014,
+            198483356
+          ],
+          "lane": 1
+        },
+        {
+          "scheduled": [
+            0,
+            130612,
+            165706
+          ],
+          "staged": [
+            0,
+            130472,
+            165564
+          ],
+          "m4_positive": [
+            0,
+            130472,
+            165564
+          ],
+          "m4_negative": [
+            0,
+            0,
+            0
+          ],
+          "skip_mtu": [
+            0,
+            0,
+            0
+          ],
+          "skip_queue": [
+            0,
+            0,
+            0
+          ],
+          "dispatch_drop": [
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            140,
+            142
+          ],
+          "capacity_evicted": [
+            0,
+            0,
+            0
+          ],
+          "stop_future": [
+            0,
+            0,
+            0
+          ],
+          "stop_due": [
+            0,
+            0,
+            0
+          ],
+          "stop_expired": [
+            0,
+            0,
+            0
+          ],
+          "stop_unknown": [
+            0,
+            0,
+            0
+          ],
+          "m4_positive_bytes": [
+            0,
+            154970542,
+            198364493
+          ],
+          "lane": 2
+        },
+        {
+          "scheduled": [
+            0,
+            130612,
+            165706
+          ],
+          "staged": [
+            0,
+            130221,
+            165264
+          ],
+          "m4_positive": [
+            0,
+            130221,
+            165264
+          ],
+          "m4_negative": [
+            0,
+            0,
+            0
+          ],
+          "skip_mtu": [
+            0,
+            0,
+            0
+          ],
+          "skip_queue": [
+            0,
+            0,
+            0
+          ],
+          "dispatch_drop": [
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            391,
+            442
+          ],
+          "capacity_evicted": [
+            0,
+            0,
+            0
+          ],
+          "stop_future": [
+            0,
+            0,
+            0
+          ],
+          "stop_due": [
+            0,
+            0,
+            0
+          ],
+          "stop_expired": [
+            0,
+            0,
+            0
+          ],
+          "stop_unknown": [
+            0,
+            0,
+            0
+          ],
+          "m4_positive_bytes": [
+            0,
+            154645353,
+            198010658
+          ],
+          "lane": 3
+        },
+        {
+          "scheduled": [
+            0,
+            130612,
+            165706
+          ],
+          "staged": [
+            0,
+            130309,
+            165448
+          ],
+          "m4_positive": [
+            0,
+            130309,
+            165448
+          ],
+          "m4_negative": [
+            0,
+            0,
+            0
+          ],
+          "skip_mtu": [
+            0,
+            0,
+            0
+          ],
+          "skip_queue": [
+            0,
+            0,
+            0
+          ],
+          "dispatch_drop": [
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            303,
+            258
+          ],
+          "capacity_evicted": [
+            0,
+            0,
+            0
+          ],
+          "stop_future": [
+            0,
+            0,
+            0
+          ],
+          "stop_due": [
+            0,
+            0,
+            0
+          ],
+          "stop_expired": [
+            0,
+            0,
+            0
+          ],
+          "stop_unknown": [
+            0,
+            0,
+            0
+          ],
+          "m4_positive_bytes": [
+            0,
+            154762706,
+            198197007
+          ],
+          "lane": 4
+        }
+      ],
+      "quality_contract": {
+        "configured_plan": 172010,
+        "recorded_plan": 172010,
+        "plan_matches_hist": true,
+        "math_pct": 96.33509679669787,
+        "first_m4_pct": 96.33509679669787,
+        "whole_physical_pct": 96.21272019068658,
+        "per_lane": [
+          {
+            "lane": 1,
+            "scheduled": 165706,
+            "positive": 165706,
+            "positive_pct_configured": 96.33509679669787,
+            "positive_pct_scheduled": 100,
+            "deadline_expired": 0,
+            "stop_future": 0
+          },
+          {
+            "lane": 2,
+            "scheduled": 165706,
+            "positive": 165564,
+            "positive_pct_configured": 96.25254345677577,
+            "positive_pct_scheduled": 99.9143060601306,
+            "deadline_expired": 142,
+            "stop_future": 0
+          },
+          {
+            "lane": 3,
+            "scheduled": 165706,
+            "positive": 165264,
+            "positive_pct_configured": 96.07813499215162,
+            "positive_pct_scheduled": 99.73326252519523,
+            "deadline_expired": 442,
+            "stop_future": 0
+          },
+          {
+            "lane": 4,
+            "scheduled": 165706,
+            "positive": 165448,
+            "positive_pct_configured": 96.1851055171211,
+            "positive_pct_scheduled": 99.84430255995558,
+            "deadline_expired": 258,
+            "stop_future": 0
+          }
+        ],
+        "mtu_full_pct": 43.7883147754285,
+        "targets_are_r_and_d_not_sample_filter": {
+          "math_pct": 99,
+          "first_m4_pct": 99,
+          "per_lane_configured_pct": 98,
+          "high_load_mtu_full_pct": 95
+        }
+      },
+      "budget_start": {
+        "enabled": 0,
+        "observe": 1,
+        "lanes": 4,
+        "generation": 5,
+        "physical_audit": 1
+      },
+      "budget_stop": {
+        "enabled": 0,
+        "generation": 5,
+        "turns": 63373,
+        "estimated_turns": 63155,
+        "full_allow": 11690,
+        "tail_allow": 7,
+        "deferrals": 0,
+        "probes": 51676,
+        "zero_turns": 0,
+        "empty_probes": 27403,
+        "used_probes": 24273,
+        "no_live_probe": 23426,
+        "intrinsic_unfit": 23,
+        "forecast_reject": 51465,
+        "prefix_limited": 49949,
+        "old_math_peak": 44,
+        "uncredited_peak": 0,
+        "new_rows_peak": 74,
+        "physical_peak": 96,
+        "expired_physical_peak": 53,
+        "predicted_ns_peak": 28248912,
+        "deadline_ns_min": 700,
+        "planned_source": 777398,
+        "used_source": 108358,
+        "blocked_head": 0,
+        "full_closures_predicted": 32254,
+        "margin_permille": 1000,
+        "terminal_samples": 407,
+        "terminal_cuts": 120,
+        "terminal_recover": 145,
+        "terminal_pause_windows": 4,
+        "source_copy_q8": 512,
+        "repair_copy_q8": 512,
+        "source_copy_samples": 116,
+        "repair_copy_samples": 310,
+        "planned": 172010,
+        "generated": 165706,
+        "copied": 165706,
+        "terminal_resolved": 172010,
+        "terminal_missing": 6304
+      },
+      "budget_cost": [
+        {
+          "generation": 5,
+          "kind": "source",
+          "estimate_ns": 8931,
+          "samples": 26518,
+          "units": 130612,
+          "total_ns": 272738700,
+          "max_ns": 291200,
+          "over_5ms": 0
+        },
+        {
+          "generation": 5,
+          "kind": "math",
+          "estimate_ns": 9557,
+          "samples": 47397,
+          "units": 165706,
+          "total_ns": 489763700,
+          "max_ns": 891700,
+          "over_5ms": 0
+        },
+        {
+          "generation": 5,
+          "kind": "stage",
+          "estimate_ns": 7929,
+          "samples": 100972,
+          "units": 1183594,
+          "total_ns": 2683083400,
+          "max_ns": 4320500,
+          "over_5ms": 0
+        },
+        {
+          "generation": 5,
+          "kind": "send",
+          "estimate_ns": 103160,
+          "samples": 100972,
+          "units": 1183594,
+          "total_ns": 34498814300,
+          "max_ns": 7441000,
+          "over_5ms": 4
+        }
+      ],
+      "budget_send_sample": [
+        {
+          "generation": 5,
+          "other": 0,
+          "source": 521612,
+          "repair": 661982
+        }
+      ],
+      "cohort_start": {
+        "enabled": 0,
+        "generation": 5
+      },
+      "cohort_stop": [],
+      "peer_fec": [
+        {
+          "carrier": "game",
+          "role": "server",
+          "generation": 5,
+          "lanes": 4,
+          "fec_enabled": 1,
+          "unavailable": 0,
+          "systematic_candidate": 130612,
+          "recovered_candidate": 0,
+          "decoder_failed": 0,
+          "rx_invalid": 0,
+          "rx_conflict": 0,
+          "rx_capacity": 0,
+          "rx_codec": 0,
+          "rx_state": 0,
+          "rx_frame": 0,
+          "rx_native_decodes": 0,
+          "rx_scalar_decodes": 0,
+          "late_complete_repair_skips": 165706
+        }
+      ],
+      "peer_lane_middle_not_physical": [
+        {
+          "carrier": "game",
+          "role": "server",
+          "generation": 5,
+          "lane": 1,
+          "initial_outer_family": 6,
+          "current_outer_family": 6,
+          "switched_family": 0,
+          "incarnations": 1,
+          "middle_offered": 113796,
+          "middle_full": 13,
+          "middle_closed": 0
+        },
+        {
+          "carrier": "game",
+          "role": "server",
+          "generation": 5,
+          "lane": 2,
+          "initial_outer_family": 6,
+          "current_outer_family": 6,
+          "switched_family": 0,
+          "incarnations": 1,
+          "middle_offered": 2960,
+          "middle_full": 0,
+          "middle_closed": 0
+        },
+        {
+          "carrier": "game",
+          "role": "server",
+          "generation": 5,
+          "lane": 3,
+          "initial_outer_family": 6,
+          "current_outer_family": 6,
+          "switched_family": 0,
+          "incarnations": 1,
+          "middle_offered": 0,
+          "middle_full": 0,
+          "middle_closed": 0
+        },
+        {
+          "carrier": "game",
+          "role": "server",
+          "generation": 5,
+          "lane": 4,
+          "initial_outer_family": 6,
+          "current_outer_family": 6,
+          "switched_family": 0,
+          "incarnations": 1,
+          "middle_offered": 0,
+          "middle_full": 0,
+          "middle_closed": 0
+        }
+      ],
+      "peer_work_credit": [
+        {
+          "capacity": 128,
+          "peak": 112,
+          "admitted": [
+            116743,
+            36,
+            6835
+          ],
+          "served": [
+            116743,
+            36,
+            6835
+          ],
+          "refused": [
+            13,
+            0,
+            0
+          ],
+          "udp_evicted": 0,
+          "pending": 0,
+          "work": [
+            333345,
+            72,
+            13671
+          ]
+        }
+      ],
+      "actual_outer_packets": 1286338,
+      "actual_outer_bytes": 1333525454,
+      "physical_lifetime_packets": 1183594,
+      "physical_lifetime_bytes": 1412545129,
+      "scope": "actual formal TCP443 observed path bytes/packets; physical M4 lifetime copies, not actual peer receive or necessarily on-time",
+      "voice": {
+        "voice50": {
+          "planned": 1750,
+          "accepted": 1750,
+          "received": 1750,
+          "echoed": 1750,
+          "missing": 0,
+          "echo_missing": 0,
+          "generator_missing": 0,
+          "rtt": {
+            "p50_ms": 5.149,
+            "p95_ms": 21.809,
+            "p99_ms": 87.933,
+            "max_ms": 119.877
+          },
+          "receiver_max_gap_ms": 51.443408,
+          "longest_consecutive_missing": 0,
+          "rtt_deadline_miss": {
+            "50": 45,
+            "100": 8,
+            "150": 0
+          }
+        },
+        "voice100": {
+          "planned": 3500,
+          "accepted": 3499,
+          "received": 3499,
+          "echoed": 3499,
+          "missing": 0,
+          "echo_missing": 0,
+          "generator_missing": 1,
+          "rtt": {
+            "p50_ms": 5.093,
+            "p95_ms": 21.988,
+            "p99_ms": 93.184,
+            "max_ms": 127.139
+          },
+          "receiver_max_gap_ms": 49.592183,
+          "longest_consecutive_missing": 0,
+          "rtt_deadline_miss": {
+            "50": 92,
+            "100": 17,
+            "150": 0
+          }
+        },
+        "direct": {
+          "planned": 175,
+          "accepted": 175,
+          "received": 175,
+          "echoed": 175,
+          "missing": 0,
+          "echo_missing": 0,
+          "generator_missing": 0,
+          "rtt": {
+            "p50_ms": 1.706,
+            "p95_ms": 4.747,
+            "p99_ms": 6.862,
+            "max_ms": 20.501
+          },
+          "receiver_max_gap_ms": 218.616655,
+          "longest_consecutive_missing": 0,
+          "rtt_deadline_miss": {
+            "50": 0,
+            "100": 0,
+            "150": 0
+          }
+        }
+      },
+      "udp": {
+        "small": {
+          "accepted_packets": 3499,
+          "missing_packets": 0,
+          "received_window_bytes": 447744,
+          "tail_packets": 1
+        },
+        "bulk": {
+          "accepted_packets": 3499,
+          "missing_packets": 0,
+          "received_window_bytes": 4029696,
+          "tail_packets": 1
+        }
+      },
+      "formal": {
+        "win_core": 1.0308283786874006,
+        "linux_core": 1.4452430115267028,
+        "win_cpu_s": 36.0625,
+        "linux_cpu_s": 50.56,
+        "win_outer_cpu_s_per_GiB": 29.037176914659778,
+        "peer_outer_cpu_s_per_GiB": 40.7104239807334,
+        "flags": [
+          "guest_global_softnet_time_squeeze"
+        ],
+        "cap_flags": [],
+        "exact_outer_wire": {
+          "up": {
+            "bytes": 1274287279,
+            "packets": 1011987,
+            "drops": 0,
+            "selector": {
+              "eth_type": "ipv6",
+              "ip_proto": "tcp",
+              "dst_ip": "fd42:b0d:82::2",
+              "src_ip": "fd42:b0d:81::1",
+              "dst_port": 443
+            },
+            "action": {
+              "type": "pass"
+            }
+          },
+          "down": {
+            "bytes": 59238175,
+            "packets": 274351,
+            "drops": 0,
+            "selector": {
+              "eth_type": "ipv6",
+              "ip_proto": "tcp",
+              "dst_ip": "fd42:b0d:81::1",
+              "src_ip": "fd42:b0d:82::2",
+              "src_port": 443
+            },
+            "action": {
+              "type": "pass"
+            }
+          }
+        },
+        "linux_links": {
+          "eth0": {
+            "rx_bytes": 1275895065,
+            "tx_bytes": 63199213,
+            "rx_packets": 1013180,
+            "tx_packets": 274934,
+            "rx_dropped": 0,
+            "tx_dropped": 0,
+            "rx_errors": 0,
+            "tx_errors": 0,
+            "clean_before_after": true,
+            "qdisc_drops": 0,
+            "qdisc_before": [
+              "mq",
+              "pfifo_fast",
+              "pfifo_fast",
+              "pfifo_fast",
+              "pfifo_fast"
+            ],
+            "qdisc_after": [
+              "mq",
+              "pfifo_fast",
+              "pfifo_fast",
+              "pfifo_fast",
+              "pfifo_fast"
+            ],
+            "historical_h3303_pass_only": false
+          },
+          "l4router0": {
+            "rx_bytes": 63133473,
+            "tx_bytes": 1274627187,
+            "rx_packets": 274639,
+            "tx_packets": 1012308,
+            "rx_dropped": 0,
+            "tx_dropped": 0,
+            "rx_errors": 0,
+            "tx_errors": 0,
+            "clean_before_after": true,
+            "qdisc_drops": 0,
+            "qdisc_before": [
+              "noqueue",
+              "clsact"
+            ],
+            "qdisc_after": [
+              "noqueue",
+              "clsact"
+            ],
+            "historical_h3303_pass_only": false,
+            "offload_clean": true
+          },
+          "wan0": {
+            "rx_bytes": 1274762915,
+            "tx_bytes": 63140725,
+            "rx_packets": 1012549,
+            "tx_packets": 274659,
+            "rx_dropped": 0,
+            "tx_dropped": 0,
+            "rx_errors": 0,
+            "tx_errors": 0,
+            "clean_before_after": true,
+            "qdisc_drops": 0,
+            "qdisc_before": [
+              "noqueue"
+            ],
+            "qdisc_after": [
+              "noqueue"
+            ],
+            "historical_h3303_pass_only": false,
+            "offload_clean": true
+          }
+        }
+      },
+      "original_post_errors": {}
+    },
+    {
+      "arm": "healthy-B",
+      "business_exact": true,
+      "owned_stop": "PASS_BOTH_OWNED",
+      "source_binding": {
+        "tag": "healthy-B",
+        "product": "d005c71d77297215c446962ce04e16942b2d7245",
+        "peer": "8bc0eaff4e4435c23260bcac52d681e9e9c98231",
+        "workflow": "c42018e2fc11d9d430fd0fcbae7bcb169177b34f",
+        "peer_run": "52477669988",
+        "package_run": "52501743784",
+        "formal_seconds": "35",
+        "mode": "game4-fec",
+        "grade": "6",
+        "stress": "clean",
+        "order": [
+          "A-base",
+          "healthy-B",
+          "B",
+          "A"
+        ],
+        "backend": "divert",
+        "cell": "divert-game4-fec-f6",
+        "cpu_cap_scope": "WBD client process only",
+        "candidate": "1",
+        "physical": "1",
+        "observer": "1",
+        "previous_budget": "0"
+      },
+      "original_result_status": "INCOMPLETE",
+      "tcp": {
+        "exact_hash_and_eof": true,
+        "business_bytes": 85648020,
+        "business_mbps": 19.576690285714285,
+        "received_per_second_bytes": [
+          2616994,
+          2694170,
+          2964098,
+          3379626,
+          2573286,
+          2043454,
+          2219636,
+          2303804,
+          2317372,
+          2429254,
+          1962436,
+          2543708,
+          2421538,
+          2678587,
+          2251762,
+          2011304,
+          2539627,
+          2885784,
+          2990680,
+          2438544,
+          1562490,
+          2533589,
+          2703964,
+          2247928,
+          2739180,
+          2157840,
+          2584695,
+          2467834,
+          2328129,
+          2301463,
+          2400702,
+          2288265,
+          2627325,
+          1928680,
+          2510272
+        ],
+        "max_silence_s": 3.0772674159999838
+      },
+      "flows": {
+        "tcp0": {
+          "source_target_mbps": 0,
+          "accepted_bytes": 94437376,
+          "delivered_bytes": 94437376,
+          "business_bytes": 80610462,
+          "tail_bytes": 13826914,
+          "exact_hash_and_eof": true
+        },
+        "tcp1": {
+          "source_target_mbps": 0,
+          "accepted_bytes": 13369344,
+          "delivered_bytes": 13369344,
+          "business_bytes": 5037558,
+          "tail_bytes": 8331786,
+          "exact_hash_and_eof": true
+        }
+      },
+      "ping": {
+        "configured_attempts": 35,
+        "actual_sent": null,
+        "parsed_success": 1,
+        "observed_missing": null,
+        "p50_ms": 54,
+        "p99_ms": 54,
+        "max_ms": 54,
+        "raw": "\nPinging 10.66.0.1 with 32 bytes of data:\nReply from 10.66.0.1: bytes=32 time=54ms TTL=64\nRequest timed out.\nRequest timed out.\nRequest timed out.\nRequest timed out.\nRequest timed out.\nRequest timed out.\nRequest timed out.\nRequest timed out.\nRequest timed out.\nRequest timed out.\nRequest timed out.\nRequest timed out.\nRequest timed out.\nRequest timed out.\nRequest timed out.\nRequest timed out.\nRequest timed out.\nRequest timed out.\nRequest timed out.\nRequest timed out.\nRequest timed out.\nRequest timed out.\nRequest timed out.\n",
+        "process_rc": 1,
+        "cutoff_terminated": true,
+        "scope": "native 10.66.0.1 ICMP; cutoff before formal end capture; <1ms assigned .5 for quantiles; if no summary actual sent unknown"
+      },
+      "job_readback": {
+        "setup": null,
+        "begin": null,
+        "end": null,
+        "expected_cores": null,
+        "requested_rate": 0,
+        "host_logical_cpu": 4
+      },
+      "resources": {
+        "window_s": 41.60899999999998,
+        "sample_count": 8,
+        "delivery_GiB": 0.0836801715195179,
+        "planes": {
+          "windows_host": {
+            "process_cpu_s": 25.875,
+            "cpu_core_equivalent": 0.6218606551467234,
+            "cpu_s_per_gib": 309.2130373318464,
+            "whole_runner_busy_pct": 62.758167480285394,
+            "interval_busy_pct": [
+              32.634032634032636,
+              70.91836734693878,
+              66.40625,
+              69.765625,
+              66.875,
+              71.97501951600313,
+              67.07086017430845
+            ],
+            "busy_intervals_ge95": 0,
+            "peak_rss_kib": 101068
+          },
+          "linux_guest": {
+            "process_cpu_s": 24.900000000000002,
+            "cpu_core_equivalent": 0.5984282246629339,
+            "cpu_s_per_gib": 297.56153157731313,
+            "whole_runner_busy_pct": 33.99175541051186,
+            "interval_busy_pct": [
+              17.436079545454554,
+              39.67590172503923,
+              37.71723813997189,
+              35.71084337349396,
+              36.205273069679826,
+              37.63802208353331,
+              36.75450762829406
+            ],
+            "busy_intervals_ge95": 0,
+            "peak_rss_kib": 47644
+          }
+        }
+      },
+      "logical": {
+        "role": "client",
+        "generation": 5,
+        "lanes": 4,
+        "planned": 123064,
+        "generated": 116780,
+        "offered": 116780,
+        "copied": 116690,
+        "sent": 116690,
+        "source_offered": 97402,
+        "expired_flights": 774,
+        "failed": 0,
+        "stop_open_bytes": 0,
+        "stop_queued_jobs": 0,
+        "stop_outstanding_jobs": 0,
+        "rx_source_candidate": 21487,
+        "rx_recovered_candidate": 1,
+        "rx_invalid": 0,
+        "rx_conflict": 2,
+        "rx_capacity": 0,
+        "rx_codec": 0,
+        "rx_state": 0,
+        "rx_frame": 0,
+        "rx_late_complete_repair_skips": 29441
+      },
+      "classes": [
+        {
+          "role": "client",
+          "generation": 5,
+          "lanes": 4,
+          "class": "Small",
+          "accepted": 10129,
+          "source_not_ready": 0,
+          "closed": 2149,
+          "full": 212,
+          "partial": 1937,
+          "k_hist": [
+            0,
+            1014,
+            158,
+            138,
+            112,
+            77,
+            84,
+            46,
+            64,
+            49,
+            44,
+            31,
+            38,
+            30,
+            26,
+            26,
+            212
+          ],
+          "r_planned": 13755,
+          "r_sent": 12749,
+          "expired_jobs": 17,
+          "pressure_jobs": 0,
+          "pressure_sources": 0,
+          "unknown_capacity": 109,
+          "age_max_ns": 20681900,
+          "configured_planned": 13755,
+          "hist_consistent": true,
+          "plan_matches_hist": true,
+          "full_pct": 9.865053513261982
+        },
+        {
+          "role": "client",
+          "generation": 5,
+          "lanes": 4,
+          "class": "Medium",
+          "accepted": 6,
+          "source_not_ready": 0,
+          "closed": 6,
+          "full": 0,
+          "partial": 6,
+          "k_hist": [
+            0,
+            6,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "r_planned": 12,
+          "r_sent": 12,
+          "expired_jobs": 0,
+          "pressure_jobs": 0,
+          "pressure_sources": 0,
+          "unknown_capacity": 0,
+          "age_max_ns": 3281500,
+          "configured_planned": 12,
+          "hist_consistent": true,
+          "plan_matches_hist": true,
+          "full_pct": 0
+        },
+        {
+          "role": "client",
+          "generation": 5,
+          "lanes": 4,
+          "class": "Mtu",
+          "accepted": 87267,
+          "source_not_ready": 0,
+          "closed": 5691,
+          "full": 5157,
+          "partial": 534,
+          "k_hist": [
+            0,
+            38,
+            24,
+            17,
+            14,
+            28,
+            37,
+            36,
+            61,
+            42,
+            29,
+            28,
+            32,
+            41,
+            38,
+            69,
+            5157
+          ],
+          "r_planned": 109297,
+          "r_sent": 103929,
+          "expired_jobs": 16,
+          "pressure_jobs": 0,
+          "pressure_sources": 0,
+          "unknown_capacity": 665,
+          "age_max_ns": 20536000,
+          "configured_planned": 109297,
+          "hist_consistent": true,
+          "plan_matches_hist": true,
+          "full_pct": 90.61676331049024
+        }
+      ],
+      "physical": [
+        {
+          "scheduled": [
+            0,
+            97402,
+            116780
+          ],
+          "staged": [
+            0,
+            97402,
+            116775
+          ],
+          "m4_positive": [
+            0,
+            97402,
+            116775
+          ],
+          "m4_negative": [
+            0,
+            0,
+            0
+          ],
+          "skip_mtu": [
+            0,
+            0,
+            0
+          ],
+          "skip_queue": [
+            0,
+            0,
+            0
+          ],
+          "dispatch_drop": [
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            0,
+            5
+          ],
+          "capacity_evicted": [
+            0,
+            0,
+            0
+          ],
+          "stop_future": [
+            0,
+            0,
+            0
+          ],
+          "stop_due": [
+            0,
+            0,
+            0
+          ],
+          "stop_expired": [
+            0,
+            0,
+            0
+          ],
+          "stop_unknown": [
+            0,
+            0,
+            0
+          ],
+          "m4_positive_bytes": [
+            0,
+            123431580,
+            148229916
+          ],
+          "lane": 1
+        },
+        {
+          "scheduled": [
+            0,
+            97402,
+            116780
+          ],
+          "staged": [
+            0,
+            97238,
+            116411
+          ],
+          "m4_positive": [
+            0,
+            97238,
+            116411
+          ],
+          "m4_negative": [
+            0,
+            0,
+            0
+          ],
+          "skip_mtu": [
+            0,
+            0,
+            0
+          ],
+          "skip_queue": [
+            0,
+            0,
+            0
+          ],
+          "dispatch_drop": [
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            164,
+            369
+          ],
+          "capacity_evicted": [
+            0,
+            0,
+            0
+          ],
+          "stop_future": [
+            0,
+            0,
+            0
+          ],
+          "stop_due": [
+            0,
+            0,
+            0
+          ],
+          "stop_expired": [
+            0,
+            0,
+            0
+          ],
+          "stop_unknown": [
+            0,
+            0,
+            0
+          ],
+          "m4_positive_bytes": [
+            0,
+            123245450,
+            147799408
+          ],
+          "lane": 2
+        },
+        {
+          "scheduled": [
+            0,
+            97402,
+            116780
+          ],
+          "staged": [
+            0,
+            97108,
+            116243
+          ],
+          "m4_positive": [
+            0,
+            97108,
+            116243
+          ],
+          "m4_negative": [
+            0,
+            0,
+            0
+          ],
+          "skip_mtu": [
+            0,
+            0,
+            0
+          ],
+          "skip_queue": [
+            0,
+            0,
+            0
+          ],
+          "dispatch_drop": [
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            294,
+            537
+          ],
+          "capacity_evicted": [
+            0,
+            0,
+            0
+          ],
+          "stop_future": [
+            0,
+            0,
+            0
+          ],
+          "stop_due": [
+            0,
+            0,
+            0
+          ],
+          "stop_expired": [
+            0,
+            0,
+            0
+          ],
+          "stop_unknown": [
+            0,
+            0,
+            0
+          ],
+          "m4_positive_bytes": [
+            0,
+            123054016,
+            147550080
+          ],
+          "lane": 3
+        },
+        {
+          "scheduled": [
+            0,
+            97402,
+            116780
+          ],
+          "staged": [
+            0,
+            97161,
+            116327
+          ],
+          "m4_positive": [
+            0,
+            97161,
+            116327
+          ],
+          "m4_negative": [
+            0,
+            0,
+            0
+          ],
+          "skip_mtu": [
+            0,
+            0,
+            0
+          ],
+          "skip_queue": [
+            0,
+            0,
+            0
+          ],
+          "dispatch_drop": [
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            241,
+            453
+          ],
+          "capacity_evicted": [
+            0,
+            0,
+            0
+          ],
+          "stop_future": [
+            0,
+            0,
+            0
+          ],
+          "stop_due": [
+            0,
+            0,
+            0
+          ],
+          "stop_expired": [
+            0,
+            0,
+            0
+          ],
+          "stop_unknown": [
+            0,
+            0,
+            0
+          ],
+          "m4_positive_bytes": [
+            0,
+            123102696,
+            147638940
+          ],
+          "lane": 4
+        }
+      ],
+      "quality_contract": {
+        "configured_plan": 123064,
+        "recorded_plan": 123064,
+        "plan_matches_hist": true,
+        "math_pct": 94.8937138399532,
+        "first_m4_pct": 94.8205811610219,
+        "whole_physical_pct": 94.61662224533576,
+        "per_lane": [
+          {
+            "lane": 1,
+            "scheduled": 116780,
+            "positive": 116775,
+            "positive_pct_configured": 94.8896509133459,
+            "positive_pct_scheduled": 99.9957184449392,
+            "deadline_expired": 5,
+            "stop_future": 0
+          },
+          {
+            "lane": 2,
+            "scheduled": 116780,
+            "positive": 116411,
+            "positive_pct_configured": 94.59386985633492,
+            "positive_pct_scheduled": 99.6840212365131,
+            "deadline_expired": 369,
+            "stop_future": 0
+          },
+          {
+            "lane": 3,
+            "scheduled": 116780,
+            "positive": 116243,
+            "positive_pct_configured": 94.45735552232985,
+            "positive_pct_scheduled": 99.54016098647028,
+            "deadline_expired": 537,
+            "stop_future": 0
+          },
+          {
+            "lane": 4,
+            "scheduled": 116780,
+            "positive": 116327,
+            "positive_pct_configured": 94.52561268933238,
+            "positive_pct_scheduled": 99.6120911114917,
+            "deadline_expired": 453,
+            "stop_future": 0
+          }
+        ],
+        "mtu_full_pct": 90.61676331049024,
+        "targets_are_r_and_d_not_sample_filter": {
+          "math_pct": 99,
+          "first_m4_pct": 99,
+          "per_lane_configured_pct": 98,
+          "high_load_mtu_full_pct": 95
+        }
+      },
+      "budget_start": {
+        "enabled": 1,
+        "observe": 1,
+        "lanes": 4,
+        "generation": 5,
+        "physical_audit": 1
+      },
+      "budget_stop": {
+        "enabled": 1,
+        "generation": 5,
+        "turns": 55258,
+        "estimated_turns": 0,
+        "full_allow": 0,
+        "tail_allow": 0,
+        "deferrals": 0,
+        "probes": 0,
+        "zero_turns": 0,
+        "empty_probes": 0,
+        "used_probes": 0,
+        "no_live_probe": 0,
+        "intrinsic_unfit": 0,
+        "forecast_reject": 0,
+        "prefix_limited": 0,
+        "old_math_peak": 0,
+        "uncredited_peak": 0,
+        "new_rows_peak": 0,
+        "physical_peak": 0,
+        "expired_physical_peak": 0,
+        "predicted_ns_peak": 0,
+        "deadline_ns_min": 0,
+        "planned_source": 315057,
+        "used_source": 83898,
+        "blocked_head": 34685,
+        "full_closures_predicted": 0,
+        "margin_permille": 1000,
+        "terminal_samples": 428,
+        "terminal_cuts": 151,
+        "terminal_recover": 173,
+        "terminal_pause_windows": 2,
+        "source_copy_q8": 512,
+        "repair_copy_q8": 512,
+        "source_copy_samples": 236,
+        "repair_copy_samples": 150,
+        "planned": 123064,
+        "generated": 116780,
+        "copied": 116690,
+        "terminal_resolved": 123064,
+        "terminal_missing": 6374
+      },
+      "budget_cost": [
+        {
+          "generation": 5,
+          "kind": "source",
+          "estimate_ns": 9316,
+          "samples": 7831,
+          "units": 97402,
+          "total_ns": 199736000,
+          "max_ns": 404900,
+          "over_5ms": 0
+        },
+        {
+          "generation": 5,
+          "kind": "math",
+          "estimate_ns": 4461,
+          "samples": 30185,
+          "units": 116780,
+          "total_ns": 352282700,
+          "max_ns": 380300,
+          "over_5ms": 0
+        },
+        {
+          "generation": 5,
+          "kind": "stage",
+          "estimate_ns": 7413,
+          "samples": 78005,
+          "units": 854665,
+          "total_ns": 2041209600,
+          "max_ns": 1483000,
+          "over_5ms": 0
+        },
+        {
+          "generation": 5,
+          "kind": "send",
+          "estimate_ns": 105625,
+          "samples": 78005,
+          "units": 854665,
+          "total_ns": 25200279200,
+          "max_ns": 7680300,
+          "over_5ms": 2
+        }
+      ],
+      "budget_send_sample": [
+        {
+          "generation": 5,
+          "other": 0,
+          "source": 388909,
+          "repair": 465756
+        }
+      ],
+      "cohort_start": {
+        "enabled": 1,
+        "generation": 5
+      },
+      "cohort_stop": [
+        {
+          "generation": 5,
+          "starts": 2851,
+          "accepted": 86301,
+          "finished": 2570,
+          "partial": 281,
+          "pending": 0,
+          "blocked": 34658,
+          "physical_first": 39891,
+          "reservation_ns": 42866336977,
+          "peak_reservation_ns": 37331400,
+          "rank_max": 4,
+          "margin": 800,
+          "physical_samples": 478,
+          "physical_cuts": 25,
+          "physical_recover": 95,
+          "immediate_unfit": 332,
+          "one_closure": 1,
+          "stage_refresh_max_ns": 381400,
+          "stage_refresh_over_5ms": 0
+        }
+      ],
+      "peer_fec": [
+        {
+          "carrier": "game",
+          "role": "server",
+          "generation": 5,
+          "lanes": 4,
+          "fec_enabled": 1,
+          "unavailable": 0,
+          "systematic_candidate": 97402,
+          "recovered_candidate": 0,
+          "decoder_failed": 0,
+          "rx_invalid": 0,
+          "rx_conflict": 0,
+          "rx_capacity": 0,
+          "rx_codec": 0,
+          "rx_state": 0,
+          "rx_frame": 0,
+          "rx_native_decodes": 0,
+          "rx_scalar_decodes": 0,
+          "late_complete_repair_skips": 116780
+        }
+      ],
+      "peer_lane_middle_not_physical": [
+        {
+          "carrier": "game",
+          "role": "server",
+          "generation": 5,
+          "lane": 2,
+          "initial_outer_family": 6,
+          "current_outer_family": 6,
+          "switched_family": 0,
+          "incarnations": 1,
+          "middle_offered": 451,
+          "middle_full": 0,
+          "middle_closed": 0
+        },
+        {
+          "carrier": "game",
+          "role": "server",
+          "generation": 5,
+          "lane": 1,
+          "initial_outer_family": 6,
+          "current_outer_family": 6,
+          "switched_family": 0,
+          "incarnations": 1,
+          "middle_offered": 83514,
+          "middle_full": 0,
+          "middle_closed": 0
+        },
+        {
+          "carrier": "game",
+          "role": "server",
+          "generation": 5,
+          "lane": 3,
+          "initial_outer_family": 6,
+          "current_outer_family": 6,
+          "switched_family": 0,
+          "incarnations": 1,
+          "middle_offered": 0,
+          "middle_full": 0,
+          "middle_closed": 0
+        },
+        {
+          "carrier": "game",
+          "role": "server",
+          "generation": 5,
+          "lane": 4,
+          "initial_outer_family": 6,
+          "current_outer_family": 6,
+          "switched_family": 0,
+          "incarnations": 1,
+          "middle_offered": 0,
+          "middle_full": 0,
+          "middle_closed": 0
+        }
+      ],
+      "peer_work_credit": [
+        {
+          "capacity": 128,
+          "peak": 128,
+          "admitted": [
+            83965,
+            24,
+            6626
+          ],
+          "served": [
+            83965,
+            24,
+            6609
+          ],
+          "refused": [
+            0,
+            0,
+            48
+          ],
+          "udp_evicted": 17,
+          "pending": 0,
+          "work": [
+            251804,
+            48,
+            13219
+          ]
+        }
+      ],
+      "actual_outer_packets": 856532,
+      "actual_outer_bytes": 948360943,
+      "physical_lifetime_packets": 854665,
+      "physical_lifetime_bytes": 1084052086,
+      "scope": "actual formal TCP443 observed path bytes/packets; physical M4 lifetime copies, not actual peer receive or necessarily on-time",
+      "voice": {
+        "voice50": {
+          "planned": 1750,
+          "accepted": 1750,
+          "received": 1696,
+          "echoed": 1682,
+          "missing": 54,
+          "echo_missing": 68,
+          "generator_missing": 0,
+          "rtt": {
+            "p50_ms": 2250.836,
+            "p95_ms": 3943.344,
+            "p99_ms": 4203.79,
+            "max_ms": 4297.438
+          },
+          "receiver_max_gap_ms": 1183.327385,
+          "longest_consecutive_missing": 12,
+          "rtt_deadline_miss": {
+            "50": 1736,
+            "100": 1726,
+            "150": 1723
+          }
+        },
+        "voice100": {
+          "planned": 3500,
+          "accepted": 3499,
+          "received": 3393,
+          "echoed": 3342,
+          "missing": 106,
+          "echo_missing": 157,
+          "generator_missing": 1,
+          "rtt": {
+            "p50_ms": 2275.893,
+            "p95_ms": 3949.997,
+            "p99_ms": 4204.307,
+            "max_ms": 4306.543
+          },
+          "receiver_max_gap_ms": 1183.614888,
+          "longest_consecutive_missing": 24,
+          "rtt_deadline_miss": {
+            "50": 3475,
+            "100": 3451,
+            "150": 3446
+          }
+        },
+        "direct": {
+          "planned": 175,
+          "accepted": 175,
+          "received": 175,
+          "echoed": 175,
+          "missing": 0,
+          "echo_missing": 0,
+          "generator_missing": 0,
+          "rtt": {
+            "p50_ms": 1.629,
+            "p95_ms": 3.186,
+            "p99_ms": 4.971,
+            "max_ms": 8.972
+          },
+          "receiver_max_gap_ms": 205.533298,
+          "longest_consecutive_missing": 0,
+          "rtt_deadline_miss": {
+            "50": 0,
+            "100": 0,
+            "150": 0
+          }
+        }
+      },
+      "udp": {
+        "small": {
+          "accepted_packets": 3499,
+          "missing_packets": 118,
+          "received_window_bytes": 422016,
+          "tail_packets": 84
+        },
+        "bulk": {
+          "accepted_packets": 3499,
+          "missing_packets": 133,
+          "received_window_bytes": 3780864,
+          "tail_packets": 84
+        }
+      },
+      "formal": {
+        "win_core": 0.7075892857142857,
+        "linux_core": 0.6742374399587564,
+        "win_cpu_s": 24.765625,
+        "linux_cpu_s": 23.56,
+        "win_outer_cpu_s_per_GiB": 28.039838161070282,
+        "peer_outer_cpu_s_per_GiB": 26.674819919740198,
+        "flags": [
+          "guest_global_softnet_time_squeeze"
+        ],
+        "cap_flags": [],
+        "exact_outer_wire": {
+          "up": {
+            "bytes": 914661775,
+            "packets": 689581,
+            "drops": 0,
+            "selector": {
+              "eth_type": "ipv6",
+              "ip_proto": "tcp",
+              "dst_ip": "fd42:b0d:82::2",
+              "src_ip": "fd42:b0d:81::1",
+              "dst_port": 443
+            },
+            "action": {
+              "type": "pass"
+            }
+          },
+          "down": {
+            "bytes": 33699168,
+            "packets": 166951,
+            "drops": 0,
+            "selector": {
+              "eth_type": "ipv6",
+              "ip_proto": "tcp",
+              "dst_ip": "fd42:b0d:81::1",
+              "src_ip": "fd42:b0d:82::2",
+              "src_port": 443
+            },
+            "action": {
+              "type": "pass"
+            }
+          }
+        },
+        "linux_links": {
+          "eth0": {
+            "rx_bytes": 916031559,
+            "tx_bytes": 36131634,
+            "rx_packets": 690803,
+            "tx_packets": 167401,
+            "rx_dropped": 0,
+            "tx_dropped": 0,
+            "rx_errors": 0,
+            "tx_errors": 0,
+            "clean_before_after": true,
+            "qdisc_drops": 0,
+            "qdisc_before": [
+              "mq",
+              "pfifo_fast",
+              "pfifo_fast",
+              "pfifo_fast",
+              "pfifo_fast"
+            ],
+            "qdisc_after": [
+              "mq",
+              "pfifo_fast",
+              "pfifo_fast",
+              "pfifo_fast",
+              "pfifo_fast"
+            ],
+            "historical_h3303_pass_only": false
+          },
+          "l4router0": {
+            "rx_bytes": 36101222,
+            "tx_bytes": 915602753,
+            "rx_packets": 167264,
+            "tx_packets": 690417,
+            "rx_dropped": 0,
+            "tx_dropped": 0,
+            "rx_errors": 0,
+            "tx_errors": 0,
+            "clean_before_after": true,
+            "qdisc_drops": 0,
+            "qdisc_before": [
+              "noqueue",
+              "clsact"
+            ],
+            "qdisc_after": [
+              "noqueue",
+              "clsact"
+            ],
+            "historical_h3303_pass_only": false,
+            "offload_clean": true
+          },
+          "wan0": {
+            "rx_bytes": 914901817,
+            "tx_bytes": 36062166,
+            "rx_packets": 689898,
+            "tx_packets": 167099,
+            "rx_dropped": 0,
+            "tx_dropped": 0,
+            "rx_errors": 0,
+            "tx_errors": 0,
+            "clean_before_after": true,
+            "qdisc_drops": 0,
+            "qdisc_before": [
+              "noqueue"
+            ],
+            "qdisc_after": [
+              "noqueue"
+            ],
+            "historical_h3303_pass_only": false,
+            "offload_clean": true
+          }
+        }
+      },
+      "original_post_errors": {
+        "1": {
+          "type": "AssertionError",
+          "detail": "{'generation': 5, 'starts': 2851, 'accepted': 86301, 'finished': 2570, 'partial': 281, 'pending': 0, 'blocked': 34658, 'physical_first': 39891, 'reservation_ns': 42866336977, 'peak_reservation_ns': 37331400, 'rank_max': 4, 'margin': 800, 'physical_samples': 478, 'physical_cuts': 25, 'physical_recover': 95, 'immediate_unfit': 332, 'one_closure': 1, 'stage_refresh_max_ns': 381400, 'stage_refresh_over_5ms': 0}",
+          "trace": "Traceback (most recent call last):\n  File \"D:\\a\\wbd-next\\wbd-next\\tools\\m0_outer_win_starvation.py\", line 1161, in paired\n    row=observed(held_out,dest,policy,candidate)\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"D:\\a\\wbd-next\\wbd-next\\tools\\m0_outer_win_starvation.py\", line 1015, in observed\n    assert qc[\"starts\"]>=0 and qc[\"accepted\"]>=0 and qc[\"peak_reservation_ns\"]>=qc[\"reservation_ns\"] and qc[\"pending\"]>=0 and qc[\"stage_refresh_max_ns\"]>=0 and qc[\"stage_refresh_over_5ms\"]>=0,qc\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: {'generation': 5, 'starts': 2851, 'accepted': 86301, 'finished': 2570, 'partial': 281, 'pending': 0, 'blocked': 34658, 'physical_first': 39891, 'reservation_ns': 42866336977, 'peak_reservation_ns': 37331400, 'rank_max': 4, 'margin': 800, 'physical_samples': 478, 'physical_cuts': 25, 'physical_recover': 95, 'immediate_unfit': 332, 'one_closure': 1, 'stage_refresh_max_ns': 381400, 'stage_refresh_over_5ms': 0}\n"
+        }
+      }
+    },
+    {
+      "arm": "B",
+      "business_exact": true,
+      "owned_stop": "PASS_BOTH_OWNED",
+      "source_binding": {
+        "tag": "B",
+        "product": "d005c71d77297215c446962ce04e16942b2d7245",
+        "peer": "8bc0eaff4e4435c23260bcac52d681e9e9c98231",
+        "workflow": "c42018e2fc11d9d430fd0fcbae7bcb169177b34f",
+        "peer_run": "52477669988",
+        "package_run": "52501743784",
+        "formal_seconds": "35",
+        "mode": "game4-fec",
+        "grade": "6",
+        "stress": "clean",
+        "order": [
+          "A-base",
+          "healthy-B",
+          "B",
+          "A"
+        ],
+        "backend": "divert",
+        "cell": "divert-game4-fec-f6",
+        "cpu_cap_scope": "WBD client process only",
+        "candidate": "1",
+        "physical": "1",
+        "observer": "1",
+        "previous_budget": "0"
+      },
+      "original_result_status": "INCOMPLETE",
+      "tcp": {
+        "exact_hash_and_eof": true,
+        "business_bytes": 69752938,
+        "business_mbps": 15.943528685714286,
+        "received_per_second_bytes": [
+          2287794,
+          2193895,
+          2081702,
+          1694616,
+          2012901,
+          1823866,
+          1903591,
+          2121955,
+          1881086,
+          1964351,
+          1987188,
+          2062730,
+          1956960,
+          2011615,
+          2049545,
+          1883340,
+          2050838,
+          2199944,
+          1844954,
+          1838891,
+          1962469,
+          1806742,
+          2040452,
+          2252934,
+          1904059,
+          1850554,
+          2012152,
+          1679516,
+          2046456,
+          2424110,
+          1855432,
+          1950862,
+          2256852,
+          1900702,
+          1957884
+        ],
+        "max_silence_s": 0.39224742199996854
+      },
+      "flows": {
+        "tcp0": {
+          "source_target_mbps": 0,
+          "accepted_bytes": 43319296,
+          "delivered_bytes": 43319296,
+          "business_bytes": 34900194,
+          "tail_bytes": 8419102,
+          "exact_hash_and_eof": true
+        },
+        "tcp1": {
+          "source_target_mbps": 0,
+          "accepted_bytes": 43319296,
+          "delivered_bytes": 43319296,
+          "business_bytes": 34852744,
+          "tail_bytes": 8466552,
+          "exact_hash_and_eof": true
+        }
+      },
+      "ping": {
+        "configured_attempts": 35,
+        "actual_sent": null,
+        "parsed_success": 21,
+        "observed_missing": null,
+        "p50_ms": 169,
+        "p99_ms": 437,
+        "max_ms": 437,
+        "raw": "\nPinging 10.66.0.1 with 32 bytes of data:\nReply from 10.66.0.1: bytes=32 time=52ms TTL=64\nReply from 10.66.0.1: bytes=32 time=35ms TTL=64\nReply from 10.66.0.1: bytes=32 time=225ms TTL=64\nReply from 10.66.0.1: bytes=32 time=136ms TTL=64\nReply from 10.66.0.1: bytes=32 time=119ms TTL=64\nReply from 10.66.0.1: bytes=32 time=110ms TTL=64\nRequest timed out.\nReply from 10.66.0.1: bytes=32 time=248ms TTL=64\nReply from 10.66.0.1: bytes=32 time=67ms TTL=64\nReply from 10.66.0.1: bytes=32 time=81ms TTL=64\nReply from 10.66.0.1: bytes=32 time=128ms TTL=64\nReply from 10.66.0.1: bytes=32 time=299ms TTL=64\nReply from 10.66.0.1: bytes=32 time=112ms TTL=64\nReply from 10.66.0.1: bytes=32 time=169ms TTL=64\nReply from 10.66.0.1: bytes=32 time=355ms TTL=64\nReply from 10.66.0.1: bytes=32 time=234ms TTL=64\nReply from 10.66.0.1: bytes=32 time=109ms TTL=64\nReply from 10.66.0.1: bytes=32 time=297ms TTL=64\nReply from 10.66.0.1: bytes=32 time=409ms TTL=64\nReply from 10.66.0.1: bytes=32 time=285ms TTL=64\nReply from 10.66.0.1: bytes=32 time=380ms TTL=64\nRequest timed out.\nRequest timed out.\nRequest timed out.\nRequest timed out.\nRequest timed out.\nReply from 10.66.0.1: bytes=32 time=437ms TTL=64\nRequest timed out.\nRequest timed out.\nRequest timed out.\nRequest timed out.\n",
+        "process_rc": 1,
+        "cutoff_terminated": true,
+        "scope": "native 10.66.0.1 ICMP; cutoff before formal end capture; <1ms assigned .5 for quantiles; if no summary actual sent unknown"
+      },
+      "job_readback": {
+        "setup": {
+          "flags": 5,
+          "cpu_rate": 1417,
+          "member": true
+        },
+        "begin": {
+          "flags": 5,
+          "cpu_rate": 1417,
+          "member": true
+        },
+        "end": {
+          "flags": 5,
+          "cpu_rate": 1417,
+          "member": true
+        },
+        "expected_cores": 0.5668,
+        "requested_rate": 1417,
+        "host_logical_cpu": 4
+      },
+      "resources": {
+        "window_s": 41.781000000000006,
+        "sample_count": 8,
+        "delivery_GiB": 0.06898103095591068,
+        "planes": {
+          "windows_host": {
+            "process_cpu_s": 21.40625,
+            "cpu_core_equivalent": 0.512344127713554,
+            "cpu_s_per_gib": 310.3208186853837,
+            "whole_runner_busy_pct": 57.893752338196784,
+            "interval_busy_pct": [
+              52.93103448275862,
+              56.101694915254235,
+              56.09375,
+              62.96875,
+              60.078125,
+              61.40625,
+              57.61689291101056
+            ],
+            "busy_intervals_ge95": 0,
+            "peak_rss_kib": 90312
+          },
+          "linux_guest": {
+            "process_cpu_s": 21.7,
+            "cpu_core_equivalent": 0.519374835451521,
+            "cpu_s_per_gib": 314.57923575931454,
+            "whole_runner_busy_pct": 30.09368354503137,
+            "interval_busy_pct": [
+              17.45299751685011,
+              33.60995850622421,
+              32.630570196454066,
+              32.258064516128805,
+              32.39980685659114,
+              33.678269049858756,
+              31.65201295696453
+            ],
+            "busy_intervals_ge95": 0,
+            "peak_rss_kib": 47800
+          }
+        }
+      },
+      "logical": {
+        "role": "client",
+        "generation": 5,
+        "lanes": 4,
+        "planned": 103532,
+        "generated": 96738,
+        "offered": 96738,
+        "copied": 96613,
+        "sent": 96613,
+        "source_offered": 81411,
+        "expired_flights": 839,
+        "failed": 0,
+        "stop_open_bytes": 0,
+        "stop_queued_jobs": 0,
+        "stop_outstanding_jobs": 0,
+        "rx_source_candidate": 23308,
+        "rx_recovered_candidate": 3,
+        "rx_invalid": 420,
+        "rx_conflict": 5,
+        "rx_capacity": 0,
+        "rx_codec": 0,
+        "rx_state": 0,
+        "rx_frame": 0,
+        "rx_late_complete_repair_skips": 31073
+      },
+      "classes": [
+        {
+          "role": "client",
+          "generation": 5,
+          "lanes": 4,
+          "class": "Small",
+          "accepted": 10446,
+          "source_not_ready": 0,
+          "closed": 2840,
+          "full": 80,
+          "partial": 2760,
+          "k_hist": [
+            0,
+            1193,
+            389,
+            279,
+            185,
+            184,
+            122,
+            83,
+            91,
+            61,
+            44,
+            26,
+            27,
+            24,
+            34,
+            18,
+            80
+          ],
+          "r_planned": 14550,
+          "r_sent": 13710,
+          "expired_jobs": 23,
+          "pressure_jobs": 0,
+          "pressure_sources": 0,
+          "unknown_capacity": 93,
+          "age_max_ns": 236855700,
+          "configured_planned": 14550,
+          "hist_consistent": true,
+          "plan_matches_hist": true,
+          "full_pct": 2.816901408450704
+        },
+        {
+          "role": "client",
+          "generation": 5,
+          "lanes": 4,
+          "class": "Medium",
+          "accepted": 19,
+          "source_not_ready": 0,
+          "closed": 19,
+          "full": 0,
+          "partial": 19,
+          "k_hist": [
+            0,
+            19,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "r_planned": 38,
+          "r_sent": 32,
+          "expired_jobs": 3,
+          "pressure_jobs": 0,
+          "pressure_sources": 0,
+          "unknown_capacity": 0,
+          "age_max_ns": 6551200,
+          "configured_planned": 38,
+          "hist_consistent": true,
+          "plan_matches_hist": true,
+          "full_pct": 0
+        },
+        {
+          "role": "client",
+          "generation": 5,
+          "lanes": 4,
+          "class": "Mtu",
+          "accepted": 70946,
+          "source_not_ready": 0,
+          "closed": 4712,
+          "full": 4040,
+          "partial": 672,
+          "k_hist": [
+            0,
+            63,
+            31,
+            13,
+            15,
+            13,
+            22,
+            28,
+            78,
+            75,
+            35,
+            31,
+            61,
+            40,
+            58,
+            109,
+            4040
+          ],
+          "r_planned": 88944,
+          "r_sent": 82871,
+          "expired_jobs": 20,
+          "pressure_jobs": 0,
+          "pressure_sources": 0,
+          "unknown_capacity": 746,
+          "age_max_ns": 204921000,
+          "configured_planned": 88944,
+          "hist_consistent": true,
+          "plan_matches_hist": true,
+          "full_pct": 85.73853989813243
+        }
+      ],
+      "physical": [
+        {
+          "scheduled": [
+            0,
+            81411,
+            96738
+          ],
+          "staged": [
+            0,
+            81411,
+            96707
+          ],
+          "m4_positive": [
+            0,
+            81411,
+            96707
+          ],
+          "m4_negative": [
+            0,
+            0,
+            0
+          ],
+          "skip_mtu": [
+            0,
+            0,
+            0
+          ],
+          "skip_queue": [
+            0,
+            0,
+            0
+          ],
+          "dispatch_drop": [
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            0,
+            31
+          ],
+          "capacity_evicted": [
+            0,
+            0,
+            0
+          ],
+          "stop_future": [
+            0,
+            0,
+            0
+          ],
+          "stop_due": [
+            0,
+            0,
+            0
+          ],
+          "stop_expired": [
+            0,
+            0,
+            0
+          ],
+          "stop_unknown": [
+            0,
+            0,
+            0
+          ],
+          "m4_positive_bytes": [
+            0,
+            100680727,
+            119091802
+          ],
+          "lane": 1
+        },
+        {
+          "scheduled": [
+            0,
+            81411,
+            96738
+          ],
+          "staged": [
+            0,
+            80368,
+            95446
+          ],
+          "m4_positive": [
+            0,
+            80368,
+            95446
+          ],
+          "m4_negative": [
+            0,
+            0,
+            0
+          ],
+          "skip_mtu": [
+            0,
+            0,
+            0
+          ],
+          "skip_queue": [
+            0,
+            0,
+            0
+          ],
+          "dispatch_drop": [
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            1043,
+            1292
+          ],
+          "capacity_evicted": [
+            0,
+            0,
+            0
+          ],
+          "stop_future": [
+            0,
+            0,
+            0
+          ],
+          "stop_due": [
+            0,
+            0,
+            0
+          ],
+          "stop_expired": [
+            0,
+            0,
+            0
+          ],
+          "stop_unknown": [
+            0,
+            0,
+            0
+          ],
+          "m4_positive_bytes": [
+            0,
+            99379316,
+            117560750
+          ],
+          "lane": 2
+        },
+        {
+          "scheduled": [
+            0,
+            81411,
+            96738
+          ],
+          "staged": [
+            0,
+            73875,
+            87672
+          ],
+          "m4_positive": [
+            0,
+            73875,
+            87672
+          ],
+          "m4_negative": [
+            0,
+            0,
+            0
+          ],
+          "skip_mtu": [
+            0,
+            0,
+            0
+          ],
+          "skip_queue": [
+            0,
+            0,
+            0
+          ],
+          "dispatch_drop": [
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            7536,
+            9066
+          ],
+          "capacity_evicted": [
+            0,
+            0,
+            0
+          ],
+          "stop_future": [
+            0,
+            0,
+            0
+          ],
+          "stop_due": [
+            0,
+            0,
+            0
+          ],
+          "stop_expired": [
+            0,
+            0,
+            0
+          ],
+          "stop_unknown": [
+            0,
+            0,
+            0
+          ],
+          "m4_positive_bytes": [
+            0,
+            91445084,
+            107983292
+          ],
+          "lane": 3
+        },
+        {
+          "scheduled": [
+            0,
+            81411,
+            96738
+          ],
+          "staged": [
+            0,
+            66169,
+            78385
+          ],
+          "m4_positive": [
+            0,
+            66169,
+            78385
+          ],
+          "m4_negative": [
+            0,
+            0,
+            0
+          ],
+          "skip_mtu": [
+            0,
+            0,
+            0
+          ],
+          "skip_queue": [
+            0,
+            0,
+            0
+          ],
+          "dispatch_drop": [
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            15242,
+            18353
+          ],
+          "capacity_evicted": [
+            0,
+            0,
+            0
+          ],
+          "stop_future": [
+            0,
+            0,
+            0
+          ],
+          "stop_due": [
+            0,
+            0,
+            0
+          ],
+          "stop_expired": [
+            0,
+            0,
+            0
+          ],
+          "stop_unknown": [
+            0,
+            0,
+            0
+          ],
+          "m4_positive_bytes": [
+            0,
+            81778117,
+            96288983
+          ],
+          "lane": 4
+        }
+      ],
+      "quality_contract": {
+        "configured_plan": 103532,
+        "recorded_plan": 103532,
+        "plan_matches_hist": true,
+        "math_pct": 93.43777769192134,
+        "first_m4_pct": 93.31704207394814,
+        "whole_physical_pct": 86.49741142835066,
+        "per_lane": [
+          {
+            "lane": 1,
+            "scheduled": 96738,
+            "positive": 96707,
+            "positive_pct_configured": 93.407835258664,
+            "positive_pct_scheduled": 99.96795468171763,
+            "deadline_expired": 31,
+            "stop_future": 0
+          },
+          {
+            "lane": 2,
+            "scheduled": 96738,
+            "positive": 95446,
+            "positive_pct_configured": 92.18985434455048,
+            "positive_pct_scheduled": 98.66443383158635,
+            "deadline_expired": 1292,
+            "stop_future": 0
+          },
+          {
+            "lane": 3,
+            "scheduled": 96738,
+            "positive": 87672,
+            "positive_pct_configured": 84.68106479156202,
+            "positive_pct_scheduled": 90.62829498232338,
+            "deadline_expired": 9066,
+            "stop_future": 0
+          },
+          {
+            "lane": 4,
+            "scheduled": 96738,
+            "positive": 78385,
+            "positive_pct_configured": 75.71089131862612,
+            "positive_pct_scheduled": 81.02813785689182,
+            "deadline_expired": 18353,
+            "stop_future": 0
+          }
+        ],
+        "mtu_full_pct": 85.73853989813243,
+        "targets_are_r_and_d_not_sample_filter": {
+          "math_pct": 99,
+          "first_m4_pct": 99,
+          "per_lane_configured_pct": 98,
+          "high_load_mtu_full_pct": 95
+        }
+      },
+      "budget_start": {
+        "enabled": 1,
+        "observe": 1,
+        "lanes": 4,
+        "generation": 5,
+        "physical_audit": 1
+      },
+      "budget_stop": {
+        "enabled": 1,
+        "generation": 5,
+        "turns": 42656,
+        "estimated_turns": 0,
+        "full_allow": 0,
+        "tail_allow": 0,
+        "deferrals": 0,
+        "probes": 0,
+        "zero_turns": 0,
+        "empty_probes": 0,
+        "used_probes": 0,
+        "no_live_probe": 0,
+        "intrinsic_unfit": 0,
+        "forecast_reject": 0,
+        "prefix_limited": 0,
+        "old_math_peak": 0,
+        "uncredited_peak": 0,
+        "new_rows_peak": 0,
+        "physical_peak": 0,
+        "expired_physical_peak": 0,
+        "predicted_ns_peak": 0,
+        "deadline_ns_min": 0,
+        "planned_source": 283884,
+        "used_source": 67444,
+        "blocked_head": 24733,
+        "full_closures_predicted": 0,
+        "margin_permille": 1000,
+        "terminal_samples": 367,
+        "terminal_cuts": 86,
+        "terminal_recover": 82,
+        "terminal_pause_windows": 49,
+        "source_copy_q8": 512,
+        "repair_copy_q8": 512,
+        "source_copy_samples": 159,
+        "repair_copy_samples": 168,
+        "planned": 103532,
+        "generated": 96738,
+        "copied": 96613,
+        "terminal_resolved": 103532,
+        "terminal_missing": 6919
+      },
+      "budget_cost": [
+        {
+          "generation": 5,
+          "kind": "source",
+          "estimate_ns": 7889,
+          "samples": 7288,
+          "units": 81411,
+          "total_ns": 189208000,
+          "max_ns": 1149300,
+          "over_5ms": 0
+        },
+        {
+          "generation": 5,
+          "kind": "math",
+          "estimate_ns": 4695,
+          "samples": 25465,
+          "units": 96738,
+          "total_ns": 439307400,
+          "max_ns": 114522900,
+          "over_5ms": 1
+        },
+        {
+          "generation": 5,
+          "kind": "stage",
+          "estimate_ns": 9210,
+          "samples": 63622,
+          "units": 660033,
+          "total_ns": 2146539500,
+          "max_ns": 229200400,
+          "over_5ms": 5
+        },
+        {
+          "generation": 5,
+          "kind": "send",
+          "estimate_ns": 101249,
+          "samples": 63622,
+          "units": 660033,
+          "total_ns": 27296171600,
+          "max_ns": 229267300,
+          "over_5ms": 58
+        }
+      ],
+      "budget_send_sample": [
+        {
+          "generation": 5,
+          "other": 0,
+          "source": 301823,
+          "repair": 358210
+        }
+      ],
+      "cohort_start": {
+        "enabled": 1,
+        "generation": 5
+      },
+      "cohort_stop": [
+        {
+          "generation": 5,
+          "starts": 2453,
+          "accepted": 69660,
+          "finished": 2040,
+          "partial": 413,
+          "pending": 0,
+          "blocked": 24005,
+          "physical_first": 32258,
+          "reservation_ns": 43423933816,
+          "peak_reservation_ns": 42770223,
+          "rank_max": 4,
+          "margin": 544,
+          "physical_samples": 367,
+          "physical_cuts": 81,
+          "physical_recover": 225,
+          "immediate_unfit": 2383,
+          "one_closure": 7,
+          "stage_refresh_max_ns": 114523800,
+          "stage_refresh_over_5ms": 1
+        }
+      ],
+      "peer_fec": [
+        {
+          "carrier": "game",
+          "role": "server",
+          "generation": 5,
+          "lanes": 4,
+          "fec_enabled": 1,
+          "unavailable": 0,
+          "systematic_candidate": 81411,
+          "recovered_candidate": 0,
+          "decoder_failed": 372,
+          "rx_invalid": 372,
+          "rx_conflict": 0,
+          "rx_capacity": 0,
+          "rx_codec": 0,
+          "rx_state": 0,
+          "rx_frame": 0,
+          "rx_native_decodes": 0,
+          "rx_scalar_decodes": 0,
+          "late_complete_repair_skips": 96638
+        }
+      ],
+      "peer_lane_middle_not_physical": [
+        {
+          "carrier": "game",
+          "role": "server",
+          "generation": 5,
+          "lane": 1,
+          "initial_outer_family": 6,
+          "current_outer_family": 6,
+          "switched_family": 0,
+          "incarnations": 1,
+          "middle_offered": 66975,
+          "middle_full": 0,
+          "middle_closed": 0
+        },
+        {
+          "carrier": "game",
+          "role": "server",
+          "generation": 5,
+          "lane": 2,
+          "initial_outer_family": 6,
+          "current_outer_family": 6,
+          "switched_family": 0,
+          "incarnations": 1,
+          "middle_offered": 580,
+          "middle_full": 0,
+          "middle_closed": 0
+        },
+        {
+          "carrier": "game",
+          "role": "server",
+          "generation": 5,
+          "lane": 3,
+          "initial_outer_family": 6,
+          "current_outer_family": 6,
+          "switched_family": 0,
+          "incarnations": 1,
+          "middle_offered": 0,
+          "middle_full": 0,
+          "middle_closed": 0
+        },
+        {
+          "carrier": "game",
+          "role": "server",
+          "generation": 5,
+          "lane": 4,
+          "initial_outer_family": 6,
+          "current_outer_family": 6,
+          "switched_family": 0,
+          "incarnations": 1,
+          "middle_offered": 0,
+          "middle_full": 0,
+          "middle_closed": 0
+        }
+      ],
+      "peer_work_credit": [
+        {
+          "capacity": 128,
+          "peak": 114,
+          "admitted": [
+            67555,
+            31,
+            6832
+          ],
+          "served": [
+            67555,
+            31,
+            6832
+          ],
+          "refused": [
+            0,
+            0,
+            0
+          ],
+          "udp_evicted": 0,
+          "pending": 0,
+          "work": [
+            202495,
+            62,
+            13665
+          ]
+        }
+      ],
+      "actual_outer_packets": 714543,
+      "actual_outer_bytes": 731845662,
+      "physical_lifetime_packets": 660033,
+      "physical_lifetime_bytes": 814208071,
+      "scope": "actual formal TCP443 observed path bytes/packets; physical M4 lifetime copies, not actual peer receive or necessarily on-time",
+      "voice": {
+        "voice50": {
+          "planned": 1750,
+          "accepted": 1750,
+          "received": 1750,
+          "echoed": 1750,
+          "missing": 0,
+          "echo_missing": 0,
+          "generator_missing": 0,
+          "rtt": {
+            "p50_ms": 354.174,
+            "p95_ms": 1125.368,
+            "p99_ms": 1205.027,
+            "max_ms": 1323.661
+          },
+          "receiver_max_gap_ms": 493.848233,
+          "longest_consecutive_missing": 0,
+          "rtt_deadline_miss": {
+            "50": 1676,
+            "100": 1539,
+            "150": 1355
+          }
+        },
+        "voice100": {
+          "planned": 3500,
+          "accepted": 3499,
+          "received": 3499,
+          "echoed": 3499,
+          "missing": 0,
+          "echo_missing": 0,
+          "generator_missing": 1,
+          "rtt": {
+            "p50_ms": 352.562,
+            "p95_ms": 1127.617,
+            "p99_ms": 1208.686,
+            "max_ms": 1329.887
+          },
+          "receiver_max_gap_ms": 493.465626,
+          "longest_consecutive_missing": 0,
+          "rtt_deadline_miss": {
+            "50": 3358,
+            "100": 3075,
+            "150": 2715
+          }
+        },
+        "direct": {
+          "planned": 175,
+          "accepted": 175,
+          "received": 175,
+          "echoed": 175,
+          "missing": 0,
+          "echo_missing": 0,
+          "generator_missing": 0,
+          "rtt": {
+            "p50_ms": 1.623,
+            "p95_ms": 3.188,
+            "p99_ms": 3.616,
+            "max_ms": 6.35
+          },
+          "receiver_max_gap_ms": 206.402169,
+          "longest_consecutive_missing": 0,
+          "rtt_deadline_miss": {
+            "50": 0,
+            "100": 0,
+            "150": 0
+          }
+        }
+      },
+      "udp": {
+        "small": {
+          "accepted_packets": 3499,
+          "missing_packets": 0,
+          "received_window_bytes": 431488,
+          "tail_packets": 128
+        },
+        "bulk": {
+          "accepted_packets": 3499,
+          "missing_packets": 0,
+          "received_window_bytes": 3883392,
+          "tail_packets": 128
+        }
+      },
+      "formal": {
+        "win_core": 0.5678571428571428,
+        "linux_core": 0.5785637947913131,
+        "win_cpu_s": 19.875,
+        "linux_cpu_s": 20.24,
+        "win_outer_cpu_s_per_GiB": 29.159998972570257,
+        "peer_outer_cpu_s_per_GiB": 29.69551593483381,
+        "flags": [
+          "guest_global_softnet_time_squeeze"
+        ],
+        "cap_flags": [],
+        "exact_outer_wire": {
+          "up": {
+            "bytes": 692959839,
+            "packets": 534768,
+            "drops": 0,
+            "selector": {
+              "eth_type": "ipv6",
+              "ip_proto": "tcp",
+              "dst_ip": "fd42:b0d:82::2",
+              "src_ip": "fd42:b0d:81::1",
+              "dst_port": 443
+            },
+            "action": {
+              "type": "pass"
+            }
+          },
+          "down": {
+            "bytes": 38885823,
+            "packets": 179775,
+            "drops": 0,
+            "selector": {
+              "eth_type": "ipv6",
+              "ip_proto": "tcp",
+              "dst_ip": "fd42:b0d:81::1",
+              "src_ip": "fd42:b0d:82::2",
+              "src_port": 443
+            },
+            "action": {
+              "type": "pass"
+            }
+          }
+        },
+        "linux_links": {
+          "eth0": {
+            "rx_bytes": 693028061,
+            "tx_bytes": 41364739,
+            "rx_packets": 534802,
+            "tx_packets": 179700,
+            "rx_dropped": 0,
+            "tx_dropped": 0,
+            "rx_errors": 0,
+            "tx_errors": 0,
+            "clean_before_after": true,
+            "qdisc_drops": 0,
+            "qdisc_before": [
+              "mq",
+              "pfifo_fast",
+              "pfifo_fast",
+              "pfifo_fast",
+              "pfifo_fast"
+            ],
+            "qdisc_after": [
+              "mq",
+              "pfifo_fast",
+              "pfifo_fast",
+              "pfifo_fast",
+              "pfifo_fast"
+            ],
+            "historical_h3303_pass_only": false
+          },
+          "l4router0": {
+            "rx_bytes": 41403109,
+            "tx_bytes": 693491075,
+            "rx_packets": 179845,
+            "tx_packets": 535273,
+            "rx_dropped": 0,
+            "tx_dropped": 0,
+            "rx_errors": 0,
+            "tx_errors": 0,
+            "clean_before_after": true,
+            "qdisc_drops": 0,
+            "qdisc_before": [
+              "noqueue",
+              "clsact"
+            ],
+            "qdisc_after": [
+              "noqueue",
+              "clsact"
+            ],
+            "historical_h3303_pass_only": false,
+            "offload_clean": true
+          },
+          "wan0": {
+            "rx_bytes": 692401497,
+            "tx_bytes": 41397861,
+            "rx_packets": 534505,
+            "tx_packets": 179798,
+            "rx_dropped": 0,
+            "tx_dropped": 0,
+            "rx_errors": 0,
+            "tx_errors": 0,
+            "clean_before_after": true,
+            "qdisc_drops": 0,
+            "qdisc_before": [
+              "noqueue"
+            ],
+            "qdisc_after": [
+              "noqueue"
+            ],
+            "historical_h3303_pass_only": false,
+            "offload_clean": true
+          }
+        }
+      },
+      "original_post_errors": {
+        "1": {
+          "type": "AssertionError",
+          "detail": "{'generation': 5, 'starts': 2453, 'accepted': 69660, 'finished': 2040, 'partial': 413, 'pending': 0, 'blocked': 24005, 'physical_first': 32258, 'reservation_ns': 43423933816, 'peak_reservation_ns': 42770223, 'rank_max': 4, 'margin': 544, 'physical_samples': 367, 'physical_cuts': 81, 'physical_recover': 225, 'immediate_unfit': 2383, 'one_closure': 7, 'stage_refresh_max_ns': 114523800, 'stage_refresh_over_5ms': 1}",
+          "trace": "Traceback (most recent call last):\n  File \"D:\\a\\wbd-next\\wbd-next\\tools\\m0_outer_win_starvation.py\", line 1161, in paired\n    row=observed(held_out,dest,policy,candidate)\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"D:\\a\\wbd-next\\wbd-next\\tools\\m0_outer_win_starvation.py\", line 1015, in observed\n    assert qc[\"starts\"]>=0 and qc[\"accepted\"]>=0 and qc[\"peak_reservation_ns\"]>=qc[\"reservation_ns\"] and qc[\"pending\"]>=0 and qc[\"stage_refresh_max_ns\"]>=0 and qc[\"stage_refresh_over_5ms\"]>=0,qc\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: {'generation': 5, 'starts': 2453, 'accepted': 69660, 'finished': 2040, 'partial': 413, 'pending': 0, 'blocked': 24005, 'physical_first': 32258, 'reservation_ns': 43423933816, 'peak_reservation_ns': 42770223, 'rank_max': 4, 'margin': 544, 'physical_samples': 367, 'physical_cuts': 81, 'physical_recover': 225, 'immediate_unfit': 2383, 'one_closure': 7, 'stage_refresh_max_ns': 114523800, 'stage_refresh_over_5ms': 1}\n"
+        }
+      }
+    },
+    {
+      "arm": "A",
+      "business_exact": true,
+      "owned_stop": "PASS_BOTH_OWNED",
+      "source_binding": {
+        "tag": "A",
+        "product": "d005c71d77297215c446962ce04e16942b2d7245",
+        "peer": "8bc0eaff4e4435c23260bcac52d681e9e9c98231",
+        "workflow": "c42018e2fc11d9d430fd0fcbae7bcb169177b34f",
+        "peer_run": "52477669988",
+        "package_run": "52501743784",
+        "formal_seconds": "35",
+        "mode": "game4-fec",
+        "grade": "6",
+        "stress": "clean",
+        "order": [
+          "A-base",
+          "healthy-B",
+          "B",
+          "A"
+        ],
+        "backend": "divert",
+        "cell": "divert-game4-fec-f6",
+        "cpu_cap_scope": "WBD client process only",
+        "candidate": "0",
+        "physical": "1",
+        "observer": "1",
+        "previous_budget": "0"
+      },
+      "original_result_status": "MEASURED",
+      "tcp": {
+        "exact_hash_and_eof": true,
+        "business_bytes": 36707483,
+        "business_mbps": 8.390281828571428,
+        "received_per_second_bytes": [
+          1608121,
+          780788,
+          870757,
+          855187,
+          804472,
+          916104,
+          954214,
+          801510,
+          890666,
+          1061143,
+          908442,
+          866873,
+          1171257,
+          923936,
+          932337,
+          1278357,
+          1037798,
+          978277,
+          1223381,
+          1147216,
+          994231,
+          1064960,
+          1090002,
+          927632,
+          1055361,
+          1255373,
+          1005272,
+          1023103,
+          1322452,
+          1011375,
+          1047160,
+          1403616,
+          1083079,
+          1039364,
+          1373667
+        ],
+        "max_silence_s": 0.2819648600000164
+      },
+      "flows": {
+        "tcp0": {
+          "source_target_mbps": 0,
+          "accepted_bytes": 29360128,
+          "delivered_bytes": 29360128,
+          "business_bytes": 18419309,
+          "tail_bytes": 10940819,
+          "exact_hash_and_eof": true
+        },
+        "tcp1": {
+          "source_target_mbps": 0,
+          "accepted_bytes": 27787264,
+          "delivered_bytes": 27787264,
+          "business_bytes": 18288174,
+          "tail_bytes": 9499090,
+          "exact_hash_and_eof": true
+        }
+      },
+      "ping": {
+        "configured_attempts": 35,
+        "actual_sent": 35,
+        "parsed_success": 34,
+        "observed_missing": 1,
+        "p50_ms": 2,
+        "p99_ms": 176,
+        "max_ms": 176,
+        "raw": "\nPinging 10.66.0.1 with 32 bytes of data:\nReply from 10.66.0.1: bytes=32 time=25ms TTL=64\nReply from 10.66.0.1: bytes=32 time=2ms TTL=64\nReply from 10.66.0.1: bytes=32 time=1ms TTL=64\nReply from 10.66.0.1: bytes=32 time=32ms TTL=64\nReply from 10.66.0.1: bytes=32 time=1ms TTL=64\nReply from 10.66.0.1: bytes=32 time=1ms TTL=64\nReply from 10.66.0.1: bytes=32 time=3ms TTL=64\nReply from 10.66.0.1: bytes=32 time=175ms TTL=64\nReply from 10.66.0.1: bytes=32 time=1ms TTL=64\nReply from 10.66.0.1: bytes=32 time=1ms TTL=64\nReply from 10.66.0.1: bytes=32 time=107ms TTL=64\nReply from 10.66.0.1: bytes=32 time=2ms TTL=64\nReply from 10.66.0.1: bytes=32 time=1ms TTL=64\nReply from 10.66.0.1: bytes=32 time=51ms TTL=64\nReply from 10.66.0.1: bytes=32 time=2ms TTL=64\nReply from 10.66.0.1: bytes=32 time=1ms TTL=64\nReply from 10.66.0.1: bytes=32 time=1ms TTL=64\nReply from 10.66.0.1: bytes=32 time=162ms TTL=64\nReply from 10.66.0.1: bytes=32 time<1ms TTL=64\nReply from 10.66.0.1: bytes=32 time=2ms TTL=64\nReply from 10.66.0.1: bytes=32 time=104ms TTL=64\nReply from 10.66.0.1: bytes=32 time<1ms TTL=64\nReply from 10.66.0.1: bytes=32 time=4ms TTL=64\nReply from 10.66.0.1: bytes=32 time=60ms TTL=64\nRequest timed out.\nReply from 10.66.0.1: bytes=32 time=2ms TTL=64\nReply from 10.66.0.1: bytes=32 time=44ms TTL=64\nReply from 10.66.0.1: bytes=32 time=11ms TTL=64\nReply from 10.66.0.1: bytes=32 time=176ms TTL=64\nReply from 10.66.0.1: bytes=32 time=1ms TTL=64\nReply from 10.66.0.1: bytes=32 time=1ms TTL=64\nReply from 10.66.0.1: bytes=32 time=123ms TTL=64\nReply from 10.66.0.1: bytes=32 time=5ms TTL=64\nReply from 10.66.0.1: bytes=32 time=2ms TTL=64\nReply from 10.66.0.1: bytes=32 time=78ms TTL=64\n\nPing statistics for 10.66.0.1:\n    Packets: Sent = 35, Received = 34, Lost = 1 (2% loss),\nApproximate round trip times in milli-seconds:\n    Minimum = 0ms, Maximum = 176ms, Average = 34ms\n",
+        "process_rc": 0,
+        "cutoff_terminated": false,
+        "scope": "native 10.66.0.1 ICMP; cutoff before formal end capture; <1ms assigned .5 for quantiles; if no summary actual sent unknown"
+      },
+      "job_readback": {
+        "setup": {
+          "flags": 5,
+          "cpu_rate": 1417,
+          "member": true
+        },
+        "begin": {
+          "flags": 5,
+          "cpu_rate": 1417,
+          "member": true
+        },
+        "end": {
+          "flags": 5,
+          "cpu_rate": 1417,
+          "member": true
+        },
+        "expected_cores": 0.5668,
+        "requested_rate": 1417,
+        "host_logical_cpu": 4
+      },
+      "resources": {
+        "window_s": 41.5,
+        "sample_count": 8,
+        "delivery_GiB": 0.0383504880592227,
+        "planes": {
+          "windows_host": {
+            "process_cpu_s": 21.703125,
+            "cpu_core_equivalent": 0.5229668674698795,
+            "cpu_s_per_gib": 565.9152229427947,
+            "whole_runner_busy_pct": 58.94201807228916,
+            "interval_busy_pct": [
+              32.852193995381064,
+              62.19723183391003,
+              66.484375,
+              63.28125,
+              67.03125,
+              63.59375,
+              62.72935779816514
+            ],
+            "busy_intervals_ge95": 0,
+            "peak_rss_kib": 89728
+          },
+          "linux_guest": {
+            "process_cpu_s": 27.06,
+            "cpu_core_equivalent": 0.6520481927710843,
+            "cpu_s_per_gib": 705.5972784026275,
+            "whole_runner_busy_pct": 34.29613171537629,
+            "interval_busy_pct": [
+              17.15001790189743,
+              36.37289862455398,
+              37.01923076923107,
+              37.9103097549701,
+              38.34296724470126,
+              37.3134328358208,
+              37.86340562990322
+            ],
+            "busy_intervals_ge95": 0,
+            "peak_rss_kib": 47672
+          }
+        }
+      },
+      "logical": {
+        "role": "client",
+        "generation": 5,
+        "lanes": 4,
+        "planned": 96648,
+        "generated": 94946,
+        "offered": 94946,
+        "copied": 94946,
+        "sent": 94946,
+        "source_offered": 69808,
+        "expired_flights": 240,
+        "failed": 0,
+        "stop_open_bytes": 0,
+        "stop_queued_jobs": 0,
+        "stop_outstanding_jobs": 0,
+        "rx_source_candidate": 29229,
+        "rx_recovered_candidate": 5,
+        "rx_invalid": 2061,
+        "rx_conflict": 7,
+        "rx_capacity": 0,
+        "rx_codec": 0,
+        "rx_state": 0,
+        "rx_frame": 0,
+        "rx_late_complete_repair_skips": 38443
+      },
+      "classes": [
+        {
+          "role": "client",
+          "generation": 5,
+          "lanes": 4,
+          "class": "Small",
+          "accepted": 14583,
+          "source_not_ready": 0,
+          "closed": 6417,
+          "full": 131,
+          "partial": 6286,
+          "k_hist": [
+            0,
+            2560,
+            2448,
+            964,
+            143,
+            24,
+            22,
+            28,
+            18,
+            7,
+            7,
+            16,
+            13,
+            11,
+            8,
+            17,
+            131
+          ],
+          "r_planned": 21679,
+          "r_sent": 21014,
+          "expired_jobs": 7,
+          "pressure_jobs": 0,
+          "pressure_sources": 0,
+          "unknown_capacity": 87,
+          "age_max_ns": 250010000,
+          "configured_planned": 21679,
+          "hist_consistent": true,
+          "plan_matches_hist": true,
+          "full_pct": 2.041452392083528
+        },
+        {
+          "role": "client",
+          "generation": 5,
+          "lanes": 4,
+          "class": "Medium",
+          "accepted": 4994,
+          "source_not_ready": 0,
+          "closed": 4745,
+          "full": 0,
+          "partial": 4745,
+          "k_hist": [
+            0,
+            4508,
+            225,
+            12,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "r_planned": 9739,
+          "r_sent": 9729,
+          "expired_jobs": 3,
+          "pressure_jobs": 0,
+          "pressure_sources": 0,
+          "unknown_capacity": 2,
+          "age_max_ns": 266019900,
+          "configured_planned": 9739,
+          "hist_consistent": true,
+          "plan_matches_hist": true,
+          "full_pct": 0
+        },
+        {
+          "role": "client",
+          "generation": 5,
+          "lanes": 4,
+          "class": "Mtu",
+          "accepted": 50231,
+          "source_not_ready": 0,
+          "closed": 6352,
+          "full": 68,
+          "partial": 6284,
+          "k_hist": [
+            0,
+            20,
+            35,
+            49,
+            299,
+            772,
+            935,
+            1076,
+            977,
+            701,
+            453,
+            308,
+            218,
+            211,
+            144,
+            86,
+            68
+          ],
+          "r_planned": 65230,
+          "r_sent": 64203,
+          "expired_jobs": 23,
+          "pressure_jobs": 0,
+          "pressure_sources": 0,
+          "unknown_capacity": 151,
+          "age_max_ns": 268977900,
+          "configured_planned": 65230,
+          "hist_consistent": true,
+          "plan_matches_hist": true,
+          "full_pct": 1.070528967254408
+        }
+      ],
+      "physical": [
+        {
+          "scheduled": [
+            0,
+            69808,
+            94946
+          ],
+          "staged": [
+            0,
+            69795,
+            94946
+          ],
+          "m4_positive": [
+            0,
+            69795,
+            94946
+          ],
+          "m4_negative": [
+            0,
+            0,
+            0
+          ],
+          "skip_mtu": [
+            0,
+            0,
+            0
+          ],
+          "skip_queue": [
+            0,
+            0,
+            0
+          ],
+          "dispatch_drop": [
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            13,
+            0
+          ],
+          "capacity_evicted": [
+            0,
+            0,
+            0
+          ],
+          "stop_future": [
+            0,
+            0,
+            0
+          ],
+          "stop_due": [
+            0,
+            0,
+            0
+          ],
+          "stop_expired": [
+            0,
+            0,
+            0
+          ],
+          "stop_unknown": [
+            0,
+            0,
+            0
+          ],
+          "m4_positive_bytes": [
+            0,
+            69938798,
+            99076244
+          ],
+          "lane": 1
+        },
+        {
+          "scheduled": [
+            0,
+            69808,
+            94946
+          ],
+          "staged": [
+            0,
+            68902,
+            93880
+          ],
+          "m4_positive": [
+            0,
+            68902,
+            93880
+          ],
+          "m4_negative": [
+            0,
+            0,
+            0
+          ],
+          "skip_mtu": [
+            0,
+            0,
+            0
+          ],
+          "skip_queue": [
+            0,
+            0,
+            0
+          ],
+          "dispatch_drop": [
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            906,
+            1066
+          ],
+          "capacity_evicted": [
+            0,
+            0,
+            0
+          ],
+          "stop_future": [
+            0,
+            0,
+            0
+          ],
+          "stop_due": [
+            0,
+            0,
+            0
+          ],
+          "stop_expired": [
+            0,
+            0,
+            0
+          ],
+          "stop_unknown": [
+            0,
+            0,
+            0
+          ],
+          "m4_positive_bytes": [
+            0,
+            69062614,
+            97962602
+          ],
+          "lane": 2
+        },
+        {
+          "scheduled": [
+            0,
+            69808,
+            94946
+          ],
+          "staged": [
+            0,
+            61672,
+            83885
+          ],
+          "m4_positive": [
+            0,
+            61672,
+            83885
+          ],
+          "m4_negative": [
+            0,
+            0,
+            0
+          ],
+          "skip_mtu": [
+            0,
+            0,
+            0
+          ],
+          "skip_queue": [
+            0,
+            0,
+            0
+          ],
+          "dispatch_drop": [
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            8136,
+            11061
+          ],
+          "capacity_evicted": [
+            0,
+            0,
+            0
+          ],
+          "stop_future": [
+            0,
+            0,
+            0
+          ],
+          "stop_due": [
+            0,
+            0,
+            0
+          ],
+          "stop_expired": [
+            0,
+            0,
+            0
+          ],
+          "stop_unknown": [
+            0,
+            0,
+            0
+          ],
+          "m4_positive_bytes": [
+            0,
+            61288498,
+            86973008
+          ],
+          "lane": 3
+        },
+        {
+          "scheduled": [
+            0,
+            69808,
+            94946
+          ],
+          "staged": [
+            0,
+            46682,
+            63433
+          ],
+          "m4_positive": [
+            0,
+            46682,
+            63433
+          ],
+          "m4_negative": [
+            0,
+            0,
+            0
+          ],
+          "skip_mtu": [
+            0,
+            0,
+            0
+          ],
+          "skip_queue": [
+            0,
+            0,
+            0
+          ],
+          "dispatch_drop": [
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            23126,
+            31513
+          ],
+          "capacity_evicted": [
+            0,
+            0,
+            0
+          ],
+          "stop_future": [
+            0,
+            0,
+            0
+          ],
+          "stop_due": [
+            0,
+            0,
+            0
+          ],
+          "stop_expired": [
+            0,
+            0,
+            0
+          ],
+          "stop_unknown": [
+            0,
+            0,
+            0
+          ],
+          "m4_positive_bytes": [
+            0,
+            45539931,
+            64611601
+          ],
+          "lane": 4
+        }
+      ],
+      "quality_contract": {
+        "configured_plan": 96648,
+        "recorded_plan": 96648,
+        "plan_matches_hist": true,
+        "math_pct": 98.2389702839169,
+        "first_m4_pct": 98.2389702839169,
+        "whole_physical_pct": 86.9505835609635,
+        "per_lane": [
+          {
+            "lane": 1,
+            "scheduled": 94946,
+            "positive": 94946,
+            "positive_pct_configured": 98.2389702839169,
+            "positive_pct_scheduled": 100,
+            "deadline_expired": 0,
+            "stop_future": 0
+          },
+          {
+            "lane": 2,
+            "scheduled": 94946,
+            "positive": 93880,
+            "positive_pct_configured": 97.13599867560633,
+            "positive_pct_scheduled": 98.87725654582604,
+            "deadline_expired": 1066,
+            "stop_future": 0
+          },
+          {
+            "lane": 3,
+            "scheduled": 94946,
+            "positive": 83885,
+            "positive_pct_configured": 86.79434649449549,
+            "positive_pct_scheduled": 88.35022012512376,
+            "deadline_expired": 11061,
+            "stop_future": 0
+          },
+          {
+            "lane": 4,
+            "scheduled": 94946,
+            "positive": 63433,
+            "positive_pct_configured": 65.63301878983528,
+            "positive_pct_scheduled": 66.8095549048933,
+            "deadline_expired": 31513,
+            "stop_future": 0
+          }
+        ],
+        "mtu_full_pct": 1.070528967254408,
+        "targets_are_r_and_d_not_sample_filter": {
+          "math_pct": 99,
+          "first_m4_pct": 99,
+          "per_lane_configured_pct": 98,
+          "high_load_mtu_full_pct": 95
+        }
+      },
+      "budget_start": {
+        "enabled": 0,
+        "observe": 1,
+        "lanes": 4,
+        "generation": 5,
+        "physical_audit": 1
+      },
+      "budget_stop": {
+        "enabled": 0,
+        "generation": 5,
+        "turns": 113029,
+        "estimated_turns": 112900,
+        "full_allow": 16657,
+        "tail_allow": 484,
+        "deferrals": 0,
+        "probes": 95888,
+        "zero_turns": 0,
+        "empty_probes": 76755,
+        "used_probes": 19133,
+        "no_live_probe": 59490,
+        "intrinsic_unfit": 3,
+        "forecast_reject": 96243,
+        "prefix_limited": 70412,
+        "old_math_peak": 64,
+        "uncredited_peak": 0,
+        "new_rows_peak": 97,
+        "physical_peak": 96,
+        "expired_physical_peak": 96,
+        "predicted_ns_peak": 23340976,
+        "deadline_ns_min": 19100,
+        "planned_source": 1757710,
+        "used_source": 46728,
+        "blocked_head": 0,
+        "full_closures_predicted": 16062,
+        "margin_permille": 1000,
+        "terminal_samples": 337,
+        "terminal_cuts": 60,
+        "terminal_recover": 117,
+        "terminal_pause_windows": 65,
+        "source_copy_q8": 512,
+        "repair_copy_q8": 512,
+        "source_copy_samples": 686,
+        "repair_copy_samples": 845,
+        "planned": 96648,
+        "generated": 94946,
+        "copied": 94946,
+        "terminal_resolved": 96648,
+        "terminal_missing": 1702
+      },
+      "budget_cost": [
+        {
+          "generation": 5,
+          "kind": "source",
+          "estimate_ns": 8322,
+          "samples": 23840,
+          "units": 69808,
+          "total_ns": 658554300,
+          "max_ns": 219856200,
+          "over_5ms": 2
+        },
+        {
+          "generation": 5,
+          "kind": "math",
+          "estimate_ns": 6803,
+          "samples": 30565,
+          "units": 94946,
+          "total_ns": 558536800,
+          "max_ns": 248420400,
+          "over_5ms": 1
+        },
+        {
+          "generation": 5,
+          "kind": "stage",
+          "estimate_ns": 12640,
+          "samples": 91705,
+          "units": 583195,
+          "total_ns": 2967632700,
+          "max_ns": 236996500,
+          "over_5ms": 8
+        },
+        {
+          "generation": 5,
+          "kind": "send",
+          "estimate_ns": 101100,
+          "samples": 91705,
+          "units": 583195,
+          "total_ns": 33241767600,
+          "max_ns": 252520300,
+          "over_5ms": 58
+        }
+      ],
+      "budget_send_sample": [
+        {
+          "generation": 5,
+          "other": 0,
+          "source": 247051,
+          "repair": 336144
+        }
+      ],
+      "cohort_start": {
+        "enabled": 0,
+        "generation": 5
+      },
+      "cohort_stop": [],
+      "peer_fec": [
+        {
+          "carrier": "game",
+          "role": "server",
+          "generation": 5,
+          "lanes": 4,
+          "fec_enabled": 1,
+          "unavailable": 0,
+          "systematic_candidate": 69795,
+          "recovered_candidate": 6,
+          "decoder_failed": 4543,
+          "rx_invalid": 4543,
+          "rx_conflict": 0,
+          "rx_capacity": 0,
+          "rx_codec": 0,
+          "rx_state": 0,
+          "rx_frame": 0,
+          "rx_native_decodes": 1,
+          "rx_scalar_decodes": 2,
+          "late_complete_repair_skips": 93796
+        }
+      ],
+      "peer_lane_middle_not_physical": [
+        {
+          "carrier": "game",
+          "role": "server",
+          "generation": 5,
+          "lane": 1,
+          "initial_outer_family": 6,
+          "current_outer_family": 6,
+          "switched_family": 0,
+          "incarnations": 1,
+          "middle_offered": 55493,
+          "middle_full": 0,
+          "middle_closed": 0
+        },
+        {
+          "carrier": "game",
+          "role": "server",
+          "generation": 5,
+          "lane": 2,
+          "initial_outer_family": 6,
+          "current_outer_family": 6,
+          "switched_family": 0,
+          "incarnations": 1,
+          "middle_offered": 444,
+          "middle_full": 0,
+          "middle_closed": 0
+        },
+        {
+          "carrier": "game",
+          "role": "server",
+          "generation": 5,
+          "lane": 3,
+          "initial_outer_family": 6,
+          "current_outer_family": 6,
+          "switched_family": 0,
+          "incarnations": 1,
+          "middle_offered": 0,
+          "middle_full": 0,
+          "middle_closed": 0
+        },
+        {
+          "carrier": "game",
+          "role": "server",
+          "generation": 5,
+          "lane": 4,
+          "initial_outer_family": 6,
+          "current_outer_family": 6,
+          "switched_family": 0,
+          "incarnations": 1,
+          "middle_offered": 0,
+          "middle_full": 0,
+          "middle_closed": 0
+        }
+      ],
+      "peer_work_credit": [
+        {
+          "capacity": 128,
+          "peak": 85,
+          "admitted": [
+            55937,
+            35,
+            6837
+          ],
+          "served": [
+            55937,
+            35,
+            6837
+          ],
+          "refused": [
+            0,
+            0,
+            0
+          ],
+          "udp_evicted": 0,
+          "pending": 0,
+          "work": [
+            151143,
+            70,
+            13675
+          ]
+        }
+      ],
+      "actual_outer_packets": 602737,
+      "actual_outer_bytes": 463655807,
+      "physical_lifetime_packets": 583195,
+      "physical_lifetime_bytes": 594453296,
+      "scope": "actual formal TCP443 observed path bytes/packets; physical M4 lifetime copies, not actual peer receive or necessarily on-time",
+      "voice": {
+        "voice50": {
+          "planned": 1750,
+          "accepted": 1750,
+          "received": 1750,
+          "echoed": 1750,
+          "missing": 0,
+          "echo_missing": 0,
+          "generator_missing": 0,
+          "rtt": {
+            "p50_ms": 4.872,
+            "p95_ms": 187.345,
+            "p99_ms": 225.282,
+            "max_ms": 249.165
+          },
+          "receiver_max_gap_ms": 259.770773,
+          "longest_consecutive_missing": 0,
+          "rtt_deadline_miss": {
+            "50": 511,
+            "100": 338,
+            "150": 182
+          }
+        },
+        "voice100": {
+          "planned": 3500,
+          "accepted": 3500,
+          "received": 3500,
+          "echoed": 3500,
+          "missing": 0,
+          "echo_missing": 0,
+          "generator_missing": 0,
+          "rtt": {
+            "p50_ms": 4.866,
+            "p95_ms": 188.237,
+            "p99_ms": 225.445,
+            "max_ms": 248.989
+          },
+          "receiver_max_gap_ms": 255.642156,
+          "longest_consecutive_missing": 0,
+          "rtt_deadline_miss": {
+            "50": 1025,
+            "100": 680,
+            "150": 369
+          }
+        },
+        "direct": {
+          "planned": 175,
+          "accepted": 175,
+          "received": 175,
+          "echoed": 175,
+          "missing": 0,
+          "echo_missing": 0,
+          "generator_missing": 0,
+          "rtt": {
+            "p50_ms": 1.626,
+            "p95_ms": 3.284,
+            "p99_ms": 4.424,
+            "max_ms": 10.387
+          },
+          "receiver_max_gap_ms": 205.21095,
+          "longest_consecutive_missing": 0,
+          "rtt_deadline_miss": {
+            "50": 0,
+            "100": 0,
+            "150": 0
+          }
+        }
+      },
+      "udp": {
+        "small": {
+          "accepted_packets": 3500,
+          "missing_packets": 0,
+          "received_window_bytes": 447104,
+          "tail_packets": 7
+        },
+        "bulk": {
+          "accepted_packets": 3500,
+          "missing_packets": 0,
+          "received_window_bytes": 4023936,
+          "tail_packets": 7
+        }
+      },
+      "formal": {
+        "win_core": 0.5875,
+        "linux_core": 0.7266389334768144,
+        "win_cpu_s": 20.5625,
+        "linux_cpu_s": 25.27,
+        "win_outer_cpu_s_per_GiB": 47.618979257171254,
+        "peer_outer_cpu_s_per_GiB": 58.52068599774919,
+        "flags": [
+          "guest_global_softnet_time_squeeze"
+        ],
+        "cap_flags": [],
+        "exact_outer_wire": {
+          "up": {
+            "bytes": 420224064,
+            "packets": 406044,
+            "drops": 0,
+            "selector": {
+              "eth_type": "ipv6",
+              "ip_proto": "tcp",
+              "dst_ip": "fd42:b0d:82::2",
+              "src_ip": "fd42:b0d:81::1",
+              "dst_port": 443
+            },
+            "action": {
+              "type": "pass"
+            }
+          },
+          "down": {
+            "bytes": 43431743,
+            "packets": 196693,
+            "drops": 0,
+            "selector": {
+              "eth_type": "ipv6",
+              "ip_proto": "tcp",
+              "dst_ip": "fd42:b0d:81::1",
+              "src_ip": "fd42:b0d:82::2",
+              "src_port": 443
+            },
+            "action": {
+              "type": "pass"
+            }
+          }
+        },
+        "linux_links": {
+          "eth0": {
+            "rx_bytes": 420979801,
+            "tx_bytes": 46267715,
+            "rx_packets": 406881,
+            "tx_packets": 197078,
+            "rx_dropped": 0,
+            "tx_dropped": 0,
+            "rx_errors": 0,
+            "tx_errors": 0,
+            "clean_before_after": true,
+            "qdisc_drops": 0,
+            "qdisc_before": [
+              "mq",
+              "pfifo_fast",
+              "pfifo_fast",
+              "pfifo_fast",
+              "pfifo_fast"
+            ],
+            "qdisc_after": [
+              "mq",
+              "pfifo_fast",
+              "pfifo_fast",
+              "pfifo_fast",
+              "pfifo_fast"
+            ],
+            "historical_h3303_pass_only": false
+          },
+          "l4router0": {
+            "rx_bytes": 46242415,
+            "tx_bytes": 420680583,
+            "rx_packets": 196970,
+            "tx_packets": 406624,
+            "rx_dropped": 0,
+            "tx_dropped": 0,
+            "rx_errors": 0,
+            "tx_errors": 0,
+            "clean_before_after": true,
+            "qdisc_drops": 0,
+            "qdisc_before": [
+              "noqueue",
+              "clsact"
+            ],
+            "qdisc_after": [
+              "noqueue",
+              "clsact"
+            ],
+            "historical_h3303_pass_only": false,
+            "offload_clean": true
+          },
+          "wan0": {
+            "rx_bytes": 420160082,
+            "tx_bytes": 46189281,
+            "rx_packets": 406171,
+            "tx_packets": 196750,
+            "rx_dropped": 0,
+            "tx_dropped": 0,
+            "rx_errors": 0,
+            "tx_errors": 0,
+            "clean_before_after": true,
+            "qdisc_drops": 0,
+            "qdisc_before": [
+              "noqueue"
+            ],
+            "qdisc_after": [
+              "noqueue"
+            ],
+            "historical_h3303_pass_only": false,
+            "offload_clean": true
+          }
+        }
+      },
+      "original_post_errors": {}
+    }
+  ],
+  "per_core": {
+    "A-base": {
+      "0": {
+        "busy_peak": 97.53521126760563,
+        "busy_samples_ge95": 6,
+        "dpc_peak": 15.264797507788161,
+        "interrupt_peak": 4.361370716510903,
+        "samples": 7
+      },
+      "1": {
+        "busy_peak": 95.50224887556222,
+        "busy_samples_ge95": 2,
+        "dpc_peak": 16.549295774647888,
+        "interrupt_peak": 2.1806853582554515,
+        "samples": 7
+      },
+      "2": {
+        "busy_peak": 97.53846153846153,
+        "busy_samples_ge95": 3,
+        "dpc_peak": 5.69620253164557,
+        "interrupt_peak": 4.113924050632911,
+        "samples": 7
+      },
+      "3": {
+        "busy_peak": 97.81931464174455,
+        "busy_samples_ge95": 5,
+        "dpc_peak": 2.848101265822785,
+        "interrupt_peak": 2.816901408450704,
+        "samples": 7
+      }
+    },
+    "healthy-B": {
+      "0": {
+        "busy_peak": 75.31645569620254,
+        "busy_samples_ge95": 0,
+        "dpc_peak": 13.564668769716087,
+        "interrupt_peak": 3.7854889589905363,
+        "samples": 7
+      },
+      "1": {
+        "busy_peak": 69.9367088607595,
+        "busy_samples_ge95": 0,
+        "dpc_peak": 10.443037974683545,
+        "interrupt_peak": 2.5236593059936907,
+        "samples": 7
+      },
+      "2": {
+        "busy_peak": 71.47239263803681,
+        "busy_samples_ge95": 0,
+        "dpc_peak": 4.38871473354232,
+        "interrupt_peak": 2.4539877300613497,
+        "samples": 7
+      },
+      "3": {
+        "busy_peak": 69.9367088607595,
+        "busy_samples_ge95": 0,
+        "dpc_peak": 2.8213166144200628,
+        "interrupt_peak": 2.8391167192429023,
+        "samples": 7
+      }
+    },
+    "A": {
+      "0": {
+        "busy_peak": 69.44444444444444,
+        "busy_samples_ge95": 0,
+        "dpc_peak": 15.9375,
+        "interrupt_peak": 3.5256410256410255,
+        "samples": 7
+      },
+      "1": {
+        "busy_peak": 66.25,
+        "busy_samples_ge95": 0,
+        "dpc_peak": 12.8125,
+        "interrupt_peak": 2.8125,
+        "samples": 7
+      },
+      "2": {
+        "busy_peak": 67.94871794871794,
+        "busy_samples_ge95": 0,
+        "dpc_peak": 4.0625,
+        "interrupt_peak": 2.7777777777777777,
+        "samples": 7
+      },
+      "3": {
+        "busy_peak": 63.125,
+        "busy_samples_ge95": 0,
+        "dpc_peak": 3.7037037037037037,
+        "interrupt_peak": 2.8125,
+        "samples": 7
+      }
+    },
+    "B": {
+      "0": {
+        "busy_peak": 66.0377358490566,
+        "busy_samples_ge95": 0,
+        "dpc_peak": 11.708860759493671,
+        "interrupt_peak": 4.38871473354232,
+        "samples": 7
+      },
+      "1": {
+        "busy_peak": 62.538699690402474,
+        "busy_samples_ge95": 0,
+        "dpc_peak": 8.04953560371517,
+        "interrupt_peak": 2.348993288590604,
+        "samples": 7
+      },
+      "2": {
+        "busy_peak": 64.39628482972137,
+        "busy_samples_ge95": 0,
+        "dpc_peak": 4.38871473354232,
+        "interrupt_peak": 1.8867924528301887,
+        "samples": 7
+      },
+      "3": {
+        "busy_peak": 59.49367088607595,
+        "busy_samples_ge95": 0,
+        "dpc_peak": 2.5316455696202533,
+        "interrupt_peak": 1.9607843137254901,
+        "samples": 7
+      }
+    }
+  },
+  "scope": "Physical positive/configured r(k) independent calculation; M4 actual not necessarily deadline or peer receipt; healthy B voice 4.2s p99 despite lower host core, fixed-load pending, no GE20."
+}
