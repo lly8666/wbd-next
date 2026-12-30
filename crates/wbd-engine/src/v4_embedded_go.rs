@@ -976,6 +976,8 @@ struct Entry{
     native_health_policy:crate::v4_native_health::HealthPolicy,
     #[cfg(feature="fec2_product_record")]
     native_health_evidence:Option<Arc<crate::v4_native_health::AuthenticatedActivity>>,
+    #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+    native_outer_quality:Option<Arc<crate::v4_native_health::OuterQuality>>,
     #[cfg(feature="fec2_product_record")]
     native_retire_notice_due:bool,
     #[cfg(feature="fec2_product_record")]
@@ -1326,6 +1328,8 @@ fn prepare_side(cold:&[u8],command:&[u8],server_side:bool)->Result<u64,i32>{
         native_health_policy:crate::v4_native_health::HealthPolicy::default_connected(),
         #[cfg(feature="fec2_product_record")]
         native_health_evidence:None,
+    #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+        native_outer_quality:None,
         #[cfg(feature="fec2_product_record")]
         native_retire_notice_due:false,
         #[cfg(feature="fec2_product_record")]
@@ -7151,6 +7155,8 @@ fn background_raw_once(
     outer:Option<&Arc<Mutex<OriginalOuterRepair>>>,
     #[cfg(feature="fec2_product_record")]
     activity:Option<&Arc<crate::v4_native_health::AuthenticatedActivity>>,
+    #[cfg(feature="fec2_product_record")]
+    outer_quality:Option<&Arc<crate::v4_native_health::OuterQuality>>,
 )->Result<u32,i32>{
     // The SAME original Go credential-derived AEAD+PN opener and M3 LINK
     // table are now owned by RX, not re-initialized or cloned. RX never
@@ -7211,6 +7217,10 @@ fn background_raw_once(
     let(mut authenticated_at,mut business_at,mut peer_idle_hint,mut peer_retire_at)=(0u64,0u64,None,0u64);
     #[cfg(feature="fec2_product_record")]
     let(mut health_seen,mut retire_seen)=(0u64,0u64);
+    #[cfg(feature="fec2_product_record")]
+    let outer_rx_before=outer_quality.map(|_|owner.outer_quality_rx_attempts());
+    #[cfg(feature="fec2_product_record")]
+    let mut outer_reports=Vec::new(); // allocates only on a real authenticated Health report
     // Unused preposted original M1 slabs persist in this RX worker; used
     // ones return through the same bounded per-arena return path.
     for (i,slab) in rx_pending.drain(..batch.observed).enumerate(){
@@ -7316,6 +7326,9 @@ fn background_raw_once(
             if receipt.delivered>0||receipt.native_tcp_admitted>0{
                 business_at=business_at.max(when.0);
             }
+            if let Some(report)=receipt.outer_quality{
+                if outer_quality.is_some(){outer_reports.push((when.0,report));}
+            }
             if let Some(idle)=receipt.authenticated_health_hint{
                 peer_idle_hint=Some((when.0,idle));
                 health_seen+=1;
@@ -7362,6 +7375,11 @@ fn background_raw_once(
         if receipt.failed==0{
             delivered_total=delivered_total.saturating_add(receipt.delivered);
         }
+    }
+    #[cfg(feature="fec2_product_record")]
+    if let (Some(quality),Some(before))=(outer_quality,outer_rx_before){
+        quality.note_rx(owner.outer_quality_rx_attempts().saturating_sub(before));
+        for (when,report) in outer_reports{quality.on_health(when,report);}
     }
     #[cfg(feature="fec2_product_record")]
     if let Some(activity)=activity{
@@ -7579,21 +7597,49 @@ fn stage_original_reverse_feedback(e:&mut Entry,now:MonoNs,turn:FirstSendTurn)->
         let budget=e.tx_route.as_ref().ok_or(BAD_STAGE)?.scoped.frame;
         let idle=e.native_health.as_ref().ok_or(BAD_STAGE)?
             .local_idle_ns(now.0);
+        // Auto signal/report receipts also re-arm the ordinary Health
+        // clock. Under steady Auto this may suppress health_due forever,
+        // so periodically attach telemetry to an already-due Auto control.
+        // No extra control is scheduled: the original early return above
+        // still gates the entire sealing path. Preserve Auto's original TLV.
+        // Retirement is never changed and a tight payload budget does not
+        // block the original control message.
+        let outer_sample=if retire{None}else if health_due{
+            e.native_outer_quality.as_ref().map(|q|q.prepare(now.0))
+        }else if signal.is_some()||quality.is_some(){
+            let interval=e.native_health_policy.interval_ns().min(15_000_000_000);
+            e.native_outer_quality.as_ref().and_then(|q|q.prepare_if_due(now.0,interval))
+        }else{None};
         let tlv=if retire{
             crate::v4_native_health::encode_authenticated_retire_live(
                 idle,budget.record_payload_mtu).map_err(|_|INVALID)?
         }else if let Some(signal)=signal{
-            crate::v4_native_health::encode_authenticated_low_rate_signal_live(
-                idle,signal,budget.record_payload_mtu
-            ).map_err(|_|INVALID)?
+            if let Some(sample)=outer_sample.as_ref(){
+                let body=signal.encode().map_err(|_|INVALID)?;
+                crate::v4_native_health::encode_authenticated_health_with_outer_quality_live(
+                    idle,None,Some(&body),budget.record_payload_mtu,Some(sample)
+                ).or_else(|_|crate::v4_native_health::encode_authenticated_low_rate_signal_live(
+                    idle,signal,budget.record_payload_mtu)).map_err(|_|INVALID)?
+            }else{
+                crate::v4_native_health::encode_authenticated_low_rate_signal_live(
+                    idle,signal,budget.record_payload_mtu).map_err(|_|INVALID)?
+            }
         }else if let Some((_,report))=quality.as_ref(){
-            crate::v4_native_health::encode_authenticated_low_rate_quality_live(
-                idle,report,budget.record_payload_mtu
-            ).map_err(|_|INVALID)?
+            if let Some(sample)=outer_sample.as_ref(){
+                let body=report.encode().map_err(|_|INVALID)?;
+                crate::v4_native_health::encode_authenticated_health_with_outer_quality_live(
+                    idle,None,Some(&body),budget.record_payload_mtu,Some(sample)
+                ).or_else(|_|crate::v4_native_health::encode_authenticated_low_rate_quality_live(
+                    idle,report,budget.record_payload_mtu)).map_err(|_|INVALID)?
+            }else{
+                crate::v4_native_health::encode_authenticated_low_rate_quality_live(
+                    idle,report,budget.record_payload_mtu).map_err(|_|INVALID)?
+            }
         }else if health_due{
-            crate::v4_native_health::encode_authenticated_health_live(
-                idle,None,None,budget.record_payload_mtu
-            ).map_err(|_|INVALID)?
+            crate::v4_native_health::encode_authenticated_health_with_outer_quality_live(
+                idle,None,None,budget.record_payload_mtu,outer_sample.as_ref()
+            ).or_else(|_|crate::v4_native_health::encode_authenticated_health_live(
+                idle,None,None,budget.record_payload_mtu)).map_err(|_|INVALID)?
         }else{
             return Err(BAD_STAGE) // no Receipt-only fallback
         };
@@ -9935,6 +9981,10 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                         // There is no authenticated actual prefix to settle;
                         // never invent one or replay these frozen records.
                         turn.stats.worker_faults+=1;turn.stats.fault_records+=admitted as u64;turn.fatal=true;turn.cancel_service();
+                        #[cfg(feature="fec2_product_record")]
+                        if let Ok(e)=cell.lock(){if let Some(quality)=e.native_outer_quality.as_ref(){
+                            quality.note_tx(0,admitted as u64);
+                        }}
                         native_clock_receipts.clear();ready_records.clear();presentations.clear();
                         *tx_storage=batch.recycle();if let Some(first)=first_batch{*tx_storage_extra=first.recycle();}
                         return Err(BAD_STAGE)
@@ -9989,11 +10039,15 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     if let Some(first)=first_batch{*tx_storage_extra=first.recycle();}
     let mut guard=cell.lock().map_err(|_|BAD_STAGE)?;
     let e:&mut Entry=&mut guard;
+    let finish=classify_tx_turn(report.as_ref(),admitted,seal_failed);
+    #[cfg(feature="fec2_product_record")]
+    if let Some(quality)=e.native_outer_quality.as_ref(){
+        quality.note_tx(u64::from(finish.copied),u64::from(finish.uncertain));
+    }
     if e.phase!=PH_ACTIVE||stop.load(Ordering::Acquire){
         drain_data_turn_returns(&mut e.arena);
         return Err(BAD_STAGE)
     }
-    let finish=classify_tx_turn(report.as_ref(),admitted,seal_failed);
     #[cfg(any(target_os="linux",target_os="android"))]
     for (pn,pad) in e.normal_pad_staged.drain(..){
         if pn_index.find(pn).is_some_and(|i|i<finish.copied as usize){
@@ -10356,6 +10410,28 @@ fn plan027_expired_m1_ready_batch_zero_has_no_fabricated_kernel_copy(){
     assert!(done.failed); // not a successful send or a new receipt
     assert!(!done.backpressure&&!done.invalidate_route);
 }
+#[cfg(all(test,feature="fec2_product_record",target_os="linux",
+    any(target_arch="x86_64",target_arch="aarch64"),
+    any(target_env="gnu",target_env="musl")))]
+#[test]
+fn h3354_normal_outer_quality_counts_kernel_prefix_not_sealed_batch(){
+    use wbd_platform::linux_batch::{KernelSendSignal as S,KernelSendReport};
+    use wbd_platform::TxBatchOutcome;
+    let q=crate::v4_native_health::OuterQuality::new(true);
+    let report=KernelSendReport{
+        outcome:TxBatchOutcome{accepted_prefix:3,uncertain_index:Some(3),error:None},
+        signal:S::PartialErrnoUnavailable,
+    };
+    let sent=classify_tx_turn(Some(&report),8,false);
+    q.note_tx(u64::from(sent.copied),u64::from(sent.uncertain));
+    let none=classify_tx_turn(None,5,false);
+    q.note_tx(u64::from(none.copied),u64::from(none.uncertain));
+    // A one-record frozen repair is a distinct physical attempt even
+    // though its ciphertext and PN are identical to the first copy.
+    q.note_tx(1,0);
+    let sample=q.prepare(5_000_000_000);
+    assert_eq!((sample.tx,sample.uncertain),(4,1));
+}
 #[cfg(all(test,feature="fec2_product_record"))]
 #[test]
 fn m0_fec_native_deadline_wait_no_submillisecond_spin(){
@@ -10490,7 +10566,7 @@ fn background_original_repair_once(
         DriverPrefixObservation,BatchSuffixEvidence,RepairSendResult
     };
     if stop.load(Ordering::Acquire){return Ok(0)}
-    let (shared,raw,flow,server,generation,mature,ack32)={
+    let (shared,raw,flow,server,generation,mature,ack32,outer_quality)={
         let e=cell.lock().map_err(|_|BAD_STAGE)?;
         if e.phase!=PH_ACTIVE||e.workers.is_none()||
             !e.outer_repair_enabled{return Ok(0)}
@@ -10502,7 +10578,7 @@ fn background_original_repair_once(
             else{return Err(BAD_STAGE)};
         if raw.is_stopping()||e.tx_route.is_none(){return Ok(0)}
         (shared,raw,e.flow,e.server_side,e.generation,mature,
-         e.counters.outer_presentation_ack.load(Ordering::Acquire))
+         e.counters.outer_presentation_ack.load(Ordering::Acquire),e.native_outer_quality.as_ref().map(Arc::clone))
     };
     let presentation=Presentation{
         ack32,advertised_window:65_535,ip_id:43,
@@ -10606,6 +10682,8 @@ fn background_original_repair_once(
         let Some((lease,id,route))=reserved else{continue};
         // No owner, quota, or RX lock held across the genuine raw socket IO.
         let copied=flow.send_one(&raw,generation,server,candidate.frozen(),presentation,false);
+        // The real one-record native syscall proof, not a quota settlement.
+        if let Some(quality)=outer_quality.as_ref(){quality.note_tx(u64::from(copied),u64::from(!copied));}
         let now=loop_now();
         let observation=DriverPrefixObservation::checked(
             1,usize::from(copied),if copied{None}else{Some(0)},
@@ -10851,6 +10929,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             e.native_health_policy,loop_now().0));
         e.native_health_evidence=Some(Arc::new(
             crate::v4_native_health::AuthenticatedActivity::default()));
+        e.native_outer_quality=Some(Arc::new(crate::v4_native_health::OuterQuality::new(!e.server_side)));
     }
     let normal=match e.normal.take(){Some(n)=>n,None=>return BAD_STAGE};
     let mut original_rx=match e.owner.detach_background_rx(normal){
@@ -10893,6 +10972,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let raw_sack_tx=Arc::clone(&cell);
     #[cfg(feature="fec2_product_record")]
     let rx_health_evidence=e.native_health_evidence.as_ref().map(Arc::clone);
+    #[cfg(feature="fec2_product_record")]
+    let rx_outer_quality=e.native_outer_quality.as_ref().map(Arc::clone);
     let generation=e.generation;
     // Diagnostic-only, opt-in, at most 2 timestamps/sec per worker.
     // No new per-packet atomics, locks, blocking IO or production behavior.
@@ -11098,7 +11179,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     #[cfg(feature="fec2_product_record")]
                     original_outer_rx.as_ref(),
                     #[cfg(feature="fec2_product_record")]
-                    rx_health_evidence.as_ref()
+                    rx_health_evidence.as_ref(),
+                    #[cfg(feature="fec2_product_record")]
+                    rx_outer_quality.as_ref()
                 );
                 if admitted_this_batch>1{
                     if let Some(tcp)=&native_tcp_rx{tcp.wake.signal();}

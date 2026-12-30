@@ -181,45 +181,70 @@ $sourceText=$sourceText.Replace($entryAnchor,$entry+$entryAnchor)
 
 
 
-# H2226: The original donor is V1, but the source-locked PLAN029 manifest
-# already injects V2 directional FEC and native TX/RX parsing. Reuse that
-# SAME V2 branch; do NOT shadow it with a second V2 parser. Only replace
-# its currently hardcoded UNKNOWN quality labels with qualified estimates.
-$qualityMethodAnchor='        public bool ApplyQualityLine(string line) {'
-if(([regex]::Matches($sourceText,[regex]::Escape($qualityMethodAnchor))).Count -ne 1){
- throw 'H2226 source-locked assembled V2 parser method drift'
+# Read the new Rust owner quality event on the existing stderr/stdout
+# Line queue. Keep FEC V2 semantics without mixing old TX/RX units into loss.
+function Replace-OuterQualityAnchor([string]$Text,[string]$Old,[string]$New,[int]$Count=1) {
+ if(([regex]::Matches($Text,[regex]::Escape($Old))).Count -ne $Count){throw ('Outer quality donor drift: '+$Old.Substring(0,[Math]::Min(100,$Old.Length)))}
+ return $Text.Replace($Old,$New)
 }
-$qualityHelper=@'
-        // GUI-only qualified display: native already received authenticated
-        // low-frequency START/CLOSE mature reports. No M2 bitmap and no
-        // line-rate callbacks; absent/stale/unsupported samples are UNKNOWN.
-        static string QualityApproxRttText(Dictionary<string,string> fields) {
-            string source,raw; int ms;
-            if (!fields.TryGetValue("quality_source",out source) ||
-                source!="authenticated-lowrate-quality" ||
-                !fields.TryGetValue("rtt_ms",out raw) ||
-                !int.TryParse(raw,NumberStyles.None,CultureInfo.InvariantCulture,out ms) ||
-                ms<=0 || ms>60000) return "未知";
-            return "约"+ms.ToString(CultureInfo.InvariantCulture)+"ms（低频反馈估算）";
-        }
-        static string QualityLossUpperText(Dictionary<string,string> fields) {
-            string source,raw; double pct;
-            if (!fields.TryGetValue("quality_source",out source) ||
-                source!="authenticated-lowrate-quality" ||
-                !fields.TryGetValue("loss_pct",out raw) ||
-                !double.TryParse(raw,NumberStyles.Float,CultureInfo.InvariantCulture,out pct) ||
-                double.IsNaN(pct) || double.IsInfinity(pct) ||
-                pct<0 || pct>100) return "未知";
-            return pct.ToString("F1",CultureInfo.InvariantCulture)+"%（低频首发上界）";
-        }
+$sourceText=Replace-OuterQualityAnchor $sourceText 'readonly Label quality = new Label();' @'
+readonly Label quality = new Label();
+        readonly OuterQualityView outerQuality = new OuterQualityView();
 '@
-$sourceText=$sourceText.Replace($qualityMethodAnchor,$qualityHelper+$qualityMethodAnchor)
-$qualityStatusAnchor='"  ·  RTT：未知  ·  首发损失上界：未知";'
-$qualityStatusReplace='"  ·  RTT：" + QualityApproxRttText(kv2) + "  ·  首发损失上界：" + QualityLossUpperText(kv2);'
-if(([regex]::Matches($sourceText,[regex]::Escape($qualityStatusAnchor))).Count -ne 1){
- throw 'H2226 previously assembled V2 status label drift'
-}
-$sourceText=$sourceText.Replace($qualityStatusAnchor,$qualityStatusReplace)
+$oldQuality='quality.Text = "运行质量（当前连接）  ·  RTT：未知  ·  首发损失上界：未知  ·  FEC 上行：未知  ·  FEC 下行：未知";'
+$newQuality='quality.Text = "FEC 上行：未知  ·  FEC 下行：未知";'
+$sourceText=Replace-OuterQualityAnchor $sourceText $oldQuality $newQuality 2
+$sourceText=Replace-OuterQualityAnchor $sourceText 'AddWide(fields, quality);' 'AddWide(fields, outerQuality); AddWide(fields, quality);'
+$sourceText=Replace-OuterQualityAnchor $sourceText '质量状态每 2 秒轻量刷新；无可信新样本显示“未知”，不把缺数据当成零丢包。FEC 上行显示本端原生应用档位，下行仅显示已协商档位或未知；协商不代表实时收包实测。' '外层首发丢包与往返延迟为粗估，不是业务丢包；括号为未满窗口的实际覆盖时间。样本不足显示未知。FEC 下行只显示已协商档位。'
+$sourceText=Replace-OuterQualityAnchor $sourceText 'public string QualityText { get { return quality.Text; } }' @'
+public string QualityText { get { return quality.Text; } }
+        public string OuterQualityText { get { return outerQuality.TextReceipt; } }
+'@
+$sourceText=Replace-OuterQualityAnchor $sourceText 'void ClearQuality() {' @'
+void ClearQuality() {
+            outerQuality.Reset(false);
+'@
+$sourceText=Replace-OuterQualityAnchor $sourceText 'public bool ApplyQualityLine(string line) {' @'
+public bool ApplyQualityLine(string line) {
+            if (outerQuality.ApplyLine(line)) return true;
+'@
+$oldV2=@'
+quality.Text = "运行质量（原生统计）  ·  FEC 上行(C→S)：" + QualityFecText(kv2["fec_c2s"]) +
+                    "  ·  FEC 下行(S→C)：" + QualityFecText(kv2["fec_s2c"]) +
+                    "  ·  原生发送：" + tx.ToString(CultureInfo.InvariantCulture) +
+                    "  ·  回注：" + rx.ToString(CultureInfo.InvariantCulture) +
+                    "  ·  RTT：未知  ·  首发损失上界：未知";
+'@
+$newV2=@'
+quality.Text = "FEC 上行(C→S)：" + QualityFecText(kv2["fec_c2s"]) +
+                    "  ·  FEC 下行(S→C)：" + QualityFecText(kv2["fec_s2c"]);
+'@
+$sourceText=Replace-OuterQualityAnchor $sourceText ($oldV2.TrimEnd()) ($newV2.TrimEnd())
+$oldV1=@'
+quality.Text = "运行质量（当前连接）  ·  RTT：" + rttText +
+                "  ·  首发损失上界：" + lossText + "  ·  实际发送 FEC：" + fecText;
+'@
+$sourceText=Replace-OuterQualityAnchor $sourceText ($oldV1.TrimEnd()) 'quality.Text = "FEC 上行：" + fecText + "  ·  FEC 下行：未知";'
+$sourceText=Replace-OuterQualityAnchor $sourceText 'if (lastQuality != DateTime.MinValue && (DateTime.UtcNow-lastQuality).TotalSeconds > 8) ClearQuality();' @'
+outerQuality.Tick();
+            if (lastQuality != DateTime.MinValue && (DateTime.UtcNow-lastQuality).TotalSeconds > 8) {
+                lastQuality=DateTime.MinValue;
+                quality.Text="FEC 上行：未知  ·  FEC 下行：未知";
+            }
+'@
+$sourceText=Replace-OuterQualityAnchor $sourceText 'await session.StartAsync(store.InRoot("data/active.json"));' @'
+outerQuality.Reset(true);
+            await session.StartAsync(store.InRoot("data/active.json"));
+'@
+$sourceText=Replace-OuterQualityAnchor $sourceText 'await session.StartAsync(config);' @'
+outerQuality.Reset(true);
+            await session.StartAsync(config);
+'@
+# The lease-change restart remains in the same process; Stop joins the
+# redirected streams. Drain queued old events before resetting.
+$restartMatch='(?m)(string config=store\.InRoot\("data/active\.json"\);\r?\n[ \t]*await session\.StopAsync\(\);)'
+if(([regex]::Matches($sourceText,$restartMatch)).Count -ne 1){throw 'Outer quality lease restart donor drift'}
+$sourceText=[regex]::Replace($sourceText,$restartMatch,('$1'+[Environment]::NewLine+'            Drain(); leaseRestart=false; ClearQuality();'))
 
 if($IncludeUplink) {
  $class='public sealed class MainForm : Form'
@@ -259,7 +284,7 @@ $sourceText=$sourceText.Replace($exitAnchor,$exitReplacement.TrimEnd())
 $view=Join-Path $PSScriptRoot 'windows-gui'
 . (Join-Path $view 'ApplyView.ps1')
 $sourceText=Set-H3114WindowsView $sourceText $IncludeUplink.IsPresent
-$source+=@('UiDpi.cs','MainView.cs'|ForEach-Object {Join-Path $view $_})
+$source+=@('UiDpi.cs','MainView.cs','OuterQualityView.cs'|ForEach-Object {Join-Path $view $_})
 [IO.File]::WriteAllText($derivedMain,$sourceText,[Text.UTF8Encoding]::new($false))
 # Run the source-donor GUI field-by-field / actual Go --check-config regression
 # with the 029B/H2202 additions: stale test fixture must not be mistaken for
@@ -453,30 +478,68 @@ $testButtons=@'
 $tests=$tests.Replace($tabsAnchor,$tabsAnchor+"`r`n"+$testButtons)
 
 
-# Validate original assembled V2 directional FEC status with numeric low-rate
-# quality in the SAME code path. The authenticated source token gates quality.
-$h2226QualityTestAnchor='Assert(!form.ApplyQualityLine("not a quality control event"),"GUI ignores unrelated logs");'
-if(([regex]::Matches($tests,[regex]::Escape($h2226QualityTestAnchor))).Count -ne 1){
- throw 'H2226 source-locked assembled V2 GUI test anchor drift'
-}
-$h2226QualityTests=@'
-                    Assert(form.ApplyQualityLine("WBD_CLIENT_QUALITY_V2 rtt_ms=120 loss_pct=10.0 tx_ipv4=200 rx_ipv4=300 fec_c2s=applied-strong fec_s2c=unknown quality_source=authenticated-lowrate-quality"),"H2226 low-rate V2 quality consumed by original assembled parser");
-                    Assert(form.QualityText.Contains("约120ms") && form.QualityText.Contains("10.0%") &&
-                           form.QualityText.Contains("上行(C→S)：已应用 · strong") &&
-                           form.QualityText.Contains("下行(S→C)：未知") &&
-                           form.QualityText.Contains("原生发送：200") && form.QualityText.Contains("回注：300"),
-                           "H2226 GUI low-rate estimates retain exact authenticated direction labels");
-                    Assert(form.ApplyQualityLine("WBD_CLIENT_QUALITY_V2 rtt_ms=120 loss_pct=10.0 tx_ipv4=200 rx_ipv4=300 fec_c2s=pending fec_s2c=negotiated-strong"),"H2226 unsigned numeric legacy V2 consumed");
-                    Assert(form.QualityText.Contains("RTT：未知") && form.QualityText.Contains("首发损失上界：未知") &&
-                           form.QualityText.Contains("上行(C→S)：待原生应用") &&
-                           form.QualityText.Contains("下行(S→C)：已协商 · strong") &&
-                           form.QualityText.Contains("非实时实收档位"),
-                           "H2226 quality requires authenticated low-rate source and S2C negotiated stays distinct");
-                    Assert(form.ApplyQualityLine("WBD_CLIENT_QUALITY_V2 rtt_ms=unknown loss_pct=unknown tx_ipv4=0 rx_ipv4=0 fec_c2s=pending fec_s2c=unknown quality_source=none"),"H2226 missing low-rate cohort consumed");
-                    Assert(form.QualityText.Contains("RTT：未知") && form.QualityText.Contains("首发损失上界：未知") &&
-                           form.QualityText.Contains("下行(S→C)：未知"),"H2226 never fabricates zero quality or server S2C Auto");
+# Exercise the same actual WinForms controls and Line->Drain parser used by
+# Rust stderr. Old V1/V2 remain recognized but only their FEC is presented.
+$tests=Replace-OuterQualityAnchor $tests 'form.QualityText.Contains("RTT：未知") && form.QualityText.Contains("FEC 上行：未知")' 'form.OuterQualityText.Contains("未连接") && form.QualityText.Contains("FEC 上行：未知")'
+$tests=Replace-OuterQualityAnchor $tests 'form.QualityText.Contains("83ms") && form.QualityText.Contains("1.3%") && form.QualityText.Contains("R8")' 'form.QualityText.Contains("R8") && form.OuterQualityText.Contains("未连接")'
+$oldCounts=@'
+form.QualityText.Contains("原生发送：27") && form.QualityText.Contains("回注：8")
 '@
-$tests=$tests.Replace($h2226QualityTestAnchor,$h2226QualityTestAnchor+[Environment]::NewLine+$h2226QualityTests)
+$tests=Replace-OuterQualityAnchor $tests ($oldCounts.TrimEnd()) '!form.QualityText.Contains("原生发送") && !form.QualityText.Contains("回注")'
+$tests=Replace-OuterQualityAnchor $tests 'form.QualityText.Contains("RTT：未知")' 'form.OuterQualityText.Contains("未连接")'
+$tests=Replace-OuterQualityAnchor $tests 'public bool FailStop;' @'
+public bool FailStop;
+            public void PublishQuality(string line) { if(Line!=null)Line(line); }
+'@
+# The fake Start queues READY; do not pump the GUI message loop until the
+# existing explicit Applied-only/READY-only readiness assertions have run.
+$qaAnchor='Assert(form.StateText.StartsWith("已连接"),"duplicate READY cannot downgrade");'
+$qa=@'
+                    Assert(form.OuterQualityText.Contains("正在采样") &&
+                           form.Controls.Find("OuterQualityPanel",true).Length==1 &&
+                           form.Controls.Find("OuterQuality5_1",true).Length==1 &&
+                           form.Controls.Find("OuterQuality30_1",true).Length==1 &&
+                           form.Controls.Find("OuterQuality60_1",true).Length==1,
+                           "native rolling quality panel starts empty with all three windows");
+                    string sample=@"WBD_CLIENT_OUTER_QUALITY_V1 {""session"":7,""mono_ms"":15000,""age_ms"":0,""windows"":[{""minutes"":5,""coverage_ms"":15000,""partial"":true,""up_loss_bp"":0,""down_loss_bp"":1234,""up_sent"":80,""down_sent"":120,""rtt_samples"":10,""rtt_p50_ms"":121,""rtt_p95_ms"":145},{""minutes"":30,""coverage_ms"":15000,""partial"":true,""up_loss_bp"":null,""down_loss_bp"":null,""up_sent"":0,""down_sent"":0,""rtt_samples"":0,""rtt_p50_ms"":null,""rtt_p95_ms"":null},{""minutes"":60,""coverage_ms"":15000,""partial"":true,""up_loss_bp"":0,""down_loss_bp"":0,""up_sent"":1,""down_sent"":1,""rtt_samples"":1,""rtt_p50_ms"":0,""rtt_p95_ms"":0}]}";
+                    fake.PublishQuality(sample);
+                    DateTime untilQuality=DateTime.UtcNow.AddSeconds(3);
+                    while(!form.OuterQualityText.Contains("12.34%") && DateTime.UtcNow<untilQuality){Application.DoEvents();System.Threading.Thread.Sleep(10);}
+                    Assert(form.Controls.Find("OuterQuality5_1",true)[0].Text=="0.00%（样本少）" &&
+                           form.Controls.Find("OuterQuality5_2",true)[0].Text=="12.34%" &&
+                           form.Controls.Find("OuterQuality5_3",true)[0].Text=="121ms（样本少）" &&
+                           form.Controls.Find("OuterQuality5_4",true)[0].Text=="145ms（样本少）" &&
+                           form.Controls.Find("OuterQuality30_1",true)[0].Text=="未知" &&
+                           form.Controls.Find("OuterQuality60_1",true)[0].Text=="未知" &&
+                           form.Controls.Find("OuterQuality60_3",true)[0].Text=="<1ms（样本少）" &&
+                           form.OuterQualityText.Contains("5分钟（15秒）"),
+                           "owner event shows observed zero, directional loss, RTT p50/p95, partial coverage and unknown small samples");
+                    Assert(form.ApplyQualityLine("WBD_CLIENT_QUALITY_V2 rtt_ms=120 loss_pct=10.0 tx_ipv4=200 rx_ipv4=300 fec_c2s=applied-strong fec_s2c=unknown quality_source=authenticated-lowrate-quality") &&
+                           form.QualityText.Contains("已应用 · strong") &&
+                           form.OuterQualityText.Contains("12.34%"),
+                           "legacy FEC updates do not overwrite rolling quality");
+                    string aged=sample.Replace("\"mono_ms\":15000","\"mono_ms\":60000").Replace("\"age_ms\":0","\"age_ms\":45000");
+                    Assert(form.ApplyQualityLine(aged) && form.OuterQualityText.Contains("12.34%") && form.OuterQualityText.Contains("45 秒前"),
+                           "missing three expected reports retains the last known measurement with age");
+                    string broken=sample.Replace("\"mono_ms\":15000","\"mono_ms\":61000").Replace("\"down_loss_bp\":1234","\"down_loss_bp\":10001");
+                    Assert(form.ApplyQualityLine(broken) && form.OuterQualityText.Contains("12.34%"),"invalid new frame cannot overwrite qualified data");
+                    string stale=aged.Replace("\"mono_ms\":60000","\"mono_ms\":120000").Replace("\"age_ms\":45000","\"age_ms\":90001");
+                    Assert(form.ApplyQualityLine(stale) && form.OuterQualityText.Contains("数据较旧") &&
+                           form.OuterQualityText.Contains("90 秒未更新") && form.OuterQualityText.Contains("12.34%"),
+                           "older historical values remain visible with explicit update age");
+                    string fresh=sample.Replace("\"session\":7","\"session\":8").Replace("\"mono_ms\":15000","\"mono_ms\":30000").Replace("\"down_loss_bp\":1234","\"down_loss_bp\":4321");
+                    Assert(form.ApplyQualityLine(fresh) && form.OuterQualityText.Contains("43.21%") &&
+                           form.ApplyQualityLine(stale) && form.OuterQualityText.Contains("43.21%"),
+                           "new native generation replaces all windows and retired generation cannot reappear");
+'@
+$tests=Replace-OuterQualityAnchor $tests $qaAnchor ($qaAnchor+[Environment]::NewLine+$qa)
+$tests=Replace-OuterQualityAnchor $tests 'int before = fake.Events.Count; Wait(form.ConnectSelectedAsync());' @'
+int before = fake.Events.Count; Wait(form.ConnectSelectedAsync());
+                    Assert(form.OuterQualityText.Contains("正在采样")&&!form.OuterQualityText.Contains("43.21%"),"server switch clears old quality immediately");
+'@
+$tests=Replace-OuterQualityAnchor $tests 'Assert(form.QualityText.Contains("FEC 下行：未知"),"disconnected Transport quality is UNKNOWN");' @'
+Assert(form.QualityText.Contains("FEC 下行：未知") && form.OuterQualityText.Contains("未连接") && !form.OuterQualityText.Contains("43.21%"),"disconnected transport quality is UNKNOWN");
+'@
 
 if($IncludeUplink) {
  $anchor='                Assert(DriverSetup.XdpVersion=="1.4.0","WinXDP release driver version");'
