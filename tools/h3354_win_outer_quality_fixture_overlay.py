@@ -3,8 +3,8 @@ import os
 from pathlib import Path
 
 BRANCH="experiment/m0-h3317-linux-fec-audit"
-PRODUCT="e9cfca153265f374777934da74a98d79c6f79a2f"
-PEER="f90a873057b9af48b130c8e93d505af512867393"
+PRODUCT="05d27960eb37a03f98b343cedc72b502fb272932"
+PEER="05d27960eb37a03f98b343cedc72b502fb272932"
 assert os.environ["GITHUB_ACTIONS"]=="true" and os.environ["RUNNER_ENVIRONMENT"]=="github-hosted"
 assert os.environ["GITHUB_REF"]=="refs/heads/"+BRANCH
 assert os.environ["PRODUCT_SOURCE"]==PRODUCT and os.environ["H3285_PEER_SOURCE"]==PEER
@@ -27,8 +27,7 @@ def patch(path,fn):
         nonlocal s
         assert s.count(a)==1,(path,a[:100],s.count(a))
         s=s.replace(a,b)
-    s=fn(s,exact)
-    if s is None:raise AssertionError(path)
+    fn(s,exact)
     compile(s,path,"exec");p.write_text(s,encoding="utf-8",newline="\n")
 
 # Independent direction impairment: same nominal 400ms RTT and exact
@@ -36,9 +35,9 @@ def patch(path,fn):
 def directional_stress(s,exact):
     exact('            side_args=("delay","50ms") if profile=="h3220-up50-ge5" and side=="down" else args',
           '            side_args=("delay","200ms") if profile=="ge20" and side!=os.environ["WBD_OUTER_STRESS_DIRECTION"] else args')
-    exact('                assert spec["limit"] == 262144 and not spec.get("rate") and all(\\n                    math.isclose(spec["loss-gemodel"][k], val, abs_tol=1e-6)\\n                    for k, val in {"p": transition/100, "r": .25, "1-h": .9, "1-k": .001}.items()), spec',
-          '                assert spec["limit"] == 262144 and not spec.get("rate"), spec\\n                if profile=="ge20" and side!=os.environ["WBD_OUTER_STRESS_DIRECTION"]:\\n                    assert not any(k.startswith("loss") for k in spec),spec\\n                else:\\n                    assert all(math.isclose(spec["loss-gemodel"][k],val,abs_tol=1e-6) for k,val in {"p":transition/100,"r":.25,"1-h":.9,"1-k":.001}.items()),spec')
-    exact('        row.update(before=before, filters=filters','        row["directional_loss_model"]={side:(20 if side==os.environ["WBD_OUTER_STRESS_DIRECTION"] else 0) for side in sides}\\n        row.update(before=before, filters=filters')
+    exact('                assert spec["limit"] == 262144 and not spec.get("rate") and all(\n                    math.isclose(spec["loss-gemodel"][k], val, abs_tol=1e-6)\n                    for k, val in {"p": transition/100, "r": .25, "1-h": .9, "1-k": .001}.items()), spec',
+          '                assert spec["limit"] == 262144 and not spec.get("rate"), spec\n                if profile=="ge20" and side!=os.environ["WBD_OUTER_STRESS_DIRECTION"]:\n                    assert not any(k.startswith("loss") for k in spec),spec\n                else:\n                    assert all(math.isclose(spec["loss-gemodel"][k],val,abs_tol=1e-6) for k,val in {"p":transition/100,"r":.25,"1-h":.9,"1-k":.001}.items()),spec')
+    exact('        row.update(before=before, filters=filters','        row["directional_loss_model"]={side:(20 if side==os.environ["WBD_OUTER_STRESS_DIRECTION"] else 0) for side in sides}\n        row.update(before=before, filters=filters')
     return s
 patch("m0_outer_stress.py",directional_stress)
 

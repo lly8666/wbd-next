@@ -8,10 +8,72 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: e9cfca153265f374777934da74a98d79c6f79a2f
-  PEER_SOURCE: f90a873057b9af48b130c8e93d505af512867393
+  PRODUCT_SOURCE: 05d27960eb37a03f98b343cedc72b502fb272932
+  PEER_SOURCE: 05d27960eb37a03f98b343cedc72b502fb272932
 jobs:
+  fixture-preflight:
+    if: contains(github.event.head_commit.message, '[h3354-win-outer-quality-actual]') || contains(github.event.head_commit.message, '[h3354-win-outer-quality-preflight]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      WBD_OUTER_QOS_REPLAY: ${{ github.run_id }}
+      WBD_H3299_WIN_PAIR: '1'
+      WBD_PACKET_SCHEDULER: flow-fair
+      WBD_H3303_DIAG: '1'
+      WBD_OUTER_STRESS: ge20
+      H3302_WIN_SCENARIO: retx-default-down
+      H3303_WIN_FLOWS: '1'
+      WBD_WL_NATIVE_OUTER_FAMILY: '6'
+      H3353_COMPARE_ARM: B
+      H3310_FORMAL_SECONDS: '150'
+      WBD_H3342_GAME_AUDIT: '1'
+      WBD_WL_OUTER_REPAIR: 'off'
+      H3302_WIN_ORDER: '0'
+      H3310_EXPECT_BACKEND: xdp
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', persist-credentials: false, fetch-depth: 0}
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ github.sha }}', path: qualification-harness, persist-credentials: false, fetch-depth: 1}
+      - name: Generate exact historical overlays for all mode families (no business)
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export H3285_PEER_SOURCE="$PEER_SOURCE" LINUX_BINARY_SRC="$PEER_SOURCE" H2882_LINUX_SOURCE="$PEER_SOURCE"
+          export WIN_PRODUCT_SOURCE="$PRODUCT_SOURCE" WBD_WL_BINARY_SOURCE="$PRODUCT_SOURCE" WBD_OUTER_PRODUCT_SOURCE="$PRODUCT_SOURCE" H2882_WIN_SOURCE="$PRODUCT_SOURCE"
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          test "$(git -C qualification-harness rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --quiet "$PEER_SOURCE" "$PRODUCT_SOURCE" -- crates r0 Cargo.toml Cargo.lock tools/m0_plan029_linux_dual_native_build.sh android/root-app
+          for f in tools/h3316_win_fec_grade_audit_fixture_overlay.py tools/h3354_win_outer_quality_fixture_overlay.py; do
+            cp "qualification-harness/$f" "$f"
+            cmp "qualification-harness/$f" "$f"
+          done
+          rm -rf qualification-harness
+          python3 -m py_compile tools/h3316_win_fec_grade_audit_fixture_overlay.py tools/h3354_win_outer_quality_fixture_overlay.py
+          while read -r mode grade direction; do
+            export WBD_WL_PUBLIC_MODE="$mode" H3316_FEC_GRADE="$grade" WBD_OUTER_STRESS_DIRECTION="$direction"
+            export H3353_ACTIVE_SELECTOR=WBD_H3341_SHORT_REPAIR
+            [[ "$mode" != game* ]] || export H3353_ACTIVE_SELECTOR=WBD_H3342_GAME_SHORT_REPAIR
+            unset WBD_H3341_SHORT_REPAIR WBD_H3342_GAME_SHORT_REPAIR WBD_H3299_DELAYED_MIDDLE_RETRANS
+            python3 tools/h3354_win_outer_quality_fixture_overlay.py
+            python3 -m py_compile tools/m0_outer_win_starvation.py tools/m0_wl_public_normal_e2e.py tools/m0_outer_windows.py tools/m0_outer_stress.py
+            grep -Fq 'row["directional_loss_model"]' tools/m0_outer_stress.py
+            grep -Fq 'side_args=("delay","200ms") if profile=="ge20"' tools/m0_outer_stress.py
+            grep -Fq 'H3354_WIN_OUTER_QUALITY_ACTUAL' tools/m0_outer_win_starvation.py
+            grep -Fq 'SECONDS=TOTAL=150' tools/m0_outer_win_starvation.py
+            echo "H3354_FIXTURE_PREFLIGHT mode=$mode grade=$grade direction=$direction exact_overlay=PASS syntax=PASS"
+          done <<'ROWS'
+          normal 0 up
+          fixed 6 down
+          auto 6 down
+          game2-fec 6 up
+          game4-fec 6 down
+          ROWS
+          git diff --quiet HEAD -- crates r0 Cargo.toml Cargo.lock tools/m0_plan029_linux_dual_native_build.sh android/root-app
   windows-fec-up:
+    needs: fixture-preflight
     if: contains(github.event.head_commit.message, '[h3354-win-outer-quality-actual]')
     strategy:
       fail-fast: false
@@ -32,8 +94,8 @@ jobs:
     timeout-minutes: 70
     env:
       GH_TOKEN: ${{ github.token }}
-      PACKAGE_RUN: '52779920751'
-      NATIVE_RUN: '52779440976'
+      PACKAGE_RUN: '52781917677'
+      NATIVE_RUN: '52781917652'
       PYTHONUTF8: '1'
       WBD_WL_PUBLIC_MODE: '${{ matrix.mode }}'
       WBD_WL_NATIVE_OUTER_FAMILY: '${{ matrix.family }}'
@@ -69,8 +131,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          if($env:PRODUCT_SOURCE -cne 'e9cfca153265f374777934da74a98d79c6f79a2f'){throw 'exact central baseline source mismatch'}
-          if($env:PEER_SOURCE -cne 'f90a873057b9af48b130c8e93d505af512867393'){throw 'exact Linux peer source mismatch'}
+          if($env:PRODUCT_SOURCE -cne '05d27960eb37a03f98b343cedc72b502fb272932'){throw 'exact central baseline source mismatch'}
+          if($env:PEER_SOURCE -cne '05d27960eb37a03f98b343cedc72b502fb272932'){throw 'exact Linux peer source mismatch'}
           git diff --quiet $env:PEER_SOURCE $env:PRODUCT_SOURCE -- crates r0 Cargo.toml Cargo.lock tools/m0_plan029_linux_dual_native_build.sh android/root-app
           if($LASTEXITCODE -ne 0){throw 'native product/peer source difference or unavailable commit'}
           Write-Output "H3354_NATIVE_SOURCE_EQUIVALENCE product=$($env:PRODUCT_SOURCE) peer=$($env:PEER_SOURCE) checked_native_paths=1"
