@@ -43,6 +43,23 @@ fn unpack_game_sack(packed:u64)->Option<SackRange32>{
     })
 }
 use wbd_platform::r1::StopResult;
+// Preserve the existing single native send call while exposing its exact outcome
+// to physical outer quality. An EINTR/positive short is uncertain, not loss or
+// success; IPv6 already returns the kernel batch accepted-prefix contract.
+fn h3354_game_send_one<H:FrozenRecordHandle>(flow:GoFlow,raw:&ScopedRawIpv4Tx,
+    generation:u32,server:bool,record:&H,presentation:Presentation)->(bool,u64){
+    if flow.is_ipv6(){
+        let report=raw.send_kernel_multimsg_ipv6(generation,std::slice::from_ref(record),
+            flow.ipv6_tuple(server),std::slice::from_ref(&presentation));
+        (report.outcome.accepted_prefix==1,u64::from(report.outcome.uncertain_index.is_some()))
+    }else{
+        match raw.send_game_one(generation,record,flow.ipv4_tuple(server),presentation){
+            Ok(n)=>(n==flow.overhead()+record.bytes().len(),u64::from(n!=flow.overhead()+record.bytes().len())),
+            Err(RawTxError::Kernel(4)|RawTxError::ShortSend)=>(false,1),
+            Err(_)=>(false,0),
+        }
+    }
+}
 // H3289 diagnostic candidate: only already-ready records from the SAME
 // physical FD. Eight temporary synchronous scratch slots, no new credit,
 // queue, per-lane timer, thread, or cross-lane receiver.
@@ -858,12 +875,12 @@ impl GameKernelOwner{
         let tx_outer_first_bytes=Arc::clone(&outer_first_wire_bytes);
         let tx_outer_repair_bytes=Arc::clone(&outer_repair_wire_bytes);
         #[allow(unused_variables)]
-        let (inner_mtu,rx_owner,fec_enabled,fixed6_depth2,health_origin,health_rx)={
+        let (inner_mtu,rx_owner,fec_enabled,fixed6_depth2,health_origin,health_rx,tx_outer_quality)={
             let mut game=adapter.lock().map_err(|_|())?;
             let (origin,evidence)=game.health_context();
             let business=game.business_mtu(carrier_wire_mtu).map_err(|_|())?;
             eprintln!("H3281_LOCAL_TX_OUTER_GAME generation={} local_configured={:?} lane_wire_min={} tx_business_mtu={}",generation,local_tx_outer_mtu,carrier_wire_mtu,business);
-            (business,game.receiver_handle(),game.has_game_fec(),game.has_game_fixed6_depth_two(),origin,evidence)
+            (business,game.receiver_handle(),game.has_game_fec(),game.has_game_fixed6_depth_two(),origin,evidence,game.outer_quality_context())
         };
         let h3303_diag=crate::v4_embedded_go::h3303_diag_requested(std::env::var_os("WBD_H3303_DIAG").as_deref());
         let rx_batch_request=std::env::var_os("WBD_H3289_GAME_RX_BATCH");
@@ -1213,8 +1230,9 @@ impl GameKernelOwner{
                                                 ack32:tx_ack[slot].load(Ordering::Acquire),advertised_window:65_535,
                                                 ip_id:(pn as u16).wrapping_add(75),persona:peer_persona,
                                             };
-                                            copied=lane.flow.send_one(&lane.raw,generation,server,
-                                                &frozen,presentation,true);
+                                            let (positive,uncertain)=h3354_game_send_one(lane.flow,&lane.raw,generation,server,&frozen,presentation);
+                                            copied=positive;
+                                            game.note_native_outer_tx(u64::from(positive),uncertain);
                                             if copied{
                                                 if outer_repair_enabled&&cosmetic.on_health_copy(slot,lane.seq,n).is_err(){
                                                     eprintln!("WBD_GAME_NORMAL_OUTER_HINT_DROP lane={} reason=health_seq",slot+1);
@@ -1565,6 +1583,7 @@ impl GameKernelOwner{
                             }
                             result
                         }else{None};
+                        let (mut outer_positive,mut outer_uncertain)=(0u64,0u64);
                         for (index,item) in lanes.iter_mut().enumerate(){
                             let records=&mut ready_records[index];
                             let ids=&mut ready_ids[index];
@@ -1591,6 +1610,8 @@ impl GameKernelOwner{
                                     f.ipv4_tuple(server),presentations.as_slice())
                             };
                             let copied=report.outcome.accepted_prefix.min(records.len());
+                            outer_positive+=copied as u64;
+                            outer_uncertain+=u64::from(report.outcome.uncertain_index.is_some());
                             #[cfg(target_os="android")]
                             if !server&&!item.raw.uses_l4()&&copied<records.len()
                                 &&report.outcome.uncertain_index.is_none()
@@ -1667,6 +1688,7 @@ impl GameKernelOwner{
                             }
                             records.clear();ids.clear();presentations.clear();
                         }
+                        game.note_native_outer_tx(outer_positive,outer_uncertain);
                         if let Some(turn)=audit_turn{audit.finish(turn);}
                         if h3203_observe{
                             let actual=game.game_actual_parity_copied().saturating_sub(repair_before);
@@ -1813,15 +1835,16 @@ impl GameKernelOwner{
                             observed_hints[i]=current;
                         }
                         if let Some(copy)=cosmetic.take_due(clock_ns,&[]){
-                            let copied=if let Some(item)=lanes.get(copy.lane){
+                            let (copied,uncertain)=if let Some(item)=lanes.get(copy.lane){
                                 let f=item.flow;
                                 let view=copy.frozen(item.key);
-                                f.send_one(&item.raw,generation,server,&view,Presentation{
+                                h3354_game_send_one(f,&item.raw,generation,server,&view,Presentation{
                                     ack32:tx_ack[copy.lane].load(Ordering::Acquire),advertised_window:65_535,
                                     ip_id:(copy.pn as u16).wrapping_add(76),
                                     persona:peer_persona
-                                },true)
-                            }else{false};
+                                })
+                            }else{(false,0)};
+                            if let Some(q)=tx_outer_quality.as_ref(){q.note_tx(u64::from(copied),uncertain);}
                             if copied{
                                 outer_repeated.fetch_add(1,Ordering::Relaxed);
                                 tx_outer_repair_bytes.fetch_add(
@@ -2010,6 +2033,7 @@ impl GameKernelOwner{
                     // protected tuple, per-lane replay owner and kernel
                     // socket. The other N-1 workers never stop.
                     if !rx_batch.as_ref().is_some_and(GameReadyReceive::pending){
+                    lane_opener.flush_outer_quality_rx();
                     if let Ok(change)=rx_commands.try_recv(){
                         let old=std::mem::replace(&mut raw,change.raw);
                         if rx_packet_stats{
@@ -2338,6 +2362,7 @@ impl GameKernelOwner{
                         }
                     }
                 }
+                lane_opener.flush_outer_quality_rx();
                 if rx_packet_stats{h3289_report_game_socket_rx(&raw,generation,server,i+1,rx_fd_incarnation,"stop");}
                 if h3303_diag{
                     eprintln!("H3303_GAME_RX_LANE_STOP carrier=game role={} generation={} lane={} initial_outer_family={} current_outer_family={} switched_family={} incarnations={} middle_offered={} middle_full={} middle_closed={}",

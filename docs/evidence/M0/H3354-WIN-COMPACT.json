@@ -1,0 +1,1476 @@
+{
+  "run": 52783180809,
+  "head": "17b98753a196e26e6fb6e630d9fc3c90167c9054",
+  "completed": 9,
+  "pending": "divert-game2-fec-down OFF, WSL import stage",
+  "artifacts": [
+    {
+      "id": 18255780179,
+      "name": "h3354-win-outer-quality-divert-auto-down-actual",
+      "digest": "sha256:1eaa741620bef89050c8376d682dacd7bcdf1c21b310330f9bff0f0234c492de",
+      "size_in_bytes": 483546
+    },
+    {
+      "id": 18255355652,
+      "name": "h3354-win-outer-quality-divert-game4-fec-up-actual",
+      "digest": "sha256:b2e621d90ccd0da3863c8eb0a3b201bcd8b3bc545563d79547058d8fd4e6908e",
+      "size_in_bytes": 498266
+    },
+    {
+      "id": 18255186137,
+      "name": "h3354-win-outer-quality-xdp-normal-up-repair-on-actual",
+      "digest": "sha256:75f18c1369ef5bb60475c025ede70bc10ce2a85e536e7fed846684f56e0984d1",
+      "size_in_bytes": 452344
+    },
+    {
+      "id": 18254738041,
+      "name": "h3354-win-outer-quality-xdp-game2-fec-up-actual",
+      "digest": "sha256:70f18c074dfbc5c28fcb22adc673ac37d579d3d30b0230ce2f712ffdeafc39b1",
+      "size_in_bytes": 493843
+    },
+    {
+      "id": 18254324861,
+      "name": "h3354-win-outer-quality-xdp-normal-up-actual",
+      "digest": "sha256:3be211bfe13f0c529ac341e2ccc6df1728866442f5bcb405cef107fbc5fff2ad",
+      "size_in_bytes": 423079
+    },
+    {
+      "id": 18254274572,
+      "name": "h3354-win-outer-quality-xdp-fixed-down-actual",
+      "digest": "sha256:ebb30132b0c2b194b8c527a4346d08363a50a990de3c0e1004664c41d3c94662",
+      "size_in_bytes": 504251
+    },
+    {
+      "id": 18254227379,
+      "name": "h3354-win-outer-quality-divert-game2-fec-down-repair-on-actual",
+      "digest": "sha256:69959b2e939b32f8f2513de3241d14457576a71ef176b8b210647f0e8003f9fb",
+      "size_in_bytes": 495160
+    },
+    {
+      "id": 18253938830,
+      "name": "h3354-win-outer-quality-xdp-game4-fec-down-actual",
+      "digest": "sha256:c7402bd72d202fac1607e6c9e473269cc55d29e4cf048d2bdc30fc04d846d5a6",
+      "size_in_bytes": 498405
+    },
+    {
+      "id": 18253299814,
+      "name": "h3354-win-outer-quality-divert-fixed-up-actual",
+      "digest": "sha256:284465a78cddc32130ccc026bea8ee7d71496c3d895d0f9df698bd663eff775b",
+      "size_in_bytes": 506191
+    }
+  ],
+  "rows": [
+    {
+      "job": 163377318879,
+      "rawsha": "21009ac808943fce205e255d1cd24b683e34f321",
+      "cell": "divert-game4-fec-up",
+      "backend": "divert",
+      "direction": "up",
+      "source": "05d27960eb37a03f98b343cedc72b502fb272932",
+      "peer": "05d27960eb37a03f98b343cedc72b502fb272932",
+      "repair": {
+        "enabled": 0,
+        "native_receipt": true,
+        "frozen": {
+          "client": {
+            "native_rows": [
+              "WBD_GAME_NORMAL_SHARED_OUTER_STOP enabled=0 lanes=4 copied_appearance=0 optional_shadow=0"
+            ],
+            "positive_copy_indicators": [
+              {
+                "copied_appearance": 0
+              }
+            ]
+          },
+          "server": {
+            "native_rows": [],
+            "positive_copy_indicators": []
+          }
+        }
+      },
+      "observed": {
+        "up": {
+          "bytes": 30274814,
+          "packets": 124669,
+          "drops": 30669,
+          "drop_pct": 19.743398267004853
+        },
+        "down": {
+          "bytes": 39783729,
+          "packets": 168789,
+          "drops": 0,
+          "drop_pct": 0
+        }
+      },
+      "latest": {
+        "session": 1,
+        "mono_ms": 166846,
+        "age_ms": 0,
+        "peer_sample_id": 15,
+        "windows": [
+          {
+            "minutes": 5,
+            "coverage_ms": 151489,
+            "partial": true,
+            "up_loss_bp": 1958,
+            "down_loss_bp": 0,
+            "up_sent": 118208,
+            "down_sent": 117874,
+            "rtt_samples": 9,
+            "rtt_p50_ms": 400,
+            "rtt_p95_ms": 400
+          },
+          {
+            "minutes": 30,
+            "coverage_ms": 151489,
+            "partial": true,
+            "up_loss_bp": 1958,
+            "down_loss_bp": 0,
+            "up_sent": 118208,
+            "down_sent": 117874,
+            "rtt_samples": 9,
+            "rtt_p50_ms": 400,
+            "rtt_p95_ms": 400
+          },
+          {
+            "minutes": 60,
+            "coverage_ms": 151489,
+            "partial": true,
+            "up_loss_bp": 1958,
+            "down_loss_bp": 0,
+            "up_sent": 118208,
+            "down_sent": 117874,
+            "rtt_samples": 9,
+            "rtt_p50_ms": 400,
+            "rtt_p95_ms": 400
+          }
+        ]
+      },
+      "checks": {
+        "fresh_reports": 11,
+        "report_ids_missing_then_resumed": [],
+        "known_two_direction_windows": 10,
+        "any_rtt": true,
+        "quality_direction_correct": true,
+        "quality_loss_close": true,
+        "quality_rtt_near_400": true
+      },
+      "first_event_ms": 15356,
+      "first_both_ms": 31106,
+      "first_rtt_ms": 15356,
+      "echo": {
+        "planned": 7500,
+        "accepted": 7500,
+        "received": 7500,
+        "echoed": 7500,
+        "missing": 0,
+        "echo_missing": 0,
+        "generator_missing": 0,
+        "rtt": {
+          "p50_ms": 402.147,
+          "p95_ms": 406.064,
+          "p99_ms": 410.298,
+          "max_ms": 455.473
+        },
+        "receiver_max_gap_ms": 48.424726,
+        "longest_consecutive_missing": 0,
+        "rtt_deadline_miss": {
+          "50": 0,
+          "100": 0,
+          "150": 0
+        },
+        "deadline_misses": {
+          "450": 4,
+          "500": 0
+        },
+        "deadline_all_scheduled": {
+          "450": 4,
+          "500": 0
+        }
+      },
+      "cpu": {
+        "sample_window_s": 150.00000000000003,
+        "windows_host": {
+          "process_cpu_s": 10.96875,
+          "core_equivalent": 0.07312499999999998,
+          "peak_rss_kib": 84324
+        },
+        "linux_guest": {
+          "process_cpu_s": 11.76,
+          "core_equivalent": 0.07839999999999998,
+          "peak_rss_kib": 56296
+        }
+      },
+      "owned_stop": "PASS_BOTH_OWNED",
+      "probe_free": true,
+      "qualification": "actual independent-router qdisc both directions200ms, selected GE20 only; measured attempt counters exclude raw ACK. Direct qdisc includes cosmetic ACK; observed drop percentage comparator not identical denominator; sample windows partial."
+    },
+    {
+      "job": 163377318905,
+      "rawsha": "619d3ce614f1a5f7afadedad9a98cd571a988ecf",
+      "cell": "xdp-normal-up-repair-on",
+      "backend": "xdp",
+      "direction": "up",
+      "source": "05d27960eb37a03f98b343cedc72b502fb272932",
+      "peer": "05d27960eb37a03f98b343cedc72b502fb272932",
+      "repair": {
+        "enabled": 1,
+        "native_receipt": true,
+        "frozen": {
+          "client": {
+            "native_rows": [
+              "WBD_WINDOWS_NATIVE_OUTER_REPAIR source_wire_bytes=2060367 repair_accepted_wire_bytes=149876 repair_uncertain_wire_bytes=0 control_wire_bytes=457038 repair_packets=577 r_to_f_ppm=72742 r_to_total_ppm=56190 joined=true"
+            ],
+            "positive_copy_indicators": [
+              {
+                "repair_accepted_wire_bytes": 149876,
+                "repair_packets": 577
+              }
+            ]
+          },
+          "server": {
+            "native_rows": [
+              "2026/12/30 15:46:18 V4_PUBLIC_M2_OUTER role=server policy=outer-opportunistic-v3 loss_trigger=authenticated_mature_gap data_pto=false shadow_sampling_numerator=1 shadow_sampling_denominator=2 admission_pps=32768 repair_pps=8192 byte_credit_pct=9 byte_cap_pct=10 repair_enabled=1 first_wire_bytes=1779685 repair_accepted_wire_bytes=18525 repair_uncertain_wire_bytes=0 real_first_copy=6760 authenticated_ack=0 original_frozen_retransmitted=75 driver_uncertain=0 quota_or_capacity_blocked=0 retired_total=83 repair_attempt_limit=1 shadow_limit=65536 retain_cap_us=1500000 candidate_first=75 candidate_retry=0 acked0=0 acked1=0 acked2=0 expired0=8 expired1=0 expired2=0 repair_accepted_retired=75 repair_uncertain_retired=0 repair_abandoned_retired=0 max_queue_age_us=9959 late_positive_expired=0 timing_samples=0 srtt_us=600000 rttvar_us=50000 recent_rtt_us=600000 reorder_us=18750 pto_us=810000 cache_us=910000 shadow_outstanding=0 blocked_fresh_global=0 blocked_fresh_shadow=0 blocked_grant=0 blocked_burst=0 blocked_quota=0 blocked_capacity=0 blocked_stale=0 blocked_local_other=0 blocked_global_other=0 blocked_invariant=0"
+            ],
+            "positive_copy_indicators": [
+              {
+                "repair_accepted_wire_bytes": 18525
+              }
+            ]
+          }
+        }
+      },
+      "observed": {
+        "up": {
+          "bytes": 2085576,
+          "packets": 11595,
+          "drops": 2677,
+          "drop_pct": 18.757006726457398
+        },
+        "down": {
+          "bytes": 2228314,
+          "packets": 12728,
+          "drops": 0,
+          "drop_pct": 0
+        }
+      },
+      "latest": {
+        "session": 1,
+        "mono_ms": 165539,
+        "age_ms": 0,
+        "peer_sample_id": 15,
+        "windows": [
+          {
+            "minutes": 5,
+            "coverage_ms": 165455,
+            "partial": true,
+            "up_loss_bp": 1887,
+            "down_loss_bp": 0,
+            "up_sent": 8300,
+            "down_sent": 6849,
+            "rtt_samples": 11,
+            "rtt_p50_ms": 401,
+            "rtt_p95_ms": 813
+          },
+          {
+            "minutes": 30,
+            "coverage_ms": 165455,
+            "partial": true,
+            "up_loss_bp": 1887,
+            "down_loss_bp": 0,
+            "up_sent": 8300,
+            "down_sent": 6849,
+            "rtt_samples": 11,
+            "rtt_p50_ms": 401,
+            "rtt_p95_ms": 813
+          },
+          {
+            "minutes": 60,
+            "coverage_ms": 165455,
+            "partial": true,
+            "up_loss_bp": 1887,
+            "down_loss_bp": 0,
+            "up_sent": 8300,
+            "down_sent": 6849,
+            "rtt_samples": 11,
+            "rtt_p50_ms": 401,
+            "rtt_p95_ms": 813
+          }
+        ]
+      },
+      "checks": {
+        "fresh_reports": 15,
+        "report_ids_missing_then_resumed": [],
+        "known_two_direction_windows": 11,
+        "any_rtt": true,
+        "quality_direction_correct": true,
+        "quality_loss_close": true,
+        "quality_rtt_near_400": true
+      },
+      "first_event_ms": 83,
+      "first_both_ms": 16444,
+      "first_rtt_ms": 1950,
+      "echo": {
+        "planned": 7500,
+        "accepted": 7500,
+        "received": 6523,
+        "echoed": 6523,
+        "missing": 977,
+        "echo_missing": 977,
+        "generator_missing": 0,
+        "rtt": {
+          "p50_ms": 402.512,
+          "p95_ms": 844.215,
+          "p99_ms": 902.923,
+          "max_ms": 1023.652
+        },
+        "receiver_max_gap_ms": 280.079596,
+        "longest_consecutive_missing": 10,
+        "rtt_deadline_miss": {
+          "50": 977,
+          "100": 977,
+          "150": 977
+        },
+        "deadline_misses": {
+          "450": 1429,
+          "500": 1429
+        },
+        "deadline_all_scheduled": {
+          "450": 1429,
+          "500": 1429
+        }
+      },
+      "cpu": {
+        "sample_window_s": 150,
+        "windows_host": {
+          "process_cpu_s": 4,
+          "core_equivalent": 0.02666666666666667,
+          "peak_rss_kib": 92032
+        },
+        "linux_guest": {
+          "process_cpu_s": 5.38,
+          "core_equivalent": 0.035866666666666665,
+          "peak_rss_kib": 21324
+        }
+      },
+      "owned_stop": "PASS_BOTH_OWNED",
+      "probe_free": true,
+      "qualification": "actual independent-router qdisc both directions200ms, selected GE20 only; measured attempt counters exclude raw ACK. Direct qdisc includes cosmetic ACK; observed drop percentage comparator not identical denominator; sample windows partial."
+    },
+    {
+      "job": 163377318914,
+      "rawsha": "1662798e7182c74d4d851d65537732646f84a816",
+      "cell": "divert-game2-fec-down-repair-on",
+      "backend": "divert",
+      "direction": "down",
+      "source": "05d27960eb37a03f98b343cedc72b502fb272932",
+      "peer": "05d27960eb37a03f98b343cedc72b502fb272932",
+      "repair": {
+        "enabled": 1,
+        "native_receipt": true,
+        "frozen": {
+          "client": {
+            "native_rows": [
+              "WBD_GAME_FEC_NORMAL_OUTER_STOP copied_appearance=2 firstsend_records=[36877, 36877] normal_ack_gap=1 same_original_pn_seq=1 no_fec_recovery_credit=1",
+              "WBD_GAME_NORMAL_SHARED_OUTER_STOP lane=1 fec_sparse=true candidates=1104 repair_accepted=0 expiry=26 shadows=7 ACK_examined=0",
+              "WBD_GAME_NORMAL_SHARED_OUTER_STOP lane=2 fec_sparse=true candidates=1005 repair_accepted=2 expiry=24 shadows=4 ACK_examined=0"
+            ],
+            "positive_copy_indicators": [
+              {
+                "copied_appearance": 2
+              },
+              {
+                "repair_accepted": 0
+              },
+              {
+                "repair_accepted": 2
+              }
+            ]
+          },
+          "server": {
+            "native_rows": [
+              "WBD_GAME_FEC_LINUX_NORMAL_OUTER_STOP copied_appearance=6670 first_record_wire_bytes=21815264 copy_record_wire_bytes=1846696 original_pn_seq_only=1 no_fec_credit=1 peer_ack_after_aead=1"
+            ],
+            "positive_copy_indicators": [
+              {
+                "copied_appearance": 6670
+              }
+            ]
+          }
+        }
+      },
+      "observed": {
+        "up": {
+          "bytes": 23147749,
+          "packets": 92927,
+          "drops": 0,
+          "drop_pct": 0
+        },
+        "down": {
+          "bytes": 20221126,
+          "packets": 81049,
+          "drops": 20139,
+          "drop_pct": 19.902557615527535
+        }
+      },
+      "latest": {
+        "session": 1,
+        "mono_ms": 149424,
+        "age_ms": 0,
+        "peer_sample_id": 14,
+        "windows": [
+          {
+            "minutes": 5,
+            "coverage_ms": 147376,
+            "partial": true,
+            "up_loss_bp": 28,
+            "down_loss_bp": 1968,
+            "up_sent": 68053,
+            "down_sent": 76710,
+            "rtt_samples": 9,
+            "rtt_p50_ms": 401,
+            "rtt_p95_ms": 1352
+          },
+          {
+            "minutes": 30,
+            "coverage_ms": 147376,
+            "partial": true,
+            "up_loss_bp": 28,
+            "down_loss_bp": 1968,
+            "up_sent": 68053,
+            "down_sent": 76710,
+            "rtt_samples": 9,
+            "rtt_p50_ms": 401,
+            "rtt_p95_ms": 1352
+          },
+          {
+            "minutes": 60,
+            "coverage_ms": 147376,
+            "partial": true,
+            "up_loss_bp": 28,
+            "down_loss_bp": 1968,
+            "up_sent": 68053,
+            "down_sent": 76710,
+            "rtt_samples": 9,
+            "rtt_p50_ms": 401,
+            "rtt_p95_ms": 1352
+          }
+        ]
+      },
+      "checks": {
+        "fresh_reports": 9,
+        "report_ids_missing_then_resumed": [
+          {
+            "session": 1,
+            "previous": 5,
+            "next": 7,
+            "elapsed_ms": 30810
+          },
+          {
+            "session": 1,
+            "previous": 8,
+            "next": 11,
+            "elapsed_ms": 43639
+          }
+        ],
+        "known_two_direction_windows": 7,
+        "any_rtt": true,
+        "quality_direction_correct": true,
+        "quality_loss_close": true,
+        "quality_rtt_near_400": true
+      },
+      "first_event_ms": 2047,
+      "first_both_ms": 15426,
+      "first_rtt_ms": 2047,
+      "echo": {
+        "planned": 7500,
+        "accepted": 7500,
+        "received": 7500,
+        "echoed": 7500,
+        "missing": 0,
+        "echo_missing": 0,
+        "generator_missing": 0,
+        "rtt": {
+          "p50_ms": 402.113,
+          "p95_ms": 404.632,
+          "p99_ms": 418.472,
+          "max_ms": 864.89
+        },
+        "receiver_max_gap_ms": 28.797923,
+        "longest_consecutive_missing": 0,
+        "rtt_deadline_miss": {
+          "50": 0,
+          "100": 0,
+          "150": 0
+        },
+        "deadline_misses": {
+          "450": 8,
+          "500": 8
+        },
+        "deadline_all_scheduled": {
+          "450": 8,
+          "500": 8
+        }
+      },
+      "cpu": {
+        "sample_window_s": 150.01599999999996,
+        "windows_host": {
+          "process_cpu_s": 7.0625,
+          "core_equivalent": 0.047078311646757694,
+          "peak_rss_kib": 62500
+        },
+        "linux_guest": {
+          "process_cpu_s": 9.18,
+          "core_equivalent": 0.06119347269624575,
+          "peak_rss_kib": 29720
+        }
+      },
+      "owned_stop": "PASS_BOTH_OWNED",
+      "probe_free": true,
+      "qualification": "actual independent-router qdisc both directions200ms, selected GE20 only; measured attempt counters exclude raw ACK. Direct qdisc includes cosmetic ACK; observed drop percentage comparator not identical denominator; sample windows partial."
+    },
+    {
+      "job": 163377318943,
+      "rawsha": "4f53524f3172366174ab5977a18c95da527d5fc8",
+      "cell": "xdp-fixed-down",
+      "backend": "xdp",
+      "direction": "down",
+      "source": "05d27960eb37a03f98b343cedc72b502fb272932",
+      "peer": "05d27960eb37a03f98b343cedc72b502fb272932",
+      "repair": {
+        "enabled": 0,
+        "native_receipt": true,
+        "frozen": {
+          "client": {
+            "native_rows": [
+              "WBD_WINDOWS_NATIVE_OUTER_REPAIR source_wire_bytes=12320113 repair_accepted_wire_bytes=0 repair_uncertain_wire_bytes=0 control_wire_bytes=1135716 repair_packets=0 r_to_f_ppm=0 r_to_total_ppm=0 joined=true"
+            ],
+            "positive_copy_indicators": [
+              {
+                "repair_accepted_wire_bytes": 0,
+                "repair_packets": 0
+              }
+            ]
+          },
+          "server": {
+            "native_rows": [
+              "2026/12/30 15:46:07 V4_PUBLIC_M2_OUTER role=server policy=outer-opportunistic-v3 loss_trigger=authenticated_mature_gap data_pto=false shadow_sampling_numerator=1 shadow_sampling_denominator=2 admission_pps=32768 repair_pps=8192 byte_credit_pct=9 byte_cap_pct=10 repair_enabled=0 first_wire_bytes=12178026 repair_accepted_wire_bytes=0 repair_uncertain_wire_bytes=0 real_first_copy=45852 authenticated_ack=0 original_frozen_retransmitted=0 driver_uncertain=0 quota_or_capacity_blocked=0 retired_total=0 repair_attempt_limit=1 shadow_limit=65536 retain_cap_us=1500000 candidate_first=0 candidate_retry=0 acked0=0 acked1=0 acked2=0 expired0=0 expired1=0 expired2=0 repair_accepted_retired=0 repair_uncertain_retired=0 repair_abandoned_retired=0 max_queue_age_us=0 late_positive_expired=0 timing_samples=0 srtt_us=600000 rttvar_us=50000 recent_rtt_us=600000 reorder_us=18750 pto_us=810000 cache_us=910000 shadow_outstanding=0 blocked_fresh_global=0 blocked_fresh_shadow=0 blocked_grant=0 blocked_burst=0 blocked_quota=0 blocked_capacity=0 blocked_stale=0 blocked_local_other=0 blocked_global_other=0 blocked_invariant=0"
+            ],
+            "positive_copy_indicators": [
+              {
+                "repair_accepted_wire_bytes": 0
+              }
+            ]
+          }
+        }
+      },
+      "observed": {
+        "up": {
+          "bytes": 13163844,
+          "packets": 55983,
+          "drops": 0,
+          "drop_pct": 0
+        },
+        "down": {
+          "bytes": 10553272,
+          "packets": 45010,
+          "drops": 11124,
+          "drop_pct": 19.816866783054834
+        }
+      },
+      "latest": {
+        "session": 1,
+        "mono_ms": 152725,
+        "age_ms": 0,
+        "peer_sample_id": 13,
+        "windows": [
+          {
+            "minutes": 5,
+            "coverage_ms": 152658,
+            "partial": true,
+            "up_loss_bp": 30,
+            "down_loss_bp": 1958,
+            "up_sent": 41893,
+            "down_sent": 43032,
+            "rtt_samples": 4,
+            "rtt_p50_ms": 400,
+            "rtt_p95_ms": 1418
+          },
+          {
+            "minutes": 30,
+            "coverage_ms": 152658,
+            "partial": true,
+            "up_loss_bp": 30,
+            "down_loss_bp": 1958,
+            "up_sent": 41893,
+            "down_sent": 43032,
+            "rtt_samples": 4,
+            "rtt_p50_ms": 400,
+            "rtt_p95_ms": 1418
+          },
+          {
+            "minutes": 60,
+            "coverage_ms": 152658,
+            "partial": true,
+            "up_loss_bp": 30,
+            "down_loss_bp": 1958,
+            "up_sent": 41893,
+            "down_sent": 43032,
+            "rtt_samples": 4,
+            "rtt_p50_ms": 400,
+            "rtt_p95_ms": 1418
+          }
+        ]
+      },
+      "checks": {
+        "fresh_reports": 8,
+        "report_ids_missing_then_resumed": [
+          {
+            "session": 1,
+            "previous": 3,
+            "next": 5,
+            "elapsed_ms": 27579
+          },
+          {
+            "session": 1,
+            "previous": 5,
+            "next": 8,
+            "elapsed_ms": 48881
+          },
+          {
+            "session": 1,
+            "previous": 9,
+            "next": 12,
+            "elapsed_ms": 46716
+          }
+        ],
+        "known_two_direction_windows": 5,
+        "any_rtt": true,
+        "quality_direction_correct": true,
+        "quality_loss_close": true,
+        "quality_rtt_near_400": true
+      },
+      "first_event_ms": 67,
+      "first_both_ms": 29492,
+      "first_rtt_ms": 1913,
+      "echo": {
+        "planned": 7500,
+        "accepted": 7499,
+        "received": 7499,
+        "echoed": 7469,
+        "missing": 0,
+        "echo_missing": 30,
+        "generator_missing": 1,
+        "rtt": {
+          "p50_ms": 402.259,
+          "p95_ms": 419.855,
+          "p99_ms": 429.836,
+          "max_ms": 439.458
+        },
+        "receiver_max_gap_ms": 41.743702,
+        "longest_consecutive_missing": 0,
+        "rtt_deadline_miss": {
+          "50": 30,
+          "100": 30,
+          "150": 30
+        },
+        "deadline_misses": {
+          "450": 30,
+          "500": 30
+        },
+        "deadline_all_scheduled": {
+          "450": 31,
+          "500": 31
+        }
+      },
+      "cpu": {
+        "sample_window_s": 150,
+        "windows_host": {
+          "process_cpu_s": 5.078125,
+          "core_equivalent": 0.033854166666666664,
+          "peak_rss_kib": 94956
+        },
+        "linux_guest": {
+          "process_cpu_s": 6.83,
+          "core_equivalent": 0.045533333333333335,
+          "peak_rss_kib": 22920
+        }
+      },
+      "owned_stop": "PASS_BOTH_OWNED",
+      "probe_free": true,
+      "qualification": "actual independent-router qdisc both directions200ms, selected GE20 only; measured attempt counters exclude raw ACK. Direct qdisc includes cosmetic ACK; observed drop percentage comparator not identical denominator; sample windows partial."
+    },
+    {
+      "job": 163377318949,
+      "rawsha": "0c699ff7ffc36785b0ac2ab8afdc48b3c32211b4",
+      "cell": "divert-fixed-up",
+      "backend": "divert",
+      "direction": "up",
+      "source": "05d27960eb37a03f98b343cedc72b502fb272932",
+      "peer": "05d27960eb37a03f98b343cedc72b502fb272932",
+      "repair": {
+        "enabled": 0,
+        "native_receipt": true,
+        "frozen": {
+          "client": {
+            "native_rows": [
+              "WBD_WINDOWS_NATIVE_OUTER_REPAIR source_wire_bytes=12463803 repair_accepted_wire_bytes=0 repair_uncertain_wire_bytes=0 control_wire_bytes=1753693 repair_packets=0 r_to_f_ppm=0 r_to_total_ppm=0 joined=true"
+            ],
+            "positive_copy_indicators": [
+              {
+                "repair_accepted_wire_bytes": 0,
+                "repair_packets": 0
+              }
+            ]
+          },
+          "server": {
+            "native_rows": [
+              "2026/12/30 15:45:53 V4_PUBLIC_M2_OUTER role=server policy=outer-opportunistic-v3 loss_trigger=authenticated_mature_gap data_pto=false shadow_sampling_numerator=1 shadow_sampling_denominator=2 admission_pps=32768 repair_pps=8192 byte_credit_pct=9 byte_cap_pct=10 repair_enabled=0 first_wire_bytes=12202211 repair_accepted_wire_bytes=0 repair_uncertain_wire_bytes=0 real_first_copy=46099 authenticated_ack=0 original_frozen_retransmitted=0 driver_uncertain=0 quota_or_capacity_blocked=0 retired_total=0 repair_attempt_limit=1 shadow_limit=65536 retain_cap_us=1500000 candidate_first=0 candidate_retry=0 acked0=0 acked1=0 acked2=0 expired0=0 expired1=0 expired2=0 repair_accepted_retired=0 repair_uncertain_retired=0 repair_abandoned_retired=0 max_queue_age_us=0 late_positive_expired=0 timing_samples=0 srtt_us=600000 rttvar_us=50000 recent_rtt_us=600000 reorder_us=18750 pto_us=810000 cache_us=910000 shadow_outstanding=0 blocked_fresh_global=0 blocked_fresh_shadow=0 blocked_grant=0 blocked_burst=0 blocked_quota=0 blocked_capacity=0 blocked_stale=0 blocked_local_other=0 blocked_global_other=0 blocked_invariant=0"
+            ],
+            "positive_copy_indicators": [
+              {
+                "repair_accepted_wire_bytes": 0
+              }
+            ]
+          }
+        }
+      },
+      "observed": {
+        "up": {
+          "bytes": 11114818,
+          "packets": 54339,
+          "drops": 13935,
+          "drop_pct": 20.410405132261182
+        },
+        "down": {
+          "bytes": 13345162,
+          "packets": 55302,
+          "drops": 0,
+          "drop_pct": 0
+        }
+      },
+      "latest": {
+        "session": 1,
+        "mono_ms": 166345,
+        "age_ms": 0,
+        "peer_sample_id": 15,
+        "windows": [
+          {
+            "minutes": 5,
+            "coverage_ms": 166277,
+            "partial": true,
+            "up_loss_bp": 2004,
+            "down_loss_bp": 5,
+            "up_sent": 45255,
+            "down_sent": 46107,
+            "rtt_samples": 9,
+            "rtt_p50_ms": 400,
+            "rtt_p95_ms": 1051
+          },
+          {
+            "minutes": 30,
+            "coverage_ms": 166277,
+            "partial": true,
+            "up_loss_bp": 2004,
+            "down_loss_bp": 5,
+            "up_sent": 45255,
+            "down_sent": 46107,
+            "rtt_samples": 9,
+            "rtt_p50_ms": 400,
+            "rtt_p95_ms": 1051
+          },
+          {
+            "minutes": 60,
+            "coverage_ms": 166277,
+            "partial": true,
+            "up_loss_bp": 2004,
+            "down_loss_bp": 5,
+            "up_sent": 45255,
+            "down_sent": 46107,
+            "rtt_samples": 9,
+            "rtt_p50_ms": 400,
+            "rtt_p95_ms": 1051
+          }
+        ]
+      },
+      "checks": {
+        "fresh_reports": 15,
+        "report_ids_missing_then_resumed": [],
+        "known_two_direction_windows": 11,
+        "any_rtt": true,
+        "quality_direction_correct": true,
+        "quality_loss_close": true,
+        "quality_rtt_near_400": true
+      },
+      "first_event_ms": 67,
+      "first_both_ms": 15109,
+      "first_rtt_ms": 1945,
+      "echo": {
+        "planned": 7500,
+        "accepted": 7499,
+        "received": 7471,
+        "echoed": 7471,
+        "missing": 28,
+        "echo_missing": 28,
+        "generator_missing": 1,
+        "rtt": {
+          "p50_ms": 402.25,
+          "p95_ms": 421.713,
+          "p99_ms": 431.575,
+          "max_ms": 444.002
+        },
+        "receiver_max_gap_ms": 80.618688,
+        "longest_consecutive_missing": 2,
+        "rtt_deadline_miss": {
+          "50": 28,
+          "100": 28,
+          "150": 28
+        },
+        "deadline_misses": {
+          "450": 28,
+          "500": 28
+        },
+        "deadline_all_scheduled": {
+          "450": 29,
+          "500": 29
+        }
+      },
+      "cpu": {
+        "sample_window_s": 150,
+        "windows_host": {
+          "process_cpu_s": 7.171875,
+          "core_equivalent": 0.0478125,
+          "peak_rss_kib": 54080
+        },
+        "linux_guest": {
+          "process_cpu_s": 9.04,
+          "core_equivalent": 0.06026666666666666,
+          "peak_rss_kib": 22640
+        }
+      },
+      "owned_stop": "PASS_BOTH_OWNED",
+      "probe_free": true,
+      "qualification": "actual independent-router qdisc both directions200ms, selected GE20 only; measured attempt counters exclude raw ACK. Direct qdisc includes cosmetic ACK; observed drop percentage comparator not identical denominator; sample windows partial."
+    },
+    {
+      "job": 163377319046,
+      "rawsha": "aed6d5956c08dae7aea3c7f24e586c78754d8027",
+      "cell": "xdp-game2-fec-up",
+      "backend": "xdp",
+      "direction": "up",
+      "source": "05d27960eb37a03f98b343cedc72b502fb272932",
+      "peer": "05d27960eb37a03f98b343cedc72b502fb272932",
+      "repair": {
+        "enabled": 0,
+        "native_receipt": true,
+        "frozen": {
+          "client": {
+            "native_rows": [
+              "WBD_GAME_NORMAL_SHARED_OUTER_STOP enabled=0 lanes=2 copied_appearance=0 optional_shadow=0"
+            ],
+            "positive_copy_indicators": [
+              {
+                "copied_appearance": 0
+              }
+            ]
+          },
+          "server": {
+            "native_rows": [],
+            "positive_copy_indicators": []
+          }
+        }
+      },
+      "observed": {
+        "up": {
+          "bytes": 17930554,
+          "packets": 71647,
+          "drops": 17617,
+          "drop_pct": 19.735839756228714
+        },
+        "down": {
+          "bytes": 23822475,
+          "packets": 95286,
+          "drops": 0,
+          "drop_pct": 0
+        }
+      },
+      "latest": {
+        "session": 1,
+        "mono_ms": 163906,
+        "age_ms": 0,
+        "peer_sample_id": 15,
+        "windows": [
+          {
+            "minutes": 5,
+            "coverage_ms": 161971,
+            "partial": true,
+            "up_loss_bp": 1955,
+            "down_loss_bp": 17,
+            "up_sent": 73598,
+            "down_sent": 76260,
+            "rtt_samples": 12,
+            "rtt_p50_ms": 401,
+            "rtt_p95_ms": 1192
+          },
+          {
+            "minutes": 30,
+            "coverage_ms": 161971,
+            "partial": true,
+            "up_loss_bp": 1955,
+            "down_loss_bp": 17,
+            "up_sent": 73598,
+            "down_sent": 76260,
+            "rtt_samples": 12,
+            "rtt_p50_ms": 401,
+            "rtt_p95_ms": 1192
+          },
+          {
+            "minutes": 60,
+            "coverage_ms": 161971,
+            "partial": true,
+            "up_loss_bp": 1955,
+            "down_loss_bp": 17,
+            "up_sent": 73598,
+            "down_sent": 76260,
+            "rtt_samples": 12,
+            "rtt_p50_ms": 401,
+            "rtt_p95_ms": 1192
+          }
+        ]
+      },
+      "checks": {
+        "fresh_reports": 13,
+        "report_ids_missing_then_resumed": [],
+        "known_two_direction_windows": 11,
+        "any_rtt": true,
+        "quality_direction_correct": true,
+        "quality_loss_close": true,
+        "quality_rtt_near_400": true
+      },
+      "first_event_ms": 1935,
+      "first_both_ms": 16383,
+      "first_rtt_ms": 1935,
+      "echo": {
+        "planned": 7500,
+        "accepted": 7500,
+        "received": 7486,
+        "echoed": 7486,
+        "missing": 14,
+        "echo_missing": 14,
+        "generator_missing": 0,
+        "rtt": {
+          "p50_ms": 402.377,
+          "p95_ms": 405.951,
+          "p99_ms": 420.153,
+          "max_ms": 441.121
+        },
+        "receiver_max_gap_ms": 57.56715,
+        "longest_consecutive_missing": 1,
+        "rtt_deadline_miss": {
+          "50": 14,
+          "100": 14,
+          "150": 14
+        },
+        "deadline_misses": {
+          "450": 14,
+          "500": 14
+        },
+        "deadline_all_scheduled": {
+          "450": 14,
+          "500": 14
+        }
+      },
+      "cpu": {
+        "sample_window_s": 150,
+        "windows_host": {
+          "process_cpu_s": 6,
+          "core_equivalent": 0.04,
+          "peak_rss_kib": 103136
+        },
+        "linux_guest": {
+          "process_cpu_s": 7.3,
+          "core_equivalent": 0.048666666666666664,
+          "peak_rss_kib": 28908
+        }
+      },
+      "owned_stop": "PASS_BOTH_OWNED",
+      "probe_free": true,
+      "qualification": "actual independent-router qdisc both directions200ms, selected GE20 only; measured attempt counters exclude raw ACK. Direct qdisc includes cosmetic ACK; observed drop percentage comparator not identical denominator; sample windows partial."
+    },
+    {
+      "job": 163377319231,
+      "rawsha": "671b02f47d602556423042aec87a15aa0fa35b73",
+      "cell": "xdp-normal-up",
+      "backend": "xdp",
+      "direction": "up",
+      "source": "05d27960eb37a03f98b343cedc72b502fb272932",
+      "peer": "05d27960eb37a03f98b343cedc72b502fb272932",
+      "repair": {
+        "enabled": 0,
+        "native_receipt": true,
+        "frozen": {
+          "client": {
+            "native_rows": [
+              "WBD_WINDOWS_NATIVE_OUTER_REPAIR source_wire_bytes=2066755 repair_accepted_wire_bytes=0 repair_uncertain_wire_bytes=0 control_wire_bytes=445694 repair_packets=0 r_to_f_ppm=0 r_to_total_ppm=0 joined=true"
+            ],
+            "positive_copy_indicators": [
+              {
+                "repair_accepted_wire_bytes": 0,
+                "repair_packets": 0
+              }
+            ]
+          },
+          "server": {
+            "native_rows": [
+              "2026/12/30 15:46:07 V4_PUBLIC_M2_OUTER role=server policy=outer-opportunistic-v3 loss_trigger=authenticated_mature_gap data_pto=false shadow_sampling_numerator=1 shadow_sampling_denominator=2 admission_pps=32768 repair_pps=8192 byte_credit_pct=9 byte_cap_pct=10 repair_enabled=0 first_wire_bytes=1645856 repair_accepted_wire_bytes=0 repair_uncertain_wire_bytes=0 real_first_copy=6213 authenticated_ack=0 original_frozen_retransmitted=0 driver_uncertain=0 quota_or_capacity_blocked=0 retired_total=0 repair_attempt_limit=1 shadow_limit=65536 retain_cap_us=1500000 candidate_first=0 candidate_retry=0 acked0=0 acked1=0 acked2=0 expired0=0 expired1=0 expired2=0 repair_accepted_retired=0 repair_uncertain_retired=0 repair_abandoned_retired=0 max_queue_age_us=0 late_positive_expired=0 timing_samples=0 srtt_us=600000 rttvar_us=50000 recent_rtt_us=600000 reorder_us=18750 pto_us=810000 cache_us=910000 shadow_outstanding=0 blocked_fresh_global=0 blocked_fresh_shadow=0 blocked_grant=0 blocked_burst=0 blocked_quota=0 blocked_capacity=0 blocked_stale=0 blocked_local_other=0 blocked_global_other=0 blocked_invariant=0"
+            ],
+            "positive_copy_indicators": [
+              {
+                "repair_accepted_wire_bytes": 0
+              }
+            ]
+          }
+        }
+      },
+      "observed": {
+        "up": {
+          "bytes": 1927284,
+          "packets": 10776,
+          "drops": 2785,
+          "drop_pct": 20.536833566846102
+        },
+        "down": {
+          "bytes": 2060857,
+          "packets": 12010,
+          "drops": 0,
+          "drop_pct": 0
+        }
+      },
+      "latest": {
+        "session": 1,
+        "mono_ms": 167247,
+        "age_ms": 0,
+        "peer_sample_id": 16,
+        "windows": [
+          {
+            "minutes": 5,
+            "coverage_ms": 167165,
+            "partial": true,
+            "up_loss_bp": 1979,
+            "down_loss_bp": 0,
+            "up_sent": 7761,
+            "down_sent": 6228,
+            "rtt_samples": 10,
+            "rtt_p50_ms": 401,
+            "rtt_p95_ms": 401
+          },
+          {
+            "minutes": 30,
+            "coverage_ms": 167165,
+            "partial": true,
+            "up_loss_bp": 1979,
+            "down_loss_bp": 0,
+            "up_sent": 7761,
+            "down_sent": 6228,
+            "rtt_samples": 10,
+            "rtt_p50_ms": 401,
+            "rtt_p95_ms": 401
+          },
+          {
+            "minutes": 60,
+            "coverage_ms": 167165,
+            "partial": true,
+            "up_loss_bp": 1979,
+            "down_loss_bp": 0,
+            "up_sent": 7761,
+            "down_sent": 6228,
+            "rtt_samples": 10,
+            "rtt_p50_ms": 401,
+            "rtt_p95_ms": 401
+          }
+        ]
+      },
+      "checks": {
+        "fresh_reports": 16,
+        "report_ids_missing_then_resumed": [],
+        "known_two_direction_windows": 11,
+        "any_rtt": true,
+        "quality_direction_correct": true,
+        "quality_loss_close": true,
+        "quality_rtt_near_400": true
+      },
+      "first_event_ms": 82,
+      "first_both_ms": 18095,
+      "first_rtt_ms": 1909,
+      "echo": {
+        "planned": 7500,
+        "accepted": 7500,
+        "received": 5988,
+        "echoed": 5988,
+        "missing": 1512,
+        "echo_missing": 1512,
+        "generator_missing": 0,
+        "rtt": {
+          "p50_ms": 402.134,
+          "p95_ms": 403.117,
+          "p99_ms": 403.435,
+          "max_ms": 416.802
+        },
+        "receiver_max_gap_ms": 239.228327,
+        "longest_consecutive_missing": 11,
+        "rtt_deadline_miss": {
+          "50": 1512,
+          "100": 1512,
+          "150": 1512
+        },
+        "deadline_misses": {
+          "450": 1512,
+          "500": 1512
+        },
+        "deadline_all_scheduled": {
+          "450": 1512,
+          "500": 1512
+        }
+      },
+      "cpu": {
+        "sample_window_s": 150.01600000000002,
+        "windows_host": {
+          "process_cpu_s": 1.21875,
+          "core_equivalent": 0.008124133425767918,
+          "peak_rss_kib": 92360
+        },
+        "linux_guest": {
+          "process_cpu_s": 3.41,
+          "core_equivalent": 0.02273090870307167,
+          "peak_rss_kib": 21532
+        }
+      },
+      "owned_stop": "PASS_BOTH_OWNED",
+      "probe_free": true,
+      "qualification": "actual independent-router qdisc both directions200ms, selected GE20 only; measured attempt counters exclude raw ACK. Direct qdisc includes cosmetic ACK; observed drop percentage comparator not identical denominator; sample windows partial."
+    },
+    {
+      "job": 163377319286,
+      "rawsha": "a02d87c4e2ac127fc1b6d88d614185a4747f7374",
+      "cell": "xdp-game4-fec-down",
+      "backend": "xdp",
+      "direction": "down",
+      "source": "05d27960eb37a03f98b343cedc72b502fb272932",
+      "peer": "05d27960eb37a03f98b343cedc72b502fb272932",
+      "repair": {
+        "enabled": 0,
+        "native_receipt": true,
+        "frozen": {
+          "client": {
+            "native_rows": [
+              "WBD_GAME_NORMAL_SHARED_OUTER_STOP enabled=0 lanes=4 copied_appearance=0 optional_shadow=0"
+            ],
+            "positive_copy_indicators": [
+              {
+                "copied_appearance": 0
+              }
+            ]
+          },
+          "server": {
+            "native_rows": [],
+            "positive_copy_indicators": []
+          }
+        }
+      },
+      "observed": {
+        "up": {
+          "bytes": 39155142,
+          "packets": 165534,
+          "drops": 0,
+          "drop_pct": 0
+        },
+        "down": {
+          "bytes": 31052341,
+          "packets": 137074,
+          "drops": 33823,
+          "drop_pct": 19.79145333153888
+        }
+      },
+      "latest": {
+        "session": 1,
+        "mono_ms": 151374,
+        "age_ms": 0,
+        "peer_sample_id": 14,
+        "windows": [
+          {
+            "minutes": 5,
+            "coverage_ms": 149457,
+            "partial": true,
+            "up_loss_bp": 28,
+            "down_loss_bp": 1948,
+            "up_sent": 112170,
+            "down_sent": 113766,
+            "rtt_samples": 9,
+            "rtt_p50_ms": 400,
+            "rtt_p95_ms": 761
+          },
+          {
+            "minutes": 30,
+            "coverage_ms": 149457,
+            "partial": true,
+            "up_loss_bp": 28,
+            "down_loss_bp": 1948,
+            "up_sent": 112170,
+            "down_sent": 113766,
+            "rtt_samples": 9,
+            "rtt_p50_ms": 400,
+            "rtt_p95_ms": 761
+          },
+          {
+            "minutes": 60,
+            "coverage_ms": 149457,
+            "partial": true,
+            "up_loss_bp": 28,
+            "down_loss_bp": 1948,
+            "up_sent": 112170,
+            "down_sent": 113766,
+            "rtt_samples": 9,
+            "rtt_p50_ms": 400,
+            "rtt_p95_ms": 761
+          }
+        ]
+      },
+      "checks": {
+        "fresh_reports": 9,
+        "report_ids_missing_then_resumed": [
+          {
+            "session": 1,
+            "previous": 9,
+            "next": 11,
+            "elapsed_ms": 32733
+          },
+          {
+            "session": 1,
+            "previous": 11,
+            "next": 13,
+            "elapsed_ms": 28333
+          }
+        ],
+        "known_two_direction_windows": 8,
+        "any_rtt": true,
+        "quality_direction_correct": true,
+        "quality_loss_close": true,
+        "quality_rtt_near_400": true
+      },
+      "first_event_ms": 1917,
+      "first_both_ms": 15149,
+      "first_rtt_ms": 1917,
+      "echo": {
+        "planned": 7500,
+        "accepted": 7500,
+        "received": 7500,
+        "echoed": 7500,
+        "missing": 0,
+        "echo_missing": 0,
+        "generator_missing": 0,
+        "rtt": {
+          "p50_ms": 402.367,
+          "p95_ms": 405.447,
+          "p99_ms": 417.395,
+          "max_ms": 468.636
+        },
+        "receiver_max_gap_ms": 30.468213,
+        "longest_consecutive_missing": 0,
+        "rtt_deadline_miss": {
+          "50": 0,
+          "100": 0,
+          "150": 0
+        },
+        "deadline_misses": {
+          "450": 6,
+          "500": 0
+        },
+        "deadline_all_scheduled": {
+          "450": 6,
+          "500": 0
+        }
+      },
+      "cpu": {
+        "sample_window_s": 150,
+        "windows_host": {
+          "process_cpu_s": 7.4375,
+          "core_equivalent": 0.04958333333333333,
+          "peak_rss_kib": 133960
+        },
+        "linux_guest": {
+          "process_cpu_s": 16.29,
+          "core_equivalent": 0.10859999999999999,
+          "peak_rss_kib": 57520
+        }
+      },
+      "owned_stop": "PASS_BOTH_OWNED",
+      "probe_free": true,
+      "qualification": "actual independent-router qdisc both directions200ms, selected GE20 only; measured attempt counters exclude raw ACK. Direct qdisc includes cosmetic ACK; observed drop percentage comparator not identical denominator; sample windows partial."
+    },
+    {
+      "job": 163377319442,
+      "rawsha": "07e4d87e906faa59b3b592f488ad796b7d0f086f",
+      "cell": "divert-auto-down",
+      "backend": "divert",
+      "direction": "down",
+      "source": "05d27960eb37a03f98b343cedc72b502fb272932",
+      "peer": "05d27960eb37a03f98b343cedc72b502fb272932",
+      "repair": {
+        "enabled": 0,
+        "native_receipt": true,
+        "frozen": {
+          "client": {
+            "native_rows": [
+              "WBD_WINDOWS_NATIVE_OUTER_REPAIR source_wire_bytes=4330882 repair_accepted_wire_bytes=0 repair_uncertain_wire_bytes=0 control_wire_bytes=753773 repair_packets=0 r_to_f_ppm=0 r_to_total_ppm=0 joined=true"
+            ],
+            "positive_copy_indicators": [
+              {
+                "repair_accepted_wire_bytes": 0,
+                "repair_packets": 0
+              }
+            ]
+          },
+          "server": {
+            "native_rows": [
+              "2026/12/30 15:46:01 V4_PUBLIC_M2_OUTER role=server policy=outer-opportunistic-v3 loss_trigger=authenticated_mature_gap data_pto=false shadow_sampling_numerator=1 shadow_sampling_denominator=2 admission_pps=32768 repair_pps=8192 byte_credit_pct=9 byte_cap_pct=10 repair_enabled=0 first_wire_bytes=5911199 repair_accepted_wire_bytes=0 repair_uncertain_wire_bytes=0 real_first_copy=22009 authenticated_ack=0 original_frozen_retransmitted=0 driver_uncertain=0 quota_or_capacity_blocked=0 retired_total=0 repair_attempt_limit=1 shadow_limit=65536 retain_cap_us=1500000 candidate_first=0 candidate_retry=0 acked0=0 acked1=0 acked2=0 expired0=0 expired1=0 expired2=0 repair_accepted_retired=0 repair_uncertain_retired=0 repair_abandoned_retired=0 max_queue_age_us=0 late_positive_expired=0 timing_samples=0 srtt_us=600000 rttvar_us=50000 recent_rtt_us=600000 reorder_us=18750 pto_us=810000 cache_us=910000 shadow_outstanding=0 blocked_fresh_global=0 blocked_fresh_shadow=0 blocked_grant=0 blocked_burst=0 blocked_quota=0 blocked_capacity=0 blocked_stale=0 blocked_local_other=0 blocked_global_other=0 blocked_invariant=0"
+            ],
+            "positive_copy_indicators": [
+              {
+                "repair_accepted_wire_bytes": 0
+              }
+            ]
+          }
+        }
+      },
+      "observed": {
+        "up": {
+          "bytes": 4893668,
+          "packets": 23670,
+          "drops": 0,
+          "drop_pct": 0
+        },
+        "down": {
+          "bytes": 5248951,
+          "packets": 24497,
+          "drops": 6083,
+          "drop_pct": 19.892086330935253
+        }
+      },
+      "latest": {
+        "session": 1,
+        "mono_ms": 159535,
+        "age_ms": 0,
+        "peer_sample_id": 14,
+        "windows": [
+          {
+            "minutes": 5,
+            "coverage_ms": 159470,
+            "partial": true,
+            "up_loss_bp": 26,
+            "down_loss_bp": 1963,
+            "up_sent": 15498,
+            "down_sent": 21857,
+            "rtt_samples": 9,
+            "rtt_p50_ms": 401,
+            "rtt_p95_ms": 1057
+          },
+          {
+            "minutes": 30,
+            "coverage_ms": 159470,
+            "partial": true,
+            "up_loss_bp": 26,
+            "down_loss_bp": 1963,
+            "up_sent": 15498,
+            "down_sent": 21857,
+            "rtt_samples": 9,
+            "rtt_p50_ms": 401,
+            "rtt_p95_ms": 1057
+          },
+          {
+            "minutes": 60,
+            "coverage_ms": 159470,
+            "partial": true,
+            "up_loss_bp": 26,
+            "down_loss_bp": 1963,
+            "up_sent": 15498,
+            "down_sent": 21857,
+            "rtt_samples": 9,
+            "rtt_p50_ms": 401,
+            "rtt_p95_ms": 1057
+          }
+        ]
+      },
+      "checks": {
+        "fresh_reports": 12,
+        "report_ids_missing_then_resumed": [
+          {
+            "session": 1,
+            "previous": 6,
+            "next": 8,
+            "elapsed_ms": 31504
+          },
+          {
+            "session": 1,
+            "previous": 10,
+            "next": 12,
+            "elapsed_ms": 31503
+          }
+        ],
+        "known_two_direction_windows": 8,
+        "any_rtt": true,
+        "quality_direction_correct": true,
+        "quality_loss_close": true,
+        "quality_rtt_near_400": true
+      },
+      "first_event_ms": 65,
+      "first_both_ms": 17521,
+      "first_rtt_ms": 1971,
+      "echo": {
+        "planned": 7500,
+        "accepted": 7500,
+        "received": 7500,
+        "echoed": 6814,
+        "missing": 0,
+        "echo_missing": 686,
+        "generator_missing": 0,
+        "rtt": {
+          "p50_ms": 402.291,
+          "p95_ms": 415.588,
+          "p99_ms": 416.34,
+          "max_ms": 427.636
+        },
+        "receiver_max_gap_ms": 30.630548,
+        "longest_consecutive_missing": 0,
+        "rtt_deadline_miss": {
+          "50": 686,
+          "100": 686,
+          "150": 686
+        },
+        "deadline_misses": {
+          "450": 686,
+          "500": 686
+        },
+        "deadline_all_scheduled": {
+          "450": 686,
+          "500": 686
+        }
+      },
+      "cpu": {
+        "sample_window_s": 150,
+        "windows_host": {
+          "process_cpu_s": 4.578125,
+          "core_equivalent": 0.030520833333333334,
+          "peak_rss_kib": 54116
+        },
+        "linux_guest": {
+          "process_cpu_s": 7.329999999999999,
+          "core_equivalent": 0.04886666666666666,
+          "peak_rss_kib": 22720
+        }
+      },
+      "owned_stop": "PASS_BOTH_OWNED",
+      "probe_free": true,
+      "qualification": "actual independent-router qdisc both directions200ms, selected GE20 only; measured attempt counters exclude raw ACK. Direct qdisc includes cosmetic ACK; observed drop percentage comparator not identical denominator; sample windows partial."
+    }
+  ]
+}

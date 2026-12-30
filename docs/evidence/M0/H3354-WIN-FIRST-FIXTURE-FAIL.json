@@ -1,0 +1,120 @@
+{
+  "run": 52781325006,
+  "head": "51035e65fda04acc02ae21e909e8a388df2681fc",
+  "qualification": "Pre-business fixture-only failure; no real business or quality samples",
+  "fix": "09850037394ecd76d0a1ab32572b63d989a386c3",
+  "rows": [
+    {
+      "job": 163370697873,
+      "cell": "windows-fec-up (game4-fec, 6, 6, 1, ge20, B, off, divert, up, 150, divert-game4-fec-up)",
+      "conclusion": "failure",
+      "raw": "2026-12-30T15:31:15.4871358Z H3354_NATIVE_SOURCE_EQUIVALENCE product=e9cfca153265f374777934da74a98d79c6f79a2f peer=f90a873057b9af48b130c8e93d505af512867393 checked_native_paths=1\r\n2026-12-30T15:32:16.7459516Z H3328_WIN_ARM_BEGIN tag=B product=e9cfca153265f374777934da74a98d79c6f79a2f package_run=52779920751\r\n2026-12-30T15:32:17.0834223Z Traceback (most recent call last):\r\n2026-12-30T15:32:17.0834583Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 43, in <module>\r\n2026-12-30T15:32:17.0835564Z     patch(\"m0_outer_stress.py\",directional_stress)\r\n2026-12-30T15:32:17.0998903Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 30, in patch\r\n2026-12-30T15:32:17.0999814Z     s=fn(s,exact)\r\n2026-12-30T15:32:17.1000211Z       ^^^^^^^^^^^\r\n2026-12-30T15:32:17.1000870Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 39, in directional_stress\r\n2026-12-30T15:32:17.1003780Z     exact('                assert spec[\"limit\"] == 262144 and not spec.get(\"rate\") and all(\\\\n                    math.isclose(spec[\"loss-gemodel\"][k], val, abs_tol=1e-6)\\\\n                    for k, val in {\"p\": transition/100, \"r\": .25, \"1-h\": .9, \"1-k\": .001}.items()), spec',\r\n2026-12-30T15:32:17.2163424Z AssertionError: ('m0_outer_stress.py', '                assert spec[\"limit\"] == 262144 and not spec.get(\"rate\") and all(\\\\n                  ', 0)\r"
+    },
+    {
+      "job": 163370697958,
+      "cell": "windows-fec-up (normal, 0, 6, 1, ge20, B, on, xdp, up, 150, xdp-normal-up-repair-on)",
+      "conclusion": "failure",
+      "raw": "2026-12-30T15:31:10.2149268Z H3354_NATIVE_SOURCE_EQUIVALENCE product=e9cfca153265f374777934da74a98d79c6f79a2f peer=f90a873057b9af48b130c8e93d505af512867393 checked_native_paths=1\r\n2026-12-30T15:32:00.4515969Z H3328_WIN_ARM_BEGIN tag=B product=e9cfca153265f374777934da74a98d79c6f79a2f package_run=52779920751\r\n2026-12-30T15:32:00.7714303Z Traceback (most recent call last):\r\n2026-12-30T15:32:00.7715190Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 43, in <module>\r\n2026-12-30T15:32:00.7715725Z H3308 exact immediate default DOWN fixture overlay ready normal 6 1\r\n2026-12-30T15:32:00.7716083Z     patch(\"m0_outer_stress.py\",directional_stress)\r\n2026-12-30T15:32:00.7796895Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 30, in patch\r\n2026-12-30T15:32:00.7798690Z     s=fn(s,exact)\r\n2026-12-30T15:32:00.7798881Z       ^^^^^^^^^^^\r\n2026-12-30T15:32:00.7799301Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 39, in directional_stress\r\n2026-12-30T15:32:00.7802461Z AssertionError: ('m0_outer_stress.py', '                assert spec[\"limit\"] == 262144 and not spec.get(\"rate\") and all(\\\\n                  ', 0)\r"
+    },
+    {
+      "job": 163370697995,
+      "cell": "windows-fec-up (game2-fec, 6, 6, 1, ge20, B, off, xdp, up, 150, xdp-game2-fec-up)",
+      "conclusion": "failure",
+      "raw": "2026-12-30T15:31:18.9242054Z H3354_NATIVE_SOURCE_EQUIVALENCE product=e9cfca153265f374777934da74a98d79c6f79a2f peer=f90a873057b9af48b130c8e93d505af512867393 checked_native_paths=1\r\n2026-12-30T15:32:30.5613829Z H3328_WIN_ARM_BEGIN tag=B product=e9cfca153265f374777934da74a98d79c6f79a2f package_run=52779920751\r\n2026-12-30T15:32:30.9352015Z Traceback (most recent call last):\r\n2026-12-30T15:32:30.9352707Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 43, in <module>\r\n2026-12-30T15:32:30.9353644Z H3308 exact immediate default DOWN fixture overlay ready game2-fec 6 1\r\n2026-12-30T15:32:30.9354073Z     patch(\"m0_outer_stress.py\",directional_stress)\r\n2026-12-30T15:32:30.9451689Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 30, in patch\r\n2026-12-30T15:32:30.9452862Z     s=fn(s,exact)\r\n2026-12-30T15:32:30.9453300Z       ^^^^^^^^^^^\r\n2026-12-30T15:32:30.9453961Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 39, in directional_stress\r\n2026-12-30T15:32:30.9459645Z AssertionError: ('m0_outer_stress.py', '                assert spec[\"limit\"] == 262144 and not spec.get(\"rate\") and all(\\\\n                  ', 0)\r"
+    },
+    {
+      "job": 163370697925,
+      "cell": "windows-fec-up (fixed, 6, 6, 1, ge20, B, off, divert, up, 150, divert-fixed-up)",
+      "conclusion": "failure",
+      "raw": "2026-12-30T15:31:19.1568006Z H3354_NATIVE_SOURCE_EQUIVALENCE product=e9cfca153265f374777934da74a98d79c6f79a2f peer=f90a873057b9af48b130c8e93d505af512867393 checked_native_paths=1\r\n2026-12-30T15:32:27.3891731Z H3328_WIN_ARM_BEGIN tag=B product=e9cfca153265f374777934da74a98d79c6f79a2f package_run=52779920751\r\n2026-12-30T15:32:27.8171045Z Traceback (most recent call last):\r\n2026-12-30T15:32:27.8171844Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 43, in <module>\r\n2026-12-30T15:32:27.8172760Z     patch(\"m0_outer_stress.py\",directional_stress)\r\n2026-12-30T15:32:27.8254579Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 30, in patch\r\n2026-12-30T15:32:27.8255962Z     s=fn(s,exact)\r\n2026-12-30T15:32:27.8256347Z       ^^^^^^^^^^^\r\n2026-12-30T15:32:27.8257060Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 39, in directional_stress\r\n2026-12-30T15:32:27.8259348Z     exact('                assert spec[\"limit\"] == 262144 and not spec.get(\"rate\") and all(\\\\n                    math.isclose(spec[\"loss-gemodel\"][k], val, abs_tol=1e-6)\\\\n                    for k, val in {\"p\": transition/100, \"r\": .25, \"1-h\": .9, \"1-k\": .001}.items()), spec',\r\n2026-12-30T15:32:27.8263344Z AssertionError: ('m0_outer_stress.py', '                assert spec[\"limit\"] == 262144 and not spec.get(\"rate\") and all(\\\\n                  ', 0)\r"
+    },
+    {
+      "job": 163370697901,
+      "cell": "windows-fec-up (normal, 0, 6, 1, ge20, B, off, xdp, up, 150, xdp-normal-up)",
+      "conclusion": "failure",
+      "raw": "2026-12-30T15:31:17.0491105Z H3354_NATIVE_SOURCE_EQUIVALENCE product=e9cfca153265f374777934da74a98d79c6f79a2f peer=f90a873057b9af48b130c8e93d505af512867393 checked_native_paths=1\r\n2026-12-30T15:32:21.3185618Z H3328_WIN_ARM_BEGIN tag=B product=e9cfca153265f374777934da74a98d79c6f79a2f package_run=52779920751\r\n2026-12-30T15:32:21.7018567Z Traceback (most recent call last):\r\n2026-12-30T15:32:21.7019132Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 43, in <module>\r\n2026-12-30T15:32:21.7019610Z H3308 exact immediate default DOWN fixture overlay ready normal 6 1\r\n2026-12-30T15:32:21.7020097Z     patch(\"m0_outer_stress.py\",directional_stress)\r\n2026-12-30T15:32:21.7113106Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 30, in patch\r\n2026-12-30T15:32:21.7116198Z     s=fn(s,exact)\r\n2026-12-30T15:32:21.7116528Z       ^^^^^^^^^^^\r\n2026-12-30T15:32:21.7117087Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 39, in directional_stress\r\n2026-12-30T15:32:21.7123260Z AssertionError: ('m0_outer_stress.py', '                assert spec[\"limit\"] == 262144 and not spec.get(\"rate\") and all(\\\\n                  ', 0)\r"
+    },
+    {
+      "job": 163370698151,
+      "cell": "windows-fec-up (game2-fec, 6, 6, 1, ge20, B, on, divert, down, 150, divert-game2-fec-down-repair-on)",
+      "conclusion": "failure",
+      "raw": "2026-12-30T15:31:16.0958567Z H3354_NATIVE_SOURCE_EQUIVALENCE product=e9cfca153265f374777934da74a98d79c6f79a2f peer=f90a873057b9af48b130c8e93d505af512867393 checked_native_paths=1\r\n2026-12-30T15:32:14.6133500Z H3328_WIN_ARM_BEGIN tag=B product=e9cfca153265f374777934da74a98d79c6f79a2f package_run=52779920751\r\n2026-12-30T15:32:15.0115747Z Traceback (most recent call last):\r\n2026-12-30T15:32:15.0116253Z H3308 exact immediate default DOWN fixture overlay ready game2-fec 6 1\r\n2026-12-30T15:32:15.0116998Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 43, in <module>\r\n2026-12-30T15:32:15.0117465Z     patch(\"m0_outer_stress.py\",directional_stress)\r\n2026-12-30T15:32:15.0201625Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 30, in patch\r\n2026-12-30T15:32:15.0202378Z     s=fn(s,exact)\r\n2026-12-30T15:32:15.0202763Z       ^^^^^^^^^^^\r\n2026-12-30T15:32:15.0203276Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 39, in directional_stress\r\n2026-12-30T15:32:15.0208736Z AssertionError: ('m0_outer_stress.py', '                assert spec[\"limit\"] == 262144 and not spec.get(\"rate\") and all(\\\\n                  ', 0)\r"
+    },
+    {
+      "job": 163370697745,
+      "cell": "windows-fec-up (game4-fec, 6, 6, 1, ge20, B, off, xdp, down, 150, xdp-game4-fec-down)",
+      "conclusion": "failure",
+      "raw": "2026-12-30T15:31:21.9494679Z H3354_NATIVE_SOURCE_EQUIVALENCE product=e9cfca153265f374777934da74a98d79c6f79a2f peer=f90a873057b9af48b130c8e93d505af512867393 checked_native_paths=1\r\n2026-12-30T15:32:24.7682425Z H3328_WIN_ARM_BEGIN tag=B product=e9cfca153265f374777934da74a98d79c6f79a2f package_run=52779920751\r\n2026-12-30T15:32:25.1578815Z Traceback (most recent call last):\r\n2026-12-30T15:32:25.1579469Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 43, in <module>\r\n2026-12-30T15:32:25.1580353Z H3308 exact immediate default DOWN fixture overlay ready game4-fec 6 1\r\n2026-12-30T15:32:25.1581033Z     patch(\"m0_outer_stress.py\",directional_stress)\r\n2026-12-30T15:32:25.1722214Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 30, in patch\r\n2026-12-30T15:32:25.1723829Z     s=fn(s,exact)\r\n2026-12-30T15:32:25.1724084Z       ^^^^^^^^^^^\r\n2026-12-30T15:32:25.1724628Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 39, in directional_stress\r\n2026-12-30T15:32:25.1729706Z AssertionError: ('m0_outer_stress.py', '                assert spec[\"limit\"] == 262144 and not spec.get(\"rate\") and all(\\\\n                  ', 0)\r"
+    },
+    {
+      "job": 163370697514,
+      "cell": "windows-fec-up (auto, 6, 6, 1, ge20, B, off, divert, down, 150, divert-auto-down)",
+      "conclusion": "failure",
+      "raw": "2026-12-30T15:31:15.4138958Z H3354_NATIVE_SOURCE_EQUIVALENCE product=e9cfca153265f374777934da74a98d79c6f79a2f peer=f90a873057b9af48b130c8e93d505af512867393 checked_native_paths=1\r\n2026-12-30T15:32:18.6816092Z H3328_WIN_ARM_BEGIN tag=B product=e9cfca153265f374777934da74a98d79c6f79a2f package_run=52779920751\r\n2026-12-30T15:32:19.1090245Z Traceback (most recent call last):\r\n2026-12-30T15:32:19.1090824Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 43, in <module>\r\n2026-12-30T15:32:19.1091491Z     patch(\"m0_outer_stress.py\",directional_stress)\r\n2026-12-30T15:32:19.1194678Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 30, in patch\r\n2026-12-30T15:32:19.1195364Z     s=fn(s,exact)\r\n2026-12-30T15:32:19.1195652Z       ^^^^^^^^^^^\r\n2026-12-30T15:32:19.1196264Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 39, in directional_stress\r\n2026-12-30T15:32:19.1199003Z     exact('                assert spec[\"limit\"] == 262144 and not spec.get(\"rate\") and all(\\\\n                    math.isclose(spec[\"loss-gemodel\"][k], val, abs_tol=1e-6)\\\\n                    for k, val in {\"p\": transition/100, \"r\": .25, \"1-h\": .9, \"1-k\": .001}.items()), spec',\r\n2026-12-30T15:32:19.1202350Z AssertionError: ('m0_outer_stress.py', '                assert spec[\"limit\"] == 262144 and not spec.get(\"rate\") and all(\\\\n                  ', 0)\r"
+    },
+    {
+      "job": 163370697781,
+      "cell": "windows-fec-up (fixed, 6, 6, 1, ge20, B, off, xdp, down, 150, xdp-fixed-down)",
+      "conclusion": "failure",
+      "raw": "2026-12-30T15:31:11.3578453Z H3354_NATIVE_SOURCE_EQUIVALENCE product=e9cfca153265f374777934da74a98d79c6f79a2f peer=f90a873057b9af48b130c8e93d505af512867393 checked_native_paths=1\r\n2026-12-30T15:32:08.4571858Z H3328_WIN_ARM_BEGIN tag=B product=e9cfca153265f374777934da74a98d79c6f79a2f package_run=52779920751\r\n2026-12-30T15:32:08.7473701Z Traceback (most recent call last):\r\n2026-12-30T15:32:08.7474232Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 43, in <module>\r\n2026-12-30T15:32:08.7474685Z H3308 exact immediate default DOWN fixture overlay ready fixed 6 1\r\n2026-12-30T15:32:08.7474992Z     patch(\"m0_outer_stress.py\",directional_stress)\r\n2026-12-30T15:32:08.7574936Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 30, in patch\r\n2026-12-30T15:32:08.7575922Z     s=fn(s,exact)\r\n2026-12-30T15:32:08.7576089Z       ^^^^^^^^^^^\r\n2026-12-30T15:32:08.7576447Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 39, in directional_stress\r\n2026-12-30T15:32:08.7580324Z AssertionError: ('m0_outer_stress.py', '                assert spec[\"limit\"] == 262144 and not spec.get(\"rate\") and all(\\\\n                  ', 0)\r"
+    },
+    {
+      "job": 163370698143,
+      "cell": "windows-fec-up (game2-fec, 6, 6, 1, ge20, B, off, divert, down, 150, divert-game2-fec-down)",
+      "conclusion": "failure",
+      "raw": "2026-12-30T15:31:17.4297447Z H3354_NATIVE_SOURCE_EQUIVALENCE product=e9cfca153265f374777934da74a98d79c6f79a2f peer=f90a873057b9af48b130c8e93d505af512867393 checked_native_paths=1\r\n2026-12-30T15:32:17.3895959Z H3328_WIN_ARM_BEGIN tag=B product=e9cfca153265f374777934da74a98d79c6f79a2f package_run=52779920751\r\n2026-12-30T15:32:17.7846217Z Traceback (most recent call last):\r\n2026-12-30T15:32:17.7846988Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 43, in <module>\r\n2026-12-30T15:32:17.7847576Z H3308 exact immediate default DOWN fixture overlay ready game2-fec 6 1\r\n2026-12-30T15:32:17.7848137Z     patch(\"m0_outer_stress.py\",directional_stress)\r\n2026-12-30T15:32:17.7947631Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 30, in patch\r\n2026-12-30T15:32:17.7948948Z     s=fn(s,exact)\r\n2026-12-30T15:32:17.7949355Z       ^^^^^^^^^^^\r\n2026-12-30T15:32:17.7950117Z   File \"D:\\a\\wbd-next\\wbd-next\\tools\\h3354_win_outer_quality_fixture_overlay.py\", line 39, in directional_stress\r\n2026-12-30T15:32:17.7956458Z AssertionError: ('m0_outer_stress.py', '                assert spec[\"limit\"] == 262144 and not spec.get(\"rate\") and all(\\\\n                  ', 0)\r"
+    }
+  ],
+  "artifacts": [
+    {
+      "name": "h3354-win-outer-quality-xdp-fixed-down-actual",
+      "id": 18253877737,
+      "digest": "sha256:2f95dc2aaebb76db18c7f0be2191ec21fe445ad3bae1b4da7eaab5ab6ec2a823"
+    },
+    {
+      "name": "h3354-win-outer-quality-divert-game2-fec-down-actual",
+      "id": 18253806286,
+      "digest": "sha256:fff98ec8173e9a5412dcb9c61025484e6202036117e62119ce8da218e3fbb419"
+    },
+    {
+      "name": "h3354-win-outer-quality-divert-fixed-up-actual",
+      "id": 18253573513,
+      "digest": "sha256:105f78b31c18a513b7faa152abcaf7a64614db82a075c9090c2c97926df10936"
+    },
+    {
+      "name": "h3354-win-outer-quality-xdp-game4-fec-down-actual",
+      "id": 18253548573,
+      "digest": "sha256:9b239aab1b9bf2347a0852579a0610135b4b9c867936fa0c5da7f651681403f8"
+    },
+    {
+      "name": "h3354-win-outer-quality-xdp-normal-up-repair-on-actual",
+      "id": 18253144642,
+      "digest": "sha256:0eab2ff6c23fa5363b08d807046ea39baf231c32ade08a2bf509d6d049c0290b"
+    },
+    {
+      "name": "h3354-win-outer-quality-divert-game4-fec-up-actual",
+      "id": 18252888912,
+      "digest": "sha256:998865abb59adef62ed06d296e2a57a185722825d373d0845bd11570350bfea2"
+    },
+    {
+      "name": "h3354-win-outer-quality-divert-game2-fec-down-repair-on-actual",
+      "id": 18252749008,
+      "digest": "sha256:23f19b501d31d6a897aa5de4eae6264e6093b9927decdd75a8286bd9e72bfc94"
+    },
+    {
+      "name": "h3354-win-outer-quality-xdp-normal-up-actual",
+      "id": 18252449776,
+      "digest": "sha256:213b9349881a845a4ee7ca5dc053810fed682bf058cea472f8ef3273d4b42ce3"
+    },
+    {
+      "name": "h3354-win-outer-quality-xdp-game2-fec-up-actual",
+      "id": 18252269825,
+      "digest": "sha256:c1a921e66e2b68598046c9ee635fabc7d0855400e51ed829d458a9231a1937e3"
+    },
+    {
+      "name": "h3354-win-outer-quality-divert-auto-down-actual",
+      "id": 18252269794,
+      "digest": "sha256:c3fa9c8f2a1790c06cc7b9626fb48577af503aff9f3d2ffa56924a58188265a9"
+    }
+  ]
+}
