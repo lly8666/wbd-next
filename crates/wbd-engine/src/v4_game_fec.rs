@@ -131,7 +131,49 @@ impl GameRepairAdapt{
     }
 
 }
+// H3342: bounded OPTIONAL physical repetitions of existing valid RS rows.
+// Fresh Game logical IDs get the unchanged per-lane copy scheduling.
+// Original owner/flight accounting never sees these additional sends.
+use crate::v4_short_fec_tail::{ShortPolicy,ShortTail,ShortCopy};
+#[derive(Default)]
+struct ShortRepair{
+    enabled:bool,grade:u8,policy:ShortPolicy,queue:ShortTail<()>,
+    // Positive M4 lane mask; retain through the original Game4 future
+    // 140ms copies, independent of the base FEC math/flight deadline.
+    live:std::collections::BTreeMap<u64,(u8,u64)>,
+    planned:u64,cached:u64,offered:u64,copied:u64,physical:[u64;4],groups:[u64;4],
+}
+impl ShortRepair{
+    fn start_group(&mut self,k:u8,r:u8){
+        let extra=self.policy.target(self.grade,k,r)-r;
+        if extra==0{return}
+        self.planned+=u64::from(extra);self.groups[usize::from(k.min(4)-1)]+=1;
+    }
+    fn cache(&mut self,wire:&[u8],job:&ParityJob,row:u8){
+        self.cached+=self.queue.cache(self.policy,self.grade,wire,job,row,());
+    }
+    fn reap(&mut self,now:MonoNs){
+        self.queue.reap(now);
+        self.live.retain(|_,(_,expiry)|*expiry>=now.0);
+    }
+    fn deadline(&self)->Option<u64>{self.queue.deadline()}
+    fn take(&mut self,now:MonoNs)->Option<ShortCopy<()>>{self.queue.take(now)}
+    fn offer(&mut self,id:LogicalPacketId,now:MonoNs){
+        self.live.insert(id.0,(0,now.0.saturating_add(250_000_000)));
+        self.offered+=1;
+    }
+    fn copied(&mut self,id:LogicalPacketId,lane:usize,lanes:usize){
+        if lane>=lanes{return}
+        let Some((mask,_))=self.live.get_mut(&id.0)else{return};
+        let bit=1u8<<lane;
+        if *mask&bit!=0{return}
+        if *mask==0{self.copied+=1;}
+        *mask|=bit;self.physical[lane]+=1;
+        if *mask==(1u8<<lanes)-1{self.live.remove(&id.0);}
+    }
+}
 pub(crate) struct GameFecTx{
+    short:ShortRepair,
     owner:Fec2Owner,
     rs:Rs16,profile:CodecProfile,math_scratch:[Vec<u8>;2],
     repair_scratch:[Vec<u8>;MAX_BATCH_ROWS],
@@ -189,7 +231,10 @@ impl GameFecTx{
             scope.generation^0x4700_0000,128,2048,128,512*1024).ok()?;
         owner.set_interleave_depth(depth);
         eprintln!("WBD_GAME_FEC_PIPELINE_START depth={} lanes={} pressure=graded",depth,lanes);
-        Some(Self{owner,rs:Rs16::new(),profile:codec_profile,
+        let enabled=cfg!(target_os="linux")&&matches!(profile,4..=6)&&depth==2&&
+            std::env::var_os("WBD_H3342_GAME_SHORT_REPAIR").as_deref().map_or(true,|v|v==std::ffi::OsStr::new("1"));
+        eprintln!("H3342_GAME_SHORT_REPAIR_START enabled={} lanes={} profile={}",u8::from(enabled),lanes,profile);
+        Some(Self{short:ShortRepair{enabled,grade:profile,policy:if lanes==4{ShortPolicy::Game4}else{ShortPolicy::Game2},..ShortRepair::default()},owner,rs:Rs16::new(),profile:codec_profile,
             math_scratch:std::array::from_fn(|_|Vec::new()),
             repair_scratch:std::array::from_fn(|_|Vec::new()),
             source_arena,flights:std::array::from_fn(|_|None),depth,cursor:0,peak_flights:0,budget,lanes,
@@ -392,7 +437,7 @@ impl GameFecTx{
                 due=Some(due.map_or(t.0,|v|v.min(t.0)));
             }
         }
-        due
+        due.into_iter().chain(self.short.deadline()).min()
     }
 
     /// The callback submits a logical Game symbol to the existing GameTx.
@@ -442,10 +487,17 @@ impl GameFecTx{
     }
     /// At most one 4-row SIMD quantum per call; never wait for a second group,
     /// never allocate a separate timer or stall a fresh source.
+    #[cfg(test)]
     pub(crate) fn poll<F>(&mut self,now:MonoNs,
-        _game_tx_empty:bool,mut submit:F)->Result<usize,GameError>
+        extra_room:bool,mut submit:F)->Result<usize,GameError>
     where F:FnMut(&[u8])->Result<LogicalPacketId,GameError>{
+        self.poll_with_extra(now,extra_room,|symbol,_extra|submit(symbol))
+    }
+    pub(crate) fn poll_with_extra<F>(&mut self,now:MonoNs,
+        extra_room:bool,mut submit:F)->Result<usize,GameError>
+    where F:FnMut(&[u8],bool)->Result<LogicalPacketId,GameError>{
         self.owner.on_due(now).map_err(|_|GameError::Invalid)?;
+        if self.short.enabled{self.short.reap(now);}
         // Each flight has its own actual logical-row copy receipts. An
         // uncredited row in one block cannot stall the other ready block.
         self.settle_when_quiet(false);
@@ -464,13 +516,26 @@ impl GameFecTx{
                     Ok(p)=>p,
                     Err(_)=>{self.counters.failed+=1;self.owner.finish_parity(job,0,false);return Err(GameError::Invalid)}
                 };
+                if self.short.enabled{self.short.start_group(job.k,job.r);}
                 self.flights[idx]=Some(Flight{job,prepared,copied:0,rows:Vec::with_capacity(20)});
                 self.peak_flights=self.peak_flights.max(self.flights[..self.depth].iter().filter(|f|f.is_some()).count());
             }
         }
         let Some(idx)=(0..self.depth).map(|n|(self.cursor+n)%self.depth).find(|&idx|
             self.flights[idx].as_ref().is_some_and(|f|f.rows.is_empty()&&f.prepared.remaining_rows()>0))
-            else{return Ok(0)};
+            else{
+                // Only spare turns, never a primary repair quantum or a
+                // fresh source seat. On pressure, discard due optional
+                // work rather than forcing an overdue timer busy loop.
+                let Some(c)=self.short.take(now)else{return Ok(0)};
+                if !extra_room||self.short.live.len()>=256{
+                    self.short.queue.discard_due(now);return Ok(0)
+                }
+                return match submit(c.wire(),true){
+                    Ok(id)=>{self.short.offer(id,now);Ok(1)},
+                    Err(_)=>Ok(0),
+                }
+            };
         self.cursor=(idx+1)%self.depth;
         let flight=self.flights[idx].as_mut().unwrap();
         let Some((count,used))=flight.prepared.next_quantum_reuse(
@@ -483,10 +548,12 @@ impl GameFecTx{
             BackendUsed::NativeIsaL=>self.counters.tx_native_quanta+=1,
             BackendUsed::Scalar=>self.counters.tx_scalar_quanta+=1,
         }
-        for row in self.repair_scratch.iter().take(count){
+        let first=usize::from(flight.job.r)-flight.prepared.remaining_rows()-count;
+        for (i,row) in self.repair_scratch.iter().take(count).enumerate(){
             let mut typed=[0u8;2048];
             typed[0]=3;typed[1..1+row.len()].copy_from_slice(row);
-            match submit(&typed[..row.len()+1]){
+            if self.short.enabled{self.short.cache(&typed[..row.len()+1],&flight.job,(first+i) as u8);}
+            match submit(&typed[..row.len()+1],false){
                 Ok(id)=>{
                     flight.rows.push((id,false));
                     self.counters.parity_offered+=1
@@ -495,6 +562,10 @@ impl GameFecTx{
             }
         }
         Ok(count)
+    }
+    pub(crate) fn h3342_m4_copy(&mut self,id:LogicalPacketId,lane:usize){
+        if self.short.enabled{self.short.copied(id,lane,self.lanes);}
+        self.copied(id);
     }
     pub(crate) fn copied(&mut self,id:LogicalPacketId){
         for flight in self.flights[..self.depth].iter_mut().filter_map(Option::as_mut){
@@ -544,11 +615,73 @@ impl GameFecTx{
             self.math_scratch[idx].fill(0);self.math_scratch[idx].clear();
         }
         for row in &mut self.repair_scratch{row.fill(0);row.clear();}
+        let s=&self.short;
+        eprintln!("H3342_GAME_SHORT_REPAIR_STOP lanes={} planned={} cached={} offered={} copied={} expired={} physical_planned={} physical_copied={} lane0={} lane1={} lane2={} lane3={} groups1={} groups2={} groups3={} groups4plus={}",
+            self.lanes,s.planned,s.cached,s.offered,s.copied,s.planned.saturating_sub(s.copied),s.planned*self.lanes as u64,
+            s.physical.iter().sum::<u64>(),s.physical[0],s.physical[1],s.physical[2],s.physical[3],
+            s.groups[0],s.groups[1],s.groups[2],s.groups[3]);
+        self.short.queue.clear();self.short.live.clear();
         self.owner.stop();self.source_arena.stop();
         self.source_arena.drain_returns();
         eprintln!("WBD_GAME_FEC_PIPELINE_STOP depth={} lanes={} peak_flights={} source_offered={} repair_copied={} pressure_turns={} pressure_reserved_sources={}",
             self.depth,self.lanes,self.peak_flights,self.counters.source_offered,self.counters.parity_kernel_copied,
             self.counters.pressure_turns,self.counters.pressure_reserved_sources);
+    }
+}
+
+#[test]
+fn h3342_short_targets_and_m4(){
+    assert_eq!([ShortPolicy::Game2.target(6,1,2),ShortPolicy::Game2.target(6,2,3),ShortPolicy::Game2.target(6,3,4),ShortPolicy::Game2.target(6,4,5),ShortPolicy::Game2.target(6,16,20)],[4,8,12,12,20]);
+    let mut s=ShortRepair{grade:6,..ShortRepair::default()};
+    s.start_group(1,2);
+    let id=LogicalPacketId(10);s.offer(id,MonoNs(20_000_000));
+    s.copied(id,0,4);s.copied(id,0,4);s.copied(id,1,4);
+    assert_eq!(s.copied,1);assert_eq!(s.physical,[1,1,0,0]);
+    s.reap(MonoNs(200_000_000));
+    s.copied(id,2,4);s.copied(id,3,4);
+    assert_eq!(s.physical,[1,1,1,1]);assert!(s.live.is_empty());
+}
+
+#[test]
+fn h3347_game_grade_singleton_fresh_physical_receipts(){
+    let scope=VerifiedReceiveEpoch{generation:9,epoch:[9;16],negotiated_features:7,direction_s2c:true};
+    for grade in 4..=6{
+        for lanes in [2,4]{
+            let mut tx=GameFecTx::new(grade,scope,1353,lanes,2).unwrap();
+            tx.short.enabled=true;
+            tx.offer(&[7;100],MonoNs(0),|_|Ok(LogicalPacketId(1))).unwrap();
+            let due=tx.next_due_ns(MonoNs(0)).unwrap();
+            let mut seq=1;
+            let mut base=Vec::new();
+            tx.poll_with_extra(MonoNs(due),true,|wire,extra|{
+                assert!(!extra);
+                seq+=1;
+                base.push((LogicalPacketId(seq),wire.to_vec()));Ok(LogicalPacketId(seq))
+            }).unwrap();
+            let r=if grade==6{2}else{1};
+            assert_eq!(base.len(),r);
+            for (id,_) in &base{for lane in 0..lanes{tx.h3342_m4_copy(*id,lane);}}
+            tx.settle_when_quiet(false);
+            let mut extras=0;
+            let at=MonoNs(due+32_000_000);
+            loop{
+                let mut id=None;
+                let n=tx.poll_with_extra(at,true,|wire,extra|{
+                    assert!(extra);
+                    assert!(base.iter().any(|(_,b)|b.as_slice()==wire));
+                    seq+=1;id=Some(LogicalPacketId(seq));Ok(LogicalPacketId(seq))
+                }).unwrap();
+                if n==0{break}
+                extras+=1;
+                for lane in 0..lanes{tx.h3342_m4_copy(id.unwrap(),lane);}
+            }
+            let target=if lanes==2{4}else{3};
+            assert_eq!(extras,target-r);
+            assert_eq!(tx.counters.parity_generated,r as u64);
+            assert_eq!(tx.counters.parity_kernel_copied,r as u64);
+            assert_eq!(tx.short.copied,extras as u64);
+            assert_eq!(tx.short.physical.iter().sum::<u64>(),(extras*lanes) as u64);
+        }
     }
 }
 

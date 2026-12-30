@@ -1,0 +1,846 @@
+{
+  "run": 52738135870,
+  "source": "1265f70dcb7313dd82687d30c605d8b3af299e97",
+  "build": 52737248962,
+  "artifact": 18235172740,
+  "raw_blob": "5ecf46fe7b3c363cddc66c7cd1ecbc810ead81de",
+  "strict": 4,
+  "actual": 4,
+  "all_six_feature_gates_absent": true,
+  "arms": [
+    {
+      "id": 163224299856,
+      "mode": "fixed",
+      "grade": 3,
+      "strict": true,
+      "actual": true,
+      "default_absent": true,
+      "default_selected": true,
+      "expected_short": 0,
+      "candidate": {
+        "client": {
+          "start": [
+            {
+              "enabled": 0,
+              "profile": 3
+            }
+          ],
+          "stop": [
+            {
+              "planned": 0,
+              "cached": 0,
+              "copied": 0,
+              "expired": 0,
+              "not_sent": 0,
+              "uncertain": 0,
+              "pending": 0,
+              "groups1": 0,
+              "groups2": 0,
+              "groups3": 0,
+              "groups4plus": 0
+            }
+          ]
+        },
+        "server": {
+          "start": [
+            {
+              "enabled": 0,
+              "profile": 3
+            }
+          ],
+          "stop": [
+            {
+              "planned": 0,
+              "cached": 0,
+              "copied": 0,
+              "expired": 0,
+              "not_sent": 0,
+              "uncertain": 0,
+              "pending": 0,
+              "groups1": 0,
+              "groups2": 0,
+              "groups3": 0,
+              "groups4plus": 0
+            }
+          ]
+        }
+      },
+      "candidate_exact": true,
+      "shape": {
+        "client": {
+          "grade": 3,
+          "expected_extra_rows_for_closed_groups": 0,
+          "actual_extra_rows_planned": 0,
+          "threshold": 12,
+          "multiplier": 5,
+          "cap": 7,
+          "note": "Derived from closed k_hist; canceled/open/groups not offered may differ",
+          "actual_not_over_theoretical": true
+        },
+        "server": {
+          "grade": 3,
+          "expected_extra_rows_for_closed_groups": 0,
+          "actual_extra_rows_planned": 0,
+          "threshold": 12,
+          "multiplier": 5,
+          "cap": 7,
+          "note": "Derived from closed k_hist; canceled/open/groups not offered may differ",
+          "actual_not_over_theoretical": true
+        }
+      },
+      "rr": null,
+      "wide": null,
+      "rr_exact": null,
+      "wide_exact": null,
+      "base": {
+        "client": {
+          "grade": 3,
+          "configured": 6529,
+          "planned": 6529,
+          "sync_generated": 6529,
+          "math_generated_lower": 6529,
+          "math_generated_upper": 6529,
+          "first_m4": 6529,
+          "configured_first_m4_pct": 100
+        },
+        "server": {
+          "grade": 3,
+          "configured": 5710,
+          "planned": 5710,
+          "sync_generated": 5697,
+          "math_generated_lower": 5697,
+          "math_generated_upper": 5697,
+          "first_m4": 5697,
+          "configured_first_m4_pct": 99.7723292469352
+        }
+      },
+      "physical": null,
+      "physical_exact": null,
+      "outerOff": true,
+      "link": true,
+      "offer": true,
+      "received": 5255,
+      "echo": 4689,
+      "sent": 6000,
+      "p99": 413.422,
+      "miss450": 1311,
+      "cpu": 0.8999999999999999,
+      "tx": 6317167,
+      "cpu_per_outer_tx_gib": 152.97484483155185,
+      "hostPeak": 4
+    },
+    {
+      "id": 163224300271,
+      "mode": "game4-fec",
+      "grade": 4,
+      "strict": true,
+      "actual": true,
+      "default_absent": true,
+      "default_selected": true,
+      "expected_short": 1,
+      "candidate": {
+        "client": {
+          "start": [
+            {
+              "enabled": 1,
+              "lanes": 4,
+              "profile": 4
+            }
+          ],
+          "stop": [
+            {
+              "lanes": 4,
+              "planned": 13046,
+              "cached": 13046,
+              "offered": 13046,
+              "copied": 13046,
+              "expired": 0,
+              "physical_planned": 52184,
+              "physical_copied": 52181,
+              "lane0": 13045,
+              "lane1": 13044,
+              "lane2": 13046,
+              "lane3": 13046,
+              "groups1": 6523,
+              "groups2": 0,
+              "groups3": 0,
+              "groups4plus": 0
+            }
+          ]
+        },
+        "server": {
+          "start": [
+            {
+              "enabled": 1,
+              "lanes": 4,
+              "profile": 4
+            }
+          ],
+          "stop": [
+            {
+              "lanes": 4,
+              "planned": 13046,
+              "cached": 13046,
+              "offered": 13043,
+              "copied": 13043,
+              "expired": 3,
+              "physical_planned": 52184,
+              "physical_copied": 52172,
+              "lane0": 13043,
+              "lane1": 13043,
+              "lane2": 13043,
+              "lane3": 13043,
+              "groups1": 6523,
+              "groups2": 0,
+              "groups3": 0,
+              "groups4plus": 0
+            }
+          ]
+        }
+      },
+      "candidate_exact": true,
+      "shape": {
+        "client": {
+          "grade": 4,
+          "expected_extra_rows_for_closed_groups": 13046,
+          "actual_extra_rows_planned": 13046,
+          "threshold": 4,
+          "multiplier": 3,
+          "cap": 4,
+          "note": "Derived from closed k_hist; canceled/open/groups not offered may differ",
+          "actual_not_over_theoretical": true
+        },
+        "server": {
+          "grade": 4,
+          "expected_extra_rows_for_closed_groups": 13046,
+          "actual_extra_rows_planned": 13046,
+          "threshold": 4,
+          "multiplier": 3,
+          "cap": 4,
+          "note": "Derived from closed k_hist; canceled/open/groups not offered may differ",
+          "actual_not_over_theoretical": true
+        }
+      },
+      "rr": {
+        "client": {
+          "start": [],
+          "stop": []
+        },
+        "server": {
+          "start": [
+            {
+              "server": "true",
+              "generation": 5,
+              "lanes": 4,
+              "rr": "true",
+              "low": "false"
+            }
+          ],
+          "stop": [
+            {
+              "server": "true",
+              "generation": 5,
+              "lanes": 4,
+              "rr": "true",
+              "low": "false",
+              "services": 111202,
+              "low_services": 0
+            }
+          ]
+        }
+      },
+      "wide": {
+        "client": {
+          "start": [
+            {
+              "jobs": 8192,
+              "bytes": 16777216,
+              "pressure": 0
+            }
+          ],
+          "stop": [
+            {
+              "jobs": 8192,
+              "pressure": 0,
+              "peak": 30,
+              "limited_turns": 0,
+              "withheld_sources": 0,
+              "capacity_evicted": "[0,",
+              "deadline_expired": "[0,"
+            }
+          ]
+        },
+        "server": {
+          "start": [
+            {
+              "jobs": 8192,
+              "bytes": 16777216,
+              "pressure": 0
+            }
+          ],
+          "stop": [
+            {
+              "jobs": 8192,
+              "pressure": 0,
+              "peak": 33,
+              "limited_turns": 0,
+              "withheld_sources": 0,
+              "capacity_evicted": "[0,",
+              "deadline_expired": "[0,"
+            }
+          ]
+        }
+      },
+      "rr_exact": true,
+      "wide_exact": true,
+      "base": {
+        "client": {
+          "configured": 6523,
+          "planned": 6523,
+          "generated": 6523,
+          "first_m4": 6523,
+          "configured_math_pct": 100,
+          "configured_first_m4_pct": 100
+        },
+        "server": {
+          "configured": 6523,
+          "planned": 6523,
+          "generated": 6523,
+          "first_m4": 6523,
+          "configured_math_pct": 100,
+          "configured_first_m4_pct": 100
+        }
+      },
+      "physical": {
+        "client": {
+          "rows": [
+            {
+              "lane": 0,
+              "source_actual": 6522,
+              "source_plan": 6523,
+              "base_repair_actual": 6523,
+              "base_repair_configured": 6523,
+              "base_repair_planned": 6523,
+              "extra_repair_actual": 13045,
+              "total_repair_actual": 19568
+            },
+            {
+              "lane": 1,
+              "source_actual": 6523,
+              "source_plan": 6523,
+              "base_repair_actual": 6523,
+              "base_repair_configured": 6523,
+              "base_repair_planned": 6523,
+              "extra_repair_actual": 13044,
+              "total_repair_actual": 19567
+            },
+            {
+              "lane": 2,
+              "source_actual": 6523,
+              "source_plan": 6523,
+              "base_repair_actual": 6523,
+              "base_repair_configured": 6523,
+              "base_repair_planned": 6523,
+              "extra_repair_actual": 13046,
+              "total_repair_actual": 19569
+            },
+            {
+              "lane": 3,
+              "source_actual": 6522,
+              "source_plan": 6523,
+              "base_repair_actual": 6523,
+              "base_repair_configured": 6523,
+              "base_repair_planned": 6523,
+              "extra_repair_actual": 13046,
+              "total_repair_actual": 19569
+            }
+          ],
+          "marks": [
+            {
+              "source_lane0": 6522,
+              "source_lane1": 6523,
+              "source_lane2": 6523,
+              "source_lane3": 6522,
+              "repair_lane0": 19568,
+              "repair_lane1": 19567,
+              "repair_lane2": 19569,
+              "repair_lane3": 19569
+            }
+          ],
+          "exact": true
+        },
+        "server": {
+          "rows": [
+            {
+              "lane": 0,
+              "source_actual": 6523,
+              "source_plan": 6523,
+              "base_repair_actual": 6523,
+              "base_repair_configured": 6523,
+              "base_repair_planned": 6523,
+              "extra_repair_actual": 13043,
+              "total_repair_actual": 19566
+            },
+            {
+              "lane": 1,
+              "source_actual": 6523,
+              "source_plan": 6523,
+              "base_repair_actual": 6523,
+              "base_repair_configured": 6523,
+              "base_repair_planned": 6523,
+              "extra_repair_actual": 13043,
+              "total_repair_actual": 19566
+            },
+            {
+              "lane": 2,
+              "source_actual": 6523,
+              "source_plan": 6523,
+              "base_repair_actual": 6521,
+              "base_repair_configured": 6523,
+              "base_repair_planned": 6523,
+              "extra_repair_actual": 13043,
+              "total_repair_actual": 19564
+            },
+            {
+              "lane": 3,
+              "source_actual": 6523,
+              "source_plan": 6523,
+              "base_repair_actual": 6523,
+              "base_repair_configured": 6523,
+              "base_repair_planned": 6523,
+              "extra_repair_actual": 13043,
+              "total_repair_actual": 19566
+            }
+          ],
+          "marks": [
+            {
+              "source_lane0": 6523,
+              "source_lane1": 6523,
+              "source_lane2": 6523,
+              "source_lane3": 6523,
+              "repair_lane0": 19566,
+              "repair_lane1": 19566,
+              "repair_lane2": 19564,
+              "repair_lane3": 19566
+            }
+          ],
+          "exact": true
+        }
+      },
+      "physical_exact": true,
+      "outerOff": true,
+      "link": true,
+      "offer": true,
+      "received": 6000,
+      "echo": 6000,
+      "sent": 6000,
+      "p99": 420.444,
+      "miss450": 1,
+      "cpu": 9.23,
+      "tx": 57972952,
+      "cpu_per_outer_tx_gib": 170.95277527906464,
+      "hostPeak": 6
+    },
+    {
+      "id": 163224300412,
+      "mode": "game2-fec",
+      "grade": 5,
+      "strict": true,
+      "actual": true,
+      "default_absent": true,
+      "default_selected": true,
+      "expected_short": 1,
+      "candidate": {
+        "client": {
+          "start": [
+            {
+              "enabled": 1,
+              "lanes": 2,
+              "profile": 5
+            }
+          ],
+          "stop": [
+            {
+              "lanes": 2,
+              "planned": 19569,
+              "cached": 19569,
+              "offered": 19569,
+              "copied": 19566,
+              "expired": 3,
+              "physical_planned": 39138,
+              "physical_copied": 39132,
+              "lane0": 19566,
+              "lane1": 19566,
+              "lane2": 0,
+              "lane3": 0,
+              "groups1": 6523,
+              "groups2": 0,
+              "groups3": 0,
+              "groups4plus": 0
+            }
+          ]
+        },
+        "server": {
+          "start": [
+            {
+              "enabled": 1,
+              "lanes": 2,
+              "profile": 5
+            }
+          ],
+          "stop": [
+            {
+              "lanes": 2,
+              "planned": 19554,
+              "cached": 19554,
+              "offered": 19554,
+              "copied": 19554,
+              "expired": 0,
+              "physical_planned": 39108,
+              "physical_copied": 39108,
+              "lane0": 19554,
+              "lane1": 19554,
+              "lane2": 0,
+              "lane3": 0,
+              "groups1": 6518,
+              "groups2": 0,
+              "groups3": 0,
+              "groups4plus": 0
+            }
+          ]
+        }
+      },
+      "candidate_exact": true,
+      "shape": {
+        "client": {
+          "grade": 5,
+          "expected_extra_rows_for_closed_groups": 19569,
+          "actual_extra_rows_planned": 19569,
+          "threshold": 8,
+          "multiplier": 4,
+          "cap": 9,
+          "note": "Derived from closed k_hist; canceled/open/groups not offered may differ",
+          "actual_not_over_theoretical": true
+        },
+        "server": {
+          "grade": 5,
+          "expected_extra_rows_for_closed_groups": 19554,
+          "actual_extra_rows_planned": 19554,
+          "threshold": 8,
+          "multiplier": 4,
+          "cap": 9,
+          "note": "Derived from closed k_hist; canceled/open/groups not offered may differ",
+          "actual_not_over_theoretical": true
+        }
+      },
+      "rr": {
+        "client": {
+          "start": [],
+          "stop": []
+        },
+        "server": {
+          "start": [
+            {
+              "server": "true",
+              "generation": 3,
+              "lanes": 2,
+              "rr": "true",
+              "low": "false"
+            }
+          ],
+          "stop": [
+            {
+              "server": "true",
+              "generation": 3,
+              "lanes": 2,
+              "rr": "true",
+              "low": "false",
+              "services": 66594,
+              "low_services": 0
+            }
+          ]
+        }
+      },
+      "wide": {
+        "client": {
+          "start": [],
+          "stop": []
+        },
+        "server": {
+          "start": [],
+          "stop": []
+        }
+      },
+      "rr_exact": true,
+      "wide_exact": true,
+      "base": {
+        "client": {
+          "configured": 6523,
+          "planned": 6523,
+          "generated": 6523,
+          "first_m4": 6522,
+          "configured_math_pct": 100,
+          "configured_first_m4_pct": 99.9846696305381
+        },
+        "server": {
+          "configured": 6518,
+          "planned": 6518,
+          "generated": 6518,
+          "first_m4": 6518,
+          "configured_math_pct": 100,
+          "configured_first_m4_pct": 100
+        }
+      },
+      "physical": {
+        "client": {
+          "rows": [
+            {
+              "lane": 0,
+              "source_actual": 6523,
+              "source_plan": 6523,
+              "base_repair_actual": 6522,
+              "base_repair_configured": 6523,
+              "base_repair_planned": 6523,
+              "extra_repair_actual": 19566,
+              "total_repair_actual": 26088
+            },
+            {
+              "lane": 1,
+              "source_actual": 6523,
+              "source_plan": 6523,
+              "base_repair_actual": 6522,
+              "base_repair_configured": 6523,
+              "base_repair_planned": 6523,
+              "extra_repair_actual": 19566,
+              "total_repair_actual": 26088
+            },
+            {
+              "lane": 2,
+              "source_actual": 0,
+              "source_plan": 0,
+              "base_repair_actual": 0,
+              "base_repair_configured": 0,
+              "base_repair_planned": 0,
+              "extra_repair_actual": 0,
+              "total_repair_actual": 0
+            },
+            {
+              "lane": 3,
+              "source_actual": 0,
+              "source_plan": 0,
+              "base_repair_actual": 0,
+              "base_repair_configured": 0,
+              "base_repair_planned": 0,
+              "extra_repair_actual": 0,
+              "total_repair_actual": 0
+            }
+          ],
+          "marks": [
+            {
+              "source_lane0": 6523,
+              "source_lane1": 6523,
+              "source_lane2": 0,
+              "source_lane3": 0,
+              "repair_lane0": 26088,
+              "repair_lane1": 26088,
+              "repair_lane2": 0,
+              "repair_lane3": 0
+            }
+          ],
+          "exact": true
+        },
+        "server": {
+          "rows": [
+            {
+              "lane": 0,
+              "source_actual": 6518,
+              "source_plan": 6518,
+              "base_repair_actual": 6518,
+              "base_repair_configured": 6518,
+              "base_repair_planned": 6518,
+              "extra_repair_actual": 19554,
+              "total_repair_actual": 26072
+            },
+            {
+              "lane": 1,
+              "source_actual": 6518,
+              "source_plan": 6518,
+              "base_repair_actual": 6518,
+              "base_repair_configured": 6518,
+              "base_repair_planned": 6518,
+              "extra_repair_actual": 19554,
+              "total_repair_actual": 26072
+            },
+            {
+              "lane": 2,
+              "source_actual": 0,
+              "source_plan": 0,
+              "base_repair_actual": 0,
+              "base_repair_configured": 0,
+              "base_repair_planned": 0,
+              "extra_repair_actual": 0,
+              "total_repair_actual": 0
+            },
+            {
+              "lane": 3,
+              "source_actual": 0,
+              "source_plan": 0,
+              "base_repair_actual": 0,
+              "base_repair_configured": 0,
+              "base_repair_planned": 0,
+              "extra_repair_actual": 0,
+              "total_repair_actual": 0
+            }
+          ],
+          "marks": [
+            {
+              "source_lane0": 6518,
+              "source_lane1": 6518,
+              "source_lane2": 0,
+              "source_lane3": 0,
+              "repair_lane0": 26072,
+              "repair_lane1": 26072,
+              "repair_lane2": 0,
+              "repair_lane3": 0
+            }
+          ],
+          "exact": true
+        }
+      },
+      "physical_exact": true,
+      "outerOff": true,
+      "link": true,
+      "offer": true,
+      "received": 5995,
+      "echo": 5991,
+      "sent": 6000,
+      "p99": 425.617,
+      "miss450": 12,
+      "cpu": 6.8,
+      "tx": 35036301,
+      "cpu_per_outer_tx_gib": 208.3965542823713,
+      "hostPeak": 6.0606060606060606
+    },
+    {
+      "id": 163224300467,
+      "mode": "fixed",
+      "grade": 4,
+      "strict": true,
+      "actual": true,
+      "default_absent": true,
+      "default_selected": true,
+      "expected_short": 1,
+      "candidate": {
+        "client": {
+          "start": [
+            {
+              "enabled": 1,
+              "profile": 4
+            }
+          ],
+          "stop": [
+            {
+              "planned": 26100,
+              "cached": 26100,
+              "copied": 26100,
+              "expired": 0,
+              "not_sent": 0,
+              "uncertain": 0,
+              "pending": 0,
+              "groups1": 6525,
+              "groups2": 0,
+              "groups3": 0,
+              "groups4plus": 0
+            }
+          ]
+        },
+        "server": {
+          "start": [
+            {
+              "enabled": 1,
+              "profile": 4
+            }
+          ],
+          "stop": [
+            {
+              "planned": 25948,
+              "cached": 25948,
+              "copied": 25948,
+              "expired": 0,
+              "not_sent": 0,
+              "uncertain": 0,
+              "pending": 0,
+              "groups1": 6469,
+              "groups2": 9,
+              "groups3": 0,
+              "groups4plus": 0
+            }
+          ]
+        }
+      },
+      "candidate_exact": true,
+      "shape": {
+        "client": {
+          "grade": 4,
+          "expected_extra_rows_for_closed_groups": 26100,
+          "actual_extra_rows_planned": 26100,
+          "threshold": 12,
+          "multiplier": 5,
+          "cap": 10,
+          "note": "Derived from closed k_hist; canceled/open/groups not offered may differ",
+          "actual_not_over_theoretical": true
+        },
+        "server": {
+          "grade": 4,
+          "expected_extra_rows_for_closed_groups": 25948,
+          "actual_extra_rows_planned": 25948,
+          "threshold": 12,
+          "multiplier": 5,
+          "cap": 10,
+          "note": "Derived from closed k_hist; canceled/open/groups not offered may differ",
+          "actual_not_over_theoretical": true
+        }
+      },
+      "rr": null,
+      "wide": null,
+      "rr_exact": null,
+      "wide_exact": null,
+      "base": {
+        "client": {
+          "grade": 4,
+          "configured": 6525,
+          "planned": 6525,
+          "sync_generated": 6525,
+          "math_generated_lower": 6525,
+          "math_generated_upper": 6525,
+          "first_m4": 6525,
+          "configured_first_m4_pct": 100
+        },
+        "server": {
+          "grade": 4,
+          "configured": 6487,
+          "planned": 6487,
+          "sync_generated": 6487,
+          "math_generated_lower": 6487,
+          "math_generated_upper": 6487,
+          "first_m4": 6487,
+          "configured_first_m4_pct": 100
+        }
+      },
+      "physical": null,
+      "physical_exact": null,
+      "outerOff": true,
+      "link": true,
+      "offer": true,
+      "received": 5968,
+      "echo": 5945,
+      "sent": 6000,
+      "p99": 436.447,
+      "miss450": 57,
+      "cpu": 1.63,
+      "tx": 19365828,
+      "cpu_per_outer_tx_gib": 90.37564379483283,
+      "hostPeak": 6.930693069306931
+    }
+  ]
+}

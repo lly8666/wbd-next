@@ -51,6 +51,23 @@ const H3289_GAME_RX_READY:usize=8;
 // Game2/Game4 role, either installed FEC mode and either scheduler.
 // An explicit 0 retains single receive; explicit 1 remains the opt-in
 // override. This selector is not used by Windows native receive.
+// H3348 selected by same-host saturated Game2/4 eight-flow actual
+// comparisons. Keep low-water experimental and preserve explicit rollback.
+fn h3348_game_ready_rr_requested(linux:bool,server:bool,requested:Option<&std::ffi::OsStr>)->bool{
+    linux&&server&&requested.map_or(true,|v|v==std::ffi::OsStr::new("1"))
+}
+#[cfg(test)]
+#[test]
+fn h3348_game_ready_rr_selected_scope_and_rollback(){
+    use std::ffi::OsStr;
+    assert!(h3348_game_ready_rr_requested(true,true,None));
+    assert!(h3348_game_ready_rr_requested(true,true,Some(OsStr::new("1"))));
+    for v in ["0","invalid",""]{assert!(!h3348_game_ready_rr_requested(true,true,Some(OsStr::new(v))));}
+    for (linux,server) in [(false,true),(true,false),(false,false)]{
+        assert!(!h3348_game_ready_rr_requested(linux,server,None));
+        assert!(!h3348_game_ready_rr_requested(linux,server,Some(OsStr::new("1"))));
+    }
+}
 fn h3289_game_rx_batch_requested(_linux:bool,_server:bool,lanes:usize,_fec_enabled:bool,requested:Option<&std::ffi::OsStr>)->bool{
     requested.map_or(matches!(lanes,2|4),|v|v==std::ffi::OsStr::new("1"))
 }
@@ -921,6 +938,12 @@ impl GameKernelOwner{
                 let mut isolation_active=false;
                 let mut isolation_sample_at:Option<Instant>=None;
                 let mut native_pending=NativeTcpOutput::default();
+                // Separate A/B knobs: real epoll service order, and refill
+                // an already-drained low output watermark after M4/repairs.
+                let h3348_rr=h3348_game_ready_rr_requested(cfg!(target_os="linux"),server,std::env::var_os("WBD_H3348_GAME_READY_RR").as_deref());
+                let h3348_low=cfg!(target_os="linux")&&server&&std::env::var_os("WBD_H3348_GAME_LOW_WATER").as_deref()==Some(std::ffi::OsStr::new("1"));
+                let mut h3348_services=0u64;let mut h3348_low_services=0u64;
+                if h3348_rr||h3348_low{eprintln!("H3348_GAME_SERVICE_START server={} generation={} lanes={} rr={} low={}",server,generation,n,h3348_rr,h3348_low);}
                 let mut tcp_out=VecDeque::<NativeTxFrame>::new();
                 let mut qos_sources=Vec::<GameQosSource>::with_capacity(16);
                 let mut qos_ready_turns=0u64;
@@ -962,6 +985,9 @@ impl GameKernelOwner{
                 let mut lane_last_ns=[0u64;4];
                 let h3199_obs=cfg!(target_os="linux")&&std::env::var_os("WBD_H3199_GAME_FLUSH_OBS").as_deref()==Some(std::ffi::OsStr::new("1"));
                 let h3201_group=cfg!(target_os="linux")&&!fec_enabled&&std::env::var_os("WBD_H3201_GAME_GROUP_OFF").as_deref()==Some(std::ffi::OsStr::new("1"));
+                let h3342_audit=cfg!(target_os="linux")&&fec_enabled&&
+                    std::env::var_os("WBD_H3342_GAME_AUDIT").as_deref()==Some(std::ffi::OsStr::new("1"));
+                let mut h3342_physical=[[0u64;4];2]; // source, all repair (base+extra)
                 let h3203_group=cfg!(target_os="linux")&&fixed6_depth2&&std::env::var_os("WBD_H3203_GAME_GROUP_FIXED6").as_deref()==Some(std::ffi::OsStr::new("1"));
                 let h3203_observe=cfg!(target_os="linux")&&fixed6_depth2&&
                     (h3203_group||std::env::var_os("WBD_H3203_GAME_GROUP_OBS").as_deref()==Some(std::ffi::OsStr::new("1")));
@@ -1455,7 +1481,7 @@ impl GameKernelOwner{
                             lanes.get(i).map_or(0,|l|l.seq));
                         let mut last_id:[Option<u64>;4]=std::array::from_fn(|i|
                             lanes.get(i).and_then(|l|l.last_initial_id));
-                        game.stage_for_windows_native_with_kind(due_now,h3203_observe,|lane,id,pn,wire,pad,kind|{
+                        game.stage_for_windows_native_with_kind(due_now,h3203_observe||h3342_audit,|lane,id,pn,wire,pad,kind|{
                             let Some(index)=lane.slot.checked_sub(1).map(|v|v as usize)else{
                                 tx_rejected.fetch_add(1,Ordering::Relaxed);return false
                             };
@@ -1601,6 +1627,7 @@ impl GameKernelOwner{
                                 }
                             }
                             for (frozen,&(id,pad,kind)) in records.iter().zip(ids.iter()).take(copied){
+                                if h3342_audit&&matches!(kind,1|2){h3342_physical[(kind-1) as usize][index]+=1;}
                                 if h3203_observe{phase.copied[kind as usize]+=1;if grouped.is_some(){phase.group_copied[kind as usize]+=1;}}
                                 let meta=frozen.metadata();
                                 let wire=frozen.bytes();
@@ -1619,6 +1646,9 @@ impl GameKernelOwner{
                                 }
                                 item.last_initial_id=Some(id.0);
                                 tx_copy.fetch_add(1,Ordering::Relaxed);
+                                #[cfg(target_os="linux")]
+                                game.note_h3342_native_m4_copy(id,index);
+                                #[cfg(not(target_os="linux"))]
                                 game.note_windows_native_m4_copy(id);
                             }
                             let missed=(records.len()-copied) as u64;
@@ -1838,11 +1868,16 @@ impl GameKernelOwner{
                             due.saturating_sub(health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64)));
                     let remain=isolation_sample_at.map_or(remain,|d|remain.min(d.saturating_duration_since(Instant::now()).as_nanos().min(u128::from(u64::MAX)) as u64));
                     let remain=if copies.enabled(){let at=Instant::now();copies.next_wake(at).map_or(remain,|d|remain.min(d.saturating_duration_since(at).as_nanos().min(u128::from(u64::MAX)) as u64))}else{remain};
-                    if tcp_out.is_empty(){
-                        let wait=if native_turn||did_business||parity_ready||wakeup_shared.is_some()||!pending_ip_fragments.is_empty(){Duration::ZERO}
+                    // This is after the original physical/FEC/repair send
+                    // opportunities. An early refill consumes only the existing
+                    // service grant; no additional deadline or delayed send.
+                    let h3348_refill=h3348_low&&!tcp_out.is_empty()&&tcp_out.len()<32;
+                    if tcp_out.is_empty()||h3348_refill{
+                        let wait=if h3348_refill||native_turn||did_business||parity_ready||wakeup_shared.is_some()||!pending_ip_fragments.is_empty(){Duration::ZERO}
                             else{Duration::from_nanos(remain.min(10_000_000))};
                         if let Some(owner)=native_tcp.as_mut(){
-                            match owner.service(wait){
+                            if h3348_rr||h3348_low{h3348_services+=1;h3348_low_services+=u64::from(h3348_refill);}
+                            match if h3348_rr{owner.service_game_ready_rr(wait)}else{owner.service(wait)}{
                                 Ok(out)=>native_pending=out,
                                 Err(_)=>{tx_rejected.fetch_add(1,Ordering::Relaxed);break}
                             }
@@ -1863,7 +1898,13 @@ impl GameKernelOwner{
                     }
                 if copies.enabled(){tcp_out.retain(|f|{if f.kind==SourceKind::Extra{copies.note_extra_copied(f.len(),false,Instant::now());false}else{true}});}
                 copies.clear();copies.report();
+                if h3348_rr||h3348_low{eprintln!("H3348_GAME_SERVICE_STOP server={} generation={} lanes={} rr={} low={} services={} low_services={}",server,generation,n,h3348_rr,h3348_low,h3348_services,h3348_low_services);}
                 if let Some(a)=a4_seat.as_ref(){a.report(server,generation,n,fec_enabled);}
+                if h3342_audit{
+                    eprintln!("H3342_GAME_M4_STOP source_lane0={} source_lane1={} source_lane2={} source_lane3={} repair_lane0={} repair_lane1={} repair_lane2={} repair_lane3={}",
+                        h3342_physical[0][0],h3342_physical[0][1],h3342_physical[0][2],h3342_physical[0][3],
+                        h3342_physical[1][0],h3342_physical[1][1],h3342_physical[1][2],h3342_physical[1][3]);
+                }
                 if h3203_observe{for (index,a) in fixed_group_audit.iter().enumerate(){
                     eprintln!("H3203_GAME_GROUP server={} generation={} mode=game{} profile=6 depth=2 enabled={} phase={} attempts={} groups={} fallback={} original_calls={} actual_calls={} error_lanes={} group_error_lanes={} uncertain_lanes={} physical_unknown_source_repair={:?} group_physical_unknown_source_repair={:?} actual_repair_logical={} group_actual_repair_logical={}",server,generation,n,h3203_group,if index==0{"source_flush"}else{"parity_flush"},a.attempts,a.groups,a.attempts-a.groups,a.original_calls,a.actual_calls,a.error_lanes,a.group_error_lanes,a.uncertain_lanes,a.copied,a.group_copied,a.repair_logical,a.group_repair_logical);
                 }}

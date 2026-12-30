@@ -194,7 +194,41 @@ impl FecMathSample{
         eprintln!("H3183_FEC_MATH stage={stage} calls={} samples={} cpu_ns={} wall_ns={}",self.calls,self.samples,self.cpu_ns,self.wall_ns);
     }
 }
+// H3341 is an opt-in physical duplicate tail. The original RS row and
+// deadline stay unchanged; only already encoded bytes can be repeated.
+const H3341_EXTRA_TAG:u8=0x80;
+use crate::v4_short_fec_tail::{ShortPolicy,ShortTail,ShortCopy};
+type ShortMeta=(u64,u8,ConfigRevision);
+#[derive(Default)]
+struct ShortRepair{
+    enabled:bool,grade:u8,queue:ShortTail<ShortMeta>,planned:u64,cached:u64,copied:u64,
+    not_sent:u64,uncertain:u64,groups:[u64;4],
+}
+impl ShortRepair{
+    fn start_group(&mut self,k:u8,r:u8){
+        let extra=ShortPolicy::Normal.target(self.grade,k,r)-r;
+        if extra==0{return}
+        self.planned+=u64::from(extra);
+        self.groups[usize::from(k.min(4)-1)]+=1;
+    }
+    fn cache(&mut self,wire:&[u8],job:&ParityJob,row:u8){
+        self.cached+=self.queue.cache(ShortPolicy::Normal,self.grade,wire,job,row,(job.block_id,row,job.revision));
+    }
+    fn reap(&mut self,now:MonoNs){self.queue.reap(now);}
+    fn deadline(&self)->Option<MonoNs>{self.queue.deadline().map(MonoNs)}
+    fn take(&mut self,now:MonoNs)->Option<ShortCopy<ShortMeta>>{self.queue.take(now)}
+    fn settle(&mut self,proof:DriverProof)->Result<(),StreamError>{
+        match proof{
+            DriverProof::Copied=>self.copied+=1,
+            DriverProof::NotSent=>self.not_sent+=1,
+            DriverProof::Uncertain=>self.uncertain+=1,
+            DriverProof::Staged=>return Err(StreamError::Invalid),
+        }
+        Ok(())
+    }
+}
 struct MaxPipeline{
+    short:ShortRepair,
     math_profile:bool,math_pack:FecMathSample,math_quantum:FecMathSample,math_callback:FecMathSample,
     encoder:Option<Box<Encoder>>,
     depth:usize,flights:[Option<PipelineFlight>;2],cursor:usize,phase:usize,
@@ -211,7 +245,7 @@ struct MaxPipeline{
 }
 impl MaxPipeline{
     fn new(depth:usize)->Self{
-        Self{math_profile:std::env::var("WBD_H3183_FEC_PROFILE").as_deref()==Ok("1"),math_pack:FecMathSample::default(),math_quantum:FecMathSample::default(),math_callback:FecMathSample::default(),encoder:None,depth,flights:std::array::from_fn(|_|None),cursor:0,phase:0,
+        Self{short:ShortRepair::default(),math_profile:std::env::var("WBD_H3183_FEC_PROFILE").as_deref()==Ok("1"),math_pack:FecMathSample::default(),math_quantum:FecMathSample::default(),math_callback:FecMathSample::default(),encoder:None,depth,flights:std::array::from_fn(|_|None),cursor:0,phase:0,
             idle_repair_timing:IdleRepairTiming::Original,last_symbol:None,pair_credit:0,
             observe_pair_order:std::env::var_os("WBD_FEC_RECOVERY_OBSERVE").as_deref()==Some(std::ffi::OsStr::new("1")),
             close_pairs:0,same_close_pairs:0,deferred_turns:0,terminal_collisions:0,after_sources_rows:0,
@@ -285,7 +319,7 @@ impl MaxPipeline{
         owner.pipeline_deadline(!pressure).into_iter().chain(self.flights[..self.depth].iter()
             .filter_map(|f|f.as_ref()).filter(|f|f.remaining()>0)
             .map(|f|MonoNs(f.next_repair_turn(pressure))))
-            .min_by_key(|t|t.0)
+            .chain(self.short.deadline()).min_by_key(|t|t.0)
     }
 }
 /// Exactly one original generation/direction owns one instance; no global queue.
@@ -377,6 +411,14 @@ impl FixedStream {
             if p.depth==2{p.idle_repair_timing=IdleRepairTiming::FillFairGraded;}
         }
     }
+    pub(crate) fn h3341_enable_short_repair(&mut self,enabled:bool){
+        let grade=self.profile_index();
+        if let Some(p)=self.pipeline.as_mut(){
+            p.short.grade=grade;
+            p.short.enabled=enabled&&p.depth==2&&matches!(grade,4..=6);
+            eprintln!("H3341_SHORT_REPAIR_START enabled={} profile={}",u8::from(p.short.enabled),grade);
+        }
+    }
     pub(crate) fn product_pressure_name(&self)->IdleRepairTiming{
         self.pipeline.as_ref().map_or(IdleRepairTiming::Original,|p|p.idle_repair_timing)
     }
@@ -416,7 +458,7 @@ impl FixedStream {
         self.pipeline.as_ref().is_some_and(|p|{
             #[cfg(any(target_os="linux",target_os="android"))]
             if self.owner.row_planner_enabled()&&self.owner.has_open_sources(){return true}
-            p.flights.iter().any(Option::is_some)||self.owner.has_ready_parity()
+            p.flights.iter().any(Option::is_some)||self.owner.has_ready_parity()||!p.short.queue.is_empty()
         })
     }
     // A pending pipeline row is not immediate timer work; sources provide
@@ -544,6 +586,7 @@ impl FixedStream {
                 6=>OwnerProfile::Maximum,_=>return Err(StreamError::Invalid),
             },ConfigRevision(revision),
             self.record_payload_budget-14,now).map_err(StreamError::Owner)?;
+        if let Some(p)=self.pipeline.as_mut(){p.short.queue.clear();p.short.grade=next.profile_index();}
         self.prior_profile=Some((self.revision,self.profile));
         if self.profile!=next.profile{
             if let Some(p)=self.pipeline.as_mut(){p.phase=0;}
@@ -672,6 +715,7 @@ impl FixedStream {
         self.owner.on_due(now).map_err(StreamError::Owner)?;
         let p=self.pipeline.as_mut().ok_or(StreamError::Invalid)?;
         p.retire(&mut self.owner,Some(now));
+        if p.short.enabled{p.short.reap(now);}
         if p.observe_pair_order{
             let tier=match p.actual_repair_backlog(&self.owner){0=>0,1=>1,2..=3=>2,_=>3};
             // Diagnostic snapshots at actual repair polls, not wall time
@@ -706,6 +750,9 @@ impl FixedStream {
                             self.owner.finish_parity(job,0,false);return Err(StreamError::Codec(err))
                         }
                     };
+                    if p.short.enabled&&matches!(profile,CodecProfile::High|CodecProfile::Strong|CodecProfile::Maximum)&&job.revision==self.revision{
+                        p.short.start_group(job.k,job.r);
+                    }
                     let compact=p.idle_repair_timing==IdleRepairTiming::Compact;
                     let repair_window=(compact||p.idle_repair_timing.window(job.r))
                         .then(||RepairWindow::short_job(&mut job,compact)).flatten();
@@ -756,7 +803,17 @@ impl FixedStream {
                     eligible(f)&&usize::from(f.job.k)<crate::runtime::fec2_owner::SOURCE_MAX&&
                     f.job.r>=2&&p.idle_repair_timing.first(f.job.r)&&f.remaining()==usize::from(f.job.r)))
             };
-            let Some(slot)=due.or_else(spread_due).or_else(early)else{break};
+            let Some(slot)=due.or_else(spread_due).or_else(early)else{
+                // Optional tail consumes only vacant real M4 slots, after
+                // original repairs. Each row gets a new authenticated PN.
+                let Some(c)=p.short.take(now)else{break};
+                let (block,row,rev)=c.metadata;
+                let proof=on_parity(c.wire(),block,row|H3341_EXTRA_TAG,rev);
+                if proof==DriverProof::Staged{p.staged_slots.push(2);}
+                else{p.short.settle(proof)?;}
+                emitted+=1;
+                continue
+            };
             if p.idle_repair_timing==IdleRepairTiming::PairHold {
                 let f=p.flights[slot].as_mut().unwrap();
                 if let Some((last,at))=p.last_symbol{
@@ -792,6 +849,9 @@ impl FixedStream {
             let wire=if f.next<MAX_BATCH_ROWS{&f.rows[f.next]}else{
                 &f.tail.as_ref().ok_or(StreamError::Invalid)?.batches[f.next/4-1][f.next%4]
             };
+            if p.short.enabled&&matches!(self.profile,CodecProfile::High|CodecProfile::Strong|CodecProfile::Maximum)&&f.job.revision==self.revision{
+                p.short.cache(wire,&f.job,row);
+            }
             let callback_start=p.math_callback.begin(p.math_profile);
             let proof=on_parity(wire,block,row,f.job.revision);
             p.math_callback.finish(callback_start);
@@ -821,6 +881,7 @@ impl FixedStream {
         let p=self.pipeline.as_mut().ok_or(StreamError::Invalid)?;
         if proofs.len()!=p.staged_slots.len(){return Err(StreamError::Invalid)}
         for (slot,proof) in p.staged_slots.drain(..).zip(proofs.iter().copied()){
+            if slot==2{p.short.settle(proof)?;continue}
             let f=p.flights[slot].as_mut().ok_or(StreamError::Invalid)?;
             f.staged-=1;
             if p.wide_audit||p.actor_age_audit {if let Some(now)=now{
@@ -887,6 +948,11 @@ impl FixedStream {
                     p.close_pairs,p.same_close_pairs,p.deferred_turns,p.terminal_collisions,p.after_sources_rows,
                     p.repair_backlog_samples[0],p.repair_backlog_samples[1],p.repair_backlog_samples[2],p.repair_backlog_samples[3]);
             }
+            let short=&p.short;
+            eprintln!("H3341_SHORT_REPAIR_STOP planned={} cached={} copied={} expired={} not_sent={} uncertain={} pending=0 groups1={} groups2={} groups3={} groups4plus={}",
+                short.planned,short.cached,short.copied,short.planned.saturating_sub(short.copied+short.not_sent+short.uncertain),
+                short.not_sent,short.uncertain,short.groups[0],short.groups[1],short.groups[2],short.groups[3]);
+            p.short.queue.clear();
             let report=self.owner.report();
             let trimmed=self.owner.trimmed_full_mtu_blocks();
             if trimmed!=0{
@@ -907,6 +973,14 @@ impl FixedStream {
                 self.owner.finish_parity(f.job,f.copied,false);
             }
             p.scrub_idle();
+        }
+        // H3344 audit only: exact owner histograms, not an inference from
+        // aggregate row counts. Sample after all active flights settle, and
+        // before Stop cancels open groups; k_hist covers closed groups only.
+        #[cfg(target_os="linux")]
+        for (class,s) in ["small","medium","mtu"].into_iter().zip(self.owner.report().classes.iter()){
+            eprintln!("H3344_NORMAL_FEC_CLASS_STOP class={} accepted={} closed={} full={} partial={} k_hist={:?} r_planned={} r_sent={}",
+                class,s.accepted,s.closed,s.full,s.partial,s.k_hist,s.r_planned,s.r_sent);
         }
         self.owner.stop();
         self.prior_profile=None;
@@ -938,6 +1012,39 @@ mod tests{
                 true
             }).unwrap();
         assert!(r.fec_retained&&r.source_enqueued);
+    }
+    #[test]
+    fn h3341_short_targets(){
+        assert_eq!([ShortPolicy::Normal.target(6,1,2),ShortPolicy::Normal.target(6,2,3),ShortPolicy::Normal.target(6,3,4),ShortPolicy::Normal.target(6,4,5),ShortPolicy::Normal.target(6,16,20)],[5,10,15,17,20]);
+    }
+    #[test]
+    fn h3341_singleton_reuses_original_rows(){
+        for grade in 4..=6{
+        let base_r=if grade==6{2}else{1};
+        let mut s=FixedStream::new(grade,1,1400).unwrap();
+        s.enable_max_pipeline(2).unwrap();
+        s.h3341_enable_short_repair(true);
+        let mut arena=Arena::new(700,128,2048,128,512*1024).unwrap();
+        let mut src=Vec::new();
+        push(&mut s,&mut arena,&[7;100],0,&mut src);
+        let mut base=std::collections::BTreeMap::new();
+        s.poll_pipeline_rows(MonoNs(6_000_000),32,false,|wire,id,row,_|{
+            base.insert((id,row),wire.to_vec());DriverProof::Copied
+        }).unwrap();
+        assert_eq!(base.len(),base_r);
+        let mut extra=0;
+        for t in [20_000_000,29_000_000,38_000_000]{
+            let n=s.poll_pipeline_rows(MonoNs(t),32,true,|wire,id,row,_|{
+                assert_ne!(row&H3341_EXTRA_TAG,0);
+                assert_eq!(wire,base[&(id,row&!H3341_EXTRA_TAG)].as_slice());
+                extra+=1;DriverProof::Staged
+            }).unwrap().0;
+            s.settle_pipeline(&vec![DriverProof::Copied;n]).unwrap();
+        }
+        assert_eq!(extra,5-base_r);
+        let p=s.pipeline.as_ref().unwrap();
+        assert_eq!((p.generated_rows,p.short.planned,p.short.cached,p.short.copied),(base_r as u64,extra as u64,extra as u64,extra as u64));
+        }
     }
     #[test]
     fn h3154_tail_matches_all_twenty_rows(){

@@ -731,6 +731,8 @@ impl GameAdapter{
         Arc::clone(&self.rx_owner)
     }
     pub(crate) fn game_fec_source_cap(&mut self,baseline:usize)->usize{
+        let baseline=self.tx.wide_source_credit(baseline,self.inner_mtu.saturating_add(16),self.inner_mtu.saturating_add(47));
+        if baseline==0{return 0}
         #[cfg(feature="fec2_product_record")]
         if let Some(fec)=self.fec.as_mut(){return fec.source_cap(baseline)}
         baseline
@@ -750,9 +752,10 @@ impl GameAdapter{
     // Linux retains its established mailbox/source admission contract.
     #[cfg(all(feature="fec2_product_record",any(target_os="windows",test)))]
     pub(crate) fn windows_game_fec_source_credit(&mut self,baseline:usize)->usize{
-        let Some(fec)=self.fec.as_mut()else{return baseline};
         let max_bytes=self.inner_mtu.saturating_add(16);
         let max_wire=max_bytes.saturating_add(31);
+        let baseline=self.tx.wide_source_credit(baseline,max_bytes,max_wire);
+        let Some(fec)=self.fec.as_mut()else{return baseline};
         let actual=fec.available_source_credit(baseline);
         if self.tx.staggered(){return actual}
         self.tx.fresh_source_credit(self.arena.source_credit(actual),max_bytes,max_wire)
@@ -852,14 +855,18 @@ impl GameAdapter{
     /// or one typed FEC source/parity symbol. All lane AEAD stays independent.
     fn enqueue(tx:&mut GameTx,arena:&mut Arena,bytes:&[u8],
         inner_mtu:usize,now:MonoNs)->Result<LogicalPacketId,Error>{
+        Self::enqueue_policy(tx,arena,bytes,inner_mtu,now,false)
+    }
+    fn enqueue_policy(tx:&mut GameTx,arena:&mut Arena,bytes:&[u8],
+        inner_mtu:usize,now:MonoNs,optional_extra:bool)->Result<LogicalPacketId,Error>{
         if bytes.is_empty()||bytes.len()>inner_mtu{return Err(Error::Invalid)}
         let id=tx.next_packet().ok_or(Error::Stopped)?;
         let packet=wbd_codec::encode_game(id,bytes,inner_mtu+16)
             .map_err(|_|Error::Invalid)?;
-        // Evict only overdue retained copies at the explicit Game4 capacity
-        // boundary BEFORE borrowing a source slab. A fresh first cannot be
-        // blocked simply because an old packet holds 60ms future duplicates.
-        tx.reserve_game4_first(packet.len(),31+packet.len());
+        // Hard saturation fallback cancels oldest remaining refs BEFORE
+        // borrowing a source slab (including future copies, not deadline
+        // expiration). The wide pre-generation guard reduces this fallback.
+        if !optional_extra{tx.reserve_game4_first(packet.len(),31+packet.len());}
         let mut slab=arena.allocate().map_err(|_|Error::Capacity)?;
         let end=14+packet.len();
         slab.writable()[14..end].copy_from_slice(&packet);
@@ -875,27 +882,35 @@ impl GameAdapter{
         let tx=&mut self.tx;
         let arena=&mut self.arena;
         let mtu=self.inner_mtu;
-        let quiet=tx.in_use().0==0;
-        fec.poll(now,quiet,|symbol|Self::enqueue(tx,arena,symbol,mtu,now))
+        // Optional duplicates may use spare seats only, never evict a
+        // crowded original GameTx queue. Same source/repair path otherwise.
+        let extra_room=tx.in_use().0 < if self.lanes.len()==4{256}else{128};
+        fec.poll_with_extra(now,extra_room,|symbol,extra|Self::enqueue_policy(tx,arena,symbol,mtu,now,extra))
     }
     pub fn configure_game4_stagger(&mut self)->Result<(),Error>{
         self.configure_game4_stagger_mode(1)
     }
     pub fn configure_game4_stagger_mode(&mut self,mode:u32)->Result<(),Error>{
+        let cache=std::env::var_os("WBD_H3349_GAME_WIDE_CACHE").as_deref().map_or(cfg!(target_os="linux"),|v|v==std::ffi::OsStr::new("1"));
+        let pressure=std::env::var_os("WBD_H3349_GAME_WIDE_PRESSURE").as_deref()==Some(std::ffi::OsStr::new("1"));
+        self.configure_game4_stagger_policy(mode,cache,pressure)
+    }
+    fn configure_game4_stagger_policy(&mut self,mode:u32,cache:bool,pressure:bool)->Result<(),Error>{
         if mode!=1&&mode!=2{return Err(Error::Invalid)}
         if self.stopped||self.lanes.len()!=4{return Err(Error::Invalid)}
+        let jobs=if mode==2&&cache{8192}else{4096};
         #[cfg(feature="fec2_product_record")]
         // Game4 fixed FEC symbols are deep-copied into an independently
         // owned GameTx slab before the encoder can retire a block. Their
         // +60ms data-copy lifetime does NOT pin the encoder's source arena.
-        let arena=Arena::new(905,4096,2048,4096,16*1024*1024)
+        let arena=Arena::new(905,jobs,2048,jobs,jobs*4096)
             .map_err(|_|Error::Capacity)?;
         self.rx_owner.lock().map_err(|_|Error::Stopped)?.rx
             .widen_delivery_window_before_start(65536).map_err(Error::Game)?;
         let offsets=if mode==2{
             [0,4_000_000,50_000_000,140_000_000]
         }else{[0,4_000_000,20_000_000,60_000_000]};
-        self.tx.configure_game4_stagger_offsets(offsets).map_err(Error::Game)?;
+        self.tx.configure_game4_stagger_capacity(offsets,cache,pressure).map_err(Error::Game)?;
         #[cfg(feature="fec2_product_record")]
         {self.arena=arena;}
         Ok(())
@@ -1009,7 +1024,7 @@ impl GameAdapter{
         let fec=&mut self.fec;
         let processed=self.tx.drain_ready(now,budget,|view|{
             let Some(id)=view.logical_id else{return DispatchOutcome::PressureDrop};
-            let Some(lane)=lanes.iter_mut().find(|l|l.key==view.lane)
+            let Some((lane_index,lane))=lanes.iter_mut().enumerate().find(|(_,l)|l.key==view.lane)
             else{return DispatchOutcome::PressureDrop};
             let len=view.common_payload.len();
             let Some(end)=31usize.checked_add(len)else{
@@ -1035,7 +1050,7 @@ impl GameAdapter{
             if kernel_copy(view.lane,id,pn,&wire[..n],pad,kind){
                 #[cfg(feature="fec2_product_record")]
                 if copied_by_native_kernel {
-                    if let Some(f)=fec.as_mut(){f.copied(id);}
+                    if let Some(f)=fec.as_mut(){f.h3342_m4_copy(id,lane_index);}
                 }
                 DispatchOutcome::Accepted
             }else{DispatchOutcome::PressureDrop}
@@ -1053,6 +1068,10 @@ impl GameAdapter{
     #[cfg(feature="fec2_product_record")]
     pub(crate) fn note_windows_native_m4_copy(&mut self,id:LogicalPacketId){
         if let Some(f)=self.fec.as_mut(){f.copied(id);}
+    }
+    #[cfg(all(feature="fec2_product_record",target_os="linux"))]
+    pub(crate) fn note_h3342_native_m4_copy(&mut self,id:LogicalPacketId,lane:usize){
+        if let Some(f)=self.fec.as_mut(){f.h3342_m4_copy(id,lane);}
     }
     #[cfg(feature="fec2_product_record")]
     pub(crate) fn settle_windows_native_m4_batch(&mut self){
@@ -1413,6 +1432,30 @@ mod tests{
         game.drain(MonoNs(70_000_000),|_,_,_,_|true);
         game.stop();
         assert_eq!(game.drain(MonoNs(150_000_000),|_,_,_,_|true),0);
+    }
+    #[test]
+    fn h3349_wide_cache_and_pressure_preserve_four_lane_receipts(){
+        let mut game=build(4);
+        game.configure_game4_stagger_policy(2,true,true).unwrap();
+        // 4300 logical symbols in <140ms: old 4096 cap evicts even
+        // before lane4 becomes due. Synthetic monotonic time only.
+        let t=1_000_000u64;
+        for i in 0..4300u64{
+            let now=t+i*32_000;
+            assert_eq!(game.game_fec_source_cap(1),1);
+            game.offer(&[0x41;128],MonoNs(now)).unwrap();
+            game.drain(MonoNs(now),|_,_,_,_|true);
+        }
+        for i in 4300..8800u64{game.drain(MonoNs(t+i*32_000),|_,_,_,_|true);}
+        let c=game.game4_copy_schedule().unwrap();
+        assert_eq!(c.scheduled,[4300;4]);assert_eq!(c.sent,[4300;4]);
+        assert_eq!(c.capacity_evicted,[0;4]);assert_eq!(c.deadline_expired,[0;4]);
+        assert_eq!(game.tx.in_use().0,0);
+        // Independent pressure gate on same bounded cache (no generation).
+        for _ in 0..(8192-256){game.offer(&[0x42;128],MonoNs(400_000_000)).unwrap();}
+        assert_eq!(game.game_fec_source_cap(32),0);
+        assert_eq!(game.tx.in_use().0,8192-256);
+        game.stop();assert_eq!(game.tx.in_use().0,0);
     }
     #[test]
     fn game4_stagger_capacity_evicts_old_refs_to_admit_new_first(){

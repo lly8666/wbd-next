@@ -88,6 +88,7 @@ pub struct GameTx{
     slots:Vec<Option<Job>>,free:Vec<usize>,used:usize,
     cursor:usize,next_packet:u64,stopped:bool,
     copy_offsets_ns:[u64;4],staggered:bool,counters:GameCounters,
+    wide_pressure:bool,wide_limited_turns:u64,wide_withheld:u64,wide_peak:usize,
 }
 impl GameTx {
     pub fn new(snapshot:ActiveLaneSnapshot,limits:GameLimits)->Option<Self>{
@@ -102,7 +103,7 @@ impl GameTx {
         let free=(0..limits.jobs).rev().collect();
         Some(Self{scope,limits,lanes,slots,free,used:0,cursor:0,
             next_packet:0,stopped:false,copy_offsets_ns:[0;4],staggered:false,
-            counters:GameCounters::default()})
+            counters:GameCounters::default(),wide_pressure:false,wide_limited_turns:0,wide_withheld:0,wide_peak:0})
     }
     pub fn counters(&self)->GameCounters{self.counters}
     pub fn staggered(&self)->bool{self.staggered}
@@ -125,6 +126,9 @@ impl GameTx {
         self.configure_game4_stagger_offsets([0,4_000_000,20_000_000,60_000_000])
     }
     pub fn configure_game4_stagger_offsets(&mut self,offsets:[u64;4])->Result<(),GameError>{
+        self.configure_game4_stagger_capacity(offsets,false,false)
+    }
+    pub(crate) fn configure_game4_stagger_capacity(&mut self,offsets:[u64;4],wide_cache:bool,wide_pressure:bool)->Result<(),GameError>{
         if offsets!=[0,4_000_000,20_000_000,60_000_000]&&
            offsets!=[0,4_000_000,50_000_000,140_000_000]{
             return Err(GameError::WrongMode)
@@ -132,11 +136,15 @@ impl GameTx {
         if self.stopped||self.staggered||self.lanes.len()!=4||
            self.used!=0||self.free.len()!=self.limits.jobs||
            self.counters.logical_jobs!=0{return Err(GameError::WrongMode)}
-        let old=self.limits.jobs;let jobs=4096;
+        let old=self.limits.jobs;
+        let wide=offsets[3]==140_000_000;
+        let jobs=if wide&&wide_cache{8192}else{4096};
         self.slots.resize_with(jobs,||None);
         self.free.extend((old..jobs).rev());
-        self.limits.jobs=jobs;self.limits.logical_bytes=8*1024*1024;
-        self.limits.lane_slots=4096;self.limits.lane_bytes=8*1024*1024;
+        self.limits.jobs=jobs;self.limits.logical_bytes=jobs*2048;
+        self.limits.lane_slots=jobs;self.limits.lane_bytes=jobs*2048;
+        self.wide_pressure=wide&&wide_pressure;
+        if wide&&(wide_cache||wide_pressure){eprintln!("H3349_GAME_WIDE_START jobs={} bytes={} pressure={}",jobs,jobs*2048,u8::from(self.wide_pressure));}
         self.copy_offsets_ns=offsets;
         self.staggered=true;Ok(())
     }
@@ -195,6 +203,20 @@ impl GameTx {
             .max().unwrap_or(0);
         limit.min(self.free.len()).min(self.limits.logical_bytes.saturating_sub(self.used)/max_bytes)
             .min(lanes)
+    }
+    /// Leave real space for already committed primary FEC repair quanta.
+    /// No wire/driver credit is invented and no existing job is deferred.
+    pub(crate) fn wide_source_credit(&mut self,limit:usize,max_bytes:usize,max_wire:usize)->usize{
+        if !self.wide_pressure||limit==0{return limit}
+        const REPAIR_HEADROOM:usize=256;
+        let mut room=self.free.len().min(self.limits.logical_bytes.saturating_sub(self.used)/max_bytes.max(1));
+        for lane in self.lanes.iter().filter(|l|l.active){
+            room=room.min(self.limits.lane_slots.saturating_sub(lane.q.len()))
+                .min(self.limits.lane_bytes.saturating_sub(lane.bytes)/max_wire.max(1));
+        }
+        let allowed=limit.min(room.saturating_sub(REPAIR_HEADROOM));
+        if allowed<limit{self.wide_limited_turns+=1;self.wide_withheld+=(limit-allowed) as u64;}
+        allowed
     }
     pub fn in_use(&self)->(usize,usize){
         (self.limits.jobs-self.free.len(),self.used)
@@ -285,6 +307,7 @@ impl GameTx {
         }else{None};
         let slot=self.free.pop().expect("free checked");
         self.used+=bytes;
+        if self.wide_pressure||self.limits.jobs>4096{self.wide_peak=self.wide_peak.max(self.limits.jobs-self.free.len());}
         self.slots[slot]=Some(Job{
             buffer,wire:range,mode,packet_id,block,pending:count
         });
@@ -383,6 +406,9 @@ impl GameTx {
     pub fn stop(&mut self)->usize{
         if self.stopped{return self.counters.stop_canceled as usize;}
         self.stopped=true;
+        if self.copy_offsets_ns[3]==140_000_000&&(self.wide_pressure||self.limits.jobs>4096){
+            eprintln!("H3349_GAME_WIDE_STOP jobs={} pressure={} peak={} limited_turns={} withheld_sources={} capacity_evicted={:?} deadline_expired={:?}",self.limits.jobs,u8::from(self.wide_pressure),self.wide_peak,self.wide_limited_turns,self.wide_withheld,self.counters.capacity_evicted,self.counters.deadline_expired);
+        }
         let mut canceled=0;
         for lane in &mut self.lanes{
             while let Some(p)=lane.q.pop_front(){

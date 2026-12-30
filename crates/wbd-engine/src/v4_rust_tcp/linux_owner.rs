@@ -12,6 +12,20 @@ const CE:i32=0x80000; const NB:i32=0x800;
 #[cfg_attr(not(target_arch="x86_64"),repr(C))]
 #[derive(Clone,Copy)]
 struct Event{events:u32,token:u64}
+// The complete level-triggered ready batch may always contain the same
+// hot sockets. The caller can stop at the existing output watermark, so
+// carry the last *served* ID (never an index into a transient event batch).
+fn game_ready_key(id:u64,last:u64)->(u8,u64){
+    if id==0{(0,0)}else if id>last{(1,id)}else{(2,id)}
+}
+#[cfg(test)]
+#[test]
+fn h3348_game_ready_rotation_wake_and_wrap(){
+    let mut ids=[7,3,0,8,2,5];ids.sort_unstable_by_key(|&id|game_ready_key(id,5));
+    assert_eq!(ids,[0,7,8,2,3,5]);
+    ids.sort_unstable_by_key(|&id|game_ready_key(id,8));assert_eq!(ids,[0,2,3,5,7,8]);
+    ids.sort_unstable_by_key(|&id|game_ready_key(id,0));assert_eq!(ids,[0,2,3,5,7,8]);
+}
 #[repr(C)]
 struct PollFd{fd:i32,events:i16,revents:i16}
 #[repr(C)]
@@ -242,6 +256,7 @@ pub(crate) struct Owner{
     parity:bool,parse_scratch:Segment,
     // One current ready flow; reconcile before M4/service, not per input.
     pending_refresh:Option<u64>,
+    game_ready_rr:bool,game_last_served:u64,
     token_epoch:Option<[u8;16]>,token_matched:u64,token_stale:u64,token_changed:u64,
     fence_jobs:u64,fence_active_jobs:u64,fence_blocked_start:u64,fence_unblocked_start:u64,fence_epoll_skipped:u64,fence_epoll_served:u64,fence_due_skipped:u64,fence_due_eligible:u64,fence_due_served:u64,fence_due_skipped_hist:[u64;5],fence_due_eligible_hist:[u64;5],
     carrier_child_jobs:u64,carrier_child_overlap_jobs:u64,carrier_child_overlap_ns:u64,carrier_child_cpu_ns:u64,carrier_main_cpu_ns:u64,carrier_child_join_max_ns:u64,carrier_child_outputs:u64,carrier_child_output_peak:usize,carrier_child_issued:Option<Instant>,carrier_child_start_max_ns:u64,carrier_driver_jobs:u64,carrier_driver_overlap_jobs:u64,carrier_driver_overlap_ns:u64,carrier_driver_copied:u64,carrier_driver_overlap_copied:u64,
@@ -280,7 +295,7 @@ impl Owner{
             flows:HashMap::new(),deadlines:BTreeSet::new(),scratch:vec![0;65536],
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
             probe_next:crate::v4_rust_tcp::m0_ack_probe_enabled().then(Instant::now),
-            parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0")),parse_scratch:Segment::default(),pending_refresh:None,token_epoch:None,token_matched:0,token_stale:0,token_changed:0,fence_jobs:0,fence_active_jobs:0,fence_blocked_start:0,fence_unblocked_start:0,fence_epoll_skipped:0,fence_epoll_served:0,fence_due_skipped:0,fence_due_eligible:0,fence_due_served:0,fence_due_skipped_hist:[0;5],fence_due_eligible_hist:[0;5],carrier_child_jobs:0,carrier_child_overlap_jobs:0,carrier_child_overlap_ns:0,carrier_child_cpu_ns:0,carrier_main_cpu_ns:0,carrier_child_join_max_ns:0,carrier_child_outputs:0,carrier_child_output_peak:0,carrier_child_issued:None,carrier_child_start_max_ns:0,carrier_driver_jobs:0,carrier_driver_overlap_jobs:0,carrier_driver_overlap_ns:0,carrier_driver_copied:0,carrier_driver_overlap_copied:0,
+            parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0")),parse_scratch:Segment::default(),pending_refresh:None,game_ready_rr:false,game_last_served:0,token_epoch:None,token_matched:0,token_stale:0,token_changed:0,fence_jobs:0,fence_active_jobs:0,fence_blocked_start:0,fence_unblocked_start:0,fence_epoll_skipped:0,fence_epoll_served:0,fence_due_skipped:0,fence_due_eligible:0,fence_due_served:0,fence_due_skipped_hist:[0;5],fence_due_eligible_hist:[0;5],carrier_child_jobs:0,carrier_child_overlap_jobs:0,carrier_child_overlap_ns:0,carrier_child_cpu_ns:0,carrier_main_cpu_ns:0,carrier_child_join_max_ns:0,carrier_child_outputs:0,carrier_child_output_peak:0,carrier_child_issued:None,carrier_child_start_max_ns:0,carrier_driver_jobs:0,carrier_driver_overlap_jobs:0,carrier_driver_overlap_ns:0,carrier_driver_copied:0,carrier_driver_overlap_copied:0,
             secondary:None,shard_index:0,id_stride:1,shard_skip_wake_only:false,shard_wake_skipped:0,shard_all_inputs:0,shard_all_nonack:0,shard_ready_jobs:0,shard_ack_jobs:0,shard_ack_inputs:0,shard_serial_inputs:0,shard_overlap_jobs:0,shard_overlap_ns:0,shard_join_peak:0,shard_output_peak:0,shard_flows_peak:[0;2],shard_actual_ready:0,shard_actual_due:0,shard_wake_only:0,parallel_ack,budget,ingress_debt:false,parallel_poisoned:false,
             parallel_jobs:0,parallel_inputs:0,parallel_fallback:0,parallel_overlap_jobs:0,parallel_overlap_ns:0,
             parallel_main_ns:0,parallel_helper_ns:0,parallel_join_max_ns:0,parallel_output_peak:0,parallel_distinct_peak:0,budget_turns:0,budget_early:0})
@@ -875,6 +890,16 @@ impl Owner{
     pub(crate) fn service(&mut self,wait:Duration)->io::Result<ClientOutput>{
         self.service_with_input(wait,None)
     }
+    /// Only the Game server caller opts in for this service turn. The
+    /// cursor survives repeated ready batches, but the policy cannot leak
+    /// into another carrier after a logical-owner handoff.
+    pub(crate) fn service_game_ready_rr(&mut self,wait:Duration)->io::Result<ClientOutput>{
+        debug_assert!(self.client.is_none());
+        self.game_ready_rr=true;
+        let result=self.service_with_input(wait,None);
+        self.game_ready_rr=false;
+        result
+    }
     // The same owner waits for genuine TCP readiness/deadline or its
     // source TUN (or confirmed blocked RAW socket) in one ppoll.
     pub(crate) fn service_with_input(&mut self,wait:Duration,input:Option<(RawFd,i16)>)->io::Result<ClientOutput>{
@@ -907,7 +932,12 @@ impl Owner{
         if n<0{
             let e=io::Error::last_os_error();if e.kind()!=io::ErrorKind::Interrupted{return Err(e)}
         }
-        self.ready_turn_events_mode(timers,ready_limit,timer_limit,due_limit,&events[..n.max(0) as usize],fenced)
+        let events=&mut events[..n.max(0) as usize];
+        if self.game_ready_rr&&events.len()>1{
+            let last=self.game_last_served;
+            events.sort_unstable_by_key(|ev|game_ready_key(ev.token,last));
+        }
+        self.ready_turn_events_mode(timers,ready_limit,timer_limit,due_limit,events,fenced)
     }
     fn ready_turn_events(&mut self,timers:bool,ready_limit:usize,timer_limit:usize,due_limit:usize,events:&[Event])->io::Result<ClientOutput>{
         self.ready_turn_events_mode(timers,ready_limit,timer_limit,due_limit,events,false)
@@ -935,6 +965,7 @@ impl Owner{
             let f=&mut e.flow;
             let packets=f.on_socket_ready(bits&(IN|RDHUP|HUP|ERR)!=0,bits&(OUT|HUP|ERR)!=0,bits&(ERR|HUP)!=0,&mut self.scratch)?;e.append_output(&mut out,packets)?;
             self.refresh(id)?;
+            if self.game_ready_rr{self.game_last_served=id;}
             if self.parity&&out.tunnel.len()+out.local.len()>=ready_limit{
                 if ready_limit<64&&out.tunnel.len()+out.local.len()<64{self.budget_early+=1;}break;
             }
@@ -1028,6 +1059,41 @@ mod ready_refresh_tests{
         assert!(o.middle(&tail(peer,own)).is_err());
         assert!(o.middle(&tail(own,[192,0,2,8])).is_err());
         assert!(o.flows.is_empty());
+    }
+    #[test]
+    fn h3348_real_level_ready_rotates_across_bounded_owner_turns(){
+        use std::io::Write;
+        let listener=std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let std::net::SocketAddr::V4(dst)=listener.local_addr().unwrap() else{panic!()};
+        let mut owner=Owner::new(true,1389,1389,Wake::new().unwrap()).unwrap();
+        owner.parity=true;
+        let mut peers=Vec::new();
+        for idx in 0..4u16{
+            let port=5410+idx;
+            let tuple=Tuple{src:SocketAddrV4::new(Ipv4Addr::new(10,66,0,2),port),dst};
+            let syn=ipv4::encode(tuple,Segment{src_port:port,dst_port:dst.port(),seq:100,flags:flags::SYN,window:65535,..Segment::default()}.marshal(),IpEcn::NOT_ECT,1389).unwrap();
+            let out=owner.middle(&syn).unwrap();
+            let synack=out.tunnel.iter().find_map(|p|Packet::parse(p).ok().flatten().filter(|p|p.segment.has_flag(flags::SYN))).unwrap();
+            let ack=ipv4::encode(tuple,Segment{src_port:port,dst_port:dst.port(),seq:101,ack:synack.segment.seq.wrapping_add(1),flags:flags::ACK,window:65535,..Segment::default()}.marshal(),IpEcn::NOT_ECT,1389).unwrap();
+            owner.middle(&ack).unwrap();
+            peers.push(listener.accept().unwrap().0);
+        }
+        owner.service(Duration::from_millis(1)).unwrap();
+        for peer in &mut peers{peer.write_all(&[1;128]).unwrap();}
+        let mut seen=BTreeSet::new();
+        owner.game_ready_rr=true;
+        // Exercise genuine epoll input, but deliberately make each output
+        // batch end after one real flow to model a saturated production grant.
+        for _ in 0..20{
+            let out=owner.ready_turn_limited_mode(false,1,1,32,false).unwrap();
+            for frame in out.tunnel{
+                if let Some(p)=Packet::parse(&frame).unwrap(){if !p.segment.payload.is_empty(){seen.insert(p.segment.dst_port);}}
+            }
+            if seen.len()==4{break}
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(seen,[5410,5411,5412,5413].into_iter().collect());
+        owner.game_ready_rr=false;
     }
     #[test]
     fn h3171_distinct_established_ack_entries_return_to_original_manager(){
