@@ -1,0 +1,973 @@
+﻿2026-12-30T11:35:33.0240632Z Current runner version: '2.338.2'
+2026-12-30T11:35:33.0257604Z ##[group]Runner Image Provisioner
+2026-12-30T11:35:33.0258106Z Hosted Compute Agent
+2026-12-30T11:35:33.0258558Z Version: 20261111.635
+2026-12-30T11:35:33.0258925Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-30T11:35:33.0259378Z Build Date: 2026-11-11T01:49:01Z
+2026-12-30T11:35:33.0259810Z Worker ID: {90755312-63b4-4d16-b4da-3ee0e42a48db}
+2026-12-30T11:35:33.0260212Z Region: southcentralus
+2026-12-30T11:35:33.0260602Z Cloud: Azure
+2026-12-30T11:35:33.0260923Z ##[endgroup]
+2026-12-30T11:35:33.0261691Z ##[group]Operating System
+2026-12-30T11:35:33.0262092Z Ubuntu
+2026-12-30T11:35:33.0262406Z 24.04.5
+2026-12-30T11:35:33.0262776Z LTS
+2026-12-30T11:35:33.0263080Z ##[endgroup]
+2026-12-30T11:35:33.0263423Z ##[group]Runner Image
+2026-12-30T11:35:33.0263817Z Image: ubuntu-24.04
+2026-12-30T11:35:33.0264154Z Version: 20261129.29.1
+2026-12-30T11:35:33.0264911Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md
+2026-12-30T11:35:33.0265767Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261129.29
+2026-12-30T11:35:33.0266528Z ##[endgroup]
+2026-12-30T11:35:33.0267236Z ##[group]GITHUB_TOKEN Permissions
+2026-12-30T11:35:33.0268575Z Actions: read
+2026-12-30T11:35:33.0268913Z Contents: read
+2026-12-30T11:35:33.0269318Z Metadata: read
+2026-12-30T11:35:33.0269647Z ##[endgroup]
+2026-12-30T11:35:33.0270928Z Secret source: Actions
+2026-12-30T11:35:33.0271533Z Cache mode: write
+2026-12-30T11:35:33.0272051Z Prepare workflow directory
+2026-12-30T11:35:33.0579963Z Prepare all required actions
+2026-12-30T11:35:33.0635682Z Getting action download info
+2026-12-30T11:35:33.4299605Z Download action repository 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-30T11:35:33.5998770Z Download action repository 'actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165' (SHA:dded0888837ed1f317902acf8a20df0ad188d165)
+2026-12-30T11:35:34.1548596Z Download action repository 'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093' (SHA:d3f86a106a0bac45b974a628896c90dbdf5c8093)
+2026-12-30T11:35:34.6002238Z Download action repository 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+2026-12-30T11:35:34.8355952Z Complete job name: android-functional (game2-f6-clean-down-8flow, 0, 6, game2-fixed4, game2-fixed4:down:B,game2-fixe...
+2026-12-30T11:35:34.8929307Z ##[group]Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+2026-12-30T11:35:34.8930170Z with:
+2026-12-30T11:35:34.8930665Z   ref: 9d2a60e6da70b15156b9e996a901c7413bcb8666
+2026-12-30T11:35:34.8931294Z   fetch-depth: 32
+2026-12-30T11:35:34.8931793Z   persist-credentials: false
+2026-12-30T11:35:34.8932346Z   repository: lly8666/wbd-next
+2026-12-30T11:35:34.8937102Z   token: ***
+2026-12-30T11:35:34.8937561Z   ssh-strict: true
+2026-12-30T11:35:34.8938022Z   ssh-user: git
+2026-12-30T11:35:34.8938500Z   clean: true
+2026-12-30T11:35:34.8938985Z   sparse-checkout-cone-mode: true
+2026-12-30T11:35:34.8939540Z   fetch-tags: false
+2026-12-30T11:35:34.8940016Z   show-progress: true
+2026-12-30T11:35:34.8940499Z   lfs: false
+2026-12-30T11:35:34.8940942Z   submodules: false
+2026-12-30T11:35:34.8941425Z   set-safe-directory: true
+2026-12-30T11:35:34.8941974Z   allow-unsafe-pr-checkout: false
+2026-12-30T11:35:34.8942596Z env:
+2026-12-30T11:35:34.8943157Z   PRODUCT_SOURCE: 9d2a60e6da70b15156b9e996a901c7413bcb8666
+2026-12-30T11:35:34.8943828Z   NATIVE_RUN: 52740640806
+2026-12-30T11:35:34.8944329Z   PEER_RUN: 52740640802
+2026-12-30T11:35:34.8944816Z   WBD_H3147_FEC_VERIFY: 1
+2026-12-30T11:35:34.8945318Z   WBD_H3261_ANDROID_QUAL: 1
+2026-12-30T11:35:34.8945992Z   H3261_EXPECTED_REF: refs/heads/experiment/m0-h3317-linux-fec-audit
+2026-12-30T11:35:34.8947007Z   H3261_EXPECTED_WORKFLOW: H3261 harness H3352 Android exact 8-flow fairness
+2026-12-30T11:35:34.8947798Z   H3338_APP_FLOW_MBPS: 0
+2026-12-30T11:35:34.8948480Z   H3299_GE: 0
+2026-12-30T11:35:34.8948918Z   H3317_FEC_GRADE: 6
+2026-12-30T11:35:34.8949461Z   H3261_PLAN: game2-fixed4:down:B,game2-fixed4:down:A
+2026-12-30T11:35:34.8950113Z   H3287_PROFILES: game2-fixed4
+2026-12-30T11:35:34.8950656Z   H3261_EXPECT_ECHO_CLIENT: 1
+2026-12-30T11:35:34.8951185Z   H3261_EXPECT_ECHO_SERVER: 1
+2026-12-30T11:35:34.8951806Z   H3261_EXPECT_GAME_RESERVE_CLIENT: 0
+2026-12-30T11:35:34.8952390Z   H3261_EXPECT_GAME_RESERVE_SERVER: 0
+2026-12-30T11:35:34.8953019Z   H3261_ANDROID_ARTIFACT: h3352-native-android-x64
+2026-12-30T11:35:34.8953825Z   H3261_LINUX_ARTIFACT: h3352-linux-fair-turns-native-linux-x64-peer
+2026-12-30T11:35:34.8954578Z   WBD_H3216_FEC_SETTLE_SECONDS: 0
+2026-12-30T11:35:34.8955231Z   WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3125rxaux
+2026-12-30T11:35:34.8955924Z   WBD_ANDROID_FIXTURE_FOREGROUND: 1
+2026-12-30T11:35:34.8956604Z   WBD_ANDROID_MODE_CASE: normal-switch-drained
+2026-12-30T11:35:34.8957252Z   WBD_ANDROID_REQUIRE_BUDGET_TRANSITION: 1
+2026-12-30T11:35:34.9013677Z ##[endgroup]
+2026-12-30T11:35:35.0772700Z Syncing repository: lly8666/wbd-next
+2026-12-30T11:35:35.0775362Z ##[group]Getting Git version info
+2026-12-30T11:35:35.0776625Z Working directory is '/home/runner/work/wbd-next/wbd-next'
+2026-12-30T11:35:35.0778159Z [command]/usr/bin/git version
+2026-12-30T11:35:35.0852754Z git version 2.56.1
+2026-12-30T11:35:35.0865852Z ##[endgroup]
+2026-12-30T11:35:35.0883257Z Temporarily overriding HOME='/home/runner/work/_temp/5fc9d7d7-4be6-4456-b19a-320f61164825' before making global git config changes
+2026-12-30T11:35:35.0885766Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-30T11:35:35.0890582Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/wbd-next/wbd-next
+2026-12-30T11:35:35.0934472Z Deleting the contents of '/home/runner/work/wbd-next/wbd-next'
+2026-12-30T11:35:35.0940233Z ##[group]Initializing the repository
+2026-12-30T11:35:35.0942727Z [command]/usr/bin/git init /home/runner/work/wbd-next/wbd-next
+2026-12-30T11:35:35.1028353Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-30T11:35:35.1029795Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-30T11:35:35.1031481Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-30T11:35:35.1035024Z hint: call:
+2026-12-30T11:35:35.1047111Z hint:
+2026-12-30T11:35:35.1050523Z hint: 	git config --global init.defaultBranch <name>
+2026-12-30T11:35:35.1052136Z hint:
+2026-12-30T11:35:35.1053285Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-30T11:35:35.1054916Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-30T11:35:35.1056440Z hint:
+2026-12-30T11:35:35.1057246Z hint: 	git branch -m <name>
+2026-12-30T11:35:35.1058120Z hint:
+2026-12-30T11:35:35.1059346Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-30T11:35:35.1061709Z Initialized empty Git repository in /home/runner/work/wbd-next/wbd-next/.git/
+2026-12-30T11:35:35.1064803Z [command]/usr/bin/git remote add origin https://github.com/lly8666/wbd-next
+2026-12-30T11:35:35.1102533Z ##[endgroup]
+2026-12-30T11:35:35.1103892Z ##[group]Disabling automatic garbage collection
+2026-12-30T11:35:35.1105048Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-30T11:35:35.1140632Z ##[endgroup]
+2026-12-30T11:35:35.1141427Z ##[group]Setting up auth
+2026-12-30T11:35:35.1143474Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-30T11:35:35.1174796Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-30T11:35:35.1474690Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-30T11:35:35.1511099Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-30T11:35:35.1699104Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-30T11:35:35.1735186Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-30T11:35:35.1914636Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-30T11:35:35.2025738Z ##[endgroup]
+2026-12-30T11:35:35.2027065Z ##[group]Fetching the repository
+2026-12-30T11:35:35.2035414Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=32 origin 9d2a60e6da70b15156b9e996a901c7413bcb8666
+2026-12-30T11:35:41.5487930Z From https://github.com/lly8666/wbd-next
+2026-12-30T11:35:41.5488349Z  * branch            9d2a60e6da70b15156b9e996a901c7413bcb8666 -> FETCH_HEAD
+2026-12-30T11:35:41.5492186Z ##[endgroup]
+2026-12-30T11:35:41.5492425Z ##[group]Determining the checkout info
+2026-12-30T11:35:41.5494211Z ##[endgroup]
+2026-12-30T11:35:41.5499025Z [command]/usr/bin/git sparse-checkout disable
+2026-12-30T11:35:41.5564739Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-30T11:35:41.5597329Z ##[group]Checking out the ref
+2026-12-30T11:35:41.5599972Z [command]/usr/bin/git checkout --progress --force 9d2a60e6da70b15156b9e996a901c7413bcb8666
+2026-12-30T11:35:42.1117976Z Note: switching to '9d2a60e6da70b15156b9e996a901c7413bcb8666'.
+2026-12-30T11:35:42.1118303Z 
+2026-12-30T11:35:42.1118478Z You are in 'detached HEAD' state. You can look around, make experimental
+2026-12-30T11:35:42.1118845Z changes and commit them, and you can discard any commits you make in this
+2026-12-30T11:35:42.1119094Z state without impacting any branches by switching back to a branch.
+2026-12-30T11:35:42.1119249Z 
+2026-12-30T11:35:42.1119381Z If you want to create a new branch to retain commits you create, you may
+2026-12-30T11:35:42.1119633Z do so (now or later) by using -c with the switch command. Example:
+2026-12-30T11:35:42.1119768Z 
+2026-12-30T11:35:42.1119832Z   git switch -c <new-branch-name>
+2026-12-30T11:35:42.1119952Z 
+2026-12-30T11:35:42.1120017Z Or undo this operation with:
+2026-12-30T11:35:42.1120101Z 
+2026-12-30T11:35:42.1120153Z   git switch -
+2026-12-30T11:35:42.1120279Z 
+2026-12-30T11:35:42.1120563Z Turn off this advice by setting config variable advice.detachedHead to false
+2026-12-30T11:35:42.1120722Z 
+2026-12-30T11:35:42.1120913Z HEAD is now at 9d2a60e experiment(m0): H3352 shared native fair-ready service on Linux Normal server and all platform clients
+2026-12-30T11:35:42.1162016Z ##[endgroup]
+2026-12-30T11:35:42.1213272Z [command]/usr/bin/git log -1 --format=%H
+2026-12-30T11:35:42.1242443Z 9d2a60e6da70b15156b9e996a901c7413bcb8666
+2026-12-30T11:35:42.1249445Z ##[group]Removing auth
+2026-12-30T11:35:42.1251721Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-30T11:35:42.1284348Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-30T11:35:42.1477075Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-30T11:35:42.1505122Z http.https://github.com/.extraheader
+2026-12-30T11:35:42.1510800Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-30T11:35:42.1544094Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-30T11:35:42.1726381Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-30T11:35:42.1757941Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-30T11:35:42.1938029Z ##[endgroup]
+2026-12-30T11:35:42.2177141Z ##[group]Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+2026-12-30T11:35:42.2177345Z with:
+2026-12-30T11:35:42.2177474Z   ref: a138b964c260c978889d5bf065c2eaa3a9db630b
+2026-12-30T11:35:42.2177636Z   path: qualification-harness
+2026-12-30T11:35:42.2177775Z   persist-credentials: false
+2026-12-30T11:35:42.2177909Z   repository: lly8666/wbd-next
+2026-12-30T11:35:42.2179249Z   token: ***
+2026-12-30T11:35:42.2179355Z   ssh-strict: true
+2026-12-30T11:35:42.2179464Z   ssh-user: git
+2026-12-30T11:35:42.2179567Z   clean: true
+2026-12-30T11:35:42.2179684Z   sparse-checkout-cone-mode: true
+2026-12-30T11:35:42.2179821Z   fetch-depth: 1
+2026-12-30T11:35:42.2179928Z   fetch-tags: false
+2026-12-30T11:35:42.2180044Z   show-progress: true
+2026-12-30T11:35:42.2180156Z   lfs: false
+2026-12-30T11:35:42.2180258Z   submodules: false
+2026-12-30T11:35:42.2180374Z   set-safe-directory: true
+2026-12-30T11:35:42.2180522Z   allow-unsafe-pr-checkout: false
+2026-12-30T11:35:42.2180678Z env:
+2026-12-30T11:35:42.2180842Z   PRODUCT_SOURCE: 9d2a60e6da70b15156b9e996a901c7413bcb8666
+2026-12-30T11:35:42.2181012Z   NATIVE_RUN: 52740640806
+2026-12-30T11:35:42.2181132Z   PEER_RUN: 52740640802
+2026-12-30T11:35:42.2181252Z   WBD_H3147_FEC_VERIFY: 1
+2026-12-30T11:35:42.2181373Z   WBD_H3261_ANDROID_QUAL: 1
+2026-12-30T11:35:42.2181545Z   H3261_EXPECTED_REF: refs/heads/experiment/m0-h3317-linux-fec-audit
+2026-12-30T11:35:42.2181781Z   H3261_EXPECTED_WORKFLOW: H3261 harness H3352 Android exact 8-flow fairness
+2026-12-30T11:35:42.2181978Z   H3338_APP_FLOW_MBPS: 0
+2026-12-30T11:35:42.2182100Z   H3299_GE: 0
+2026-12-30T11:35:42.2182204Z   H3317_FEC_GRADE: 6
+2026-12-30T11:35:42.2182340Z   H3261_PLAN: game2-fixed4:down:B,game2-fixed4:down:A
+2026-12-30T11:35:42.2182500Z   H3287_PROFILES: game2-fixed4
+2026-12-30T11:35:42.2182628Z   H3261_EXPECT_ECHO_CLIENT: 1
+2026-12-30T11:35:42.2182754Z   H3261_EXPECT_ECHO_SERVER: 1
+2026-12-30T11:35:42.2182883Z   H3261_EXPECT_GAME_RESERVE_CLIENT: 0
+2026-12-30T11:35:42.2183032Z   H3261_EXPECT_GAME_RESERVE_SERVER: 0
+2026-12-30T11:35:42.2183186Z   H3261_ANDROID_ARTIFACT: h3352-native-android-x64
+2026-12-30T11:35:42.2183396Z   H3261_LINUX_ARTIFACT: h3352-linux-fair-turns-native-linux-x64-peer
+2026-12-30T11:35:42.2183590Z   WBD_H3216_FEC_SETTLE_SECONDS: 0
+2026-12-30T11:35:42.2183753Z   WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3125rxaux
+2026-12-30T11:35:42.2183929Z   WBD_ANDROID_FIXTURE_FOREGROUND: 1
+2026-12-30T11:35:42.2184080Z   WBD_ANDROID_MODE_CASE: normal-switch-drained
+2026-12-30T11:35:42.2184255Z   WBD_ANDROID_REQUIRE_BUDGET_TRANSITION: 1
+2026-12-30T11:35:42.2184423Z ##[endgroup]
+2026-12-30T11:35:42.2718674Z Syncing repository: lly8666/wbd-next
+2026-12-30T11:35:42.2730335Z ##[group]Getting Git version info
+2026-12-30T11:35:42.2731024Z Working directory is '/home/runner/work/wbd-next/wbd-next/qualification-harness'
+2026-12-30T11:35:42.2751501Z [command]/usr/bin/git version
+2026-12-30T11:35:42.2812940Z git version 2.56.1
+2026-12-30T11:35:42.2823719Z ##[endgroup]
+2026-12-30T11:35:42.2831982Z Temporarily overriding HOME='/home/runner/work/_temp/e526dab2-a132-4d58-9ca4-75e0f675b570' before making global git config changes
+2026-12-30T11:35:42.2832652Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-30T11:35:42.2835365Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/wbd-next/wbd-next/qualification-harness
+2026-12-30T11:35:42.2863090Z ##[group]Initializing the repository
+2026-12-30T11:35:42.2865719Z [command]/usr/bin/git init /home/runner/work/wbd-next/wbd-next/qualification-harness
+2026-12-30T11:35:42.2900338Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-30T11:35:42.2900958Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-30T11:35:42.2901594Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-30T11:35:42.2902136Z hint: call:
+2026-12-30T11:35:42.2902716Z hint:
+2026-12-30T11:35:42.2903284Z hint: 	git config --global init.defaultBranch <name>
+2026-12-30T11:35:42.2903773Z hint:
+2026-12-30T11:35:42.2904160Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-30T11:35:42.2904813Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-30T11:35:42.2905355Z hint:
+2026-12-30T11:35:42.2905662Z hint: 	git branch -m <name>
+2026-12-30T11:35:42.2906040Z hint:
+2026-12-30T11:35:42.2906558Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-30T11:35:42.2907344Z Initialized empty Git repository in /home/runner/work/wbd-next/wbd-next/qualification-harness/.git/
+2026-12-30T11:35:42.2908818Z [command]/usr/bin/git remote add origin https://github.com/lly8666/wbd-next
+2026-12-30T11:35:42.2943853Z ##[endgroup]
+2026-12-30T11:35:42.2944180Z ##[group]Disabling automatic garbage collection
+2026-12-30T11:35:42.2944469Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-30T11:35:42.2973226Z ##[endgroup]
+2026-12-30T11:35:42.2973543Z ##[group]Setting up auth
+2026-12-30T11:35:42.2976192Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-30T11:35:42.3009300Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-30T11:35:42.3206504Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-30T11:35:42.3237044Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-30T11:35:42.3439626Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-30T11:35:42.3480142Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-30T11:35:42.3665713Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-30T11:35:42.3706622Z ##[endgroup]
+2026-12-30T11:35:42.3712790Z ##[group]Fetching the repository
+2026-12-30T11:35:42.3713214Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin a138b964c260c978889d5bf065c2eaa3a9db630b
+2026-12-30T11:35:45.6216926Z From https://github.com/lly8666/wbd-next
+2026-12-30T11:35:45.6217300Z  * branch            a138b964c260c978889d5bf065c2eaa3a9db630b -> FETCH_HEAD
+2026-12-30T11:35:45.6223775Z ##[endgroup]
+2026-12-30T11:35:45.6224107Z ##[group]Determining the checkout info
+2026-12-30T11:35:45.6224452Z ##[endgroup]
+2026-12-30T11:35:45.6227933Z [command]/usr/bin/git sparse-checkout disable
+2026-12-30T11:35:45.6276196Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-30T11:35:45.6308319Z ##[group]Checking out the ref
+2026-12-30T11:35:45.6311332Z [command]/usr/bin/git checkout --progress --force a138b964c260c978889d5bf065c2eaa3a9db630b
+2026-12-30T11:35:46.1296069Z Note: switching to 'a138b964c260c978889d5bf065c2eaa3a9db630b'.
+2026-12-30T11:35:46.1296496Z 
+2026-12-30T11:35:46.1296710Z You are in 'detached HEAD' state. You can look around, make experimental
+2026-12-30T11:35:46.1297004Z changes and commit them, and you can discard any commits you make in this
+2026-12-30T11:35:46.1297308Z state without impacting any branches by switching back to a branch.
+2026-12-30T11:35:46.1297509Z 
+2026-12-30T11:35:46.1297795Z If you want to create a new branch to retain commits you create, you may
+2026-12-30T11:35:46.1298161Z do so (now or later) by using -c with the switch command. Example:
+2026-12-30T11:35:46.1298359Z 
+2026-12-30T11:35:46.1298450Z   git switch -c <new-branch-name>
+2026-12-30T11:35:46.1298587Z 
+2026-12-30T11:35:46.1298673Z Or undo this operation with:
+2026-12-30T11:35:46.1298797Z 
+2026-12-30T11:35:46.1298868Z   git switch -
+2026-12-30T11:35:46.1299371Z 
+2026-12-30T11:35:46.1299734Z Turn off this advice by setting config variable advice.detachedHead to false
+2026-12-30T11:35:46.1299971Z 
+2026-12-30T11:35:46.1300220Z HEAD is now at a138b96 H3352 Android RAW mixed eight-flow actual all mode families UP/DOWN [h3352-android-actual]
+2026-12-30T11:35:46.1328339Z ##[endgroup]
+2026-12-30T11:35:46.1375081Z [command]/usr/bin/git log -1 --format=%H
+2026-12-30T11:35:46.1406076Z a138b964c260c978889d5bf065c2eaa3a9db630b
+2026-12-30T11:35:46.1413187Z ##[group]Removing auth
+2026-12-30T11:35:46.1416100Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-30T11:35:46.1450766Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-30T11:35:46.1651248Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-30T11:35:46.1679669Z http.https://github.com/.extraheader
+2026-12-30T11:35:46.1684937Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-30T11:35:46.1721182Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-30T11:35:46.1913635Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-30T11:35:46.1948243Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-30T11:35:46.2137021Z ##[endgroup]
+2026-12-30T11:35:46.2253512Z ##[group]Run set -euo pipefail
+2026-12-30T11:35:46.2253726Z [36;1mset -euo pipefail[0m
+2026-12-30T11:35:46.2253906Z [36;1mtest "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"[0m
+2026-12-30T11:35:46.2254194Z [36;1mcp qualification-harness/tools/h3352_android_fixture.py tools/m0_android_root_fixture.py[0m
+2026-12-30T11:35:46.2254562Z [36;1mcp qualification-harness/tools/h3352_android_business.py tools/m0_android_root_business.py[0m
+2026-12-30T11:35:46.2254892Z [36;1mcp qualification-harness/tools/h3352_android_mixed.py tools/h3246_android_mixed.py[0m
+2026-12-30T11:35:46.2255202Z [36;1mcp qualification-harness/tools/h3352_android_H3246Mixed.java tools/H3246Mixed.java[0m
+2026-12-30T11:35:46.2255544Z [36;1mcp qualification-harness/tools/h3330_android_network_refresh.py tools/h3289_android_network_refresh.py[0m
+2026-12-30T11:35:46.2255911Z [36;1mcp qualification-harness/tools/h3352_android_summary.py "$RUNNER_TEMP/h3352_android_summary.py"[0m
+2026-12-30T11:35:46.2256198Z [36;1mrm -rf qualification-harness[0m
+2026-12-30T11:35:46.2256747Z [36;1mgit status --porcelain[0m
+2026-12-30T11:35:46.2257126Z [36;1mpython3 -m py_compile tools/m0_android_root_fixture.py tools/m0_android_root_business.py tools/h3246_android_mixed.py "$RUNNER_TEMP/h3352_android_summary.py"[0m
+2026-12-30T11:35:46.2257528Z [36;1mecho "WBD_ANDROID_ARTIFACT_SOURCE=$PRODUCT_SOURCE" >>"$GITHUB_ENV"[0m
+2026-12-30T11:35:46.2294685Z shell: /usr/bin/bash -e {0}
+2026-12-30T11:35:46.2294832Z env:
+2026-12-30T11:35:46.2295028Z   PRODUCT_SOURCE: 9d2a60e6da70b15156b9e996a901c7413bcb8666
+2026-12-30T11:35:46.2295242Z   NATIVE_RUN: 52740640806
+2026-12-30T11:35:46.2295373Z   PEER_RUN: 52740640802
+2026-12-30T11:35:46.2295494Z   WBD_H3147_FEC_VERIFY: 1
+2026-12-30T11:35:46.2295618Z   WBD_H3261_ANDROID_QUAL: 1
+2026-12-30T11:35:46.2295798Z   H3261_EXPECTED_REF: refs/heads/experiment/m0-h3317-linux-fec-audit
+2026-12-30T11:35:46.2296045Z   H3261_EXPECTED_WORKFLOW: H3261 harness H3352 Android exact 8-flow fairness
+2026-12-30T11:35:46.2296434Z   H3338_APP_FLOW_MBPS: 0
+2026-12-30T11:35:46.2296575Z   H3299_GE: 0
+2026-12-30T11:35:46.2296689Z   H3317_FEC_GRADE: 6
+2026-12-30T11:35:46.2296829Z   H3261_PLAN: game2-fixed4:down:B,game2-fixed4:down:A
+2026-12-30T11:35:46.2296999Z   H3287_PROFILES: game2-fixed4
+2026-12-30T11:35:46.2297135Z   H3261_EXPECT_ECHO_CLIENT: 1
+2026-12-30T11:35:46.2297424Z   H3261_EXPECT_ECHO_SERVER: 1
+2026-12-30T11:35:46.2297558Z   H3261_EXPECT_GAME_RESERVE_CLIENT: 0
+2026-12-30T11:35:46.2297703Z   H3261_EXPECT_GAME_RESERVE_SERVER: 0
+2026-12-30T11:35:46.2297858Z   H3261_ANDROID_ARTIFACT: h3352-native-android-x64
+2026-12-30T11:35:46.2298074Z   H3261_LINUX_ARTIFACT: h3352-linux-fair-turns-native-linux-x64-peer
+2026-12-30T11:35:46.2298270Z   WBD_H3216_FEC_SETTLE_SECONDS: 0
+2026-12-30T11:35:46.2298438Z   WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3125rxaux
+2026-12-30T11:35:46.2298621Z   WBD_ANDROID_FIXTURE_FOREGROUND: 1
+2026-12-30T11:35:46.2298774Z   WBD_ANDROID_MODE_CASE: normal-switch-drained
+2026-12-30T11:35:46.2298943Z   WBD_ANDROID_REQUIRE_BUDGET_TRANSITION: 1
+2026-12-30T11:35:46.2299087Z ##[endgroup]
+2026-12-30T11:35:46.5194742Z  M tools/H3246Mixed.java
+2026-12-30T11:35:46.5195036Z  M tools/h3246_android_mixed.py
+2026-12-30T11:35:46.5195254Z  M tools/m0_android_root_business.py
+2026-12-30T11:35:46.5195481Z  M tools/m0_android_root_fixture.py
+2026-12-30T11:35:46.5195738Z ?? tools/h3289_android_network_refresh.py
+2026-12-30T11:35:46.5730274Z ##[group]Run actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+2026-12-30T11:35:46.5730484Z with:
+2026-12-30T11:35:46.5730599Z   distribution: temurin
+2026-12-30T11:35:46.5730719Z   java-version: 17
+2026-12-30T11:35:46.5730829Z   java-package: jdk
+2026-12-30T11:35:46.5730948Z   check-latest: false
+2026-12-30T11:35:46.5731061Z   server-id: github
+2026-12-30T11:35:46.5731180Z   server-username: GITHUB_ACTOR
+2026-12-30T11:35:46.5731321Z   server-password: GITHUB_TOKEN
+2026-12-30T11:35:46.5731458Z   overwrite-settings: true
+2026-12-30T11:35:46.5731586Z   job-status: success
+2026-12-30T11:35:46.5733072Z   token: ***
+2026-12-30T11:35:46.5733182Z env:
+2026-12-30T11:35:46.5733319Z   PRODUCT_SOURCE: 9d2a60e6da70b15156b9e996a901c7413bcb8666
+2026-12-30T11:35:46.5733492Z   NATIVE_RUN: 52740640806
+2026-12-30T11:35:46.5733613Z   PEER_RUN: 52740640802
+2026-12-30T11:35:46.5733730Z   WBD_H3147_FEC_VERIFY: 1
+2026-12-30T11:35:46.5733860Z   WBD_H3261_ANDROID_QUAL: 1
+2026-12-30T11:35:46.5734057Z   H3261_EXPECTED_REF: refs/heads/experiment/m0-h3317-linux-fec-audit
+2026-12-30T11:35:46.5734297Z   H3261_EXPECTED_WORKFLOW: H3261 harness H3352 Android exact 8-flow fairness
+2026-12-30T11:35:46.5734495Z   H3338_APP_FLOW_MBPS: 0
+2026-12-30T11:35:46.5734612Z   H3299_GE: 0
+2026-12-30T11:35:46.5734715Z   H3317_FEC_GRADE: 6
+2026-12-30T11:35:46.5734849Z   H3261_PLAN: game2-fixed4:down:B,game2-fixed4:down:A
+2026-12-30T11:35:46.5735012Z   H3287_PROFILES: game2-fixed4
+2026-12-30T11:35:46.5735143Z   H3261_EXPECT_ECHO_CLIENT: 1
+2026-12-30T11:35:46.5735276Z   H3261_EXPECT_ECHO_SERVER: 1
+2026-12-30T11:35:46.5735409Z   H3261_EXPECT_GAME_RESERVE_CLIENT: 0
+2026-12-30T11:35:46.5735553Z   H3261_EXPECT_GAME_RESERVE_SERVER: 0
+2026-12-30T11:35:46.5735708Z   H3261_ANDROID_ARTIFACT: h3352-native-android-x64
+2026-12-30T11:35:46.5735916Z   H3261_LINUX_ARTIFACT: h3352-linux-fair-turns-native-linux-x64-peer
+2026-12-30T11:35:46.5736110Z   WBD_H3216_FEC_SETTLE_SECONDS: 0
+2026-12-30T11:35:46.5736469Z   WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3125rxaux
+2026-12-30T11:35:46.5736650Z   WBD_ANDROID_FIXTURE_FOREGROUND: 1
+2026-12-30T11:35:46.5736802Z   WBD_ANDROID_MODE_CASE: normal-switch-drained
+2026-12-30T11:35:46.5736967Z   WBD_ANDROID_REQUIRE_BUDGET_TRANSITION: 1
+2026-12-30T11:35:46.5737159Z   WBD_ANDROID_ARTIFACT_SOURCE: 9d2a60e6da70b15156b9e996a901c7413bcb8666
+2026-12-30T11:35:46.5737344Z ##[endgroup]
+2026-12-30T11:35:46.6763899Z ##[group]Installed distributions
+2026-12-30T11:35:46.6797971Z Resolved Java 17.0.21+2 from tool-cache
+2026-12-30T11:35:46.6804038Z (node:2367) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-30T11:35:46.6804592Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-30T11:35:46.6804904Z Setting Java 17.0.21+2 as the default
+2026-12-30T11:35:46.6805753Z Creating toolchains.xml for JDK version 17 from temurin
+2026-12-30T11:35:46.6847142Z Writing to /home/runner/.m2/toolchains.xml
+2026-12-30T11:35:46.6847668Z 
+2026-12-30T11:35:46.6847829Z Java configuration:
+2026-12-30T11:35:46.6848245Z   Distribution: temurin
+2026-12-30T11:35:46.6848464Z   Version: 17.0.21+2
+2026-12-30T11:35:46.6848742Z   Path: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-30T11:35:46.6848980Z 
+2026-12-30T11:35:46.6849220Z ##[endgroup]
+2026-12-30T11:35:46.6866530Z Creating settings.xml with server-id: github
+2026-12-30T11:35:46.6866814Z Writing to /home/runner/.m2/settings.xml
+2026-12-30T11:35:46.7074034Z ##[group]Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+2026-12-30T11:35:46.7074383Z with:
+2026-12-30T11:35:46.7074552Z   name: h3352-native-android-x64
+2026-12-30T11:35:46.7074755Z   path: android-root-native
+2026-12-30T11:35:46.7074937Z   run-id: 52740640806
+2026-12-30T11:35:46.7077293Z   github-token: ***
+2026-12-30T11:35:46.7077480Z   merge-multiple: false
+2026-12-30T11:35:46.7077677Z   repository: lly8666/wbd-next
+2026-12-30T11:35:46.7077895Z env:
+2026-12-30T11:35:46.7078103Z   PRODUCT_SOURCE: 9d2a60e6da70b15156b9e996a901c7413bcb8666
+2026-12-30T11:35:46.7078363Z   NATIVE_RUN: 52740640806
+2026-12-30T11:35:46.7078544Z   PEER_RUN: 52740640802
+2026-12-30T11:35:46.7078721Z   WBD_H3147_FEC_VERIFY: 1
+2026-12-30T11:35:46.7078936Z   WBD_H3261_ANDROID_QUAL: 1
+2026-12-30T11:35:46.7079207Z   H3261_EXPECTED_REF: refs/heads/experiment/m0-h3317-linux-fec-audit
+2026-12-30T11:35:46.7079584Z   H3261_EXPECTED_WORKFLOW: H3261 harness H3352 Android exact 8-flow fairness
+2026-12-30T11:35:46.7079923Z   H3338_APP_FLOW_MBPS: 0
+2026-12-30T11:35:46.7080109Z   H3299_GE: 0
+2026-12-30T11:35:46.7080222Z   H3317_FEC_GRADE: 6
+2026-12-30T11:35:46.7080362Z   H3261_PLAN: game2-fixed4:down:B,game2-fixed4:down:A
+2026-12-30T11:35:46.7080566Z   H3287_PROFILES: game2-fixed4
+2026-12-30T11:35:46.7080704Z   H3261_EXPECT_ECHO_CLIENT: 1
+2026-12-30T11:35:46.7080830Z   H3261_EXPECT_ECHO_SERVER: 1
+2026-12-30T11:35:46.7080961Z   H3261_EXPECT_GAME_RESERVE_CLIENT: 0
+2026-12-30T11:35:46.7081110Z   H3261_EXPECT_GAME_RESERVE_SERVER: 0
+2026-12-30T11:35:46.7081265Z   H3261_ANDROID_ARTIFACT: h3352-native-android-x64
+2026-12-30T11:35:46.7081480Z   H3261_LINUX_ARTIFACT: h3352-linux-fair-turns-native-linux-x64-peer
+2026-12-30T11:35:46.7081774Z   WBD_H3216_FEC_SETTLE_SECONDS: 0
+2026-12-30T11:35:46.7081990Z   WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3125rxaux
+2026-12-30T11:35:46.7082227Z   WBD_ANDROID_FIXTURE_FOREGROUND: 1
+2026-12-30T11:35:46.7082392Z   WBD_ANDROID_MODE_CASE: normal-switch-drained
+2026-12-30T11:35:46.7082557Z   WBD_ANDROID_REQUIRE_BUDGET_TRANSITION: 1
+2026-12-30T11:35:46.7082777Z   WBD_ANDROID_ARTIFACT_SOURCE: 9d2a60e6da70b15156b9e996a901c7413bcb8666
+2026-12-30T11:35:46.7083162Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-30T11:35:46.7083492Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-30T11:35:46.7083686Z ##[endgroup]
+2026-12-30T11:35:46.8050115Z Downloading single artifact
+2026-12-30T11:35:46.8109625Z (node:2379) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-30T11:35:46.8110218Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-30T11:35:46.8274619Z (node:2379) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-30T11:35:47.1186071Z Preparing to download the following artifacts:
+2026-12-30T11:35:47.1187154Z - h3352-native-android-x64 (ID: 18236137619, Size: 10197620, Expected Digest: sha256:29aa408458a743b6fcc5a6a69626c4f39906eaaa0f1c112cd9f153b3b7d4cbc4)
+2026-12-30T11:35:47.1208304Z Downloading artifact '18236137619' from 'lly8666/wbd-next'
+2026-12-30T11:35:47.3809484Z Redirecting to blob download url: https://productionresultssa3.blob.core.windows.net/actions-results/98ac7f3c-3dd5-8c16-84d1-fe7cbb8a1ed1/workflow-job-run-e8eb8f94-d953-5179-9b63-33f392240547/artifacts/38072eb5bccc3b7ef2e63baf2daefa97901fb21636445386d8a90a2bab22adee.zip
+2026-12-30T11:35:47.3810430Z Starting download of artifact to: /home/runner/work/wbd-next/wbd-next/android-root-native
+2026-12-30T11:35:47.5803195Z (node:2379) [DEP0005] DeprecationWarning: Buffer() is deprecated due to security and usability issues. Please use the Buffer.alloc(), Buffer.allocUnsafe(), or Buffer.from() methods instead.
+2026-12-30T11:35:48.0270184Z SHA256 digest of downloaded artifact is 29aa408458a743b6fcc5a6a69626c4f39906eaaa0f1c112cd9f153b3b7d4cbc4
+2026-12-30T11:35:48.0270722Z Artifact download completed successfully.
+2026-12-30T11:35:48.0270982Z Total of 1 artifact(s) downloaded
+2026-12-30T11:35:48.0274592Z Download artifact has finished successfully
+2026-12-30T11:35:48.0431372Z ##[group]Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+2026-12-30T11:35:48.0431581Z with:
+2026-12-30T11:35:48.0431720Z   name: h3352-linux-fair-turns-native-linux-x64-peer
+2026-12-30T11:35:48.0431906Z   path: android-root-peer
+2026-12-30T11:35:48.0432027Z   run-id: 52740640802
+2026-12-30T11:35:48.0433420Z   github-token: ***
+2026-12-30T11:35:48.0433533Z   merge-multiple: false
+2026-12-30T11:35:48.0433658Z   repository: lly8666/wbd-next
+2026-12-30T11:35:48.0433787Z env:
+2026-12-30T11:35:48.0433920Z   PRODUCT_SOURCE: 9d2a60e6da70b15156b9e996a901c7413bcb8666
+2026-12-30T11:35:48.0434086Z   NATIVE_RUN: 52740640806
+2026-12-30T11:35:48.0434201Z   PEER_RUN: 52740640802
+2026-12-30T11:35:48.0434316Z   WBD_H3147_FEC_VERIFY: 1
+2026-12-30T11:35:48.0434431Z   WBD_H3261_ANDROID_QUAL: 1
+2026-12-30T11:35:48.0434601Z   H3261_EXPECTED_REF: refs/heads/experiment/m0-h3317-linux-fec-audit
+2026-12-30T11:35:48.0434858Z   H3261_EXPECTED_WORKFLOW: H3261 harness H3352 Android exact 8-flow fairness
+2026-12-30T11:35:48.0435051Z   H3338_APP_FLOW_MBPS: 0
+2026-12-30T11:35:48.0435165Z   H3299_GE: 0
+2026-12-30T11:35:48.0435264Z   H3317_FEC_GRADE: 6
+2026-12-30T11:35:48.0435395Z   H3261_PLAN: game2-fixed4:down:B,game2-fixed4:down:A
+2026-12-30T11:35:48.0435558Z   H3287_PROFILES: game2-fixed4
+2026-12-30T11:35:48.0435685Z   H3261_EXPECT_ECHO_CLIENT: 1
+2026-12-30T11:35:48.0435811Z   H3261_EXPECT_ECHO_SERVER: 1
+2026-12-30T11:35:48.0435945Z   H3261_EXPECT_GAME_RESERVE_CLIENT: 0
+2026-12-30T11:35:48.0436084Z   H3261_EXPECT_GAME_RESERVE_SERVER: 0
+2026-12-30T11:35:48.0436427Z   H3261_ANDROID_ARTIFACT: h3352-native-android-x64
+2026-12-30T11:35:48.0436634Z   H3261_LINUX_ARTIFACT: h3352-linux-fair-turns-native-linux-x64-peer
+2026-12-30T11:35:48.0436823Z   WBD_H3216_FEC_SETTLE_SECONDS: 0
+2026-12-30T11:35:48.0436983Z   WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3125rxaux
+2026-12-30T11:35:48.0437157Z   WBD_ANDROID_FIXTURE_FOREGROUND: 1
+2026-12-30T11:35:48.0437309Z   WBD_ANDROID_MODE_CASE: normal-switch-drained
+2026-12-30T11:35:48.0437471Z   WBD_ANDROID_REQUIRE_BUDGET_TRANSITION: 1
+2026-12-30T11:35:48.0437660Z   WBD_ANDROID_ARTIFACT_SOURCE: 9d2a60e6da70b15156b9e996a901c7413bcb8666
+2026-12-30T11:35:48.0437895Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-30T11:35:48.0438143Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-30T11:35:48.0438331Z ##[endgroup]
+2026-12-30T11:35:48.1396924Z Downloading single artifact
+2026-12-30T11:35:48.1456588Z (node:2392) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-30T11:35:48.1457209Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-30T11:35:48.1578216Z (node:2392) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-30T11:35:48.4437516Z Preparing to download the following artifacts:
+2026-12-30T11:35:48.4438314Z - h3352-linux-fair-turns-native-linux-x64-peer (ID: 18237536142, Size: 16209519, Expected Digest: sha256:2f0f1c86f8ae6e7618df465741b7c44e536341f9c70d38e5716563365b34c34b)
+2026-12-30T11:35:48.4458358Z Downloading artifact '18237536142' from 'lly8666/wbd-next'
+2026-12-30T11:35:48.7233581Z Redirecting to blob download url: https://productionresultssa32.blob.core.windows.net/actions-results/1e743b7b-47bd-8d05-bc87-d52c181f8195/workflow-job-run-bc309d38-14e7-5a53-b722-b81f93f55abd/artifacts/1bf18ea1493aa99a33d156ccf3e1f35cbb315ba149452bb849e39453ef6cc510.zip
+2026-12-30T11:35:48.7234304Z Starting download of artifact to: /home/runner/work/wbd-next/wbd-next/android-root-peer
+2026-12-30T11:35:48.9234928Z (node:2392) [DEP0005] DeprecationWarning: Buffer() is deprecated due to security and usability issues. Please use the Buffer.alloc(), Buffer.allocUnsafe(), or Buffer.from() methods instead.
+2026-12-30T11:35:49.4086964Z SHA256 digest of downloaded artifact is 2f0f1c86f8ae6e7618df465741b7c44e536341f9c70d38e5716563365b34c34b
+2026-12-30T11:35:49.4087498Z Artifact download completed successfully.
+2026-12-30T11:35:49.4087752Z Total of 1 artifact(s) downloaded
+2026-12-30T11:35:49.4096903Z Download artifact has finished successfully
+2026-12-30T11:35:49.4283130Z ##[group]Run set -euo pipefail
+2026-12-30T11:35:49.4283333Z [36;1mset -euo pipefail[0m
+2026-12-30T11:35:49.4283480Z [36;1msdk="${ANDROID_HOME:?}"[0m
+2026-12-30T11:35:49.4283868Z [36;1m"$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-36;default;x86_64'[0m
+2026-12-30T11:35:49.4285698Z [36;1mecho "$sdk/platform-tools" >> "$GITHUB_PATH"[0m
+2026-12-30T11:35:49.4287044Z [36;1mtest -c /dev/kvm[0m
+2026-12-30T11:35:49.4287215Z [36;1mtest -c /dev/net/tun[0m
+2026-12-30T11:35:49.4289357Z [36;1mif [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi[0m
+2026-12-30T11:35:49.4290712Z [36;1msudo apt-get update -qq[0m
+2026-12-30T11:35:49.4290971Z [36;1msudo apt-get install -y -qq iproute2 iptables iputils-ping openssl nftables libpulse0 dnsmasq-base[0m
+2026-12-30T11:35:49.4291238Z [36;1mmkdir linux-peer[0m
+2026-12-30T11:35:49.4291429Z [36;1mtar -xf android-root-peer/linux-bundle.tar -C linux-peer[0m
+2026-12-30T11:35:49.4291635Z [36;1m(cd linux-peer && sha256sum -c SHA256SUMS)[0m
+2026-12-30T11:35:49.4291825Z [36;1m(cd android-root-native && sha256sum -c SHA256SUMS)[0m
+2026-12-30T11:35:49.4291997Z [36;1mmkdir -p result[0m
+2026-12-30T11:35:49.4292373Z [36;1mgit ls-tree HEAD -- android/root-app crates r0 Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh > result/product-inputs-current.log[0m
+2026-12-30T11:35:49.4293051Z [36;1mgit ls-tree "$WBD_ANDROID_ARTIFACT_SOURCE" -- android/root-app crates r0 Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh > result/product-inputs-replayed.log[0m
+2026-12-30T11:35:49.4293513Z [36;1mcmp result/product-inputs-{current,replayed}.log[0m
+2026-12-30T11:35:49.4294012Z [36;1mjq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' linux-peer/manifest.json[0m
+2026-12-30T11:35:49.4294839Z [36;1mjq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s and .go_arch=="amd64" and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' android-root-native/manifest.json[0m
+2026-12-30T11:35:49.4339705Z shell: /usr/bin/bash -e {0}
+2026-12-30T11:35:49.4339837Z env:
+2026-12-30T11:35:49.4339980Z   PRODUCT_SOURCE: 9d2a60e6da70b15156b9e996a901c7413bcb8666
+2026-12-30T11:35:49.4340152Z   NATIVE_RUN: 52740640806
+2026-12-30T11:35:49.4340276Z   PEER_RUN: 52740640802
+2026-12-30T11:35:49.4340394Z   WBD_H3147_FEC_VERIFY: 1
+2026-12-30T11:35:49.4340513Z   WBD_H3261_ANDROID_QUAL: 1
+2026-12-30T11:35:49.4340689Z   H3261_EXPECTED_REF: refs/heads/experiment/m0-h3317-linux-fec-audit
+2026-12-30T11:35:49.4340935Z   H3261_EXPECTED_WORKFLOW: H3261 harness H3352 Android exact 8-flow fairness
+2026-12-30T11:35:49.4341270Z   H3338_APP_FLOW_MBPS: 0
+2026-12-30T11:35:49.4341390Z   H3299_GE: 0
+2026-12-30T11:35:49.4341493Z   H3317_FEC_GRADE: 6
+2026-12-30T11:35:49.4341633Z   H3261_PLAN: game2-fixed4:down:B,game2-fixed4:down:A
+2026-12-30T11:35:49.4341799Z   H3287_PROFILES: game2-fixed4
+2026-12-30T11:35:49.4341929Z   H3261_EXPECT_ECHO_CLIENT: 1
+2026-12-30T11:35:49.4342055Z   H3261_EXPECT_ECHO_SERVER: 1
+2026-12-30T11:35:49.4342188Z   H3261_EXPECT_GAME_RESERVE_CLIENT: 0
+2026-12-30T11:35:49.4342331Z   H3261_EXPECT_GAME_RESERVE_SERVER: 0
+2026-12-30T11:35:49.4342484Z   H3261_ANDROID_ARTIFACT: h3352-native-android-x64
+2026-12-30T11:35:49.4342697Z   H3261_LINUX_ARTIFACT: h3352-linux-fair-turns-native-linux-x64-peer
+2026-12-30T11:35:49.4342892Z   WBD_H3216_FEC_SETTLE_SECONDS: 0
+2026-12-30T11:35:49.4343058Z   WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3125rxaux
+2026-12-30T11:35:49.4343234Z   WBD_ANDROID_FIXTURE_FOREGROUND: 1
+2026-12-30T11:35:49.4343388Z   WBD_ANDROID_MODE_CASE: normal-switch-drained
+2026-12-30T11:35:49.4343745Z   WBD_ANDROID_REQUIRE_BUDGET_TRANSITION: 1
+2026-12-30T11:35:49.4343942Z   WBD_ANDROID_ARTIFACT_SOURCE: 9d2a60e6da70b15156b9e996a901c7413bcb8666
+2026-12-30T11:35:49.4344185Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-30T11:35:49.4344439Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-30T11:35:49.4344638Z ##[endgroup]
+2026-12-30T11:35:50.3531884Z Loading package information...                                                  
+2026-12-30T11:35:50.4117958Z Loading local repository...                                                     
+2026-12-30T11:35:50.4120204Z [                                       ] 3% Loading local repository...        
+2026-12-30T11:35:50.7173110Z [                                       ] 3% Fetch remote repository...         
+2026-12-30T11:35:50.9727572Z [=                                      ] 3% Fetch remote repository...         
+2026-12-30T11:35:51.0069490Z [=                                      ] 4% Fetch remote repository...         
+2026-12-30T11:35:51.0658384Z [=                                      ] 5% Fetch remote repository...         
+2026-12-30T11:35:51.0834834Z [==                                     ] 5% Fetch remote repository...         
+2026-12-30T11:35:51.1223230Z [==                                     ] 6% Fetch remote repository...         
+2026-12-30T11:35:51.1776805Z [==                                     ] 7% Fetch remote repository...         
+2026-12-30T11:35:51.1807035Z [==                                     ] 7% Computing updates...               
+2026-12-30T11:35:51.1865006Z [===                                    ] 8% Computing updates...               
+2026-12-30T11:35:51.1972185Z [===                                    ] 10% Computing updates...              
+2026-12-30T11:35:51.2548023Z [===                                    ] 10% Installing Android Emulator       
+2026-12-30T11:35:51.3156660Z [===                                    ] 10% Downloading emulator-linux_x64-169
+2026-12-30T11:35:51.3498295Z [====                                   ] 10% Downloading emulator-linux_x64-169
+2026-12-30T11:35:51.4119172Z [====                                   ] 11% Downloading emulator-linux_x64-169
+2026-12-30T11:35:51.4709568Z [====                                   ] 12% Downloading emulator-linux_x64-169
+2026-12-30T11:35:51.5285862Z [=====                                  ] 13% Downloading emulator-linux_x64-169
+2026-12-30T11:35:51.5787998Z [=====                                  ] 14% Downloading emulator-linux_x64-169
+2026-12-30T11:35:51.6121841Z [=====                                  ] 15% Downloading emulator-linux_x64-169
+2026-12-30T11:35:51.6332586Z [======                                 ] 15% Downloading emulator-linux_x64-169
+2026-12-30T11:35:51.6901819Z [======                                 ] 16% Downloading emulator-linux_x64-169
+2026-12-30T11:35:51.7554347Z [======                                 ] 17% Downloading emulator-linux_x64-169
+2026-12-30T11:35:51.8190302Z [=======                                ] 18% Downloading emulator-linux_x64-169
+2026-12-30T11:35:51.8649550Z [=======                                ] 19% Downloading emulator-linux_x64-169
+2026-12-30T11:35:51.8869257Z [=======                                ] 20% Downloading emulator-linux_x64-169
+2026-12-30T11:35:51.9197503Z [========                               ] 20% Downloading emulator-linux_x64-169
+2026-12-30T11:35:51.9620771Z [========                               ] 21% Downloading emulator-linux_x64-169
+2026-12-30T11:35:52.0140436Z [========                               ] 21% Unzipping...                      
+2026-12-30T11:35:52.0141433Z [========                               ] 21% Unzipping... emulator/            
+2026-12-30T11:35:52.0142276Z [========                               ] 21% Unzipping... emulator/resources/  
+2026-12-30T11:35:52.0580410Z [========                               ] 21% Unzipping... emulator/qsn         
+2026-12-30T11:35:52.1052583Z [========                               ] 21% Unzipping... emulator/emulator    
+2026-12-30T11:35:52.1244898Z [========                               ] 21% Unzipping... emulator/netsimd     
+2026-12-30T11:35:52.3264021Z [========                               ] 22% Unzipping... emulator/netsimd     
+2026-12-30T11:35:52.3264614Z [========                               ] 22% Unzipping... emulator/bin64/      
+2026-12-30T11:35:52.3264922Z [========                               ] 22% Unzipping... emulator/qemu/       
+2026-12-30T11:35:52.3276423Z [========                               ] 22% Unzipping... emulator/NOTICE.txt  
+2026-12-30T11:35:52.3419324Z [========                               ] 22% Unzipping... emulator/crashpad_han
+2026-12-30T11:35:52.3424834Z [========                               ] 22% Unzipping... emulator/source.prope
+2026-12-30T11:35:52.3891971Z [========                               ] 22% Unzipping... emulator/nimble_bridg
+2026-12-30T11:35:52.3894936Z [========                               ] 22% Unzipping... emulator/LICENSE     
+2026-12-30T11:35:52.3895380Z [========                               ] 22% Unzipping... emulator/lib/        
+2026-12-30T11:35:52.3958132Z [========                               ] 22% Unzipping... emulator/qemu-img    
+2026-12-30T11:35:52.3958505Z [========                               ] 22% Unzipping... emulator/include/    
+2026-12-30T11:35:52.3961084Z [========                               ] 22% Unzipping... emulator/NOTICE.csv  
+2026-12-30T11:35:52.3961676Z [========                               ] 22% Unzipping... emulator/lib64/      
+2026-12-30T11:35:52.4087112Z [========                               ] 22% Unzipping... emulator/emulator-che
+2026-12-30T11:35:52.4240044Z [========                               ] 22% Unzipping... emulator/crashreport 
+2026-12-30T11:35:52.4250062Z [========                               ] 22% Unzipping... emulator/mksdcard    
+2026-12-30T11:35:52.5255046Z [========                               ] 22% Unzipping... emulator/resources/To
+2026-12-30T11:35:52.5303789Z [========                               ] 22% Unzipping... emulator/resources/de
+2026-12-30T11:35:52.5305251Z [========                               ] 22% Unzipping... emulator/resources/To
+2026-12-30T11:35:52.5313829Z [========                               ] 22% Unzipping... emulator/resources/de
+2026-12-30T11:35:52.5409073Z [========                               ] 22% Unzipping... emulator/resources/To
+2026-12-30T11:35:52.5409515Z [========                               ] 22% Unzipping... emulator/resources/ma
+2026-12-30T11:35:52.5426932Z [========                               ] 22% Unzipping... emulator/resources/de
+2026-12-30T11:35:52.5427295Z [========                               ] 22% Unzipping... emulator/resources/sk
+2026-12-30T11:35:52.5446141Z [========                               ] 22% Unzipping... emulator/resources/de
+2026-12-30T11:35:52.5446589Z [========                               ] 22% Unzipping... emulator/resources/ma
+2026-12-30T11:35:52.5453719Z [========                               ] 22% Unzipping... emulator/resources/po
+2026-12-30T11:35:52.5477251Z [========                               ] 22% Unzipping... emulator/resources/ma
+2026-12-30T11:35:52.5501293Z [=========                              ] 23% Unzipping... emulator/resources/ma
+2026-12-30T11:35:52.5536367Z [=========                              ] 23% Unzipping... emulator/resources/sk
+2026-12-30T11:35:52.5544271Z [=========                              ] 23% Unzipping... emulator/resources/ma
+2026-12-30T11:35:52.5569283Z [=========                              ] 23% Unzipping... emulator/bin64/e2fsck
+2026-12-30T11:35:52.5594323Z [=========                              ] 23% Unzipping... emulator/bin64/fsck.e
+2026-12-30T11:35:52.5614672Z [=========                              ] 23% Unzipping... emulator/bin64/tune2f
+2026-12-30T11:35:52.5621799Z [=========                              ] 23% Unzipping... emulator/bin64/resize
+2026-12-30T11:35:52.5639862Z [=========                              ] 23% Unzipping... emulator/bin64/mkfs.e
+2026-12-30T11:35:53.0744565Z [=========                              ] 23% Unzipping... emulator/qemu/linux-x
+2026-12-30T11:35:53.5558599Z [=========                              ] 24% Unzipping... emulator/qemu/linux-x
+2026-12-30T11:35:53.8066835Z [=========                              ] 25% Unzipping... emulator/qemu/linux-x
+2026-12-30T11:35:54.0845591Z [==========                             ] 25% Unzipping... emulator/qemu/linux-x
+2026-12-30T11:35:54.0887533Z [==========                             ] 26% Unzipping... emulator/qemu/linux-x
+2026-12-30T11:35:54.0893951Z [==========                             ] 26% Unzipping... emulator/lib/emulator
+2026-12-30T11:35:54.0894449Z [==========                             ] 26% Unzipping... emulator/lib/rtc_serv
+2026-12-30T11:35:54.0898938Z [==========                             ] 26% Unzipping... emulator/lib/advanced
+2026-12-30T11:35:54.0899826Z [==========                             ] 26% Unzipping... emulator/lib/cmake/  
+2026-12-30T11:35:54.2092431Z [==========                             ] 26% Unzipping... emulator/lib/emulator
+2026-12-30T11:35:54.2095619Z [==========                             ] 26% Unzipping... emulator/lib/control_
+2026-12-30T11:35:54.2097528Z [==========                             ] 26% Unzipping... emulator/lib/emulated
+2026-12-30T11:35:54.2098815Z [==========                             ] 26% Unzipping... emulator/lib/rtc_serv
+2026-12-30T11:35:54.2100695Z [==========                             ] 26% Unzipping... emulator/lib/emu-orig
+2026-12-30T11:35:54.2103111Z [==========                             ] 26% Unzipping... emulator/lib/hardware
+2026-12-30T11:35:54.2103545Z [==========                             ] 26% Unzipping... emulator/lib/pkgconfi
+2026-12-30T11:35:54.2103967Z [==========                             ] 26% Unzipping... emulator/lib/pc-bios/
+2026-12-30T11:35:54.2106448Z [==========                             ] 26% Unzipping... emulator/lib/snapshot
+2026-12-30T11:35:54.2106947Z [==========                             ] 26% Unzipping... emulator/lib/adb_serv
+2026-12-30T11:35:54.2114035Z [==========                             ] 26% Unzipping... emulator/lib/hostapd.
+2026-12-30T11:35:54.2114357Z [==========                             ] 26% Unzipping... emulator/lib/grpc_end
+2026-12-30T11:35:54.2127731Z [==========                             ] 26% Unzipping... emulator/lib/ca-bundl
+2026-12-30T11:35:54.2128060Z [==========                             ] 26% Unzipping... emulator/lib/ui_contr
+2026-12-30T11:35:54.2130321Z [==========                             ] 26% Unzipping... emulator/lib/snapshot
+2026-12-30T11:35:54.2132537Z [==========                             ] 26% Unzipping... emulator/lib/ice_conf
+2026-12-30T11:35:54.2393605Z [==========                             ] 26% Unzipping... emulator/lib/libflatb
+2026-12-30T11:35:54.2400113Z [==========                             ] 26% Unzipping... emulator/lib/emulator
+2026-12-30T11:35:54.2401652Z [==========                             ] 26% Unzipping... emulator/lib/waterfal
+2026-12-30T11:35:54.2403628Z [==========                             ] 26% Unzipping... emulator/lib/emulated
+2026-12-30T11:35:54.2411262Z [==========                             ] 26% Unzipping... emulator/lib/cmake/fl
+2026-12-30T11:35:54.2412189Z [==========                             ] 26% Unzipping... emulator/lib/pkgconfi
+2026-12-30T11:35:54.2878089Z [==========                             ] 26% Unzipping... emulator/lib/pc-bios/
+2026-12-30T11:35:54.3080417Z [==========                             ] 26% Unzipping... emulator/include/flat
+2026-12-30T11:35:54.3134528Z [==========                             ] 26% Unzipping... emulator/lib64/libgli
+2026-12-30T11:35:54.3238760Z [==========                             ] 26% Unzipping... emulator/lib64/libpro
+2026-12-30T11:35:54.3239246Z [==========                             ] 26% Unzipping... emulator/lib64/qt/   
+2026-12-30T11:35:54.3562333Z [==========                             ] 26% Unzipping... emulator/lib64/liband
+2026-12-30T11:35:54.4103744Z [==========                             ] 26% Unzipping... emulator/lib64/libgfx
+2026-12-30T11:35:54.4104010Z [==========                             ] 26% Unzipping... emulator/lib64/gles_l
+2026-12-30T11:35:54.4110468Z [==========                             ] 26% Unzipping... emulator/lib64/liband
+2026-12-30T11:35:54.4111101Z [==========                             ] 26% Unzipping... emulator/lib64/vulkan
+2026-12-30T11:35:54.4111515Z [==========                             ] 26% Unzipping... emulator/lib64/gles_s
+2026-12-30T11:35:54.4113669Z [==========                             ] 26% Unzipping... emulator/lib64/libemu
+2026-12-30T11:35:54.4207472Z [==========                             ] 26% Unzipping... emulator/lib64/libpro
+2026-12-30T11:35:54.6614046Z [==========                             ] 26% Unzipping... emulator/lib64/liband
+2026-12-30T11:35:54.6632046Z [==========                             ] 26% Unzipping... emulator/lib64/libtcm
+2026-12-30T11:35:54.6634139Z [==========                             ] 26% Unzipping... emulator/lib64/libima
+2026-12-30T11:35:54.6691787Z [==========                             ] 26% Unzipping... emulator/lib64/libc++
+2026-12-30T11:35:54.6945500Z [==========                             ] 26% Unzipping... emulator/lib64/liband
+2026-12-30T11:35:54.6980305Z [==========                             ] 26% Unzipping... emulator/lib64/libabs
+2026-12-30T11:35:54.6980714Z [==========                             ] 26% Unzipping... emulator/lib64/gles_a
+2026-12-30T11:35:54.7043843Z [==========                             ] 26% Unzipping... emulator/lib64/libsha
+2026-12-30T11:35:54.7083911Z [==========                             ] 26% Unzipping... emulator/lib64/libc++
+2026-12-30T11:35:54.7084350Z [==========                             ] 26% Unzipping... emulator/lib64/qt/res
+2026-12-30T11:35:54.7084804Z [==========                             ] 26% Unzipping... emulator/lib64/qt/lib
+2026-12-30T11:35:54.7085582Z [==========                             ] 26% Unzipping... emulator/lib64/qt/tra
+2026-12-30T11:35:54.7085906Z [==========                             ] 26% Unzipping... emulator/lib64/qt/plu
+2026-12-30T11:35:54.7092752Z [==========                             ] 26% Unzipping... emulator/lib64/qt/res
+2026-12-30T11:35:54.8617412Z [==========                             ] 27% Unzipping... emulator/lib64/qt/res
+2026-12-30T11:35:55.0314104Z [==========                             ] 27% Unzipping... emulator/lib64/qt/lib
+2026-12-30T11:35:55.4108609Z [===========                            ] 28% Unzipping... emulator/lib64/qt/lib
+2026-12-30T11:35:55.7288178Z [===========                            ] 29% Unzipping... emulator/lib64/qt/lib
+2026-12-30T11:35:56.6919755Z [===========                            ] 30% Unzipping... emulator/lib64/qt/lib
+2026-12-30T11:35:56.7611221Z [============                           ] 30% Unzipping... emulator/lib64/qt/lib
+2026-12-30T11:35:56.9260431Z [============                           ] 30% Unzipping... emulator/lib64/qt/tra
+2026-12-30T11:35:56.9339397Z [============                           ] 30% Unzipping... emulator/lib64/qt/plu
+2026-12-30T11:35:56.9440655Z [============                           ] 30% Unzipping... emulator/lib64/gles_l
+2026-12-30T11:35:56.9992473Z [============                           ] 31% Unzipping... emulator/lib64/gles_l
+2026-12-30T11:35:57.3666459Z [============                           ] 31% Unzipping... emulator/lib64/vulkan
+2026-12-30T11:35:58.0810535Z [============                           ] 32% Unzipping... emulator/lib64/vulkan
+2026-12-30T11:35:58.1345430Z [============                           ] 32% Unzipping... emulator/lib64/gles_s
+2026-12-30T11:35:58.1804529Z [============                           ] 32% Unzipping... emulator/lib64/gles_a
+2026-12-30T11:35:58.2397103Z [=============                          ] 33% Unzipping... emulator/lib64/gles_a
+2026-12-30T11:35:58.3197638Z [=====================                  ] 55% Unzipping... emulator/lib64/gles_a
+2026-12-30T11:35:58.3717873Z [=====================                  ] 55% Installing Intel x86_64 Atom Syste
+2026-12-30T11:35:58.4645808Z [=====================                  ] 55% Downloading x86_64-36_r02.zip... e
+2026-12-30T11:35:58.5497321Z [======================                 ] 55% Downloading x86_64-36_r02.zip... e
+2026-12-30T11:35:58.6541826Z [======================                 ] 56% Downloading x86_64-36_r02.zip... e
+2026-12-30T11:35:58.7721536Z [======================                 ] 57% Downloading x86_64-36_r02.zip... e
+2026-12-30T11:35:58.8903667Z [=======================                ] 58% Downloading x86_64-36_r02.zip... e
+2026-12-30T11:35:59.0473626Z [=======================                ] 59% Downloading x86_64-36_r02.zip... e
+2026-12-30T11:35:59.1581995Z [=======================                ] 60% Downloading x86_64-36_r02.zip... e
+2026-12-30T11:35:59.2209489Z [========================               ] 60% Downloading x86_64-36_r02.zip... e
+2026-12-30T11:35:59.4218215Z [========================               ] 61% Downloading x86_64-36_r02.zip... e
+2026-12-30T11:35:59.5887387Z [========================               ] 62% Downloading x86_64-36_r02.zip... e
+2026-12-30T11:35:59.8441898Z [=========================              ] 63% Downloading x86_64-36_r02.zip... e
+2026-12-30T11:36:00.1971706Z [=========================              ] 64% Downloading x86_64-36_r02.zip... e
+2026-12-30T11:36:00.3305571Z [=========================              ] 65% Downloading x86_64-36_r02.zip... e
+2026-12-30T11:36:00.4849010Z [==========================             ] 65% Downloading x86_64-36_r02.zip... e
+2026-12-30T11:36:00.6784799Z [==========================             ] 66% Downloading x86_64-36_r02.zip... e
+2026-12-30T11:36:00.6792731Z [==========================             ] 66% Unzipping... emulator/lib64/gles_a
+2026-12-30T11:36:00.6894755Z [==========================             ] 66% Unzipping... x86_64/NOTICE.txt    
+2026-12-30T11:36:00.6896203Z [==========================             ] 66% Unzipping... x86_64/VerifiedBootPa
+2026-12-30T11:36:00.6897278Z [==========================             ] 66% Unzipping... x86_64/advancedFeatur
+2026-12-30T11:36:00.6898255Z [==========================             ] 66% Unzipping... x86_64/build.prop    
+2026-12-30T11:36:00.6899444Z [==========================             ] 66% Unzipping... x86_64/data/empty_dat
+2026-12-30T11:36:00.6901691Z [==========================             ] 66% Unzipping... x86_64/data/local.pro
+2026-12-30T11:36:00.6903133Z [==========================             ] 66% Unzipping... x86_64/data/misc/Gold
+2026-12-30T11:36:00.6905839Z [==========================             ] 66% Unzipping... x86_64/data/misc/emul
+2026-12-30T11:36:00.6911174Z [==========================             ] 66% Unzipping... x86_64/data/misc/mode
+2026-12-30T11:36:00.7334486Z [==========================             ] 66% Unzipping... x86_64/encryptionkey.
+2026-12-30T11:36:00.9198453Z [==========================             ] 66% Unzipping... x86_64/kernel-ranchu 
+2026-12-30T11:36:00.9200370Z [==========================             ] 66% Unzipping... x86_64/kernel_cmdline
+2026-12-30T11:36:00.9207639Z [==========================             ] 66% Unzipping... x86_64/ramdisk.img   
+2026-12-30T11:36:00.9301226Z [==========================             ] 67% Unzipping... x86_64/ramdisk.img   
+2026-12-30T11:36:00.9301888Z [==========================             ] 67% Unzipping... x86_64/source.propert
+2026-12-30T11:36:01.4000970Z [==========================             ] 67% Unzipping... x86_64/system.img    
+2026-12-30T11:36:02.0312324Z [===========================            ] 68% Unzipping... x86_64/system.img    
+2026-12-30T11:36:02.6824591Z [===========================            ] 69% Unzipping... x86_64/system.img    
+2026-12-30T11:36:02.9911027Z [===========================            ] 70% Unzipping... x86_64/system.img    
+2026-12-30T11:36:03.2539935Z [============================           ] 70% Unzipping... x86_64/system.img    
+2026-12-30T11:36:03.8581925Z [============================           ] 71% Unzipping... x86_64/system.img    
+2026-12-30T11:36:04.3879329Z [============================           ] 72% Unzipping... x86_64/system.img    
+2026-12-30T11:36:04.9310917Z [=============================          ] 73% Unzipping... x86_64/system.img    
+2026-12-30T11:36:05.6890445Z [=============================          ] 74% Unzipping... x86_64/system.img    
+2026-12-30T11:36:05.9682857Z [=============================          ] 75% Unzipping... x86_64/system.img    
+2026-12-30T11:36:06.2595433Z [==============================         ] 75% Unzipping... x86_64/system.img    
+2026-12-30T11:36:06.7033013Z [==============================         ] 76% Unzipping... x86_64/system.img    
+2026-12-30T11:36:16.1976923Z [==============================         ] 77% Unzipping... x86_64/system.img    
+2026-12-30T11:36:17.0274198Z [==============================         ] 77% Unzipping... x86_64/vendor.img    
+2026-12-30T11:36:17.5542841Z [==============================         ] 78% Unzipping... x86_64/vendor.img    
+2026-12-30T11:36:17.5543232Z [=======================================] 100% Unzipping... x86_64/vendor.img   
+2026-12-30T11:36:17.5634920Z 
+2026-12-30T11:36:23.0511154Z (Reading database ... 
+2026-12-30T11:36:23.0511567Z (Reading database ... 5%
+2026-12-30T11:36:23.0512060Z (Reading database ... 10%
+2026-12-30T11:36:23.0512251Z (Reading database ... 15%
+2026-12-30T11:36:23.0512384Z (Reading database ... 20%
+2026-12-30T11:36:23.0512509Z (Reading database ... 25%
+2026-12-30T11:36:23.0512632Z (Reading database ... 30%
+2026-12-30T11:36:23.0512763Z (Reading database ... 35%
+2026-12-30T11:36:23.0512884Z (Reading database ... 40%
+2026-12-30T11:36:23.0513066Z (Reading database ... 45%
+2026-12-30T11:36:23.0513218Z (Reading database ... 50%
+2026-12-30T11:36:23.0556528Z (Reading database ... 55%
+2026-12-30T11:36:23.2014070Z (Reading database ... 60%
+2026-12-30T11:36:23.3408459Z (Reading database ... 65%
+2026-12-30T11:36:23.4847814Z (Reading database ... 70%
+2026-12-30T11:36:23.6894399Z (Reading database ... 75%
+2026-12-30T11:36:23.8916952Z (Reading database ... 80%
+2026-12-30T11:36:24.0528866Z (Reading database ... 85%
+2026-12-30T11:36:24.2407563Z (Reading database ... 90%
+2026-12-30T11:36:24.4207452Z (Reading database ... 95%
+2026-12-30T11:36:24.4207645Z (Reading database ... 100%
+2026-12-30T11:36:24.4207841Z (Reading database ... 217194 files and directories currently installed.)
+2026-12-30T11:36:24.4245818Z Preparing to unpack .../libssl-dev_3.0.13-0ubuntu3.18_amd64.deb ...
+2026-12-30T11:36:24.4551773Z Unpacking libssl-dev:amd64 (3.0.13-0ubuntu3.18) over (3.0.13-0ubuntu3.16) ...
+2026-12-30T11:36:24.6092562Z Preparing to unpack .../libssl3t64_3.0.13-0ubuntu3.18_amd64.deb ...
+2026-12-30T11:36:24.6123671Z Unpacking libssl3t64:amd64 (3.0.13-0ubuntu3.18) over (3.0.13-0ubuntu3.16) ...
+2026-12-30T11:36:24.7179662Z Setting up libssl3t64:amd64 (3.0.13-0ubuntu3.18) ...
+2026-12-30T11:36:24.7466053Z (Reading database ... 
+2026-12-30T11:36:24.7466812Z (Reading database ... 5%
+2026-12-30T11:36:24.7467254Z (Reading database ... 10%
+2026-12-30T11:36:24.7467437Z (Reading database ... 15%
+2026-12-30T11:36:24.7467634Z (Reading database ... 20%
+2026-12-30T11:36:24.7467818Z (Reading database ... 25%
+2026-12-30T11:36:24.7468001Z (Reading database ... 30%
+2026-12-30T11:36:24.7468139Z (Reading database ... 35%
+2026-12-30T11:36:24.7468259Z (Reading database ... 40%
+2026-12-30T11:36:24.7468373Z (Reading database ... 45%
+2026-12-30T11:36:24.7468535Z (Reading database ... 50%
+2026-12-30T11:36:24.7474941Z (Reading database ... 55%
+2026-12-30T11:36:24.7494237Z (Reading database ... 60%
+2026-12-30T11:36:24.7510637Z (Reading database ... 65%
+2026-12-30T11:36:24.7527681Z (Reading database ... 70%
+2026-12-30T11:36:24.7539299Z (Reading database ... 75%
+2026-12-30T11:36:24.7628871Z (Reading database ... 80%
+2026-12-30T11:36:24.7720240Z (Reading database ... 85%
+2026-12-30T11:36:24.7774711Z (Reading database ... 90%
+2026-12-30T11:36:24.7950144Z (Reading database ... 95%
+2026-12-30T11:36:24.7950363Z (Reading database ... 100%
+2026-12-30T11:36:24.7950950Z (Reading database ... 217194 files and directories currently installed.)
+2026-12-30T11:36:24.7983373Z Preparing to unpack .../00-openssl_3.0.13-0ubuntu3.18_amd64.deb ...
+2026-12-30T11:36:24.8010366Z Unpacking openssl (3.0.13-0ubuntu3.18) over (3.0.13-0ubuntu3.16) ...
+2026-12-30T11:36:24.9206905Z Preparing to unpack .../01-nftables_1.0.9-1ubuntu0.2_amd64.deb ...
+2026-12-30T11:36:24.9230443Z Unpacking nftables (1.0.9-1ubuntu0.2) over (1.0.9-1ubuntu0.1) ...
+2026-12-30T11:36:24.9746002Z Preparing to unpack .../02-libnftables1_1.0.9-1ubuntu0.2_amd64.deb ...
+2026-12-30T11:36:24.9821642Z Unpacking libnftables1:amd64 (1.0.9-1ubuntu0.2) over (1.0.9-1ubuntu0.1) ...
+2026-12-30T11:36:25.0111378Z Selecting previously unselected package dns-root-data.
+2026-12-30T11:36:25.0215782Z Preparing to unpack .../03-dns-root-data_2024071801~ubuntu0.24.04.1_all.deb ...
+2026-12-30T11:36:25.0222636Z Unpacking dns-root-data (2024071801~ubuntu0.24.04.1) ...
+2026-12-30T11:36:25.0424004Z Selecting previously unselected package dnsmasq-base.
+2026-12-30T11:36:25.0524527Z Preparing to unpack .../04-dnsmasq-base_2.91-0ubuntu0.24.04.2_amd64.deb ...
+2026-12-30T11:36:25.0587353Z Unpacking dnsmasq-base (2.91-0ubuntu0.24.04.2) ...
+2026-12-30T11:36:25.0914710Z Selecting previously unselected package libasyncns0:amd64.
+2026-12-30T11:36:25.1020951Z Preparing to unpack .../05-libasyncns0_0.8-6build4_amd64.deb ...
+2026-12-30T11:36:25.1029195Z Unpacking libasyncns0:amd64 (0.8-6build4) ...
+2026-12-30T11:36:25.1410391Z Selecting previously unselected package libflac12t64:amd64.
+2026-12-30T11:36:25.1513476Z Preparing to unpack .../06-libflac12t64_1.4.3+ds-2.1ubuntu2_amd64.deb ...
+2026-12-30T11:36:25.1521554Z Unpacking libflac12t64:amd64 (1.4.3+ds-2.1ubuntu2) ...
+2026-12-30T11:36:25.1745406Z Selecting previously unselected package libmp3lame0:amd64.
+2026-12-30T11:36:25.1847898Z Preparing to unpack .../07-libmp3lame0_3.100-6build1_amd64.deb ...
+2026-12-30T11:36:25.1854775Z Unpacking libmp3lame0:amd64 (3.100-6build1) ...
+2026-12-30T11:36:25.2066153Z Selecting previously unselected package libmpg123-0t64:amd64.
+2026-12-30T11:36:25.2169119Z Preparing to unpack .../08-libmpg123-0t64_1.32.5-1ubuntu1.1_amd64.deb ...
+2026-12-30T11:36:25.2176727Z Unpacking libmpg123-0t64:amd64 (1.32.5-1ubuntu1.1) ...
+2026-12-30T11:36:25.2400331Z Selecting previously unselected package libopus0:amd64.
+2026-12-30T11:36:25.2500903Z Preparing to unpack .../09-libopus0_1.4-1build1_amd64.deb ...
+2026-12-30T11:36:25.2508070Z Unpacking libopus0:amd64 (1.4-1build1) ...
+2026-12-30T11:36:25.2731368Z Selecting previously unselected package libvorbisenc2:amd64.
+2026-12-30T11:36:25.2833376Z Preparing to unpack .../10-libvorbisenc2_1.3.7-1build3_amd64.deb ...
+2026-12-30T11:36:25.2840835Z Unpacking libvorbisenc2:amd64 (1.3.7-1build3) ...
+2026-12-30T11:36:25.3072549Z Selecting previously unselected package libsndfile1:amd64.
+2026-12-30T11:36:25.3176003Z Preparing to unpack .../11-libsndfile1_1.2.2-1ubuntu5.24.04.3_amd64.deb ...
+2026-12-30T11:36:25.3184078Z Unpacking libsndfile1:amd64 (1.2.2-1ubuntu5.24.04.3) ...
+2026-12-30T11:36:25.3440180Z Selecting previously unselected package libpulse0:amd64.
+2026-12-30T11:36:25.3545428Z Preparing to unpack .../12-libpulse0_1%3a16.1+dfsg1-2ubuntu10.1_amd64.deb ...
+2026-12-30T11:36:25.3747764Z Unpacking libpulse0:amd64 (1:16.1+dfsg1-2ubuntu10.1) ...
+2026-12-30T11:36:25.4221816Z Setting up libnftables1:amd64 (1.0.9-1ubuntu0.2) ...
+2026-12-30T11:36:25.4247893Z Setting up nftables (1.0.9-1ubuntu0.2) ...
+2026-12-30T11:36:25.6975788Z Setting up dnsmasq-base (2.91-0ubuntu0.24.04.2) ...
+2026-12-30T11:36:25.7187850Z Setting up libmpg123-0t64:amd64 (1.32.5-1ubuntu1.1) ...
+2026-12-30T11:36:25.7207939Z Setting up dns-root-data (2024071801~ubuntu0.24.04.1) ...
+2026-12-30T11:36:25.7229060Z Setting up libopus0:amd64 (1.4-1build1) ...
+2026-12-30T11:36:25.7250164Z Setting up libssl-dev:amd64 (3.0.13-0ubuntu3.18) ...
+2026-12-30T11:36:25.7271096Z Setting up libasyncns0:amd64 (0.8-6build4) ...
+2026-12-30T11:36:25.7292596Z Setting up libflac12t64:amd64 (1.4.3+ds-2.1ubuntu2) ...
+2026-12-30T11:36:25.7313360Z Setting up openssl (3.0.13-0ubuntu3.18) ...
+2026-12-30T11:36:25.7375397Z Setting up libmp3lame0:amd64 (3.100-6build1) ...
+2026-12-30T11:36:25.7395993Z Setting up libvorbisenc2:amd64 (1.3.7-1build3) ...
+2026-12-30T11:36:25.7417345Z Setting up libsndfile1:amd64 (1.2.2-1ubuntu5.24.04.3) ...
+2026-12-30T11:36:25.7442309Z Setting up libpulse0:amd64 (1:16.1+dfsg1-2ubuntu10.1) ...
+2026-12-30T11:36:25.7512262Z Processing triggers for man-db (2.12.0-4build2) ...
+2026-12-30T11:36:25.7531421Z Not building database; man-db/auto-update is not 'true'.
+2026-12-30T11:36:25.7545186Z Processing triggers for dbus (1.14.10-4ubuntu4.1) ...
+2026-12-30T11:36:25.7605699Z Processing triggers for libc-bin (2.39-0ubuntu8.12) ...
+2026-12-30T11:36:26.3255772Z 
+2026-12-30T11:36:26.3256393Z Running kernel seems to be up-to-date.
+2026-12-30T11:36:26.3256628Z 
+2026-12-30T11:36:26.3256706Z Restarting services...
+2026-12-30T11:36:26.3568990Z  /etc/needrestart/restart.d/systemd-manager
+2026-12-30T11:36:26.5670724Z  systemctl restart packagekit.service php8.3-fpm.service systemd-journald.service systemd-networkd.service systemd-resolved.service systemd-udevd.service udisks2.service
+2026-12-30T11:36:26.7018298Z 
+2026-12-30T11:36:26.7019056Z Service restarts being deferred:
+2026-12-30T11:36:26.7019848Z  systemctl restart hosted-compute-agent.service
+2026-12-30T11:36:26.7020219Z  systemctl restart systemd-logind.service
+2026-12-30T11:36:26.7020516Z  systemctl restart walinuxagent.service
+2026-12-30T11:36:26.7020676Z 
+2026-12-30T11:36:26.7020997Z No containers need to be restarted.
+2026-12-30T11:36:26.7021144Z 
+2026-12-30T11:36:26.7021240Z User sessions running outdated binaries:
+2026-12-30T11:36:26.7021719Z  runner @ user manager service: systemd[1018]
+2026-12-30T11:36:26.7127311Z 
+2026-12-30T11:36:26.7127808Z No VM guests are running outdated hypervisor (qemu) binaries on this host.
+2026-12-30T11:36:27.6320987Z wbd-v4-client: OK
+2026-12-30T11:36:27.6397095Z wbd-v4-server: OK
+2026-12-30T11:36:27.6425421Z libwbd_engine.so: OK
+2026-12-30T11:36:27.6529690Z wbd-v4-client: OK
+2026-12-30T11:36:27.6557467Z libwbd_engine.so: OK
+2026-12-30T11:36:27.6630869Z true
+2026-12-30T11:36:27.6651036Z true
+2026-12-30T11:36:27.6682513Z ##[group]Run set -euo pipefail
+2026-12-30T11:36:27.6682707Z [36;1mset -euo pipefail[0m
+2026-12-30T11:36:27.6682976Z [36;1mpython3 -m py_compile tools/h3246_android_mixed.py tools/m0_android_root_business.py tools/m0_android_root_fixture.py[0m
+2026-12-30T11:36:27.6683346Z [36;1m# Direct ordinary-app sockets. No physical rate shaping, and no[0m
+2026-12-30T11:36:27.6683652Z [36;1m# experimental native wire budget, GSO, or relay fast-path override.[0m
+2026-12-30T11:36:27.6683846Z [36;1mrc=0[0m
+2026-12-30T11:36:27.6683951Z [36;1margs=()[0m
+2026-12-30T11:36:27.6684081Z [36;1mIFS=, read -ra profiles <<< "$H3287_PROFILES"[0m
+2026-12-30T11:36:27.6684300Z [36;1mfor profile in "${profiles[@]}"; do args+=(--business "$profile"); done[0m
+2026-12-30T11:36:27.6685947Z [36;1menv -u WBD_H3352_FAIR_TURNS -u WBD_H3338_GAME4_FIRST_DATA -u WBD_H3332_GAME_PHYSICAL_AUDIT -u WBD_H3330_ANDROID_GAME4_EARLY -u WBD_H3329_ANDROID_ROW_COORD -u WBD_H3313_FEC_MTU_GROUP_FILL -u WBD_H3307_DOWNLINK_PAIR -u WBD_H3305_RAW_SNDBUF -u WBD_H3305_RAW_SNDBUF_ADAPT -u WBD_H3305_RAW_CREDIT -u WBD_H3305_RAW_RELAY -u WBD_H3306_ANDROID_GAME_RESERVE -u WBD_H3306_ANDROID_GAME_TCP_ADMISSION -u WBD_H3306_GAME_RAW_SNDBUF_ADAPT -u WBD_XDP_GAME_DOWNLOAD_DIAG -u WBD_H3289_GAME_RX_BATCH -u WBD_H3299_DELAYED_MIDDLE_RETRANS -u WBD_H3289_GAME_RX_BATCH -u WBD_M0_RX_PACKET_STATS -u WBD_H3288_SPARSE_ISOLATION -u WBD_H3288_BULK_PRESSURE -u WBD_H3257_OFF_PARTIAL_REOBSERVE -u WBD_H3247_ECHO_READY -u WBD_H3188_ELASTIC_RESERVE -u WBD_M0_ACK_PROBE -u WBD_H3221_SPARSE_UDP_ADMISSION -u WBD_H3227_UPLINK_WIRE_MBIT -u WBD_H3220_UPLINK_WIRE_MBIT \[0m
+2026-12-30T11:36:27.6687869Z [36;1m  GITHUB_SHA="$PRODUCT_SOURCE" python3 -u tools/m0_android_root_fixture.py "${args[@]}" --medium wifi --classic-wifi --android-api 36 --android-native android-root-native --linux-native linux-peer --out result || rc=1[0m
+2026-12-30T11:36:27.6688352Z [36;1mpython3 "$RUNNER_TEMP/h3352_android_summary.py" result || rc=1[0m
+2026-12-30T11:36:27.6688536Z [36;1mexit "$rc"[0m
+2026-12-30T11:36:27.6723491Z shell: /usr/bin/bash -e {0}
+2026-12-30T11:36:27.6723658Z env:
+2026-12-30T11:36:27.6723796Z   PRODUCT_SOURCE: 9d2a60e6da70b15156b9e996a901c7413bcb8666
+2026-12-30T11:36:27.6723962Z   NATIVE_RUN: 52740640806
+2026-12-30T11:36:27.6724079Z   PEER_RUN: 52740640802
+2026-12-30T11:36:27.6724195Z   WBD_H3147_FEC_VERIFY: 1
+2026-12-30T11:36:27.6724312Z   WBD_H3261_ANDROID_QUAL: 1
+2026-12-30T11:36:27.6724481Z   H3261_EXPECTED_REF: refs/heads/experiment/m0-h3317-linux-fec-audit
+2026-12-30T11:36:27.6724804Z   H3261_EXPECTED_WORKFLOW: H3261 harness H3352 Android exact 8-flow fairness
+2026-12-30T11:36:27.6724997Z   H3338_APP_FLOW_MBPS: 0
+2026-12-30T11:36:27.6725110Z   H3299_GE: 0
+2026-12-30T11:36:27.6725209Z   H3317_FEC_GRADE: 6
+2026-12-30T11:36:27.6725351Z   H3261_PLAN: game2-fixed4:down:B,game2-fixed4:down:A
+2026-12-30T11:36:27.6725510Z   H3287_PROFILES: game2-fixed4
+2026-12-30T11:36:27.6725638Z   H3261_EXPECT_ECHO_CLIENT: 1
+2026-12-30T11:36:27.6725765Z   H3261_EXPECT_ECHO_SERVER: 1
+2026-12-30T11:36:27.6725893Z   H3261_EXPECT_GAME_RESERVE_CLIENT: 0
+2026-12-30T11:36:27.6726085Z   H3261_EXPECT_GAME_RESERVE_SERVER: 0
+2026-12-30T11:36:27.6726389Z   H3261_ANDROID_ARTIFACT: h3352-native-android-x64
+2026-12-30T11:36:27.6726594Z   H3261_LINUX_ARTIFACT: h3352-linux-fair-turns-native-linux-x64-peer
+2026-12-30T11:36:27.6726788Z   WBD_H3216_FEC_SETTLE_SECONDS: 0
+2026-12-30T11:36:27.6726949Z   WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3125rxaux
+2026-12-30T11:36:27.6727187Z   WBD_ANDROID_FIXTURE_FOREGROUND: 1
+2026-12-30T11:36:27.6727347Z   WBD_ANDROID_MODE_CASE: normal-switch-drained
+2026-12-30T11:36:27.6727505Z   WBD_ANDROID_REQUIRE_BUDGET_TRANSITION: 1
+2026-12-30T11:36:27.6727689Z   WBD_ANDROID_ARTIFACT_SOURCE: 9d2a60e6da70b15156b9e996a901c7413bcb8666
+2026-12-30T11:36:27.6727926Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-30T11:36:27.6728167Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-30T11:36:27.6728597Z   RUNNER_ENVIRONMENT: github-hosted
+2026-12-30T11:36:27.6728732Z ##[endgroup]
+2026-12-30T11:37:24.6412513Z H3289_NETWORK_ACTIVE {"leg": "game2-fixed4-down-B", "attempt": 1, "same_handle": true, "network": {"network_cap_internet": "true", "network_cap_validated": "false", "network_handle": "437197393933", "network_ifname": "wlan0", "network_ipv4": "10.248.79.3", "network_is_active": "true", "network_transport": "WIFI", "result": "PASS", "uid": "10150"}}
+2026-12-30T11:38:37.3309957Z H3246_MIXED {"direction": "down", "seconds": 60, "target_mbps": 0.0, "accepted_mbps": 68.34967893333334, "accepted_formal_bytes": 512622592, "offer_qualified": null, "formal_wire": {"guest_clk_tck": 100, "begin": {"wire": {"m0droidtap0": {"counter": {"bytes": 0, "packets": 0, "drops": 0}, "rule": {"protocol": "ip", "pref": 41828, "kind": "flower", "chain": 0, "options": {"handle": 1, "keys": {"eth_type": "ipv4", "ip_proto": "tcp", "dst_ip": "10.248.79.3", "src_ip": "10.248.79.2", "src_port": 443}, "skip_hw": true, "not_in_hw": true, "actions": [{"order": 1, "kind": "gact", "control_action": {"type": "pass"}, "prob": {"random_type": "none", "control_action": {"type": "pass"}, "val": 0}, "index": 1, "ref": 1, "bind": 1, "installed": 0, "last_used": 0, "stats": {"bytes": 0, "packets": 0, "drops": 0, "overlimits": 0, "requeues": 0, "backlog": 0, "qlen": 0}}]}}, "capture_ns": 132164816448}, "m0droids0": {"counter": {"bytes": 0, "packets": 0, "drops": 0}, "rule": {"protocol": "ip", "pref": 41828, "kind": "flower", "chain": 0, "options": {"handle": 1, "keys": {"eth_type": "ipv4", "ip_proto": "tcp", "dst_ip": "10.248.79.2", "src_ip": "10.248.79.3", "dst_port": 443}, "skip_hw": true, "not_in_hw": true, "actions": [{"order": 1, "kind": "gact", "control_action": {"type": "pass"}, "prob": {"random_type": "none", "control_action": {"type": "pass"}, "val": 0}, "index": 2, "ref": 1, "bind": 1, "installed": 0, "last_used": 0, "stats": {"bytes": 0, "packets": 0, "drops": 0, "overlimits": 0, "requeues": 0, "backlog": 0, "qlen": 0}}]}}, "capture_ns": 132170631273}}, "ns": 132170632024}, "gate_ns": 132170633316, "end": {"wire": {"m0droidtap0": {"counter": {"bytes": 4331991216, "packets": 3333383, "drops": 0}, "rule": {"protocol": "ip", "pref": 41828, "kind": "flower", "chain": 0, "options": {"handle": 1, "keys": {"eth_type": "ipv4", "ip_proto": "tcp", "dst_ip": "10.248.79.3", "src_ip": "10.248.79.2", "src_port": 443}, "skip_hw": true, "not_in_hw": true, "actions": [{"order": 1, "kind": "gact", "control_action": {"type": "pass"}, "prob": {"random_type": "none", "control_action": {"type": "pass"}, "val": 0}, "index": 1, "ref": 1, "bind": 1, "installed": 60, "first_used": 60, "stats": {"bytes": 4331991216, "packets": 3333383, "drops": 0, "overlimits": 0, "requeues": 0, "backlog": 0, "qlen": 0}}]}}, "capture_ns": 192901506854}, "m0droids0": {"counter": {"bytes": 374823869, "packets": 1821323, "drops": 0}, "rule": {"protocol": "ip", "pref": 41828, "kind": "flower", "chain": 0, "options": {"handle": 1, "keys": {"eth_type": "ipv4", "ip_proto": "tcp", "dst_ip": "10.248.79.2", "src_ip": "10.248.79.3", "dst_port": 443}, "skip_hw": true, "not_in_hw": true, "actions": [{"order": 1, "kind": "gact", "control_action": {"type": "pass"}, "prob": {"random_type": "none", "control_action": {"type": "pass"}, "val": 0}, "index": 2, "ref": 1, "bind": 1, "installed": 60, "first_used": 60, "stats": {"bytes": 374823869, "packets": 1821323, "drops": 0, "overlimits": 0, "requeues": 0, "backlog": 0, "qlen": 0}}]}}, "capture_ns": 192925922369}}, "ns": 192925925413}}, "tcp_exact": true, "tcp_mbps": 62.90776533333334, "tcp_total_bytes": 512753664, "tcp_formal_bytes": 471808240, "voice": {"sent": 6000, "received": 5936, "loss": 64, "loss_pct": 1.0666666666666667, "offer_qualified": true, "echo_received": 5934, "echo_rtt_ms": {"50": 9.490804, "95": 32.28019, "99": 47.184971}, "echo_rtt_samples": 5934, "tx_bins": [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100], "rx_bins": [101, 97, 99, 98, 99, 99, 99, 100, 99, 100, 99, 99, 101, 99, 97, 96, 102, 97, 99, 98, 101, 98, 101, 100, 99, 98, 101, 100, 97, 100, 100, 94, 101, 96, 102, 99, 100, 99, 94, 100, 98, 100, 99, 100, 101, 97, 100, 99, 96, 100, 99, 101, 100, 95, 101, 99, 98, 101, 98, 96], "late_max_ms": 8.246332, "late_over_10ms": 0, "sender_rcvbuf": 2097152, "receiver_rcvbuf": 524288}, "bulk": {"sent": 12000, "received": 11894, "loss": 106, "loss_pct": 0.8833333333333333, "offer_qualified": true, "echo_received": 0, "echo_rtt_ms": {"50": null, "95": null, "99": null}, "echo_rtt_samples": 0, "tx_bins": [200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200], "rx_bins": [200, 198, 199, 199, 198, 200, 199, 196, 201, 200, 197, 201, 199, 197, 197, 197, 201, 198, 196, 199, 199, 195, 201, 199, 198, 193, 199, 200, 199, 201, 198, 198, 200, 195, 200, 201, 194, 200, 194, 197, 199, 201, 199, 197, 200, 197, 197, 198, 195, 198, 198, 201, 200, 198, 192, 200, 199, 200, 198, 194], "late_max_ms": 4.266206, "late_over_10ms": 0, "sender_rcvbuf": 2097152, "receiver_rcvbuf": 524288}, "ping": {"sent": 60, "received": 58, "p50": 8.63, "p95": 28.4, "p99": 39.8, "raw": "PING 10.66.0.1 (10.66.0.1) from 10.66.0.150 : 56(84) bytes of data.\n64 bytes from 10.66.0.1: icmp_seq=2 ttl=64 time=8.74 ms\n64 bytes from 10.66.0.1: icmp_seq=3 ttl=64 time=11.3 ms\n64 bytes from 10.66.0.1: icmp_seq=4 ttl=64 time=7.71 ms\n64 bytes from 10.66.0.1: icmp_seq=5 ttl=64 time=14.8 ms\n64 bytes from 10.66.0.1: icmp_seq=6 ttl=64 time=21.2 ms\n64 bytes from 10.66.0.1: icmp_seq=7 ttl=64 time=15.3 ms\n64 bytes from 10.66.0.1: icmp_seq=8 ttl=64 time=13.4 ms\n64 bytes from 10.66.0.1: icmp_seq=9 ttl=64 time=34.7 ms\n64 bytes from 10.66.0.1: icmp_seq=10 ttl=64 time=39.8 ms\n64 bytes from 10.66.0.1: icmp_seq=11 ttl=64 time=6.20 ms\n64 bytes from 10.66.0.1: icmp_seq=12 ttl=64 time=13.2 ms\n64 bytes from 10.66.0.1: icmp_seq=13 ttl=64 time=24.2 ms\n64 bytes from 10.66.0.1: icmp_seq=14 ttl=64 time=8.55 ms\n64 bytes from 10.66.0.1: icmp_seq=15 ttl=64 time=7.58 ms\n64 bytes from 10.66.0.1: icmp_seq=16 ttl=64 time=7.96 ms\n64 bytes from 10.66.0.1: icmp_seq=17 ttl=64 time=17.0 ms\n64 bytes from 10.66.0.1: icmp_seq=18 ttl=64 time=10.5 ms\n64 bytes from 10.66.0.1: icmp_seq=19 ttl=64 time=8.42 ms\n64 bytes from 10.66.0.1: icmp_seq=20 ttl=64 time=12.2 ms\n64 bytes from 10.66.0.1: icmp_seq=21 ttl=64 time=7.86 ms\n64 bytes from 10.66.0.1: icmp_seq=22 ttl=64 time=26.6 ms\n64 bytes from 10.66.0.1: icmp_seq=23 ttl=64 time=7.84 ms\n64 bytes from 10.66.0.1: icmp_seq=24 ttl=64 time=5.96 ms\n64 bytes from 10.66.0.1: icmp_seq=25 ttl=64 time=7.43 ms\n64 bytes from 10.66.0.1: icmp_seq=26 ttl=64 time=7.66 ms\n64 bytes from 10.66.0.1: icmp_seq=27 ttl=64 time=6.90 ms\n64 bytes from 10.66.0.1: icmp_seq=28 ttl=64 time=10.7 ms\n64 bytes from 10.66.0.1: icmp_seq=29 ttl=64 time=18.2 ms\n64 bytes from 10.66.0.1: icmp_seq=30 ttl=64 time=8.57 ms\n64 bytes from 10.66.0.1: icmp_seq=31 ttl=64 time=16.0 ms\n64 bytes from 10.66.0.1: icmp_seq=32 ttl=64 time=9.62 ms\n64 bytes from 10.66.0.1: icmp_seq=33 ttl=64 time=6.98 ms\n64 bytes from 10.66.0.1: icmp_seq=34 ttl=64 time=12.6 ms\n64 bytes from 10.66.0.1: icmp_seq=35 ttl=64 time=6.31 ms\n64 bytes from 10.66.0.1: icmp_seq=36 ttl=64 time=22.9 ms\n64 bytes from 10.66.0.1: icmp_seq=37 ttl=64 time=13.1 ms\n64 bytes from 10.66.0.1: icmp_seq=38 ttl=64 time=19.0 ms\n64 bytes from 10.66.0.1: icmp_seq=39 ttl=64 time=7.82 ms\n64 bytes from 10.66.0.1: icmp_seq=40 ttl=64 time=5.91 ms\n64 bytes from 10.66.0.1: icmp_seq=41 ttl=64 time=7.79 ms\n64 bytes from 10.66.0.1: icmp_seq=42 ttl=64 time=11.4 ms\n64 bytes from 10.66.0.1: icmp_seq=43 ttl=64 time=7.47 ms\n64 bytes from 10.66.0.1: icmp_seq=44 ttl=64 time=8.47 ms\n64 bytes from 10.66.0.1: icmp_seq=45 ttl=64 time=15.4 ms\n64 bytes from 10.66.0.1: icmp_seq=46 ttl=64 time=9.81 ms\n64 bytes from 10.66.0.1: icmp_seq=47 ttl=64 time=26.9 ms\n64 bytes from 10.66.0.1: icmp_seq=48 ttl=64 time=28.4 ms\n64 bytes from 10.66.0.1: icmp_seq=49 ttl=64 time=7.60 ms\n64 bytes from 10.66.0.1: icmp_seq=50 ttl=64 time=11.7 ms\n64 bytes from 10.66.0.1: icmp_seq=51 ttl=64 time=7.83 ms\n64 bytes from 10.66.0.1: icmp_seq=52 ttl=64 time=8.58 ms\n64 bytes from 10.66.0.1: icmp_seq=54 ttl=64 time=8.63 ms\n64 bytes from 10.66.0.1: icmp_seq=55 ttl=64 time=8.02 ms\n64 bytes from 10.66.0.1: icmp_seq=56 ttl=64 time=7.59 ms\n64 bytes from 10.66.0.1: icmp_seq=57 ttl=64 time=14.8 ms\n64 bytes from 10.66.0.1: icmp_seq=58 ttl=64 time=7.97 ms\n64 bytes from 10.66.0.1: icmp_seq=59 ttl=64 time=7.87 ms\n64 bytes from 10.66.0.1: icmp_seq=60 ttl=64 time=8.10 ms\n\n--- 10.66.0.1 ping statistics ---\n60 packets transmitted, 58 received, 3% packet loss, time 59126ms\nrtt min/avg/max/mdev = 5.910/12.527/39.831/7.325 ms\n"}, "cpu": {"elapsed": 68.11624804, "server_ticks": 4404, "client_ticks": 4013, "host_hz": 100, "android_hz": "typically100; raw ticks retained"}}
+2026-12-30T11:38:38.9926091Z H3289_NETWORK_ACTIVE {"leg": "game2-fixed4-down-A", "attempt": 1, "same_handle": true, "network": {"network_cap_internet": "true", "network_cap_validated": "false", "network_handle": "437197393933", "network_ifname": "wlan0", "network_ipv4": "10.248.79.3", "network_is_active": "true", "network_transport": "WIFI", "result": "PASS", "uid": "10150"}}
+2026-12-30T11:39:51.5003146Z H3246_MIXED {"direction": "down", "seconds": 60, "target_mbps": 0.0, "accepted_mbps": 69.87885226666667, "accepted_formal_bytes": 524091392, "offer_qualified": null, "formal_wire": {"guest_clk_tck": 100, "begin": {"wire": {"m0droidtap0": {"counter": {"bytes": 0, "packets": 0, "drops": 0}, "rule": {"protocol": "ip", "pref": 41828, "kind": "flower", "chain": 0, "options": {"handle": 1, "keys": {"eth_type": "ipv4", "ip_proto": "tcp", "dst_ip": "10.248.79.3", "src_ip": "10.248.79.2", "src_port": 443}, "skip_hw": true, "not_in_hw": true, "actions": [{"order": 1, "kind": "gact", "control_action": {"type": "pass"}, "prob": {"random_type": "none", "control_action": {"type": "pass"}, "val": 0}, "index": 1, "ref": 1, "bind": 1, "installed": 0, "last_used": 0, "stats": {"bytes": 0, "packets": 0, "drops": 0, "overlimits": 0, "requeues": 0, "backlog": 0, "qlen": 0}}]}}, "capture_ns": 206542624976}, "m0droids0": {"counter": {"bytes": 0, "packets": 0, "drops": 0}, "rule": {"protocol": "ip", "pref": 41828, "kind": "flower", "chain": 0, "options": {"handle": 1, "keys": {"eth_type": "ipv4", "ip_proto": "tcp", "dst_ip": "10.248.79.2", "src_ip": "10.248.79.3", "dst_port": 443}, "skip_hw": true, "not_in_hw": true, "actions": [{"order": 1, "kind": "gact", "control_action": {"type": "pass"}, "prob": {"random_type": "none", "control_action": {"type": "pass"}, "val": 0}, "index": 2, "ref": 1, "bind": 1, "installed": 0, "last_used": 0, "stats": {"bytes": 0, "packets": 0, "drops": 0, "overlimits": 0, "requeues": 0, "backlog": 0, "qlen": 0}}]}}, "capture_ns": 206548323643}}, "ns": 206548324174}, "gate_ns": 206548325846, "end": {"wire": {"m0droidtap0": {"counter": {"bytes": 4480037314, "packets": 3442225, "drops": 0}, "rule": {"protocol": "ip", "pref": 41828, "kind": "flower", "chain": 0, "options": {"handle": 1, "keys": {"eth_type": "ipv4", "ip_proto": "tcp", "dst_ip": "10.248.79.3", "src_ip": "10.248.79.2", "src_port": 443}, "skip_hw": true, "not_in_hw": true, "actions": [{"order": 1, "kind": "gact", "control_action": {"type": "pass"}, "prob": {"random_type": "none", "control_action": {"type": "pass"}, "val": 0}, "index": 1, "ref": 1, "bind": 1, "installed": 60, "first_used": 60, "stats": {"bytes": 4480037314, "packets": 3442225, "drops": 0, "overlimits": 0, "requeues": 0, "backlog": 0, "qlen": 0}}]}}, "capture_ns": 267387566371}, "m0droids0": {"counter": {"bytes": 383804583, "packets": 1866976, "drops": 0}, "rule": {"protocol": "ip", "pref": 41828, "kind": "flower", "chain": 0, "options": {"handle": 1, "keys": {"eth_type": "ipv4", "ip_proto": "tcp", "dst_ip": "10.248.79.2", "src_ip": "10.248.79.3", "dst_port": 443}, "skip_hw": true, "not_in_hw": true, "actions": [{"order": 1, "kind": "gact", "control_action": {"type": "pass"}, "prob": {"random_type": "none", "control_action": {"type": "pass"}, "val": 0}, "index": 2, "ref": 1, "bind": 1, "installed": 60, "first_used": 60, "stats": {"bytes": 383804583, "packets": 1866976, "drops": 0, "overlimits": 0, "requeues": 0, "backlog": 0, "qlen": 0}}]}}, "capture_ns": 267399552776}}, "ns": 267399554058}}, "tcp_exact": true, "tcp_mbps": 65.4812864, "tcp_total_bytes": 524222464, "tcp_formal_bytes": 491109648, "voice": {"sent": 6000, "received": 5939, "loss": 61, "loss_pct": 1.0166666666666666, "offer_qualified": true, "echo_received": 5934, "echo_rtt_ms": {"50": 9.755582, "95": 31.227458, "99": 47.771649}, "echo_rtt_samples": 5934, "tx_bins": [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100], "rx_bins": [103, 96, 100, 100, 100, 99, 98, 98, 99, 99, 98, 100, 99, 98, 99, 99, 101, 98, 101, 95, 99, 99, 100, 98, 101, 99, 101, 99, 100, 97, 102, 100, 100, 97, 99, 99, 99, 97, 99, 100, 98, 98, 100, 99, 97, 99, 99, 98, 99, 99, 99, 100, 100, 99, 99, 98, 99, 99, 100, 95], "late_max_ms": 27.339333, "late_over_10ms": 2, "sender_rcvbuf": 2097152, "receiver_rcvbuf": 524288}, "bulk": {"sent": 12000, "received": 11889, "loss": 111, "loss_pct": 0.925, "offer_qualified": true, "echo_received": 0, "echo_rtt_ms": {"50": null, "95": null, "99": null}, "echo_rtt_samples": 0, "tx_bins": [200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200], "rx_bins": [206, 198, 198, 201, 198, 197, 199, 199, 197, 199, 197, 200, 197, 197, 202, 199, 198, 196, 201, 196, 199, 199, 201, 197, 201, 198, 202, 197, 198, 198, 201, 196, 198, 201, 191, 199, 199, 193, 199, 197, 198, 196, 199, 200, 197, 197, 195, 196, 192, 200, 200, 200, 199, 199, 198, 194, 202, 198, 197, 193], "late_max_ms": 27.122396, "late_over_10ms": 4, "sender_rcvbuf": 2097152, "receiver_rcvbuf": 524288}, "ping": {"sent": 60, "received": 59, "p50": 9.28, "p95": 16.7, "p99": 34.6, "raw": "PING 10.66.0.1 (10.66.0.1) from 10.66.0.243 : 56(84) bytes of data.\n64 bytes from 10.66.0.1: icmp_seq=1 ttl=64 time=8.45 ms\n64 bytes from 10.66.0.1: icmp_seq=2 ttl=64 time=34.6 ms\n64 bytes from 10.66.0.1: icmp_seq=3 ttl=64 time=14.7 ms\n64 bytes from 10.66.0.1: icmp_seq=4 ttl=64 time=13.4 ms\n64 bytes from 10.66.0.1: icmp_seq=5 ttl=64 time=8.59 ms\n64 bytes from 10.66.0.1: icmp_seq=6 ttl=64 time=7.79 ms\n64 bytes from 10.66.0.1: icmp_seq=7 ttl=64 time=16.7 ms\n64 bytes from 10.66.0.1: icmp_seq=8 ttl=64 time=13.8 ms\n64 bytes from 10.66.0.1: icmp_seq=9 ttl=64 time=14.0 ms\n64 bytes from 10.66.0.1: icmp_seq=10 ttl=64 time=11.8 ms\n64 bytes from 10.66.0.1: icmp_seq=11 ttl=64 time=7.00 ms\n64 bytes from 10.66.0.1: icmp_seq=12 ttl=64 time=16.5 ms\n64 bytes from 10.66.0.1: icmp_seq=13 ttl=64 time=8.50 ms\n64 bytes from 10.66.0.1: icmp_seq=14 ttl=64 time=7.04 ms\n64 bytes from 10.66.0.1: icmp_seq=15 ttl=64 time=7.31 ms\n64 bytes from 10.66.0.1: icmp_seq=16 ttl=64 time=7.56 ms\n64 bytes from 10.66.0.1: icmp_seq=17 ttl=64 time=7.01 ms\n64 bytes from 10.66.0.1: icmp_seq=18 ttl=64 time=9.77 ms\n64 bytes from 10.66.0.1: icmp_seq=19 ttl=64 time=11.5 ms\n64 bytes from 10.66.0.1: icmp_seq=20 ttl=64 time=8.36 ms\n64 bytes from 10.66.0.1: icmp_seq=21 ttl=64 time=8.88 ms\n64 bytes from 10.66.0.1: icmp_seq=22 ttl=64 time=31.9 ms\n64 bytes from 10.66.0.1: icmp_seq=23 ttl=64 time=7.54 ms\n64 bytes from 10.66.0.1: icmp_seq=24 ttl=64 time=11.1 ms\n64 bytes from 10.66.0.1: icmp_seq=25 ttl=64 time=9.89 ms\n64 bytes from 10.66.0.1: icmp_seq=26 ttl=64 time=9.14 ms\n64 bytes from 10.66.0.1: icmp_seq=27 ttl=64 time=16.1 ms\n64 bytes from 10.66.0.1: icmp_seq=28 ttl=64 time=15.4 ms\n64 bytes from 10.66.0.1: icmp_seq=29 ttl=64 time=11.3 ms\n64 bytes from 10.66.0.1: icmp_seq=30 ttl=64 time=6.18 ms\n64 bytes from 10.66.0.1: icmp_seq=31 ttl=64 time=12.2 ms\n64 bytes from 10.66.0.1: icmp_seq=32 ttl=64 time=8.59 ms\n64 bytes from 10.66.0.1: icmp_seq=33 ttl=64 time=9.35 ms\n64 bytes from 10.66.0.1: icmp_seq=35 ttl=64 time=13.0 ms\n64 bytes from 10.66.0.1: icmp_seq=36 ttl=64 time=6.60 ms\n64 bytes from 10.66.0.1: icmp_seq=37 ttl=64 time=9.28 ms\n64 bytes from 10.66.0.1: icmp_seq=38 ttl=64 time=8.33 ms\n64 bytes from 10.66.0.1: icmp_seq=39 ttl=64 time=9.83 ms\n64 bytes from 10.66.0.1: icmp_seq=40 ttl=64 time=7.08 ms\n64 bytes from 10.66.0.1: icmp_seq=41 ttl=64 time=8.12 ms\n64 bytes from 10.66.0.1: icmp_seq=42 ttl=64 time=6.21 ms\n64 bytes from 10.66.0.1: icmp_seq=43 ttl=64 time=16.5 ms\n64 bytes from 10.66.0.1: icmp_seq=44 ttl=64 time=15.5 ms\n64 bytes from 10.66.0.1: icmp_seq=45 ttl=64 time=7.63 ms\n64 bytes from 10.66.0.1: icmp_seq=46 ttl=64 time=13.1 ms\n64 bytes from 10.66.0.1: icmp_seq=47 ttl=64 time=16.7 ms\n64 bytes from 10.66.0.1: icmp_seq=48 ttl=64 time=9.83 ms\n64 bytes from 10.66.0.1: icmp_seq=49 ttl=64 time=6.74 ms\n64 bytes from 10.66.0.1: icmp_seq=50 ttl=64 time=7.39 ms\n64 bytes from 10.66.0.1: icmp_seq=51 ttl=64 time=15.5 ms\n64 bytes from 10.66.0.1: icmp_seq=52 ttl=64 time=7.46 ms\n64 bytes from 10.66.0.1: icmp_seq=53 ttl=64 time=7.59 ms\n64 bytes from 10.66.0.1: icmp_seq=54 ttl=64 time=10.2 ms\n64 bytes from 10.66.0.1: icmp_seq=55 ttl=64 time=8.84 ms\n64 bytes from 10.66.0.1: icmp_seq=56 ttl=64 time=6.23 ms\n64 bytes from 10.66.0.1: icmp_seq=57 ttl=64 time=7.22 ms\n64 bytes from 10.66.0.1: icmp_seq=58 ttl=64 time=7.29 ms\n64 bytes from 10.66.0.1: icmp_seq=59 ttl=64 time=9.29 ms\n64 bytes from 10.66.0.1: icmp_seq=60 ttl=64 time=11.0 ms\n\n--- 10.66.0.1 ping statistics ---\n60 packets transmitted, 59 received, 1% packet loss, time 59097ms\nrtt min/avg/max/mdev = 6.180/10.941/34.656/5.253 ms\n"}, "cpu": {"elapsed": 67.472414413, "server_ticks": 4292, "client_ticks": 3896, "host_hz": 100, "android_hz": "typically100; raw ticks retained"}}
+2026-12-30T11:39:56.5660386Z H3352_ANDROID_AUDIT {"profile": "game2-fixed4", "arm": "B", "direction": "down", "periods": {"startup": {"accepted_mbps": 84.36667733333333, "delivered_mbps": 62.72621013333333}, "steady": {"accepted_mbps": 63.010679466666666, "delivered_mbps": 62.96828373333334}, "formal": {"accepted_mbps": 68.34967893333334, "delivered_mbps": 62.90776533333334}}, "flows": [{"flow": 0, "sha256": "e8b30abc420235907e35bf010e3374cee8ee0d962bf915a3e0aba63654a09afe", "accepted_bins": [7815168, 1130496, 622592, 524288, 1212416, 819200, 557056, 901120, 819200, 491520, 999424, 737280, 1425408, 2146304, 1196032, 1998848, 1441792, 1359872, 1064960, 770048, 966656, 1769472, 1441792, 1507328, 622592, 1409024, 1458176, 1097728, 606208, 655360, 819200, 1032192, 1458176, 1867776, 2342912, 1114112, 720896, 819200, 835584, 819200, 983040, 1064960, 1409024, 1441792, 1048576, 1081344, 1310720, 786432, 770048, 671744, 622592, 1015808, 1081344, 425984, 1769472, 933888, 753664, 606208, 884736, 1114112], "received_bins": [840428, 947232, 815672, 728364, 892216, 831220, 767832, 676936, 752284, 644644, 846768, 955604, 1416064, 1953068, 1256996, 1986556, 1570348, 1279720, 1184040, 682916, 837200, 1758120, 1713868, 1207960, 887432, 1496196, 1344304, 911352, 608764, 625508, 836004, 1254604, 1423240, 1851408, 2274792, 1139788, 714012, 853944, 698464, 938860, 1167296, 911352, 1378988, 1495000, 980720, 1065636, 1280916, 812084, 636272, 849160, 789360, 882648, 789360, 828828, 1419652, 1044108, 776204, 769028, 687700, 1271348], "accepted_formal_bytes": 71172096, "accepted_after_cutoff_bytes": 16384, "formal_received_bytes": 64240388, "tail_bytes": 6948092, "zero_seconds": 0, "exact_sha_eof": true}, {"flow": 1, "sha256": "9751417a4c57a28e2dc03424d4ba087f2a9a49e496906b823db05aea36227fa5", "accepted_bins": [7913472, 770048, 622592, 999424, 917504, 901120, 671744, 770048, 835584, 688128, 1343488, 1589248, 770048, 802816, 802816, 720896, 737280, 1064960, 622592, 409600, 409600, 655360, 524288, 704512, 753664, 1015808, 1556480, 671744, 933888, 1310720, 1392640, 688128, 950272, 786432, 851968, 704512, 720896, 1032192, 1064960, 819200, 622592, 1703936, 983040, 737280, 344064, 1130496, 311296, 1359872, 1982464, 2244608, 2064384, 1064960, 671744, 753664, 704512, 999424, 262144, 442368, 1376256, 737280], "received_bins": [563316, 855140, 747500, 694876, 977132, 862316, 825240, 734344, 752284, 725972, 1393340, 1410084, 1036932, 913744, 661388, 516672, 966368, 839592, 574080, 533416, 434148, 521456, 754676, 752284, 699660, 957996, 1428024, 822848, 984308, 1337128, 1169688, 905372, 766636, 999856, 729560, 861120, 523848, 873080, 1274936, 895804, 675740, 1450748, 991484, 697268, 759460, 685308, 531024, 1380184, 1865760, 2369276, 1914796, 1144572, 880256, 674544, 704444, 712816, 557336, 466440, 1077596, 753480], "accepted_formal_bytes": 61997056, "accepted_after_cutoff_bytes": 16384, "formal_received_bytes": 54568696, "tail_bytes": 7444744, "zero_seconds": 0, "exact_sha_eof": true}, {"flow": 2, "sha256": "fad9f9b8f83cbf191026e53d6ea9180e4dd014ff6dafc29502f2e6b01f1e69cb", "accepted_bins": [2244608, 737280, 655360, 507904, 737280, 2211840, 917504, 524288, 770048, 393216, 704512, 704512, 966656, 1966080, 851968, 1228800, 1310720, 1163264, 917504, 475136, 851968, 376832, 655360, 311296, 737280, 1114112, 835584, 1359872, 1179648, 983040, 868352, 835584, 786432, 425984, 622592, 1638400, 1392640, 671744, 950272, 344064, 950272, 720896, 917504, 638976, 983040, 638976, 786432, 1015808, 1359872, 688128, 1376256, 1245184, 1392640, 1359872, 1392640, 1163264, 1015808, 671744, 655360, 1441792], "received_bins": [728004, 678132, 547768, 783380, 667368, 1157728, 728364, 590824, 563316, 691288, 550160, 715208, 944840, 1344304, 1005836, 1105104, 1297660, 1109888, 960388, 587236, 761852, 495144, 511888, 493948, 761852, 871884, 987896, 1091948, 1164904, 1010620, 844376, 871884, 745108, 534612, 661388, 1642108, 1303640, 693680, 851552, 583648, 674544, 946036, 747500, 785772, 919724, 547768, 869492, 1095536, 1221116, 836004, 1209156, 1465100, 1152944, 1276132, 1526096, 1297660, 889824, 820456, 730756, 1198392], "accepted_formal_bytes": 57344000, "accepted_after_cutoff_bytes": 16384, "formal_received_bytes": 53850736, "tail_bytes": 3509648, "zero_seconds": 0, "exact_sha_eof": true}, {"flow": 3, "sha256": "e13ce30f19505ee262dcd141475cc018ffce47568c8e52895b8aebe550d90645", "accepted_bins": [6012928, 491520, 1130496, 1867776, 983040, 737280, 802816, 1146880, 835584, 1032192, 524288, 622592, 524288, 393216, 589824, 671744, 688128, 540672, 311296, 622592, 1736704, 1900544, 1753088, 1818624, 983040, 753664, 737280, 327680, 950272, 835584, 344064, 589824, 999424, 704512, 770048, 1032192, 1638400, 1146880, 1097728, 868352, 704512, 1196032, 589824, 606208, 1196032, 983040, 983040, 1097728, 1458176, 704512, 802816, 1146880, 720896, 1097728, 737280, 835584, 819200, 999424, 1015808, 1474560], "received_bins": [760656, 715208, 1127828, 1679184, 1058460, 830024, 731952, 1108692, 975936, 937664, 617136, 498732, 447304, 363584, 603980, 779792, 593216, 496340, 575276, 365976, 1839448, 1882504, 1756924, 1805960, 1111084, 718796, 570492, 594412, 864708, 669760, 545376, 514280, 907764, 807300, 864708, 1029756, 1461512, 1253408, 946036, 937664, 879060, 917332, 627900, 892216, 1101516, 990288, 818064, 1240252, 1297660, 747500, 748696, 1164904, 773812, 1023776, 715208, 832416, 962780, 850356, 1376596, 1319188], "accepted_formal_bytes": 60686336, "accepted_after_cutoff_bytes": 16384, "formal_received_bytes": 55628352, "tail_bytes": 5074368, "zero_seconds": 0, "exact_sha_eof": true}, {"flow": 4, "sha256": "ad23217665edebdcc21469d597eb2084dbd0e090ff78858595f410c9f46bb17f", "accepted_bins": [7553024, 983040, 1622016, 688128, 1572864, 1212416, 1015808, 786432, 1343488, 1671168, 1933312, 851968, 704512, 1589248, 720896, 638976, 458752, 819200, 1490944, 2064384, 917504, 425984, 1097728, 983040, 868352, 770048, 425984, 196608, 704512, 1294336, 638976, 884736, 1015808, 1343488, 1425408, 1310720, 393216, 933888, 442368, 1261568, 1130496, 655360, 671744, 1179648, 1572864, 983040, 851968, 573440, 704512, 999424, 999424, 966656, 819200, 1015808, 1343488, 1032192, 1490944, 1654784, 1490944, 901120], "received_bins": [1951872, 1126632, 1436396, 1075204, 1272544, 1312012, 875472, 1058460, 1112280, 1682772, 1908816, 946036, 845572, 1291680, 749892, 521456, 724776, 979524, 1137396, 2077452, 1146964, 493948, 776204, 953212, 946036, 656604, 425776, 467636, 644644, 1127828, 708032, 922116, 1066832, 1402908, 1475864, 1023776, 705640, 595608, 769028, 1256996, 877864, 609960, 807300, 1126632, 1670812, 908960, 748696, 564512, 906568, 1042912, 802516, 1027364, 851552, 1081184, 1285700, 1046500, 1378988, 1919580, 1186432, 1077596], "accepted_formal_bytes": 68091904, "accepted_after_cutoff_bytes": 16384, "formal_received_bytes": 62573524, "tail_bytes": 5534764, "zero_seconds": 0, "exact_sha_eof": true}, {"flow": 5, "sha256": "d860b010381573f39bc65f1efd6d88fe3450e5ecb619796a4588b2e8cc3bf99f", "accepted_bins": [3457024, 1392640, 966656, 1081344, 1474560, 2228224, 1458176, 1474560, 1130496, 1081344, 1130496, 1474560, 1474560, 1474560, 1490944, 1343488, 1900544, 1163264, 737280, 1114112, 1081344, 1064960, 1146880, 1130496, 737280, 1064960, 1146880, 1425408, 671744, 737280, 1163264, 1196032, 1474560, 999424, 868352, 1540096, 1490944, 1048576, 1097728, 655360, 1245184, 1114112, 1114112, 737280, 737280, 737280, 786432, 737280, 819200, 1064960, 1130496, 1163264, 1474560, 1081344, 802816, 360448, 819200, 622592, 1146880, 802816], "received_bins": [1122324, 1166100, 1021384, 1111084, 1467492, 1565564, 1444768, 1254604, 1233076, 1213940, 1081184, 1485432, 1478256, 1375400, 1576328, 1266564, 1971008, 1179256, 609960, 1045304, 1121848, 972348, 1230684, 1062048, 1035736, 965172, 1265368, 1137396, 661388, 703248, 1192412, 1167296, 1706692, 826436, 807300, 1627756, 1411280, 1152944, 906568, 785772, 1361048, 1015404, 1054872, 940056, 737932, 638664, 870688, 808496, 685308, 981916, 1245036, 1144572, 1486628, 1033344, 760656, 581256, 558532, 718796, 1051284, 865904], "accepted_formal_bytes": 69287936, "accepted_after_cutoff_bytes": 16384, "formal_received_bytes": 65949112, "tail_bytes": 3355208, "zero_seconds": 0, "exact_sha_eof": true}, {"flow": 6, "sha256": "6e30f7d83b20dc137131fc71fc7c4d48c32d84313440aa60ce1083e38997f64b", "accepted_bins": [6455296, 1064960, 360448, 1327104, 835584, 1441792, 1703936, 917504, 1425408, 1064960, 573440, 1228800, 1196032, 1048576, 720896, 622592, 671744, 770048, 1966080, 1081344, 589824, 819200, 671744, 999424, 540672, 1163264, 589824, 1671168, 901120, 999424, 1097728, 917504, 638976, 655360, 835584, 245760, 1261568, 1605632, 1163264, 933888, 999424, 507904, 1015808, 966656, 294912, 1048576, 688128, 688128, 344064, 606208, 999424, 753664, 671744, 966656, 704512, 1294336, 1343488, 1081344, 1048576, 622592], "received_bins": [765080, 875472, 714012, 1028560, 710424, 1435200, 1691144, 1142180, 1225900, 1188824, 740324, 1027364, 1329952, 837200, 730756, 709228, 703248, 931684, 1704300, 1150552, 575276, 818064, 843180, 765440, 759460, 954408, 721188, 1413672, 1140984, 830024, 1121848, 918528, 875472, 715208, 544180, 407836, 1284504, 1517724, 1181648, 969956, 839592, 670956, 1074008, 680524, 661388, 838396, 706836, 612352, 527436, 632684, 812084, 653016, 864708, 1045304, 808496, 929292, 1444768, 1230684, 865904, 727168], "accepted_formal_bytes": 61423616, "accepted_after_cutoff_bytes": 16384, "formal_received_bytes": 55625600, "tail_bytes": 5814400, "zero_seconds": 0, "exact_sha_eof": true}, {"flow": 7, "sha256": "dd2ab4f0e6e003037c0327e1a11acaf956c62570f8bdd207dc4a251014430192", "accepted_bins": [4063232, 1196032, 884736, 507904, 655360, 475136, 458752, 524288, 507904, 786432, 753664, 1261568, 901120, 573440, 1851392, 1327104, 999424, 1015808, 999424, 720896, 1163264, 950272, 770048, 1114112, 1900544, 1343488, 737280, 1376256, 1146880, 1179648, 1327104, 737280, 753664, 983040, 622592, 753664, 655360, 884736, 1540096, 1097728, 688128, 770048, 933888, 1064960, 737280, 1884160, 1884160, 1097728, 655360, 753664, 933888, 1114112, 1376256, 917504, 1146880, 1490944, 1196032, 1114112, 737280, 622592], "received_bins": [1050088, 1010620, 889824, 666172, 611156, 328900, 544180, 527436, 629096, 609960, 715208, 1303640, 888628, 685308, 1834664, 1358656, 840788, 1259388, 820456, 935272, 972348, 873080, 761852, 1203176, 1880112, 1422044, 814476, 1146964, 1125436, 1375400, 1121848, 873080, 792948, 861120, 841984, 670956, 615940, 853944, 1437592, 1130220, 910156, 715208, 786968, 1059656, 853944, 1978184, 1791608, 953212, 760656, 780988, 1040520, 935272, 1338324, 1030952, 1193608, 1414868, 1162512, 1089556, 709228, 582452], "accepted_formal_bytes": 62619648, "accepted_after_cutoff_bytes": 16384, "formal_received_bytes": 59371832, "tail_bytes": 3264200, "zero_seconds": 0, "exact_sha_eof": true}], "voice": {"sent": 6000, "received": 5936, "loss": 64, "loss_pct": 1.0666666666666667, "offer_qualified": true, "echo_received": 5934, "echo_rtt_ms": {"50": 9.490804, "95": 32.28019, "99": 47.184971}, "echo_rtt_samples": 5934, "tx_bins": [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100], "rx_bins": [101, 97, 99, 98, 99, 99, 99, 100, 99, 100, 99, 99, 101, 99, 97, 96, 102, 97, 99, 98, 101, 98, 101, 100, 99, 98, 101, 100, 97, 100, 100, 94, 101, 96, 102, 99, 100, 99, 94, 100, 98, 100, 99, 100, 101, 97, 100, 99, 96, 100, 99, 101, 100, 95, 101, 99, 98, 101, 98, 96], "late_max_ms": 8.246332, "late_over_10ms": 0, "sender_rcvbuf": 2097152, "receiver_rcvbuf": 524288}, "bulk": {"sent": 12000, "received": 11894, "loss": 106, "loss_pct": 0.8833333333333333, "offer_qualified": true, "echo_received": 0, "echo_rtt_ms": {"50": null, "95": null, "99": null}, "echo_rtt_samples": 0, "tx_bins": [200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200], "rx_bins": [200, 198, 199, 199, 198, 200, 199, 196, 201, 200, 197, 201, 199, 197, 197, 197, 201, 198, 196, 199, 199, 195, 201, 199, 198, 193, 199, 200, 199, 201, 198, 198, 200, 195, 200, 201, 194, 200, 194, 197, 199, 201, 199, 197, 200, 197, 197, 198, 195, 198, 198, 201, 200, 198, 192, 200, 199, 200, 198, 194], "late_max_ms": 4.266206, "late_over_10ms": 0, "sender_rcvbuf": 2097152, "receiver_rcvbuf": 524288}, "ping": {"sent": 60, "received": 58, "p50": 8.63, "p95": 28.4, "p99": 39.8, "raw": "PING 10.66.0.1 (10.66.0.1) from 10.66.0.150 : 56(84) bytes of data.\n64 bytes from 10.66.0.1: icmp_seq=2 ttl=64 time=8.74 ms\n64 bytes from 10.66.0.1: icmp_seq=3 ttl=64 time=11.3 ms\n64 bytes from 10.66.0.1: icmp_seq=4 ttl=64 time=7.71 ms\n64 bytes from 10.66.0.1: icmp_seq=5 ttl=64 time=14.8 ms\n64 bytes from 10.66.0.1: icmp_seq=6 ttl=64 time=21.2 ms\n64 bytes from 10.66.0.1: icmp_seq=7 ttl=64 time=15.3 ms\n64 bytes from 10.66.0.1: icmp_seq=8 ttl=64 time=13.4 ms\n64 bytes from 10.66.0.1: icmp_seq=9 ttl=64 time=34.7 ms\n64 bytes from 10.66.0.1: icmp_seq=10 ttl=64 time=39.8 ms\n64 bytes from 10.66.0.1: icmp_seq=11 ttl=64 time=6.20 ms\n64 bytes from 10.66.0.1: icmp_seq=12 ttl=64 time=13.2 ms\n64 bytes from 10.66.0.1: icmp_seq=13 ttl=64 time=24.2 ms\n64 bytes from 10.66.0.1: icmp_seq=14 ttl=64 time=8.55 ms\n64 bytes from 10.66.0.1: icmp_seq=15 ttl=64 time=7.58 ms\n64 bytes from 10.66.0.1: icmp_seq=16 ttl=64 time=7.96 ms\n64 bytes from 10.66.0.1: icmp_seq=17 ttl=64 time=17.0 ms\n64 bytes from 10.66.0.1: icmp_seq=18 ttl=64 time=10.5 ms\n64 bytes from 10.66.0.1: icmp_seq=19 ttl=64 time=8.42 ms\n64 bytes from 10.66.0.1: icmp_seq=20 ttl=64 time=12.2 ms\n64 bytes from 10.66.0.1: icmp_seq=21 ttl=64 time=7.86 ms\n64 bytes from 10.66.0.1: icmp_seq=22 ttl=64 time=26.6 ms\n64 bytes from 10.66.0.1: icmp_seq=23 ttl=64 time=7.84 ms\n64 bytes from 10.66.0.1: icmp_seq=24 ttl=64 time=5.96 ms\n64 bytes from 10.66.0.1: icmp_seq=25 ttl=64 time=7.43 ms\n64 bytes from 10.66.0.1: icmp_seq=26 ttl=64 time=7.66 ms\n64 bytes from 10.66.0.1: icmp_seq=27 ttl=64 time=6.90 ms\n64 bytes from 10.66.0.1: icmp_seq=28 ttl=64 time=10.7 ms\n64 bytes from 10.66.0.1: icmp_seq=29 ttl=64 time=18.2 ms\n64 bytes from 10.66.0.1: icmp_seq=30 ttl=64 time=8.57 ms\n64 bytes from 10.66.0.1: icmp_seq=31 ttl=64 time=16.0 ms\n64 bytes from 10.66.0.1: icmp_seq=32 ttl=64 time=9.62 ms\n64 bytes from 10.66.0.1: icmp_seq=33 ttl=64 time=6.98 ms\n64 bytes from 10.66.0.1: icmp_seq=34 ttl=64 time=12.6 ms\n64 bytes from 10.66.0.1: icmp_seq=35 ttl=64 time=6.31 ms\n64 bytes from 10.66.0.1: icmp_seq=36 ttl=64 time=22.9 ms\n64 bytes from 10.66.0.1: icmp_seq=37 ttl=64 time=13.1 ms\n64 bytes from 10.66.0.1: icmp_seq=38 ttl=64 time=19.0 ms\n64 bytes from 10.66.0.1: icmp_seq=39 ttl=64 time=7.82 ms\n64 bytes from 10.66.0.1: icmp_seq=40 ttl=64 time=5.91 ms\n64 bytes from 10.66.0.1: icmp_seq=41 ttl=64 time=7.79 ms\n64 bytes from 10.66.0.1: icmp_seq=42 ttl=64 time=11.4 ms\n64 bytes from 10.66.0.1: icmp_seq=43 ttl=64 time=7.47 ms\n64 bytes from 10.66.0.1: icmp_seq=44 ttl=64 time=8.47 ms\n64 bytes from 10.66.0.1: icmp_seq=45 ttl=64 time=15.4 ms\n64 bytes from 10.66.0.1: icmp_seq=46 ttl=64 time=9.81 ms\n64 bytes from 10.66.0.1: icmp_seq=47 ttl=64 time=26.9 ms\n64 bytes from 10.66.0.1: icmp_seq=48 ttl=64 time=28.4 ms\n64 bytes from 10.66.0.1: icmp_seq=49 ttl=64 time=7.60 ms\n64 bytes from 10.66.0.1: icmp_seq=50 ttl=64 time=11.7 ms\n64 bytes from 10.66.0.1: icmp_seq=51 ttl=64 time=7.83 ms\n64 bytes from 10.66.0.1: icmp_seq=52 ttl=64 time=8.58 ms\n64 bytes from 10.66.0.1: icmp_seq=54 ttl=64 time=8.63 ms\n64 bytes from 10.66.0.1: icmp_seq=55 ttl=64 time=8.02 ms\n64 bytes from 10.66.0.1: icmp_seq=56 ttl=64 time=7.59 ms\n64 bytes from 10.66.0.1: icmp_seq=57 ttl=64 time=14.8 ms\n64 bytes from 10.66.0.1: icmp_seq=58 ttl=64 time=7.97 ms\n64 bytes from 10.66.0.1: icmp_seq=59 ttl=64 time=7.87 ms\n64 bytes from 10.66.0.1: icmp_seq=60 ttl=64 time=8.10 ms\n\n--- 10.66.0.1 ping statistics ---\n60 packets transmitted, 58 received, 3% packet loss, time 59126ms\nrtt min/avg/max/mdev = 5.910/12.527/39.831/7.325 ms\n"}, "cpu": {"scope": "one actual host timestamp per requested second; guest adb read duration retained; origin gate-relative, app start independently observed; no cross-clock one-way claim", "samples": 71, "errors": [], "periods": {"formal": {"start_offset_s": -0.266153399, "end_offset_s": 59.788866833, "span_s": 60.055020232, "client_ticks": 3705, "server_ticks": 4060, "host_hz": 100, "guest_hz": 100, "guest_hz_scope": "guest getconf CLK_TCK", "guest_user_hz_observed": 98.67610324729392, "client_cpu_s": 37.05, "server_cpu_s": 40.6, "owned_emulator_cpu_s": 161.76, "qualified_boundary": true}, "startup": {"start_offset_s": -0.266153399, "end_offset_s": 14.772713863, "span_s": 15.038867262, "client_ticks": 894, "server_ticks": 987, "host_hz": 100, "guest_hz": 100, "guest_hz_scope": "guest getconf CLK_TCK", "guest_user_hz_observed": 99.06914893617027, "client_cpu_s": 8.94, "server_cpu_s": 9.87, "owned_emulator_cpu_s": 40.09, "qualified_boundary": true}, "steady": {"start_offset_s": 14.772713863, "end_offset_s": 59.788866833, "span_s": 45.01615297, "client_ticks": 2811, "server_ticks": 3073, "host_hz": 100, "guest_hz": 100, "guest_hz_scope": "guest getconf CLK_TCK", "guest_user_hz_observed": 98.54476782937124, "client_cpu_s": 28.11, "server_cpu_s": 30.73, "owned_emulator_cpu_s": 121.67, "qualified_boundary": true}}, "core_peak": {"host_cores": {"cpu0": 97.14285714285714, "cpu1": 100.0, "cpu2": 100.0, "cpu3": 100.0}, "guest_cores": {"cpu0": 100.0, "cpu1": 100.0}}, "formal_wire_cost": {"qualified": true, "wire_scope": "both direction exact outer TCP443 on fixture owned veth/TAP egress before qdisc; skb bytes, not driver TX or peer delivery", "outer_bytes": 4706815085, "packets": 5154706, "cpu_seconds_per_GiB": {"client": 8.45202835904483, "server": 9.261871832043727}, "cpu_seconds_per_Mpacket": {"client": 7.187606819865187, "server": 7.876297891674133}}}, "netem_lifetime": {"m0droidtap0": {"bytes": 4611222140, "packets": 3539558, "drops": 0, "overlimits": 0, "requeues": 0, "backlog": 0, "qlen": 0, "drop_pct": 0.0}, "m0droids0": {"bytes": 396068913, "packets": 1935290, "drops": 0, "overlimits": 0, "requeues": 0, "backlog": 0, "qlen": 0, "drop_pct": 0.0}}, "client_start": [{"enabled": 1}], "client_stop": [{"enabled": 1, "rounds": 28577, "contended_rounds": 3191, "peak": 7, "serviced": 32332, "stale": 0, "budget_breaks": 0, "pending": 0}], "server_start": [{"role": "server", "normal_enabled": 1}], "server_stop": [{"role": "server", "shard": 0, "normal_enabled": 1, "turns": 527224, "served": 217857, "budget_cut": 0}], "flow_jain": 0.9943693718535707}
+2026-12-30T11:39:56.5714934Z H3352_ANDROID_AUDIT {"profile": "game2-fixed4", "arm": "A", "direction": "down", "periods": {"startup": {"accepted_mbps": 84.55017813333335, "delivered_mbps": 67.65966293333334}, "steady": {"accepted_mbps": 64.98841031111111, "delivered_mbps": 64.7551608888889}, "formal": {"accepted_mbps": 69.87885226666667, "delivered_mbps": 65.4812864}}, "flows": [{"flow": 0, "sha256": "066b5b35b0d5ddd18c0f8c53c9bdb011216ab78294b8e227e7caf4e591f365f4", "accepted_bins": [4653056, 1245184, 344064, 1130496, 688128, 606208, 737280, 1097728, 720896, 1130496, 1179648, 1753088, 1441792, 786432, 917504, 1163264, 901120, 917504, 1490944, 1769472, 1556480, 835584, 1196032, 819200, 917504, 688128, 835584, 1081344, 901120, 851968, 1409024, 753664, 1425408, 442368, 770048, 770048, 819200, 704512, 1425408, 2981888, 1212416, 737280, 1064960, 671744, 1114112, 786432, 720896, 819200, 802816, 851968, 1064960, 1081344, 819200, 1097728, 1671168, 1654784, 1392640, 1048576, 1212416, 360448], "received_bins": [363584, 1124240, 601588, 885040, 741520, 758264, 759460, 944840, 925704, 1069224, 1191216, 1657656, 1395732, 1093144, 926900, 739128, 1007032, 870688, 1528488, 1942304, 1377792, 967564, 1113476, 1005836, 861120, 651820, 889824, 987896, 798928, 879060, 1333540, 1068028, 1118260, 661388, 735540, 845572, 662584, 711620, 1565564, 2627612, 1345500, 992680, 794144, 809692, 983112, 892216, 804908, 682916, 694876, 1020188, 916136, 1213940, 919724, 966368, 1837056, 1669616, 1166100, 1301248, 900588, 582452], "accepted_formal_bytes": 66043904, "accepted_after_cutoff_bytes": 16384, "formal_received_bytes": 61882236, "tail_bytes": 4178052, "zero_seconds": 0, "exact_sha_eof": true}, {"flow": 1, "sha256": "0bc06e8ad4b94d13e5ef19e214dac89c65ca62312b1766b237e50abe9acb1b2d", "accepted_bins": [3522560, 2260992, 1523712, 1916928, 2015232, 2031616, 1523712, 1048576, 1212416, 1327104, 1392640, 1212416, 1818624, 1327104, 1589248, 1802240, 1179648, 999424, 966656, 1818624, 1359872, 1277952, 917504, 901120, 1081344, 2228224, 1441792, 1048576, 1064960, 1310720, 1277952, 1540096, 917504, 901120, 1523712, 1277952, 638976, 1261568, 1048576, 1638400, 2195456, 1277952, 1048576, 1802240, 1884160, 1605632, 1441792, 2932736, 1015808, 1277952, 753664, 917504, 1146880, 901120, 1114112, 901120, 1196032, 901120, 901120, 933888], "received_bins": [1075204, 1213940, 1738984, 1683968, 2028416, 2039180, 1548820, 1078792, 1205568, 1375400, 1265368, 1322776, 1802372, 1386164, 1658852, 1809548, 1024972, 971152, 1057264, 1808352, 1495000, 1063244, 865904, 968760, 1272544, 2061904, 1558388, 892216, 1334736, 1029756, 1338324, 1624168, 948428, 992680, 1379824, 1140148, 901784, 1038128, 1029756, 1593072, 2179112, 1280916, 1303640, 1839448, 1764100, 1417260, 1573936, 2830932, 1267760, 1034540, 899392, 1077596, 1093144, 735540, 1033344, 1015404, 1161316, 900588, 961584, 820456], "accepted_formal_bytes": 83296256, "accepted_after_cutoff_bytes": 16384, "formal_received_bytes": 79813864, "tail_bytes": 3498776, "zero_seconds": 0, "exact_sha_eof": true}, {"flow": 2, "sha256": "4ef4ea7bc4a6b08a29194f8db45abab629294a513c6efda2a6f8e12a29efe37b", "accepted_bins": [3473408, 3096576, 1523712, 1490944, 1490944, 1064960, 1212416, 688128, 1523712, 1163264, 1048576, 1441792, 720896, 1605632, 1163264, 1146880, 720896, 1359872, 1048576, 704512, 1212416, 1916928, 1032192, 1114112, 622592, 753664, 393216, 409600, 983040, 425984, 376832, 638976, 655360, 999424, 917504, 1130496, 1081344, 835584, 1458176, 819200, 770048, 704512, 1130496, 1048576, 1163264, 1523712, 1097728, 425984, 1458176, 458752, 688128, 737280, 376832, 622592, 344064, 770048, 786432, 704512, 1081344, 753664], "received_bins": [1529684, 2579772, 1520116, 1378988, 1539252, 1246232, 1011816, 807300, 1536860, 1112280, 1152944, 1359852, 698464, 1316796, 1212744, 1174472, 784576, 1213940, 960388, 804908, 1076400, 1630148, 1106300, 821652, 733148, 649428, 537004, 537004, 742716, 580060, 432952, 425776, 575276, 1040520, 1108692, 953212, 1038128, 1103908, 1217528, 1044108, 594412, 868296, 920920, 1164904, 1182844, 1466296, 1121848, 557336, 1259388, 648232, 513084, 682916, 588432, 461656, 330096, 924508, 880256, 670956, 779792, 802516], "accepted_formal_bytes": 62111744, "accepted_after_cutoff_bytes": 16384, "formal_received_bytes": 58714032, "tail_bytes": 3414096, "zero_seconds": 0, "exact_sha_eof": true}, {"flow": 3, "sha256": "6fbf83751e9a737edf172d8c975149f367ee03c0a899f78c78f57fb31262233b", "accepted_bins": [5586944, 376832, 868352, 737280, 770048, 688128, 770048, 737280, 737280, 671744, 311296, 802816, 589824, 393216, 606208, 1130496, 655360, 589824, 704512, 589824, 671744, 442368, 1327104, 1015808, 1064960, 704512, 753664, 933888, 622592, 901120, 688128, 1097728, 966656, 851968, 557056, 1048576, 770048, 720896, 622592, 720896, 770048, 933888, 704512, 868352, 671744, 1114112, 786432, 622592, 868352, 1032192, 1409024, 950272, 344064, 933888, 671744, 393216, 999424, 1032192, 917504, 1146880], "received_bins": [946036, 574080, 681720, 648232, 931684, 664976, 704444, 905372, 663780, 767832, 383916, 558532, 526240, 504712, 675740, 913744, 907764, 601588, 528632, 580060, 651820, 632684, 1120652, 1107496, 1028560, 807300, 719992, 758264, 940056, 719992, 648232, 1056068, 1225900, 820456, 632684, 801320, 820456, 629096, 908960, 435344, 846768, 898196, 910156, 812084, 714012, 862316, 892216, 724776, 863512, 1106300, 1119456, 1046500, 667368, 639860, 534612, 483184, 1152944, 1011816, 758264, 1213940], "accepted_formal_bytes": 51970048, "accepted_after_cutoff_bytes": 16384, "formal_received_bytes": 47392696, "tail_bytes": 4593736, "zero_seconds": 0, "exact_sha_eof": true}, {"flow": 4, "sha256": "302c96300eb311bda69b24522d77bd331a0c04aa138ee13d4947b261cdd00792", "accepted_bins": [3080192, 655360, 720896, 589824, 1097728, 376832, 622592, 704512, 606208, 606208, 327680, 573440, 2932736, 1867776, 1409024, 1818624, 1376256, 1245184, 1441792, 1425408, 1064960, 917504, 720896, 1097728, 704512, 344064, 704512, 1507328, 868352, 1425408, 1392640, 1638400, 1425408, 1916928, 1327104, 1769472, 1212416, 1146880, 1015808, 540672, 933888, 1114112, 1179648, 1064960, 983040, 1196032, 671744, 720896, 606208, 1228800, 1212416, 1261568, 917504, 638976, 933888, 1785856, 1196032, 1458176, 1392640, 1294336], "received_bins": [895804, 708032, 666172, 694876, 873080, 623116, 633880, 548964, 564512, 626704, 357604, 730756, 1616992, 2000908, 1450748, 1521312, 1423240, 1363440, 1428024, 1228292, 1307228, 826436, 725972, 946036, 686504, 521456, 727168, 1329952, 922116, 1410084, 1612208, 1396928, 1334736, 1976988, 1588288, 1638520, 1251016, 1013012, 1032148, 654212, 972348, 961584, 1332344, 885040, 987896, 1201980, 745108, 603980, 886236, 949624, 1264172, 1355068, 925704, 717600, 935272, 1573936, 1267760, 1541644, 1227096, 1344304], "accepted_formal_bytes": 68009984, "accepted_after_cutoff_bytes": 16384, "formal_received_bytes": 64536160, "tail_bytes": 3490208, "zero_seconds": 0, "exact_sha_eof": true}, {"flow": 5, "sha256": "d28ca653f885ed6ed338ff537fce09065b36ee66721d6124bec2ff5b6d605bf2", "accepted_bins": [4145152, 524288, 1097728, 1540096, 1572864, 1654784, 1540096, 1998848, 1277952, 1982464, 3981312, 1622016, 1228800, 770048, 1163264, 983040, 737280, 868352, 1114112, 770048, 491520, 1212416, 868352, 1261568, 770048, 1245184, 1146880, 1392640, 1277952, 901120, 786432, 802816, 442368, 737280, 884736, 704512, 638976, 507904, 327680, 720896, 671744, 606208, 999424, 851968, 638976, 442368, 1507328, 983040, 1032192, 1196032, 802816, 1212416, 1540096, 1916928, 753664, 802816, 638976, 704512, 1228800, 1114112], "received_bins": [598000, 576472, 1050088, 1778452, 1364636, 1611012, 1709084, 1878916, 1502176, 1919580, 3738696, 1942304, 1008228, 946036, 992680, 918528, 800124, 885040, 1157728, 693680, 809692, 1026168, 837200, 1152944, 869492, 1161316, 1353872, 1142180, 1402908, 1027364, 796536, 520260, 764244, 505908, 851552, 702052, 627900, 531024, 621920, 527436, 507104, 926900, 880256, 779792, 797732, 466440, 1235468, 1100320, 1034540, 1113476, 1004640, 977132, 1495000, 2003300, 975936, 558532, 735540, 719992, 1082380, 1184040], "accepted_formal_bytes": 67338240, "accepted_after_cutoff_bytes": 16384, "formal_received_bytes": 63881948, "tail_bytes": 3472676, "zero_seconds": 0, "exact_sha_eof": true}, {"flow": 6, "sha256": "f8791e9594a7d09af2e4ae62ba4543ff20710c722f4954e7c555457819f9f6ad", "accepted_bins": [7766016, 1179648, 802816, 671744, 638976, 966656, 720896, 737280, 589824, 999424, 638976, 786432, 1196032, 360448, 999424, 917504, 1048576, 901120, 737280, 393216, 475136, 966656, 704512, 770048, 917504, 655360, 933888, 770048, 376832, 1359872, 901120, 1490944, 1228800, 1212416, 1458176, 1097728, 704512, 1343488, 704512, 786432, 638976, 1441792, 671744, 1064960, 1114112, 1310720, 655360, 802816, 1032192, 1048576, 999424, 671744, 737280, 1163264, 622592, 1032192, 753664, 737280, 425984, 1261568], "received_bins": [962060, 962780, 816868, 832416, 626704, 705640, 758264, 747500, 816868, 870688, 797732, 874276, 816868, 617136, 815672, 907764, 1005836, 832416, 747500, 641056, 651820, 513084, 819260, 763048, 803712, 858728, 868296, 743912, 678132, 999856, 1042912, 1559584, 1289288, 1212744, 1296464, 978328, 824044, 1230684, 943644, 727168, 715208, 1192412, 973544, 968760, 1140984, 1111084, 679328, 813280, 1022580, 1064440, 886236, 825240, 813280, 1034540, 809692, 784576, 775008, 743912, 674544, 1172080], "accepted_formal_bytes": 60096512, "accepted_after_cutoff_bytes": 16384, "formal_received_bytes": 53161480, "tail_bytes": 6951416, "zero_seconds": 0, "exact_sha_eof": true}, {"flow": 7, "sha256": "dabb3d00c4550d5362ffc5bcc6393a645f3b51baac925d46550ce3db0efd8dd7", "accepted_bins": [5013504, 671744, 638976, 688128, 638976, 688128, 638976, 999424, 851968, 1048576, 475136, 1048576, 720896, 704512, 868352, 294912, 1015808, 1114112, 835584, 1179648, 868352, 1458176, 1032192, 1081344, 1540096, 1245184, 1212416, 1851392, 1818624, 1687552, 1310720, 1212416, 966656, 1032192, 884736, 851968, 1720320, 1671168, 999424, 835584, 524288, 802816, 1114112, 966656, 802816, 442368, 737280, 720896, 720896, 720896, 1163264, 851968, 1916928, 1392640, 1310720, 933888, 1179648, 1245184, 1228800, 1032192], "received_bins": [1546904, 765440, 605176, 747500, 625508, 641056, 672152, 981916, 966368, 932880, 572884, 785772, 717600, 1002248, 666172, 420992, 883844, 1064440, 883844, 1192412, 983112, 1261780, 1118260, 1083576, 1405300, 1255800, 1323972, 1785628, 1991340, 1520116, 1308424, 1268956, 864708, 1085968, 849160, 1026168, 1699516, 1689948, 887432, 755872, 822848, 745108, 901784, 1059656, 755872, 576472, 686504, 688896, 735540, 851552, 916136, 986700, 2009280, 1376596, 1267760, 943644, 1002248, 1267760, 1231880, 1060852], "accepted_formal_bytes": 65224704, "accepted_after_cutoff_bytes": 16384, "formal_received_bytes": 61727232, "tail_bytes": 3513856, "zero_seconds": 0, "exact_sha_eof": true}], "voice": {"sent": 6000, "received": 5939, "loss": 61, "loss_pct": 1.0166666666666666, "offer_qualified": true, "echo_received": 5934, "echo_rtt_ms": {"50": 9.755582, "95": 31.227458, "99": 47.771649}, "echo_rtt_samples": 5934, "tx_bins": [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100], "rx_bins": [103, 96, 100, 100, 100, 99, 98, 98, 99, 99, 98, 100, 99, 98, 99, 99, 101, 98, 101, 95, 99, 99, 100, 98, 101, 99, 101, 99, 100, 97, 102, 100, 100, 97, 99, 99, 99, 97, 99, 100, 98, 98, 100, 99, 97, 99, 99, 98, 99, 99, 99, 100, 100, 99, 99, 98, 99, 99, 100, 95], "late_max_ms": 27.339333, "late_over_10ms": 2, "sender_rcvbuf": 2097152, "receiver_rcvbuf": 524288}, "bulk": {"sent": 12000, "received": 11889, "loss": 111, "loss_pct": 0.925, "offer_qualified": true, "echo_received": 0, "echo_rtt_ms": {"50": null, "95": null, "99": null}, "echo_rtt_samples": 0, "tx_bins": [200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200], "rx_bins": [206, 198, 198, 201, 198, 197, 199, 199, 197, 199, 197, 200, 197, 197, 202, 199, 198, 196, 201, 196, 199, 199, 201, 197, 201, 198, 202, 197, 198, 198, 201, 196, 198, 201, 191, 199, 199, 193, 199, 197, 198, 196, 199, 200, 197, 197, 195, 196, 192, 200, 200, 200, 199, 199, 198, 194, 202, 198, 197, 193], "late_max_ms": 27.122396, "late_over_10ms": 4, "sender_rcvbuf": 2097152, "receiver_rcvbuf": 524288}, "ping": {"sent": 60, "received": 59, "p50": 9.28, "p95": 16.7, "p99": 34.6, "raw": "PING 10.66.0.1 (10.66.0.1) from 10.66.0.243 : 56(84) bytes of data.\n64 bytes from 10.66.0.1: icmp_seq=1 ttl=64 time=8.45 ms\n64 bytes from 10.66.0.1: icmp_seq=2 ttl=64 time=34.6 ms\n64 bytes from 10.66.0.1: icmp_seq=3 ttl=64 time=14.7 ms\n64 bytes from 10.66.0.1: icmp_seq=4 ttl=64 time=13.4 ms\n64 bytes from 10.66.0.1: icmp_seq=5 ttl=64 time=8.59 ms\n64 bytes from 10.66.0.1: icmp_seq=6 ttl=64 time=7.79 ms\n64 bytes from 10.66.0.1: icmp_seq=7 ttl=64 time=16.7 ms\n64 bytes from 10.66.0.1: icmp_seq=8 ttl=64 time=13.8 ms\n64 bytes from 10.66.0.1: icmp_seq=9 ttl=64 time=14.0 ms\n64 bytes from 10.66.0.1: icmp_seq=10 ttl=64 time=11.8 ms\n64 bytes from 10.66.0.1: icmp_seq=11 ttl=64 time=7.00 ms\n64 bytes from 10.66.0.1: icmp_seq=12 ttl=64 time=16.5 ms\n64 bytes from 10.66.0.1: icmp_seq=13 ttl=64 time=8.50 ms\n64 bytes from 10.66.0.1: icmp_seq=14 ttl=64 time=7.04 ms\n64 bytes from 10.66.0.1: icmp_seq=15 ttl=64 time=7.31 ms\n64 bytes from 10.66.0.1: icmp_seq=16 ttl=64 time=7.56 ms\n64 bytes from 10.66.0.1: icmp_seq=17 ttl=64 time=7.01 ms\n64 bytes from 10.66.0.1: icmp_seq=18 ttl=64 time=9.77 ms\n64 bytes from 10.66.0.1: icmp_seq=19 ttl=64 time=11.5 ms\n64 bytes from 10.66.0.1: icmp_seq=20 ttl=64 time=8.36 ms\n64 bytes from 10.66.0.1: icmp_seq=21 ttl=64 time=8.88 ms\n64 bytes from 10.66.0.1: icmp_seq=22 ttl=64 time=31.9 ms\n64 bytes from 10.66.0.1: icmp_seq=23 ttl=64 time=7.54 ms\n64 bytes from 10.66.0.1: icmp_seq=24 ttl=64 time=11.1 ms\n64 bytes from 10.66.0.1: icmp_seq=25 ttl=64 time=9.89 ms\n64 bytes from 10.66.0.1: icmp_seq=26 ttl=64 time=9.14 ms\n64 bytes from 10.66.0.1: icmp_seq=27 ttl=64 time=16.1 ms\n64 bytes from 10.66.0.1: icmp_seq=28 ttl=64 time=15.4 ms\n64 bytes from 10.66.0.1: icmp_seq=29 ttl=64 time=11.3 ms\n64 bytes from 10.66.0.1: icmp_seq=30 ttl=64 time=6.18 ms\n64 bytes from 10.66.0.1: icmp_seq=31 ttl=64 time=12.2 ms\n64 bytes from 10.66.0.1: icmp_seq=32 ttl=64 time=8.59 ms\n64 bytes from 10.66.0.1: icmp_seq=33 ttl=64 time=9.35 ms\n64 bytes from 10.66.0.1: icmp_seq=35 ttl=64 time=13.0 ms\n64 bytes from 10.66.0.1: icmp_seq=36 ttl=64 time=6.60 ms\n64 bytes from 10.66.0.1: icmp_seq=37 ttl=64 time=9.28 ms\n64 bytes from 10.66.0.1: icmp_seq=38 ttl=64 time=8.33 ms\n64 bytes from 10.66.0.1: icmp_seq=39 ttl=64 time=9.83 ms\n64 bytes from 10.66.0.1: icmp_seq=40 ttl=64 time=7.08 ms\n64 bytes from 10.66.0.1: icmp_seq=41 ttl=64 time=8.12 ms\n64 bytes from 10.66.0.1: icmp_seq=42 ttl=64 time=6.21 ms\n64 bytes from 10.66.0.1: icmp_seq=43 ttl=64 time=16.5 ms\n64 bytes from 10.66.0.1: icmp_seq=44 ttl=64 time=15.5 ms\n64 bytes from 10.66.0.1: icmp_seq=45 ttl=64 time=7.63 ms\n64 bytes from 10.66.0.1: icmp_seq=46 ttl=64 time=13.1 ms\n64 bytes from 10.66.0.1: icmp_seq=47 ttl=64 time=16.7 ms\n64 bytes from 10.66.0.1: icmp_seq=48 ttl=64 time=9.83 ms\n64 bytes from 10.66.0.1: icmp_seq=49 ttl=64 time=6.74 ms\n64 bytes from 10.66.0.1: icmp_seq=50 ttl=64 time=7.39 ms\n64 bytes from 10.66.0.1: icmp_seq=51 ttl=64 time=15.5 ms\n64 bytes from 10.66.0.1: icmp_seq=52 ttl=64 time=7.46 ms\n64 bytes from 10.66.0.1: icmp_seq=53 ttl=64 time=7.59 ms\n64 bytes from 10.66.0.1: icmp_seq=54 ttl=64 time=10.2 ms\n64 bytes from 10.66.0.1: icmp_seq=55 ttl=64 time=8.84 ms\n64 bytes from 10.66.0.1: icmp_seq=56 ttl=64 time=6.23 ms\n64 bytes from 10.66.0.1: icmp_seq=57 ttl=64 time=7.22 ms\n64 bytes from 10.66.0.1: icmp_seq=58 ttl=64 time=7.29 ms\n64 bytes from 10.66.0.1: icmp_seq=59 ttl=64 time=9.29 ms\n64 bytes from 10.66.0.1: icmp_seq=60 ttl=64 time=11.0 ms\n\n--- 10.66.0.1 ping statistics ---\n60 packets transmitted, 59 received, 1% packet loss, time 59097ms\nrtt min/avg/max/mdev = 6.180/10.941/34.656/5.253 ms\n"}, "cpu": {"scope": "one actual host timestamp per requested second; guest adb read duration retained; origin gate-relative, app start independently observed; no cross-clock one-way claim", "samples": 70, "errors": [], "periods": {"formal": {"start_offset_s": -0.155817393, "end_offset_s": 59.882704278, "span_s": 60.038521671, "client_ticks": 3669, "server_ticks": 4031, "host_hz": 100, "guest_hz": 100, "guest_hz_scope": "guest getconf CLK_TCK", "guest_user_hz_observed": 98.15092453773113, "client_cpu_s": 36.69, "server_cpu_s": 40.31, "owned_emulator_cpu_s": 162.19, "qualified_boundary": true}, "startup": {"start_offset_s": -0.155817393, "end_offset_s": 14.897927052, "span_s": 15.053744445, "client_ticks": 899, "server_ticks": 1048, "host_hz": 100, "guest_hz": 100, "guest_hz_scope": "guest getconf CLK_TCK", "guest_user_hz_observed": 98.27127659574472, "client_cpu_s": 8.99, "server_cpu_s": 10.48, "owned_emulator_cpu_s": 40.2, "qualified_boundary": true}, "steady": {"start_offset_s": 14.897927052, "end_offset_s": 59.882704278, "span_s": 44.984777226, "client_ticks": 2770, "server_ticks": 2983, "host_hz": 100, "guest_hz": 100, "guest_hz_scope": "guest getconf CLK_TCK", "guest_user_hz_observed": 98.11069126472547, "client_cpu_s": 27.7, "server_cpu_s": 29.83, "owned_emulator_cpu_s": 121.99, "qualified_boundary": true}}, "core_peak": {"host_cores": {"cpu0": 82.72727272727273, "cpu1": 99.00990099009901, "cpu2": 100.0, "cpu3": 100.0}, "guest_cores": {"cpu0": 86.36363636363636, "cpu1": 100.0}}, "formal_wire_cost": {"qualified": true, "wire_scope": "both direction exact outer TCP443 on fixture owned veth/TAP egress before qdisc; skb bytes, not driver TX or peer delivery", "outer_bytes": 4863841897, "packets": 5309201, "cpu_seconds_per_GiB": {"client": 8.09968505490671, "server": 8.898836319522744}, "cpu_seconds_per_Mpacket": {"client": 6.910644370028559, "server": 7.592479546357353}}}, "netem_lifetime": {"m0droidtap0": {"bytes": 4688856234, "packets": 3596410, "drops": 0, "overlimits": 0, "requeues": 0, "backlog": 0, "qlen": 0, "drop_pct": 0.0}, "m0droids0": {"bytes": 400289857, "packets": 1955375, "drops": 0, "overlimits": 0, "requeues": 0, "backlog": 0, "qlen": 0, "drop_pct": 0.0}}, "client_start": [{"enabled": 0}], "client_stop": [{"enabled": 0, "rounds": 0, "contended_rounds": 0, "peak": 0, "serviced": 0, "stale": 0, "budget_breaks": 0, "pending": 0}], "server_start": [{"role": "server", "normal_enabled": 0}], "server_stop": [{"role": "server", "shard": 0, "normal_enabled": 0, "turns": 534707, "served": 223352, "budget_cut": 0}], "flow_jain": 0.9796363602922444}
+2026-12-30T11:39:56.5802185Z ##[group]Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+2026-12-30T11:39:56.5802404Z with:
+2026-12-30T11:39:56.5802542Z   name: h3352-android-game2-f6-clean-down-8flow
+2026-12-30T11:39:56.5802706Z   path: result/
+
+2026-12-30T11:39:56.5802828Z   if-no-files-found: warn
+2026-12-30T11:39:56.5802956Z   retention-days: 14
+2026-12-30T11:39:56.5803077Z   compression-level: 6
+2026-12-30T11:39:56.5803205Z   overwrite: false
+2026-12-30T11:39:56.5803324Z   include-hidden-files: false
+2026-12-30T11:39:56.5803457Z env:
+2026-12-30T11:39:56.5803595Z   PRODUCT_SOURCE: 9d2a60e6da70b15156b9e996a901c7413bcb8666
+2026-12-30T11:39:56.5803771Z   NATIVE_RUN: 52740640806
+2026-12-30T11:39:56.5803893Z   PEER_RUN: 52740640802
+2026-12-30T11:39:56.5804015Z   WBD_H3147_FEC_VERIFY: 1
+2026-12-30T11:39:56.5804136Z   WBD_H3261_ANDROID_QUAL: 1
+2026-12-30T11:39:56.5804315Z   H3261_EXPECTED_REF: refs/heads/experiment/m0-h3317-linux-fec-audit
+2026-12-30T11:39:56.5804583Z   H3261_EXPECTED_WORKFLOW: H3261 harness H3352 Android exact 8-flow fairness
+2026-12-30T11:39:56.5804784Z   H3338_APP_FLOW_MBPS: 0
+2026-12-30T11:39:56.5804902Z   H3299_GE: 0
+2026-12-30T11:39:56.5805004Z   H3317_FEC_GRADE: 6
+2026-12-30T11:39:56.5805142Z   H3261_PLAN: game2-fixed4:down:B,game2-fixed4:down:A
+2026-12-30T11:39:56.5805311Z   H3287_PROFILES: game2-fixed4
+2026-12-30T11:39:56.5805443Z   H3261_EXPECT_ECHO_CLIENT: 1
+2026-12-30T11:39:56.5805713Z   H3261_EXPECT_ECHO_SERVER: 1
+2026-12-30T11:39:56.5805851Z   H3261_EXPECT_GAME_RESERVE_CLIENT: 0
+2026-12-30T11:39:56.5805997Z   H3261_EXPECT_GAME_RESERVE_SERVER: 0
+2026-12-30T11:39:56.5806154Z   H3261_ANDROID_ARTIFACT: h3352-native-android-x64
+2026-12-30T11:39:56.5806577Z   H3261_LINUX_ARTIFACT: h3352-linux-fair-turns-native-linux-x64-peer
+2026-12-30T11:39:56.5806778Z   WBD_H3216_FEC_SETTLE_SECONDS: 0
+2026-12-30T11:39:56.5806949Z   WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3125rxaux
+2026-12-30T11:39:56.5807129Z   WBD_ANDROID_FIXTURE_FOREGROUND: 1
+2026-12-30T11:39:56.5807290Z   WBD_ANDROID_MODE_CASE: normal-switch-drained
+2026-12-30T11:39:56.5807455Z   WBD_ANDROID_REQUIRE_BUDGET_TRANSITION: 1
+2026-12-30T11:39:56.5807651Z   WBD_ANDROID_ARTIFACT_SOURCE: 9d2a60e6da70b15156b9e996a901c7413bcb8666
+2026-12-30T11:39:56.5807897Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-30T11:39:56.5808156Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-30T11:39:56.5808362Z ##[endgroup]
+2026-12-30T11:39:56.6894686Z (node:5069) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-30T11:39:56.6895204Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-30T11:39:56.6991616Z With the provided path, there will be 51 files uploaded
+2026-12-30T11:39:56.6992111Z Artifact name is valid!
+2026-12-30T11:39:56.6992330Z Root directory input is valid!
+2026-12-30T11:39:56.9946972Z Beginning upload of artifact content to blob storage
+2026-12-30T11:39:57.0581407Z (node:5069) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-30T11:39:57.3188605Z Uploaded bytes 272612
+2026-12-30T11:39:57.3572647Z Finished uploading artifact content to blob storage!
+2026-12-30T11:39:57.3573134Z SHA256 digest of uploaded artifact zip is 83b5735f7804c8aa7dc7adc2a91fcf86aeb215373b652a5bcfd31bb2bdedf602
+2026-12-30T11:39:57.3574511Z Finalizing artifact upload
+2026-12-30T11:39:57.7181754Z Artifact h3352-android-game2-f6-clean-down-8flow.zip successfully finalized. Artifact ID 18236829944
+2026-12-30T11:39:57.7182467Z Artifact h3352-android-game2-f6-clean-down-8flow has been successfully uploaded! Final size is 272612 bytes. Artifact ID is 18236829944
+2026-12-30T11:39:57.7186363Z Artifact download URL: https://github.com/lly8666/wbd-next/actions/runs/52741640824/artifacts/18236829944
+2026-12-30T11:39:57.7373975Z Post job cleanup.
+2026-12-30T11:39:57.8187416Z (node:5081) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-30T11:39:57.8187814Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-30T11:39:57.8328146Z Post job cleanup.
+2026-12-30T11:39:57.8993686Z Post job cleanup.
+2026-12-30T11:39:57.9641310Z [command]/usr/bin/git version
+2026-12-30T11:39:57.9676950Z git version 2.56.1
+2026-12-30T11:39:57.9697451Z Temporarily overriding HOME='/home/runner/work/_temp/20185a7e-7fd0-4585-a9bb-51593f7ed031' before making global git config changes
+2026-12-30T11:39:57.9698348Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-30T11:39:57.9699133Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/wbd-next/wbd-next
+2026-12-30T11:39:57.9736059Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-30T11:39:57.9768084Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-30T11:39:58.0044047Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-30T11:39:58.0074869Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-30T11:39:58.0370958Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-30T11:39:58.0409094Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-30T11:39:58.0765485Z Cleaning up orphan processes
+2026-12-30T11:39:58.1012233Z Terminate orphan process: pid (3412) (adb)
+2026-12-30T11:39:58.1059970Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@11d5960a326750d5838078e36cf38b85af677262, actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093, actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

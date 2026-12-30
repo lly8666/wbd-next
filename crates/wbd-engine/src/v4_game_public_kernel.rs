@@ -1877,7 +1877,7 @@ impl GameKernelOwner{
                             else{Duration::from_nanos(remain.min(10_000_000))};
                         if let Some(owner)=native_tcp.as_mut(){
                             if h3348_rr||h3348_low{h3348_services+=1;h3348_low_services+=u64::from(h3348_refill);}
-                            match if h3348_rr{owner.service_game_ready_rr(wait)}else{owner.service(wait)}{
+                            match if server{owner.service_game_ready_rr(wait,h3348_rr)}else{owner.service(wait)}{
                                 Ok(out)=>native_pending=out,
                                 Err(_)=>{tx_rejected.fetch_add(1,Ordering::Relaxed);break}
                             }

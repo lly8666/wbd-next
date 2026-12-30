@@ -15,6 +15,15 @@ struct Event{events:u32,token:u64}
 // The complete level-triggered ready batch may always contain the same
 // hot sockets. The caller can stop at the existing output watermark, so
 // carry the last *served* ID (never an index into a transient event batch).
+fn h3352_fair_turns_requested(linux:bool,server:bool,v:Option<&std::ffi::OsStr>)->bool{linux&&server&&v.map_or(true,|x|x==std::ffi::OsStr::new("1"))}
+#[cfg(test)]
+#[test]
+fn h3352_server_fair_turns_default_and_rollback(){
+    use std::ffi::OsStr;
+    assert!(h3352_fair_turns_requested(true,true,None));assert!(h3352_fair_turns_requested(true,true,Some(OsStr::new("1"))));
+    for v in ["0","","bad"]{assert!(!h3352_fair_turns_requested(true,true,Some(OsStr::new(v))));}
+    assert!(!h3352_fair_turns_requested(false,true,None));assert!(!h3352_fair_turns_requested(true,false,None));
+}
 fn game_ready_key(id:u64,last:u64)->(u8,u64){
     if id==0{(0,0)}else if id>last{(1,id)}else{(2,id)}
 }
@@ -256,7 +265,7 @@ pub(crate) struct Owner{
     parity:bool,parse_scratch:Segment,
     // One current ready flow; reconcile before M4/service, not per input.
     pending_refresh:Option<u64>,
-    game_ready_rr:bool,game_last_served:u64,
+    game_ready_rr:bool,game_last_served:u64,normal_ready_rr:bool,rr_turns:u64,rr_served:u64,rr_cut:u64,
     token_epoch:Option<[u8;16]>,token_matched:u64,token_stale:u64,token_changed:u64,
     fence_jobs:u64,fence_active_jobs:u64,fence_blocked_start:u64,fence_unblocked_start:u64,fence_epoll_skipped:u64,fence_epoll_served:u64,fence_due_skipped:u64,fence_due_eligible:u64,fence_due_served:u64,fence_due_skipped_hist:[u64;5],fence_due_eligible_hist:[u64;5],
     carrier_child_jobs:u64,carrier_child_overlap_jobs:u64,carrier_child_overlap_ns:u64,carrier_child_cpu_ns:u64,carrier_main_cpu_ns:u64,carrier_child_join_max_ns:u64,carrier_child_outputs:u64,carrier_child_output_peak:usize,carrier_child_issued:Option<Instant>,carrier_child_start_max_ns:u64,carrier_driver_jobs:u64,carrier_driver_overlap_jobs:u64,carrier_driver_overlap_ns:u64,carrier_driver_copied:u64,carrier_driver_overlap_copied:u64,
@@ -291,11 +300,13 @@ impl Owner{
         change(ep.as_raw_fd(),1,wake.fd.as_raw_fd(),0,IN)?;
         let parallel_ack=server&&std::env::var_os("WBD_H3171_ACK_PARALLEL").as_deref()==Some(std::ffi::OsStr::new("1"));
         let budget=server&&std::env::var_os("WBD_H3171_BUDGET").as_deref()==Some(std::ffi::OsStr::new("1"));
+        let normal_ready_rr=h3352_fair_turns_requested(cfg!(target_os="linux"),server,std::env::var_os("WBD_H3352_FAIR_TURNS").as_deref());
+        if server&&cfg!(target_os="linux"){eprintln!("H3352_NATIVE_READY_RR_START role=server normal_enabled={}",u8::from(normal_ready_rr));}
         Ok(Self{relay_gate:None,h3307_pair_observing:false,client:(!server).then(||ClientOwner::new(local_mtu,middle_mtu)),middle_mtu,private_peer:PrivatePeerTcp::default(),ep,wake,next_id:1,keys:HashMap::new(),
             flows:HashMap::new(),deadlines:BTreeSet::new(),scratch:vec![0;65536],
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
             probe_next:crate::v4_rust_tcp::m0_ack_probe_enabled().then(Instant::now),
-            parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0")),parse_scratch:Segment::default(),pending_refresh:None,game_ready_rr:false,game_last_served:0,token_epoch:None,token_matched:0,token_stale:0,token_changed:0,fence_jobs:0,fence_active_jobs:0,fence_blocked_start:0,fence_unblocked_start:0,fence_epoll_skipped:0,fence_epoll_served:0,fence_due_skipped:0,fence_due_eligible:0,fence_due_served:0,fence_due_skipped_hist:[0;5],fence_due_eligible_hist:[0;5],carrier_child_jobs:0,carrier_child_overlap_jobs:0,carrier_child_overlap_ns:0,carrier_child_cpu_ns:0,carrier_main_cpu_ns:0,carrier_child_join_max_ns:0,carrier_child_outputs:0,carrier_child_output_peak:0,carrier_child_issued:None,carrier_child_start_max_ns:0,carrier_driver_jobs:0,carrier_driver_overlap_jobs:0,carrier_driver_overlap_ns:0,carrier_driver_copied:0,carrier_driver_overlap_copied:0,
+            parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0")),parse_scratch:Segment::default(),pending_refresh:None,game_ready_rr:normal_ready_rr,game_last_served:0,normal_ready_rr,rr_turns:0,rr_served:0,rr_cut:0,token_epoch:None,token_matched:0,token_stale:0,token_changed:0,fence_jobs:0,fence_active_jobs:0,fence_blocked_start:0,fence_unblocked_start:0,fence_epoll_skipped:0,fence_epoll_served:0,fence_due_skipped:0,fence_due_eligible:0,fence_due_served:0,fence_due_skipped_hist:[0;5],fence_due_eligible_hist:[0;5],carrier_child_jobs:0,carrier_child_overlap_jobs:0,carrier_child_overlap_ns:0,carrier_child_cpu_ns:0,carrier_main_cpu_ns:0,carrier_child_join_max_ns:0,carrier_child_outputs:0,carrier_child_output_peak:0,carrier_child_issued:None,carrier_child_start_max_ns:0,carrier_driver_jobs:0,carrier_driver_overlap_jobs:0,carrier_driver_overlap_ns:0,carrier_driver_copied:0,carrier_driver_overlap_copied:0,
             secondary:None,shard_index:0,id_stride:1,shard_skip_wake_only:false,shard_wake_skipped:0,shard_all_inputs:0,shard_all_nonack:0,shard_ready_jobs:0,shard_ack_jobs:0,shard_ack_inputs:0,shard_serial_inputs:0,shard_overlap_jobs:0,shard_overlap_ns:0,shard_join_peak:0,shard_output_peak:0,shard_flows_peak:[0;2],shard_actual_ready:0,shard_actual_due:0,shard_wake_only:0,parallel_ack,budget,ingress_debt:false,parallel_poisoned:false,
             parallel_jobs:0,parallel_inputs:0,parallel_fallback:0,parallel_overlap_jobs:0,parallel_overlap_ns:0,
             parallel_main_ns:0,parallel_helper_ns:0,parallel_join_max_ns:0,parallel_output_peak:0,parallel_distinct_peak:0,budget_turns:0,budget_early:0})
@@ -893,11 +904,12 @@ impl Owner{
     /// Only the Game server caller opts in for this service turn. The
     /// cursor survives repeated ready batches, but the policy cannot leak
     /// into another carrier after a logical-owner handoff.
-    pub(crate) fn service_game_ready_rr(&mut self,wait:Duration)->io::Result<ClientOutput>{
+    pub(crate) fn service_game_ready_rr(&mut self,wait:Duration,enabled:bool)->io::Result<ClientOutput>{
         debug_assert!(self.client.is_none());
-        self.game_ready_rr=true;
+        // Game keeps its H3348 selector independently of the Normal expansion.
+        let previous=self.game_ready_rr;self.game_ready_rr=enabled;
         let result=self.service_with_input(wait,None);
-        self.game_ready_rr=false;
+        self.game_ready_rr=previous;
         result
     }
     // The same owner waits for genuine TCP readiness/deadline or its
@@ -932,12 +944,7 @@ impl Owner{
         if n<0{
             let e=io::Error::last_os_error();if e.kind()!=io::ErrorKind::Interrupted{return Err(e)}
         }
-        let events=&mut events[..n.max(0) as usize];
-        if self.game_ready_rr&&events.len()>1{
-            let last=self.game_last_served;
-            events.sort_unstable_by_key(|ev|game_ready_key(ev.token,last));
-        }
-        self.ready_turn_events_mode(timers,ready_limit,timer_limit,due_limit,events,fenced)
+        self.ready_turn_events_mode(timers,ready_limit,timer_limit,due_limit,&events[..n.max(0) as usize],fenced)
     }
     fn ready_turn_events(&mut self,timers:bool,ready_limit:usize,timer_limit:usize,due_limit:usize,events:&[Event])->io::Result<ClientOutput>{
         self.ready_turn_events_mode(timers,ready_limit,timer_limit,due_limit,events,false)
@@ -951,6 +958,15 @@ impl Owner{
         }
         let mut out=ClientOutput::default();
         if ready_limit<64{self.budget_turns+=1;}
+        // All actual epoll event producers, including root/child borrowed
+        // and fenced service paths, reach this same serialized boundary.
+        // The original grant and per-flow token fences stay unchanged.
+        let mut ordered=[Event{events:0,token:0};32];
+        let events=if self.game_ready_rr&&events.len()>1{
+            let dst=&mut ordered[..events.len()];dst.copy_from_slice(events);
+            let last=self.game_last_served;dst.sort_unstable_by_key(|ev|game_ready_key(ev.token,last));&dst[..]
+        }else{events};
+        if self.game_ready_rr{self.rr_turns+=1;}
         for ev in events{
             let id=ev.token;let bits=ev.events;
             if id==0{self.wake.clear();if self.id_stride==2{self.shard_wake_only+=1;}continue}
@@ -965,8 +981,9 @@ impl Owner{
             let f=&mut e.flow;
             let packets=f.on_socket_ready(bits&(IN|RDHUP|HUP|ERR)!=0,bits&(OUT|HUP|ERR)!=0,bits&(ERR|HUP)!=0,&mut self.scratch)?;e.append_output(&mut out,packets)?;
             self.refresh(id)?;
-            if self.game_ready_rr{self.game_last_served=id;}
+            if self.game_ready_rr{self.game_last_served=id;self.rr_served+=1;}
             if self.parity&&out.tunnel.len()+out.local.len()>=ready_limit{
+                if self.game_ready_rr{self.rr_cut+=1;}
                 if ready_limit<64&&out.tunnel.len()+out.local.len()<64{self.budget_early+=1;}break;
             }
         }
@@ -1011,6 +1028,7 @@ impl Owner{
 impl Drop for Owner{
     fn drop(&mut self){
         if let Some(client)=self.client.as_mut(){if let Some(mut gate)=self.relay_gate.take(){gate.finish(client);}return}
+        if cfg!(target_os="linux"){eprintln!("H3352_NATIVE_READY_RR_STOP role=server shard={} normal_enabled={} turns={} served={} budget_cut={}",self.shard_index,u8::from(self.normal_ready_rr),self.rr_turns,self.rr_served,self.rr_cut);}
         if self.fence_jobs!=0{eprintln!("H3192_FENCE lane={} jobs={} active_jobs={} blocked_start={} unblocked_start={} epoll_skipped={} epoll_served={} due_skipped={} due_eligible={} due_served={} due_skipped_hist={:?} due_eligible_hist={:?}",self.shard_index,self.fence_jobs,self.fence_active_jobs,self.fence_blocked_start,self.fence_unblocked_start,self.fence_epoll_skipped,self.fence_epoll_served,self.fence_due_skipped,self.fence_due_eligible,self.fence_due_served,self.fence_due_skipped_hist,self.fence_due_eligible_hist);}
         if self.carrier_child_jobs!=0||self.parallel_poisoned&&self.token_epoch.is_some(){eprintln!("H3187_CARRIER_CHILD jobs={} overlap_jobs={} overlap_ns={} child_cpu_ns={} main_m4_cpu_ns={} join_max_ns={} outputs={} output_peak={} start_max_ns={} driver_jobs={} driver_overlap_jobs={} driver_overlap_ns={} driver_copied={} driver_overlap_copied={}",self.carrier_child_jobs,self.carrier_child_overlap_jobs,self.carrier_child_overlap_ns,self.carrier_child_cpu_ns,self.carrier_main_cpu_ns,self.carrier_child_join_max_ns,self.carrier_child_outputs,self.carrier_child_output_peak,self.carrier_child_start_max_ns,self.carrier_driver_jobs,self.carrier_driver_overlap_jobs,self.carrier_driver_overlap_ns,self.carrier_driver_copied,self.carrier_driver_overlap_copied);}
         if self.token_epoch.is_some(){eprintln!("H3178_ATTEMPT lane={} matched={} stale={} changed={} unclosed={}",self.shard_index,self.token_matched,self.token_stale,self.token_changed,self.flows.values().map(|e|e.pending_attempts.len()).sum::<usize>());}
