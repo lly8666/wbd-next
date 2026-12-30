@@ -1,0 +1,2388 @@
+{
+  "source": "9fff1bad69895118aff263c2911e8d8bed9b6aac",
+  "run": 52735867641,
+  "raw_job_log_blobs": {
+    "163216749654": "11961d44a0b51c59c2e9969aeb7133450cac65be",
+    "163216749846": "3b41fe0ab87d46396426b7738c99a75b5bfcd90a",
+    "163216750095": "9cccf11cf5df068433b81faf153e5a92fa9e9b87"
+  },
+  "note": "9 actual TCP all exact; three qualification failures from transient additional cgroup member PID. CPU/GiB uses native process tick first/last sample elapsed 59/89s; outer uses formal endpoint link snapshot whole-window bytes and TCP formal received bytes. Wire ratio is bytes/byte (equiv GiB/GiB). No physical receiver delivery inferred from M4 actual transmit.",
+  "arms": [
+    {
+      "job": 163216749654,
+      "arm": "A-base",
+      "qualified": true,
+      "actual": true,
+      "dur": 60,
+      "tcp": 164.81887066666667,
+      "bytes": 1236141530,
+      "gap": 17.633349,
+      "exact": true,
+      "cpu": {
+        "client": [
+          67.77,
+          9301355224,
+          9459404954
+        ],
+        "server": [
+          53.54,
+          335515062,
+          341170634
+        ]
+      },
+      "cpuGiB": 105.37274050604869,
+      "wireGiB": 7.928360426495824,
+      "clientQuota": 1.1486442694518193,
+      "quotaExact": true,
+      "quotaMismatches": {
+        "client": 0,
+        "server": 0
+      },
+      "clientCap": [
+        {
+          "capacity_evicted": [
+            0,
+            0,
+            0,
+            2170559
+          ],
+          "deadline_expired": [
+            0,
+            804,
+            1410,
+            0
+          ],
+          "dispatch_pressure": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_mtu_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_queue_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "abandoned_total": [
+            0,
+            804,
+            1410,
+            2170559
+          ]
+        }
+      ],
+      "serverCap": [
+        {
+          "capacity_evicted": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            135,
+            472,
+            436
+          ],
+          "dispatch_pressure": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_mtu_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_queue_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "abandoned_total": [
+            0,
+            135,
+            472,
+            436
+          ]
+        }
+      ],
+      "clientWide": [],
+      "serverWide": [],
+      "clientLanes": [
+        {
+          "lane": 0,
+          "source_actual": 968571,
+          "source_plan": 968571,
+          "base_repair_actual": 1220429,
+          "base_repair_configured": 1220505,
+          "base_repair_planned": 1220505,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 1220429
+        },
+        {
+          "lane": 1,
+          "source_actual": 968220,
+          "source_plan": 968571,
+          "base_repair_actual": 1219973,
+          "base_repair_configured": 1220505,
+          "base_repair_planned": 1220505,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 1219973
+        },
+        {
+          "lane": 2,
+          "source_actual": 967941,
+          "source_plan": 968571,
+          "base_repair_actual": 1219646,
+          "base_repair_configured": 1220505,
+          "base_repair_planned": 1220505,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 1219646
+        },
+        {
+          "lane": 3,
+          "source_actual": 7607,
+          "source_plan": 968571,
+          "base_repair_actual": 10831,
+          "base_repair_configured": 1220505,
+          "base_repair_planned": 1220505,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 10831
+        }
+      ],
+      "serverLanes": [
+        {
+          "lane": 0,
+          "source_actual": 172115,
+          "source_plan": 172115,
+          "base_repair_actual": 221313,
+          "base_repair_configured": 221351,
+          "base_repair_planned": 221351,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 221313
+        },
+        {
+          "lane": 1,
+          "source_actual": 172065,
+          "source_plan": 172115,
+          "base_repair_actual": 221228,
+          "base_repair_configured": 221351,
+          "base_repair_planned": 221351,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 221228
+        },
+        {
+          "lane": 2,
+          "source_actual": 171932,
+          "source_plan": 172115,
+          "base_repair_actual": 221024,
+          "base_repair_configured": 221351,
+          "base_repair_planned": 221351,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 221024
+        },
+        {
+          "lane": 3,
+          "source_actual": 171939,
+          "source_plan": 172115,
+          "base_repair_actual": 221053,
+          "base_repair_configured": 221351,
+          "base_repair_planned": 221351,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 221053
+        }
+      ],
+      "ping": {
+        "sent": 140,
+        "received": 140,
+        "first_ms": 0.393,
+        "p50_ms": 5.06,
+        "p95_ms": 7.32,
+        "p99_ms": 7.71,
+        "max_ms": 8.7
+      },
+      "short": [
+        8,
+        8,
+        15.251
+      ],
+      "udp": [
+        [
+          "voice-up-50",
+          0,
+          3000,
+          2.378
+        ],
+        [
+          "voice-down-50",
+          0,
+          3000,
+          2.455
+        ],
+        [
+          "voice-up-100",
+          0,
+          6000,
+          2.327
+        ],
+        [
+          "voice-down-100",
+          1,
+          6000,
+          2.374
+        ],
+        [
+          "direct-underlay",
+          0,
+          300,
+          0.462
+        ]
+      ],
+      "stop": {
+        "client": 0,
+        "server": 0
+      },
+      "cleanup": {
+        "o": true,
+        "r": true,
+        "s": true,
+        "c": true
+      },
+      "scope": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "source": "9fff1bad69895118aff263c2911e8d8bed9b6aac"
+    },
+    {
+      "job": 163216749654,
+      "arm": "B-base",
+      "qualified": true,
+      "actual": true,
+      "dur": 60,
+      "tcp": 123.52251786666666,
+      "bytes": 926418884,
+      "gap": 20.030155,
+      "exact": true,
+      "cpu": {
+        "client": [
+          66.38,
+          9295690328,
+          9454157018
+        ],
+        "server": [
+          50.56,
+          269249252,
+          273978702
+        ]
+      },
+      "cpuGiB": 135.53627961081156,
+      "wireGiB": 10.500796009248878,
+      "clientQuota": 1.125084892996279,
+      "quotaExact": true,
+      "quotaMismatches": {
+        "client": 0,
+        "server": 0
+      },
+      "clientCap": [
+        {
+          "capacity_evicted": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            536,
+            1222,
+            984
+          ],
+          "dispatch_pressure": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_mtu_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_queue_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "abandoned_total": [
+            0,
+            536,
+            1222,
+            984
+          ]
+        }
+      ],
+      "serverCap": [
+        {
+          "capacity_evicted": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            132,
+            396,
+            468
+          ],
+          "dispatch_pressure": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_mtu_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_queue_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "abandoned_total": [
+            0,
+            132,
+            396,
+            468
+          ]
+        }
+      ],
+      "clientWide": [
+        "H3349_GAME_WIDE_START jobs=8192 bytes=16777216 pressure=0",
+        "H3349_GAME_WIDE_STOP jobs=8192 pressure=0 peak=5449 limited_turns=0 withheld_sources=0 capacity_evicted=[0, 0, 0, 0] deadline_expired=[0, 536, 1222, 984]"
+      ],
+      "serverWide": [
+        "H3349_GAME_WIDE_START jobs=8192 bytes=16777216 pressure=0",
+        "H3349_GAME_WIDE_STOP jobs=8192 pressure=0 peak=972 limited_turns=0 withheld_sources=0 capacity_evicted=[0, 0, 0, 0] deadline_expired=[0, 132, 396, 468]"
+      ],
+      "clientLanes": [
+        {
+          "lane": 0,
+          "source_actual": 731460,
+          "source_plan": 731461,
+          "base_repair_actual": 923994,
+          "base_repair_configured": 924159,
+          "base_repair_planned": 924159,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 923994
+        },
+        {
+          "lane": 1,
+          "source_actual": 731215,
+          "source_plan": 731461,
+          "base_repair_actual": 923703,
+          "base_repair_configured": 924159,
+          "base_repair_planned": 924159,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 923703
+        },
+        {
+          "lane": 2,
+          "source_actual": 730896,
+          "source_plan": 731461,
+          "base_repair_actual": 923336,
+          "base_repair_configured": 924159,
+          "base_repair_planned": 924159,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 923336
+        },
+        {
+          "lane": 3,
+          "source_actual": 731021,
+          "source_plan": 731461,
+          "base_repair_actual": 923449,
+          "base_repair_configured": 924159,
+          "base_repair_planned": 924159,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 923449
+        }
+      ],
+      "serverLanes": [
+        {
+          "lane": 0,
+          "source_actual": 136913,
+          "source_plan": 136913,
+          "base_repair_actual": 177465,
+          "base_repair_configured": 177510,
+          "base_repair_planned": 177510,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 177465
+        },
+        {
+          "lane": 1,
+          "source_actual": 136862,
+          "source_plan": 136913,
+          "base_repair_actual": 177384,
+          "base_repair_configured": 177510,
+          "base_repair_planned": 177510,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 177384
+        },
+        {
+          "lane": 2,
+          "source_actual": 136711,
+          "source_plan": 136913,
+          "base_repair_actual": 177271,
+          "base_repair_configured": 177510,
+          "base_repair_planned": 177510,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 177271
+        },
+        {
+          "lane": 3,
+          "source_actual": 136700,
+          "source_plan": 136913,
+          "base_repair_actual": 177210,
+          "base_repair_configured": 177510,
+          "base_repair_planned": 177510,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 177210
+        }
+      ],
+      "ping": {
+        "sent": 140,
+        "received": 140,
+        "first_ms": 0.445,
+        "p50_ms": 6.24,
+        "p95_ms": 9.37,
+        "p99_ms": 10.1,
+        "max_ms": 12
+      },
+      "short": [
+        8,
+        8,
+        20.807
+      ],
+      "udp": [
+        [
+          "voice-up-50",
+          0,
+          3000,
+          3.182
+        ],
+        [
+          "voice-down-50",
+          1,
+          3000,
+          3.13
+        ],
+        [
+          "voice-up-100",
+          0,
+          6000,
+          3.11
+        ],
+        [
+          "voice-down-100",
+          5,
+          6000,
+          3.163
+        ],
+        [
+          "direct-underlay",
+          0,
+          300,
+          0.453
+        ]
+      ],
+      "stop": {
+        "client": 0,
+        "server": 0
+      },
+      "cleanup": {
+        "o": true,
+        "r": true,
+        "s": true,
+        "c": true
+      },
+      "scope": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "source": "9fff1bad69895118aff263c2911e8d8bed9b6aac"
+    },
+    {
+      "job": 163216749654,
+      "arm": "C-base",
+      "qualified": true,
+      "actual": true,
+      "dur": 60,
+      "tcp": 125.46430026666667,
+      "bytes": 940982252,
+      "gap": 18.26975,
+      "exact": true,
+      "cpu": {
+        "client": [
+          66.57,
+          9445237030,
+          9608338266
+        ],
+        "server": [
+          50.1,
+          275897320,
+          280747910
+        ]
+      },
+      "cpuGiB": 133.13052221741583,
+      "wireGiB": 10.509322736939357,
+      "clientQuota": 1.1283051580473502,
+      "quotaExact": true,
+      "quotaMismatches": {
+        "client": 0,
+        "server": 0
+      },
+      "clientCap": [
+        {
+          "capacity_evicted": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            509,
+            1131,
+            802
+          ],
+          "dispatch_pressure": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_mtu_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_queue_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "abandoned_total": [
+            0,
+            509,
+            1131,
+            802
+          ]
+        }
+      ],
+      "serverCap": [
+        {
+          "capacity_evicted": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            99,
+            272,
+            288
+          ],
+          "dispatch_pressure": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_mtu_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_queue_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "abandoned_total": [
+            0,
+            99,
+            272,
+            288
+          ]
+        }
+      ],
+      "clientWide": [
+        "H3349_GAME_WIDE_START jobs=8192 bytes=16777216 pressure=1",
+        "H3349_GAME_WIDE_STOP jobs=8192 pressure=1 peak=5559 limited_turns=0 withheld_sources=0 capacity_evicted=[0, 0, 0, 0] deadline_expired=[0, 509, 1131, 802]"
+      ],
+      "serverWide": [
+        "H3349_GAME_WIDE_START jobs=8192 bytes=16777216 pressure=1",
+        "H3349_GAME_WIDE_STOP jobs=8192 pressure=1 peak=1032 limited_turns=0 withheld_sources=0 capacity_evicted=[0, 0, 0, 0] deadline_expired=[0, 99, 272, 288]"
+      ],
+      "clientLanes": [
+        {
+          "lane": 0,
+          "source_actual": 742935,
+          "source_plan": 742936,
+          "base_repair_actual": 938688,
+          "base_repair_configured": 938726,
+          "base_repair_planned": 938726,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 938688
+        },
+        {
+          "lane": 1,
+          "source_actual": 742719,
+          "source_plan": 742936,
+          "base_repair_actual": 938395,
+          "base_repair_configured": 938726,
+          "base_repair_planned": 938726,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 938395
+        },
+        {
+          "lane": 2,
+          "source_actual": 742409,
+          "source_plan": 742936,
+          "base_repair_actual": 938083,
+          "base_repair_configured": 938726,
+          "base_repair_planned": 938726,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 938083
+        },
+        {
+          "lane": 3,
+          "source_actual": 742574,
+          "source_plan": 742936,
+          "base_repair_actual": 938247,
+          "base_repair_configured": 938726,
+          "base_repair_planned": 938726,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 938247
+        }
+      ],
+      "serverLanes": [
+        {
+          "lane": 0,
+          "source_actual": 140543,
+          "source_plan": 140543,
+          "base_repair_actual": 181964,
+          "base_repair_configured": 182000,
+          "base_repair_planned": 182000,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 181964
+        },
+        {
+          "lane": 1,
+          "source_actual": 140509,
+          "source_plan": 140543,
+          "base_repair_actual": 181899,
+          "base_repair_configured": 182000,
+          "base_repair_planned": 182000,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 181899
+        },
+        {
+          "lane": 2,
+          "source_actual": 140432,
+          "source_plan": 140543,
+          "base_repair_actual": 181803,
+          "base_repair_configured": 182000,
+          "base_repair_planned": 182000,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 181803
+        },
+        {
+          "lane": 3,
+          "source_actual": 140415,
+          "source_plan": 140543,
+          "base_repair_actual": 181804,
+          "base_repair_configured": 182000,
+          "base_repair_planned": 182000,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 181804
+        }
+      ],
+      "ping": {
+        "sent": 140,
+        "received": 140,
+        "first_ms": 0.192,
+        "p50_ms": 6.86,
+        "p95_ms": 9.79,
+        "p99_ms": 10.1,
+        "max_ms": 11.3
+      },
+      "short": [
+        8,
+        8,
+        19.697
+      ],
+      "udp": [
+        [
+          "voice-up-50",
+          0,
+          3000,
+          3.179
+        ],
+        [
+          "voice-down-50",
+          0,
+          3000,
+          3.091
+        ],
+        [
+          "voice-up-100",
+          0,
+          6000,
+          3.06
+        ],
+        [
+          "voice-down-100",
+          2,
+          6000,
+          3.085
+        ],
+        [
+          "direct-underlay",
+          0,
+          300,
+          0.49
+        ]
+      ],
+      "stop": {
+        "client": 0,
+        "server": 0
+      },
+      "cleanup": {
+        "o": true,
+        "r": true,
+        "s": true,
+        "c": true
+      },
+      "scope": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "source": "9fff1bad69895118aff263c2911e8d8bed9b6aac"
+    },
+    {
+      "job": 163216749846,
+      "arm": "A-client",
+      "qualified": false,
+      "actual": true,
+      "dur": 90,
+      "tcp": 18.608571911111113,
+      "bytes": 209346434,
+      "gap": 971.986609,
+      "exact": true,
+      "cpu": {
+        "client": [
+          28.99,
+          2319347945,
+          2325953326
+        ],
+        "server": [
+          23.56,
+          242733504,
+          244619686
+        ]
+      },
+      "cpuGiB": 269.52994504410805,
+      "wireGiB": 12.279038925497055,
+      "clientQuota": 0.325730310745735,
+      "quotaExact": false,
+      "quotaMismatches": {
+        "client": 2,
+        "server": 0
+      },
+      "clientCap": [
+        {
+          "capacity_evicted": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            51,
+            5845,
+            23784,
+            8156
+          ],
+          "dispatch_pressure": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_mtu_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_queue_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "abandoned_total": [
+            51,
+            5845,
+            23784,
+            8156
+          ]
+        }
+      ],
+      "serverCap": [
+        {
+          "capacity_evicted": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            83,
+            707,
+            989
+          ],
+          "dispatch_pressure": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_mtu_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_queue_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "abandoned_total": [
+            0,
+            83,
+            707,
+            989
+          ]
+        }
+      ],
+      "clientWide": [],
+      "serverWide": [],
+      "clientLanes": [
+        {
+          "lane": 0,
+          "source_actual": 192486,
+          "source_plan": 192508,
+          "base_repair_actual": 253321,
+          "base_repair_configured": 255107,
+          "base_repair_planned": 255107,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 253321
+        },
+        {
+          "lane": 1,
+          "source_actual": 190085,
+          "source_plan": 192508,
+          "base_repair_actual": 249928,
+          "base_repair_configured": 255107,
+          "base_repair_planned": 255107,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 249928
+        },
+        {
+          "lane": 2,
+          "source_actual": 183088,
+          "source_plan": 192508,
+          "base_repair_actual": 238983,
+          "base_repair_configured": 255107,
+          "base_repair_planned": 255107,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 238983
+        },
+        {
+          "lane": 3,
+          "source_actual": 188817,
+          "source_plan": 192508,
+          "base_repair_actual": 248882,
+          "base_repair_configured": 255107,
+          "base_repair_planned": 255107,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 248882
+        }
+      ],
+      "serverLanes": [
+        {
+          "lane": 0,
+          "source_actual": 105511,
+          "source_plan": 105511,
+          "base_repair_actual": 140529,
+          "base_repair_configured": 140567,
+          "base_repair_planned": 140567,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 140529
+        },
+        {
+          "lane": 1,
+          "source_actual": 105471,
+          "source_plan": 105511,
+          "base_repair_actual": 140486,
+          "base_repair_configured": 140567,
+          "base_repair_planned": 140567,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 140486
+        },
+        {
+          "lane": 2,
+          "source_actual": 105201,
+          "source_plan": 105511,
+          "base_repair_actual": 140132,
+          "base_repair_configured": 140567,
+          "base_repair_planned": 140567,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 140132
+        },
+        {
+          "lane": 3,
+          "source_actual": 105089,
+          "source_plan": 105511,
+          "base_repair_actual": 139962,
+          "base_repair_configured": 140567,
+          "base_repair_planned": 140567,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 139962
+        }
+      ],
+      "ping": {
+        "sent": 202,
+        "received": 200,
+        "first_ms": 400,
+        "p50_ms": 404,
+        "p95_ms": 411,
+        "p99_ms": 418,
+        "max_ms": 462
+      },
+      "short": [
+        8,
+        8,
+        826.45
+      ],
+      "udp": [
+        [
+          "voice-up-50",
+          31,
+          4500,
+          543.877
+        ],
+        [
+          "voice-down-50",
+          10,
+          4500,
+          523.742
+        ],
+        [
+          "voice-up-100",
+          114,
+          9000,
+          423.786
+        ],
+        [
+          "voice-down-100",
+          24,
+          9000,
+          421.614
+        ],
+        [
+          "direct-underlay",
+          0,
+          450,
+          0.515
+        ]
+      ],
+      "stop": {
+        "client": 0,
+        "server": 0
+      },
+      "cleanup": {
+        "o": true,
+        "r": true,
+        "s": true,
+        "c": true
+      },
+      "scope": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "source": "9fff1bad69895118aff263c2911e8d8bed9b6aac"
+    },
+    {
+      "job": 163216749846,
+      "arm": "B-client",
+      "qualified": true,
+      "actual": true,
+      "dur": 90,
+      "tcp": 18.588720711111108,
+      "bytes": 209123108,
+      "gap": 551.913604,
+      "exact": true,
+      "cpu": {
+        "client": [
+          29.65,
+          2322071164,
+          2331410582
+        ],
+        "server": [
+          23.8,
+          256194820,
+          257613180
+        ]
+      },
+      "cpuGiB": 274.4388271658625,
+      "wireGiB": 12.380381043303927,
+      "clientQuota": 0.33314605842452993,
+      "quotaExact": true,
+      "quotaMismatches": {
+        "client": 0,
+        "server": 0
+      },
+      "clientCap": [
+        {
+          "capacity_evicted": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            54,
+            5564,
+            23927,
+            6493
+          ],
+          "dispatch_pressure": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_mtu_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_queue_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "abandoned_total": [
+            54,
+            5564,
+            23927,
+            6493
+          ]
+        }
+      ],
+      "serverCap": [
+        {
+          "capacity_evicted": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            63,
+            278,
+            505
+          ],
+          "dispatch_pressure": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_mtu_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_queue_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "abandoned_total": [
+            0,
+            63,
+            278,
+            505
+          ]
+        }
+      ],
+      "clientWide": [
+        "H3349_GAME_WIDE_START jobs=8192 bytes=16777216 pressure=0",
+        "H3349_GAME_WIDE_STOP jobs=8192 pressure=0 peak=1659 limited_turns=0 withheld_sources=0 capacity_evicted=[0, 0, 0, 0] deadline_expired=[54, 5564, 23927, 6493]"
+      ],
+      "serverWide": [
+        "H3349_GAME_WIDE_START jobs=8192 bytes=16777216 pressure=0",
+        "H3349_GAME_WIDE_STOP jobs=8192 pressure=0 peak=674 limited_turns=0 withheld_sources=0 capacity_evicted=[0, 0, 0, 0] deadline_expired=[0, 63, 278, 505]"
+      ],
+      "clientLanes": [
+        {
+          "lane": 0,
+          "source_actual": 192383,
+          "source_plan": 192392,
+          "base_repair_actual": 254029,
+          "base_repair_configured": 255831,
+          "base_repair_planned": 255831,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 254029
+        },
+        {
+          "lane": 1,
+          "source_actual": 190237,
+          "source_plan": 192392,
+          "base_repair_actual": 250665,
+          "base_repair_configured": 255831,
+          "base_repair_planned": 255831,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 250665
+        },
+        {
+          "lane": 2,
+          "source_actual": 182956,
+          "source_plan": 192392,
+          "base_repair_actual": 239583,
+          "base_repair_configured": 255831,
+          "base_repair_planned": 255831,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 239583
+        },
+        {
+          "lane": 3,
+          "source_actual": 189574,
+          "source_plan": 192392,
+          "base_repair_actual": 250399,
+          "base_repair_configured": 255831,
+          "base_repair_planned": 255831,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 250399
+        }
+      ],
+      "serverLanes": [
+        {
+          "lane": 0,
+          "source_actual": 111417,
+          "source_plan": 111417,
+          "base_repair_actual": 147856,
+          "base_repair_configured": 147886,
+          "base_repair_planned": 147886,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 147856
+        },
+        {
+          "lane": 1,
+          "source_actual": 111390,
+          "source_plan": 111417,
+          "base_repair_actual": 147820,
+          "base_repair_configured": 147886,
+          "base_repair_planned": 147886,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 147820
+        },
+        {
+          "lane": 2,
+          "source_actual": 111310,
+          "source_plan": 111417,
+          "base_repair_actual": 147685,
+          "base_repair_configured": 147886,
+          "base_repair_planned": 147886,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 147685
+        },
+        {
+          "lane": 3,
+          "source_actual": 111220,
+          "source_plan": 111417,
+          "base_repair_actual": 147548,
+          "base_repair_configured": 147886,
+          "base_repair_planned": 147886,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 147548
+        }
+      ],
+      "ping": {
+        "sent": 200,
+        "received": 200,
+        "first_ms": 402,
+        "p50_ms": 403,
+        "p95_ms": 412,
+        "p99_ms": 418,
+        "max_ms": 496
+      },
+      "short": [
+        8,
+        8,
+        833.368
+      ],
+      "udp": [
+        [
+          "voice-up-50",
+          0,
+          4500,
+          418.493
+        ],
+        [
+          "voice-down-50",
+          4,
+          4500,
+          418.083
+        ],
+        [
+          "voice-up-100",
+          4,
+          9000,
+          418.764
+        ],
+        [
+          "voice-down-100",
+          9,
+          9000,
+          418.034
+        ],
+        [
+          "direct-underlay",
+          0,
+          450,
+          0.443
+        ]
+      ],
+      "stop": {
+        "client": 0,
+        "server": 0
+      },
+      "cleanup": {
+        "o": true,
+        "r": true,
+        "s": true,
+        "c": true
+      },
+      "scope": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "source": "9fff1bad69895118aff263c2911e8d8bed9b6aac"
+    },
+    {
+      "job": 163216749846,
+      "arm": "C-client",
+      "qualified": false,
+      "actual": true,
+      "dur": 90,
+      "tcp": 18.56051111111111,
+      "bytes": 208805750,
+      "gap": 804.040999,
+      "exact": true,
+      "cpu": {
+        "client": [
+          29.42,
+          2312195929,
+          2321379017
+        ],
+        "server": [
+          23.9,
+          252383183,
+          253810865
+        ]
+      },
+      "cpuGiB": 274.18744002825593,
+      "wireGiB": 12.332945246957998,
+      "clientQuota": 0.3305617175488795,
+      "quotaExact": false,
+      "quotaMismatches": {
+        "client": 1,
+        "server": 0
+      },
+      "clientCap": [
+        {
+          "capacity_evicted": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            46,
+            6732,
+            21465,
+            5449
+          ],
+          "dispatch_pressure": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_mtu_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_queue_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "abandoned_total": [
+            46,
+            6732,
+            21465,
+            5449
+          ]
+        }
+      ],
+      "serverCap": [
+        {
+          "capacity_evicted": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            20,
+            66,
+            83
+          ],
+          "dispatch_pressure": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_mtu_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_queue_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "abandoned_total": [
+            0,
+            20,
+            66,
+            83
+          ]
+        }
+      ],
+      "clientWide": [
+        "H3349_GAME_WIDE_START jobs=8192 bytes=16777216 pressure=1",
+        "H3349_GAME_WIDE_STOP jobs=8192 pressure=1 peak=1808 limited_turns=0 withheld_sources=0 capacity_evicted=[0, 0, 0, 0] deadline_expired=[46, 6732, 21465, 5449]"
+      ],
+      "serverWide": [
+        "H3349_GAME_WIDE_START jobs=8192 bytes=16777216 pressure=1",
+        "H3349_GAME_WIDE_STOP jobs=8192 pressure=1 peak=617 limited_turns=0 withheld_sources=0 capacity_evicted=[0, 0, 0, 0] deadline_expired=[0, 20, 66, 83]"
+      ],
+      "clientLanes": [
+        {
+          "lane": 0,
+          "source_actual": 191991,
+          "source_plan": 191998,
+          "base_repair_actual": 252684,
+          "base_repair_configured": 254804,
+          "base_repair_planned": 254804,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 252684
+        },
+        {
+          "lane": 1,
+          "source_actual": 189292,
+          "source_plan": 191998,
+          "base_repair_actual": 248700,
+          "base_repair_configured": 254804,
+          "base_repair_planned": 254804,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 248700
+        },
+        {
+          "lane": 2,
+          "source_actual": 184238,
+          "source_plan": 191998,
+          "base_repair_actual": 239021,
+          "base_repair_configured": 254804,
+          "base_repair_planned": 254804,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 239021
+        },
+        {
+          "lane": 3,
+          "source_actual": 189701,
+          "source_plan": 191998,
+          "base_repair_actual": 249574,
+          "base_repair_configured": 254804,
+          "base_repair_planned": 254804,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 249574
+        }
+      ],
+      "serverLanes": [
+        {
+          "lane": 0,
+          "source_actual": 109903,
+          "source_plan": 109903,
+          "base_repair_actual": 145995,
+          "base_repair_configured": 146001,
+          "base_repair_planned": 146001,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 145995
+        },
+        {
+          "lane": 1,
+          "source_actual": 109893,
+          "source_plan": 109903,
+          "base_repair_actual": 145985,
+          "base_repair_configured": 146001,
+          "base_repair_planned": 146001,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 145985
+        },
+        {
+          "lane": 2,
+          "source_actual": 109869,
+          "source_plan": 109903,
+          "base_repair_actual": 145963,
+          "base_repair_configured": 146001,
+          "base_repair_planned": 146001,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 145963
+        },
+        {
+          "lane": 3,
+          "source_actual": 109869,
+          "source_plan": 109903,
+          "base_repair_actual": 145946,
+          "base_repair_configured": 146001,
+          "base_repair_planned": 146001,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 145946
+        }
+      ],
+      "ping": {
+        "sent": 200,
+        "received": 200,
+        "first_ms": 402,
+        "p50_ms": 403,
+        "p95_ms": 410,
+        "p99_ms": 414,
+        "max_ms": 415
+      },
+      "short": [
+        8,
+        8,
+        819.583
+      ],
+      "udp": [
+        [
+          "voice-up-50",
+          3,
+          4500,
+          418.398
+        ],
+        [
+          "voice-down-50",
+          0,
+          4500,
+          418.661
+        ],
+        [
+          "voice-up-100",
+          18,
+          9000,
+          417.553
+        ],
+        [
+          "voice-down-100",
+          0,
+          9000,
+          417.277
+        ],
+        [
+          "direct-underlay",
+          0,
+          450,
+          0.501
+        ]
+      ],
+      "stop": {
+        "client": 0,
+        "server": 0
+      },
+      "cleanup": {
+        "o": true,
+        "r": true,
+        "s": true,
+        "c": true
+      },
+      "scope": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "source": "9fff1bad69895118aff263c2911e8d8bed9b6aac"
+    },
+    {
+      "job": 163216750095,
+      "arm": "A-base",
+      "qualified": false,
+      "actual": true,
+      "dur": 90,
+      "tcp": 89.78388515555557,
+      "bytes": 1010068708,
+      "gap": 832.380901,
+      "exact": true,
+      "cpu": {
+        "client": [
+          92.07,
+          10440248086,
+          10480589046
+        ],
+        "server": [
+          67.24,
+          607733676,
+          610831794
+        ]
+      },
+      "cpuGiB": 169.35264762349217,
+      "wireGiB": 10.980857789329713,
+      "clientQuota": 1.034494301064575,
+      "quotaExact": false,
+      "quotaMismatches": {
+        "client": 0,
+        "server": 1
+      },
+      "clientCap": [
+        {
+          "capacity_evicted": [
+            0,
+            0,
+            0,
+            28620
+          ],
+          "deadline_expired": [
+            1,
+            8021,
+            8863,
+            8740
+          ],
+          "dispatch_pressure": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_mtu_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_queue_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "abandoned_total": [
+            1,
+            8021,
+            8863,
+            37360
+          ]
+        }
+      ],
+      "serverCap": [
+        {
+          "capacity_evicted": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            129,
+            1001,
+            1069
+          ],
+          "dispatch_pressure": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_mtu_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_queue_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "abandoned_total": [
+            0,
+            129,
+            1001,
+            1069
+          ]
+        }
+      ],
+      "clientWide": [],
+      "serverWide": [],
+      "clientLanes": [
+        {
+          "lane": 0,
+          "source_actual": 808462,
+          "source_plan": 808463,
+          "base_repair_actual": 1020700,
+          "base_repair_configured": 1023183,
+          "base_repair_planned": 1023183,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 1020700
+        },
+        {
+          "lane": 1,
+          "source_actual": 804985,
+          "source_plan": 808463,
+          "base_repair_actual": 1016157,
+          "base_repair_configured": 1023183,
+          "base_repair_planned": 1023183,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 1016157
+        },
+        {
+          "lane": 2,
+          "source_actual": 804552,
+          "source_plan": 808463,
+          "base_repair_actual": 1015748,
+          "base_repair_configured": 1023183,
+          "base_repair_planned": 1023183,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 1015748
+        },
+        {
+          "lane": 3,
+          "source_actual": 792036,
+          "source_plan": 808463,
+          "base_repair_actual": 999767,
+          "base_repair_configured": 1023183,
+          "base_repair_planned": 1023183,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 999767
+        }
+      ],
+      "serverLanes": [
+        {
+          "lane": 0,
+          "source_actual": 279021,
+          "source_plan": 279021,
+          "base_repair_actual": 355501,
+          "base_repair_configured": 355571,
+          "base_repair_planned": 355571,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 355501
+        },
+        {
+          "lane": 1,
+          "source_actual": 278966,
+          "source_plan": 279021,
+          "base_repair_actual": 355427,
+          "base_repair_configured": 355571,
+          "base_repair_planned": 355571,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 355427
+        },
+        {
+          "lane": 2,
+          "source_actual": 278598,
+          "source_plan": 279021,
+          "base_repair_actual": 354923,
+          "base_repair_configured": 355571,
+          "base_repair_planned": 355571,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 354923
+        },
+        {
+          "lane": 3,
+          "source_actual": 278560,
+          "source_plan": 279021,
+          "base_repair_actual": 354893,
+          "base_repair_configured": 355571,
+          "base_repair_planned": 355571,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 354893
+        }
+      ],
+      "ping": {
+        "sent": 200,
+        "received": 200,
+        "first_ms": 403,
+        "p50_ms": 409,
+        "p95_ms": 418,
+        "p99_ms": 423,
+        "max_ms": 425
+      },
+      "short": [
+        8,
+        8,
+        826.797
+      ],
+      "udp": [
+        [
+          "voice-up-50",
+          0,
+          4500,
+          412.77
+        ],
+        [
+          "voice-down-50",
+          4,
+          4500,
+          412.446
+        ],
+        [
+          "voice-up-100",
+          0,
+          9000,
+          413.302
+        ],
+        [
+          "voice-down-100",
+          9,
+          9000,
+          412.818
+        ],
+        [
+          "direct-underlay",
+          0,
+          450,
+          0.597
+        ]
+      ],
+      "stop": {
+        "client": 0,
+        "server": 0
+      },
+      "cleanup": {
+        "o": true,
+        "r": true,
+        "s": true,
+        "c": true
+      },
+      "scope": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "source": "9fff1bad69895118aff263c2911e8d8bed9b6aac"
+    },
+    {
+      "job": 163216750095,
+      "arm": "B-base",
+      "qualified": true,
+      "actual": true,
+      "dur": 90,
+      "tcp": 89.56446097777778,
+      "bytes": 1007600186,
+      "gap": 812.17641,
+      "exact": true,
+      "cpu": {
+        "client": [
+          93.28,
+          10482959248,
+          10507395096
+        ],
+        "server": [
+          67.54,
+          609523488,
+          611982998
+        ]
+      },
+      "cpuGiB": 171.3766656010522,
+      "wireGiB": 11.035506194319023,
+      "clientQuota": 1.048089915491378,
+      "quotaExact": true,
+      "quotaMismatches": {
+        "client": 0,
+        "server": 0
+      },
+      "clientCap": [
+        {
+          "capacity_evicted": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            4647,
+            4761,
+            6290
+          ],
+          "dispatch_pressure": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_mtu_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_queue_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "abandoned_total": [
+            0,
+            4647,
+            4761,
+            6290
+          ]
+        }
+      ],
+      "serverCap": [
+        {
+          "capacity_evicted": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            233,
+            921,
+            888
+          ],
+          "dispatch_pressure": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_mtu_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_queue_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "abandoned_total": [
+            0,
+            233,
+            921,
+            888
+          ]
+        }
+      ],
+      "clientWide": [
+        "H3349_GAME_WIDE_START jobs=8192 bytes=16777216 pressure=0",
+        "H3349_GAME_WIDE_STOP jobs=8192 pressure=0 peak=7579 limited_turns=0 withheld_sources=0 capacity_evicted=[0, 0, 0, 0] deadline_expired=[0, 4647, 4761, 6290]"
+      ],
+      "serverWide": [
+        "H3349_GAME_WIDE_START jobs=8192 bytes=16777216 pressure=0",
+        "H3349_GAME_WIDE_STOP jobs=8192 pressure=0 peak=2316 limited_turns=0 withheld_sources=0 capacity_evicted=[0, 0, 0, 0] deadline_expired=[0, 233, 921, 888]"
+      ],
+      "clientLanes": [
+        {
+          "lane": 0,
+          "source_actual": 805695,
+          "source_plan": 805696,
+          "base_repair_actual": 1017401,
+          "base_repair_configured": 1019625,
+          "base_repair_planned": 1019625,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 1017401
+        },
+        {
+          "lane": 1,
+          "source_actual": 803762,
+          "source_plan": 805696,
+          "base_repair_actual": 1014690,
+          "base_repair_configured": 1019625,
+          "base_repair_planned": 1019625,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 1014690
+        },
+        {
+          "lane": 2,
+          "source_actual": 803582,
+          "source_plan": 805696,
+          "base_repair_actual": 1014756,
+          "base_repair_configured": 1019625,
+          "base_repair_planned": 1019625,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 1014756
+        },
+        {
+          "lane": 3,
+          "source_actual": 802858,
+          "source_plan": 805696,
+          "base_repair_actual": 1013951,
+          "base_repair_configured": 1019625,
+          "base_repair_planned": 1019625,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 1013951
+        }
+      ],
+      "serverLanes": [
+        {
+          "lane": 0,
+          "source_actual": 278613,
+          "source_plan": 278613,
+          "base_repair_actual": 355084,
+          "base_repair_configured": 355114,
+          "base_repair_planned": 355114,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 355084
+        },
+        {
+          "lane": 1,
+          "source_actual": 278550,
+          "source_plan": 278613,
+          "base_repair_actual": 354914,
+          "base_repair_configured": 355114,
+          "base_repair_planned": 355114,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 354914
+        },
+        {
+          "lane": 2,
+          "source_actual": 278205,
+          "source_plan": 278613,
+          "base_repair_actual": 354571,
+          "base_repair_configured": 355114,
+          "base_repair_planned": 355114,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 354571
+        },
+        {
+          "lane": 3,
+          "source_actual": 278231,
+          "source_plan": 278613,
+          "base_repair_actual": 354578,
+          "base_repair_configured": 355114,
+          "base_repair_planned": 355114,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 354578
+        }
+      ],
+      "ping": {
+        "sent": 200,
+        "received": 200,
+        "first_ms": 400,
+        "p50_ms": 408,
+        "p95_ms": 418,
+        "p99_ms": 419,
+        "max_ms": 427
+      },
+      "short": [
+        8,
+        8,
+        824.41
+      ],
+      "udp": [
+        [
+          "voice-up-50",
+          0,
+          4500,
+          413.442
+        ],
+        [
+          "voice-down-50",
+          4,
+          4500,
+          411.955
+        ],
+        [
+          "voice-up-100",
+          0,
+          9000,
+          413.87
+        ],
+        [
+          "voice-down-100",
+          11,
+          9000,
+          412.653
+        ],
+        [
+          "direct-underlay",
+          0,
+          450,
+          0.582
+        ]
+      ],
+      "stop": {
+        "client": 0,
+        "server": 0
+      },
+      "cleanup": {
+        "o": true,
+        "r": true,
+        "s": true,
+        "c": true
+      },
+      "scope": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "source": "9fff1bad69895118aff263c2911e8d8bed9b6aac"
+    },
+    {
+      "job": 163216750095,
+      "arm": "C-base",
+      "qualified": true,
+      "actual": true,
+      "dur": 90,
+      "tcp": 87.58275182222222,
+      "bytes": 985305958,
+      "gap": 810.828451,
+      "exact": true,
+      "cpu": {
+        "client": [
+          91.67,
+          10231815816,
+          10293083686
+        ],
+        "server": [
+          66.63,
+          601053374,
+          605328636
+        ]
+      },
+      "cpuGiB": 172.50817307977752,
+      "wireGiB": 11.060942272308882,
+      "clientQuota": 1.0299999732662928,
+      "quotaExact": true,
+      "quotaMismatches": {
+        "client": 0,
+        "server": 0
+      },
+      "clientCap": [
+        {
+          "capacity_evicted": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            1984,
+            1743,
+            4644
+          ],
+          "dispatch_pressure": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_mtu_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_queue_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "abandoned_total": [
+            0,
+            1984,
+            1743,
+            4644
+          ]
+        }
+      ],
+      "serverCap": [
+        {
+          "capacity_evicted": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "deadline_expired": [
+            0,
+            103,
+            719,
+            871
+          ],
+          "dispatch_pressure": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_mtu_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "admission_queue_skipped": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "abandoned_total": [
+            0,
+            103,
+            719,
+            871
+          ]
+        }
+      ],
+      "clientWide": [
+        "H3349_GAME_WIDE_START jobs=8192 bytes=16777216 pressure=1",
+        "H3349_GAME_WIDE_STOP jobs=8192 pressure=1 peak=7699 limited_turns=0 withheld_sources=0 capacity_evicted=[0, 0, 0, 0] deadline_expired=[0, 1984, 1743, 4644]"
+      ],
+      "serverWide": [
+        "H3349_GAME_WIDE_START jobs=8192 bytes=16777216 pressure=1",
+        "H3349_GAME_WIDE_STOP jobs=8192 pressure=1 peak=2400 limited_turns=0 withheld_sources=0 capacity_evicted=[0, 0, 0, 0] deadline_expired=[0, 103, 719, 871]"
+      ],
+      "clientLanes": [
+        {
+          "lane": 0,
+          "source_actual": 789485,
+          "source_plan": 789486,
+          "base_repair_actual": 996976,
+          "base_repair_configured": 999301,
+          "base_repair_planned": 999301,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 996976
+        },
+        {
+          "lane": 1,
+          "source_actual": 788660,
+          "source_plan": 789486,
+          "base_repair_actual": 995820,
+          "base_repair_configured": 999301,
+          "base_repair_planned": 999301,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 995820
+        },
+        {
+          "lane": 2,
+          "source_actual": 788710,
+          "source_plan": 789486,
+          "base_repair_actual": 996011,
+          "base_repair_configured": 999301,
+          "base_repair_planned": 999301,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 996011
+        },
+        {
+          "lane": 3,
+          "source_actual": 787428,
+          "source_plan": 789486,
+          "base_repair_actual": 994392,
+          "base_repair_configured": 999301,
+          "base_repair_planned": 999301,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 994392
+        }
+      ],
+      "serverLanes": [
+        {
+          "lane": 0,
+          "source_actual": 276080,
+          "source_plan": 276080,
+          "base_repair_actual": 352015,
+          "base_repair_configured": 352076,
+          "base_repair_planned": 352076,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 352015
+        },
+        {
+          "lane": 1,
+          "source_actual": 276024,
+          "source_plan": 276080,
+          "base_repair_actual": 351968,
+          "base_repair_configured": 352076,
+          "base_repair_planned": 352076,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 351968
+        },
+        {
+          "lane": 2,
+          "source_actual": 275782,
+          "source_plan": 276080,
+          "base_repair_actual": 351594,
+          "base_repair_configured": 352076,
+          "base_repair_planned": 352076,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 351594
+        },
+        {
+          "lane": 3,
+          "source_actual": 275704,
+          "source_plan": 276080,
+          "base_repair_actual": 351520,
+          "base_repair_configured": 352076,
+          "base_repair_planned": 352076,
+          "extra_repair_actual": 0,
+          "total_repair_actual": 351520
+        }
+      ],
+      "ping": {
+        "sent": 200,
+        "received": 200,
+        "first_ms": 402,
+        "p50_ms": 409,
+        "p95_ms": 417,
+        "p99_ms": 420,
+        "max_ms": 422
+      },
+      "short": [
+        8,
+        8,
+        823.801
+      ],
+      "udp": [
+        [
+          "voice-up-50",
+          0,
+          4500,
+          412.817
+        ],
+        [
+          "voice-down-50",
+          4,
+          4500,
+          412.593
+        ],
+        [
+          "voice-up-100",
+          0,
+          9000,
+          413.511
+        ],
+        [
+          "voice-down-100",
+          8,
+          9000,
+          413.582
+        ],
+        [
+          "direct-underlay",
+          0,
+          450,
+          0.622
+        ]
+      ],
+      "stop": {
+        "client": 0,
+        "server": 0
+      },
+      "cleanup": {
+        "o": true,
+        "r": true,
+        "s": true,
+        "c": true
+      },
+      "scope": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "source": "9fff1bad69895118aff263c2911e8d8bed9b6aac"
+    }
+  ]
+}
