@@ -19,3 +19,11 @@ Both selected mixed smoke arms GE0, outer replay ON, 60s:
 - Game4 F6 single UP 182.51 Mbps, every second active max gap18.2ms, short8/8 P99 12.51ms, voice max .05% loss, RTT P99 2.23ms, cache8192 pressure0 both; client peak7991/server1593, capacity evictions0. Actual client lane4 original base repair1348954/1349659 (99.948%), source1070404/1070909 (99.953%), extra3996/28281 logical planned; optional queued copies discarded under saturation without replacing original planned repair. Client deadline expired [0,1000,1058,1143]. No pressure or expiry policy promoted.
 
 Raw receipts and artifacts included alongside this note. Exact source contents copied into the shared experiment branch without bringing fixture workflows or replacing its development history. Not merged into main, not an Android/Windows default promotion. No further tests or BBR tuning. Existing H3350 six Linux dynamic runs failed to reproduce persistent low throughput; hypotheses remain unproven.
+
+```feature-impact
+{
+  "kind": "none",
+  "ids": [],
+  "reason": "H3351 corrects scheduling/capacity and short-group protection defaults inside existing Linux Normal/Game Fixed modes; no new user-visible feature, protocol, configuration schema, or advertised cross-platform coverage. Scope and performance/quality evidence remain in this devlog."
+}
+```
