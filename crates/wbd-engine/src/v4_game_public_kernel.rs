@@ -985,7 +985,7 @@ impl GameKernelOwner{
                 let mut lane_last_ns=[0u64;4];
                 let h3199_obs=cfg!(target_os="linux")&&std::env::var_os("WBD_H3199_GAME_FLUSH_OBS").as_deref()==Some(std::ffi::OsStr::new("1"));
                 let h3201_group=cfg!(target_os="linux")&&!fec_enabled&&std::env::var_os("WBD_H3201_GAME_GROUP_OFF").as_deref()==Some(std::ffi::OsStr::new("1"));
-                let h3342_audit=cfg!(target_os="linux")&&fec_enabled&&
+                let h3342_audit=cfg!(any(target_os="linux",target_os="android"))&&fec_enabled&&
                     std::env::var_os("WBD_H3342_GAME_AUDIT").as_deref()==Some(std::ffi::OsStr::new("1"));
                 let mut h3342_physical=[[0u64;4];2]; // source, all repair (base+extra)
                 let h3203_group=cfg!(target_os="linux")&&fixed6_depth2&&std::env::var_os("WBD_H3203_GAME_GROUP_FIXED6").as_deref()==Some(std::ffi::OsStr::new("1"));
@@ -1646,10 +1646,7 @@ impl GameKernelOwner{
                                 }
                                 item.last_initial_id=Some(id.0);
                                 tx_copy.fetch_add(1,Ordering::Relaxed);
-                                #[cfg(target_os="linux")]
                                 game.note_h3342_native_m4_copy(id,index);
-                                #[cfg(not(target_os="linux"))]
-                                game.note_windows_native_m4_copy(id);
                             }
                             let missed=(records.len()-copied) as u64;
                             if missed>0{

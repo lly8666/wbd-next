@@ -29,6 +29,30 @@ impl ShortPolicy{
         r.max(k.saturating_mul(mult).min(cap))
     }
 }
+// Cold per-owner selection. All platforms use the same explicit rollback,
+// fixed profile gate and P2 requirement; Auto and the light grades stay off.
+pub(crate) fn short_repair_selected(supported:bool,fixed:bool,grade:u8,depth:usize,
+    requested:Option<&std::ffi::OsStr>)->bool{
+    supported&&fixed&&matches!(grade,4..=6)&&depth==2&&
+        requested.map_or(true,|v|v==std::ffi::OsStr::new("1"))
+}
+#[test]
+fn h3353_short_repair_platform_grade_and_rollback(){
+    use std::ffi::OsStr;
+    for supported in [false,true]{
+        for fixed in [false,true]{
+            for grade in 0..=6{
+                for depth in 0..=2{
+                    let expected=supported&&fixed&&grade>=4&&depth==2;
+                    assert_eq!(short_repair_selected(supported,fixed,grade,depth,None),expected);
+                    assert_eq!(short_repair_selected(supported,fixed,grade,depth,Some(OsStr::new("1"))),expected);
+                    assert!(!short_repair_selected(supported,fixed,grade,depth,Some(OsStr::new("0"))));
+                    assert!(!short_repair_selected(supported,fixed,grade,depth,Some(OsStr::new("invalid"))));
+                }
+            }
+        }
+    }
+}
 const TAIL_CAP:usize=128;
 struct ShortBytes(Vec<u8>);
 impl Drop for ShortBytes{fn drop(&mut self){self.0.fill(0);}}

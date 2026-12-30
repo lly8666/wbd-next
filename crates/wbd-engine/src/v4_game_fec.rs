@@ -231,8 +231,9 @@ impl GameFecTx{
             scope.generation^0x4700_0000,128,2048,128,512*1024).ok()?;
         owner.set_interleave_depth(depth);
         eprintln!("WBD_GAME_FEC_PIPELINE_START depth={} lanes={} pressure=graded",depth,lanes);
-        let enabled=cfg!(target_os="linux")&&matches!(profile,4..=6)&&depth==2&&
-            std::env::var_os("WBD_H3342_GAME_SHORT_REPAIR").as_deref().map_or(true,|v|v==std::ffi::OsStr::new("1"));
+        let enabled=crate::v4_short_fec_tail::short_repair_selected(
+            cfg!(any(target_os="linux",target_os="android",target_os="windows")),true,profile,depth,
+            std::env::var_os("WBD_H3342_GAME_SHORT_REPAIR").as_deref());
         eprintln!("H3342_GAME_SHORT_REPAIR_START enabled={} lanes={} profile={}",u8::from(enabled),lanes,profile);
         Some(Self{short:ShortRepair{enabled,grade:profile,policy:if lanes==4{ShortPolicy::Game4}else{ShortPolicy::Game2},..ShortRepair::default()},owner,rs:Rs16::new(),profile:codec_profile,
             math_scratch:std::array::from_fn(|_|Vec::new()),

@@ -1069,7 +1069,7 @@ impl GameAdapter{
     pub(crate) fn note_windows_native_m4_copy(&mut self,id:LogicalPacketId){
         if let Some(f)=self.fec.as_mut(){f.copied(id);}
     }
-    #[cfg(all(feature="fec2_product_record",target_os="linux"))]
+    #[cfg(feature="fec2_product_record")]
     pub(crate) fn note_h3342_native_m4_copy(&mut self,id:LogicalPacketId,lane:usize){
         if let Some(f)=self.fec.as_mut(){f.h3342_m4_copy(id,lane);}
     }
