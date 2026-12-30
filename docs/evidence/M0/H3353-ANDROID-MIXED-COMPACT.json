@@ -1,0 +1,848 @@
+{
+  "product_source": "cbbb4c014f40f2dc91f38abc1ca028f07653a37d",
+  "scratch": "bb345bd854bebbbda3bbb214e244fe99c222bcae",
+  "run": 52753508990,
+  "raw": [
+    {
+      "id": 163276117212,
+      "raw": "69e2f24f011e549355ca3abdbb1161d1fc43373b",
+      "logbytes": 87872,
+      "errors": [
+        "2026-12-30T12:53:03.7763942Z H3261_LEG_FAIL normal-fixed4-up-A AssertionError('INSTRUMENTATION_RESULT: app_foreground_requested=true\\nINSTRUMENTATION_RESULT: app_importance=100\\nINSTRUMENTATION_RESULT: app_window_focused=false\\nINSTRUMENTATION_RESULT: error=java.lang.IllegalStateException: ordinary app foreground focus not proven\\nINSTRUMENTATION_RESULT: error_stage=foreground\\nINSTRUMENTATION_RESULT: result=FAIL\\nINSTRUMENTATION_RESULT: socket_path=default-unbound\\nINSTRUMENTATION_RESULT: traffic_phase=business\\nINSTRUMENTATION_RESULT: uid=10150\\nINSTRUMENTATION_CODE: 0\\n')",
+        "2026-12-30T12:53:21.1234642Z H3261_LEG_FAIL normal-fixed4-up-B AssertionError('INSTRUMENTATION_RESULT: app_foreground_requested=true\\nINSTRUMENTATION_RESULT: app_importance=100\\nINSTRUMENTATION_RESULT: app_window_focused=false\\nINSTRUMENTATION_RESULT: error=java.lang.IllegalStateException: ordinary app foreground focus not proven\\nINSTRUMENTATION_RESULT: error_stage=foreground\\nINSTRUMENTATION_RESULT: result=FAIL\\nINSTRUMENTATION_RESULT: socket_path=default-unbound\\nINSTRUMENTATION_RESULT: traffic_phase=business\\nINSTRUMENTATION_RESULT: uid=10150\\nINSTRUMENTATION_CODE: 0\\n')",
+        "2026-12-30T12:53:24.4905472Z H3353_ANDROID_MIXED_OBSERVER_ERROR normal-fixed4:up:A KeyError('profile')",
+        "2026-12-30T12:53:24.4913311Z H3353_ANDROID_MIXED_OBSERVER_ERROR normal-fixed4:up:B KeyError('profile')"
+      ],
+      "valid_arms": 0
+    },
+    {
+      "id": 163276117789,
+      "raw": "ca9e02eb5c59c7973d0fbff654c91521a29bc86c",
+      "logbytes": 147616,
+      "errors": [],
+      "valid_arms": 2
+    },
+    {
+      "id": 163276117810,
+      "raw": "aa0bbb22b0c39e0c5e2e0a71a6f183267abf8cd3",
+      "logbytes": 146712,
+      "errors": [],
+      "valid_arms": 2
+    }
+  ],
+  "rows": [
+    {
+      "job_id": 163276117789,
+      "arm": "A",
+      "profile": "game4-fixed4",
+      "formal": {
+        "accepted_mbps": 33.80565333333334,
+        "delivered_mbps": 32.9564496
+      },
+      "steady": {
+        "accepted_mbps": 34.13988693333333,
+        "delivered_mbps": 35.28012871111111
+      },
+      "voice": {
+        "sent": 6000,
+        "loss": 89,
+        "echo_missing": 89,
+        "p99": 426.503567
+      },
+      "bulk": {
+        "sent": 12000,
+        "loss": 193
+      },
+      "ping": {
+        "sent": 60,
+        "received": 60,
+        "p99": 468
+      },
+      "fairness": 0.9285504503744423,
+      "flow_zero_seconds": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "formal_wire_cost": {
+        "qualified": true,
+        "wire_scope": "both direction exact outer TCP443 on fixture owned veth/TAP egress before qdisc; skb bytes, not driver TX or peer delivery",
+        "outer_bytes": 2777982790,
+        "packets": 3368922,
+        "cpu_seconds_per_GiB": {
+          "client": 19.23702723172018,
+          "server": 8.159406165593992
+        },
+        "cpu_seconds_per_Mpacket": {
+          "client": 14.773271687501225,
+          "server": 6.266099363535279
+        },
+        "combined_cpu_seconds_per_GiB": 27.39643339731417
+      },
+      "formal_cpu": {
+        "start_offset_s": -0.151045349,
+        "end_offset_s": 59.916307868,
+        "span_s": 60.067353217,
+        "client_ticks": 4977,
+        "server_ticks": 2111,
+        "host_hz": 100,
+        "guest_hz": 100,
+        "guest_hz_scope": "guest getconf CLK_TCK",
+        "guest_user_hz_observed": 99.5004995004995,
+        "client_cpu_s": 49.77,
+        "server_cpu_s": 21.11,
+        "owned_emulator_cpu_s": 162.12,
+        "qualified_boundary": true
+      },
+      "core_peak": {
+        "host_cores": {
+          "cpu0": 93.26923076923077,
+          "cpu1": 100,
+          "cpu2": 100,
+          "cpu3": 100
+        },
+        "guest_cores": {
+          "cpu0": 100,
+          "cpu1": 100
+        }
+      },
+      "netem_lifetime": {
+        "m0droidtap0": {
+          "bytes": 237929872,
+          "packets": 1118781,
+          "drops": 280129,
+          "overlimits": 0,
+          "requeues": 0,
+          "backlog": 0,
+          "qlen": 0,
+          "drop_pct": 20.024805026770842
+        },
+        "m0droids0": {
+          "bytes": 2000833648,
+          "packets": 1600774,
+          "drops": 401545,
+          "overlimits": 0,
+          "requeues": 0,
+          "backlog": 0,
+          "qlen": 0,
+          "drop_pct": 20.053997390026264
+        }
+      },
+      "selector": {
+        "arm": "A",
+        "client_pid": "2569",
+        "client": {
+          "WBD_H3338_GAME4_FIRST_DATA": "0",
+          "WBD_H3342_GAME_AUDIT": "1",
+          "WBD_H3341_SHORT_REPAIR": "0",
+          "WBD_H3342_GAME_SHORT_REPAIR": "0"
+        },
+        "server_launch": {
+          "WBD_H3338_GAME4_FIRST_DATA": "0",
+          "WBD_H3342_GAME_AUDIT": "1",
+          "WBD_H3341_SHORT_REPAIR": "0",
+          "WBD_H3342_GAME_SHORT_REPAIR": "0"
+        },
+        "server_pid": 4085,
+        "server_actual": {
+          "WBD_H3338_GAME4_FIRST_DATA": "0",
+          "WBD_H3342_GAME_AUDIT": "1",
+          "WBD_H3341_SHORT_REPAIR": "0",
+          "WBD_H3342_GAME_SHORT_REPAIR": "0"
+        },
+        "keys": [
+          "WBD_H3341_SHORT_REPAIR",
+          "WBD_H3342_GAME_SHORT_REPAIR",
+          "WBD_H3342_GAME_AUDIT",
+          "WBD_H3349_GAME_WIDE_CACHE",
+          "WBD_H3349_GAME_WIDE_PRESSURE",
+          "WBD_H3352_FAIR_TURNS",
+          "WBD_H3338_GAME4_FIRST_DATA",
+          "WBD_H3332_GAME_PHYSICAL_AUDIT",
+          "WBD_H3330_ANDROID_GAME4_EARLY",
+          "WBD_H3329_ANDROID_ROW_COORD",
+          "WBD_H3313_FEC_MTU_GROUP_FILL",
+          "WBD_H3299_DELAYED_MIDDLE_RETRANS",
+          "WBD_H3307_DOWNLINK_PAIR",
+          "WBD_H3305_RAW_SNDBUF",
+          "WBD_H3305_RAW_SNDBUF_ADAPT",
+          "WBD_H3305_RAW_CREDIT",
+          "WBD_H3305_RAW_RELAY",
+          "WBD_H3306_ANDROID_GAME_RESERVE",
+          "WBD_H3306_ANDROID_GAME_TCP_ADMISSION",
+          "WBD_H3306_GAME_RAW_SNDBUF_ADAPT",
+          "WBD_XDP_GAME_DOWNLOAD_DIAG",
+          "WBD_H3289_GAME_RX_BATCH",
+          "WBD_M0_RX_PACKET_STATS",
+          "WBD_H3288_SPARSE_ISOLATION",
+          "WBD_H3288_BULK_PRESSURE",
+          "WBD_H3247_ECHO_READY",
+          "WBD_H3257_OFF_PARTIAL_REOBSERVE",
+          "WBD_H3221_SPARSE_UDP_ADMISSION",
+          "WBD_H3188_ELASTIC_RESERVE",
+          "WBD_M0_ACK_PROBE",
+          "WBD_H3227_UPLINK_WIRE_MBIT",
+          "WBD_H3220_UPLINK_WIRE_MBIT"
+        ]
+      },
+      "base_extra": {
+        "client": {
+          "base_planned": 298542,
+          "base_generated": 257888,
+          "base_first_copied": 257653,
+          "base_physical_planned": 1194168,
+          "base_physical_copied": 1016660,
+          "base_actual_per_lane": [
+            257635,
+            255868,
+            251957,
+            251200
+          ],
+          "extra_planned": 0,
+          "extra_copied": 0,
+          "extra_expired": 0,
+          "extra_physical_planned": 0,
+          "extra_physical_copied": 0,
+          "extra_actual_per_lane": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "server": {
+          "base_planned": 178319,
+          "base_generated": 178303,
+          "base_first_copied": 178303,
+          "base_physical_planned": 713276,
+          "base_physical_copied": 713090,
+          "base_actual_per_lane": [
+            178303,
+            178298,
+            178244,
+            178245
+          ],
+          "extra_planned": 0,
+          "extra_copied": 0,
+          "extra_expired": 0,
+          "extra_physical_planned": 0,
+          "extra_physical_copied": 0,
+          "extra_actual_per_lane": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "job_id": 163276117789,
+      "arm": "B",
+      "profile": "game4-fixed4",
+      "formal": {
+        "accepted_mbps": 31.337130666666667,
+        "delivered_mbps": 30.629848533333334
+      },
+      "steady": {
+        "accepted_mbps": 31.22426311111111,
+        "delivered_mbps": 31.946151111111114
+      },
+      "voice": {
+        "sent": 6000,
+        "loss": 97,
+        "echo_missing": 97,
+        "p99": 427.636048
+      },
+      "bulk": {
+        "sent": 12000,
+        "loss": 274
+      },
+      "ping": {
+        "sent": 60,
+        "received": 58,
+        "p99": 485
+      },
+      "fairness": 0.9623396167368425,
+      "flow_zero_seconds": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "formal_wire_cost": {
+        "qualified": true,
+        "wire_scope": "both direction exact outer TCP443 on fixture owned veth/TAP egress before qdisc; skb bytes, not driver TX or peer delivery",
+        "outer_bytes": 2684544993,
+        "packets": 3361361,
+        "cpu_seconds_per_GiB": {
+          "client": 20.286560834437836,
+          "server": 9.06735674520319
+        },
+        "cpu_seconds_per_Mpacket": {
+          "client": 15.08912610100492,
+          "server": 6.744291969830078
+        },
+        "combined_cpu_seconds_per_GiB": 29.353917579641028
+      },
+      "formal_cpu": {
+        "start_offset_s": -0.135747745,
+        "end_offset_s": 59.908265196,
+        "span_s": 60.044012941,
+        "client_ticks": 5072,
+        "server_ticks": 2267,
+        "host_hz": 100,
+        "guest_hz": 100,
+        "guest_hz_scope": "guest getconf CLK_TCK",
+        "guest_user_hz_observed": 99.49200532978017,
+        "client_cpu_s": 50.72,
+        "server_cpu_s": 22.67,
+        "owned_emulator_cpu_s": 163.42,
+        "qualified_boundary": true
+      },
+      "core_peak": {
+        "host_cores": {
+          "cpu0": 89.8989898989899,
+          "cpu1": 100,
+          "cpu2": 100,
+          "cpu3": 100
+        },
+        "guest_cores": {
+          "cpu0": 100,
+          "cpu1": 100
+        }
+      },
+      "netem_lifetime": {
+        "m0droidtap0": {
+          "bytes": 248588299,
+          "packets": 1171625,
+          "drops": 294074,
+          "overlimits": 0,
+          "requeues": 0,
+          "backlog": 0,
+          "qlen": 0,
+          "drop_pct": 20.063737506814157
+        },
+        "m0droids0": {
+          "bytes": 1910822039,
+          "packets": 1536188,
+          "drops": 385281,
+          "overlimits": 0,
+          "requeues": 0,
+          "backlog": 0,
+          "qlen": 0,
+          "drop_pct": 20.051377357636266
+        }
+      },
+      "selector": {
+        "arm": "B",
+        "client_pid": "3319",
+        "client": {
+          "WBD_H3338_GAME4_FIRST_DATA": "0",
+          "WBD_H3342_GAME_AUDIT": "1"
+        },
+        "server_launch": {
+          "WBD_H3338_GAME4_FIRST_DATA": "0",
+          "WBD_H3342_GAME_AUDIT": "1"
+        },
+        "server_pid": 4583,
+        "server_actual": {
+          "WBD_H3338_GAME4_FIRST_DATA": "0",
+          "WBD_H3342_GAME_AUDIT": "1"
+        },
+        "keys": [
+          "WBD_H3341_SHORT_REPAIR",
+          "WBD_H3342_GAME_SHORT_REPAIR",
+          "WBD_H3342_GAME_AUDIT",
+          "WBD_H3349_GAME_WIDE_CACHE",
+          "WBD_H3349_GAME_WIDE_PRESSURE",
+          "WBD_H3352_FAIR_TURNS",
+          "WBD_H3338_GAME4_FIRST_DATA",
+          "WBD_H3332_GAME_PHYSICAL_AUDIT",
+          "WBD_H3330_ANDROID_GAME4_EARLY",
+          "WBD_H3329_ANDROID_ROW_COORD",
+          "WBD_H3313_FEC_MTU_GROUP_FILL",
+          "WBD_H3299_DELAYED_MIDDLE_RETRANS",
+          "WBD_H3307_DOWNLINK_PAIR",
+          "WBD_H3305_RAW_SNDBUF",
+          "WBD_H3305_RAW_SNDBUF_ADAPT",
+          "WBD_H3305_RAW_CREDIT",
+          "WBD_H3305_RAW_RELAY",
+          "WBD_H3306_ANDROID_GAME_RESERVE",
+          "WBD_H3306_ANDROID_GAME_TCP_ADMISSION",
+          "WBD_H3306_GAME_RAW_SNDBUF_ADAPT",
+          "WBD_XDP_GAME_DOWNLOAD_DIAG",
+          "WBD_H3289_GAME_RX_BATCH",
+          "WBD_M0_RX_PACKET_STATS",
+          "WBD_H3288_SPARSE_ISOLATION",
+          "WBD_H3288_BULK_PRESSURE",
+          "WBD_H3247_ECHO_READY",
+          "WBD_H3257_OFF_PARTIAL_REOBSERVE",
+          "WBD_H3221_SPARSE_UDP_ADMISSION",
+          "WBD_H3188_ELASTIC_RESERVE",
+          "WBD_M0_ACK_PROBE",
+          "WBD_H3227_UPLINK_WIRE_MBIT",
+          "WBD_H3220_UPLINK_WIRE_MBIT"
+        ]
+      },
+      "base_extra": {
+        "client": {
+          "base_planned": 291774,
+          "base_generated": 242403,
+          "base_first_copied": 242169,
+          "base_physical_planned": 1167096,
+          "base_physical_copied": 956320,
+          "base_actual_per_lane": [
+            242124,
+            240445,
+            237243,
+            236508
+          ],
+          "extra_planned": 24113,
+          "extra_copied": 1082,
+          "extra_expired": 23031,
+          "extra_physical_planned": 96452,
+          "extra_physical_copied": 4326,
+          "extra_actual_per_lane": [
+            1082,
+            1082,
+            1081,
+            1081
+          ]
+        },
+        "server": {
+          "base_planned": 186497,
+          "base_generated": 186497,
+          "base_first_copied": 186497,
+          "base_physical_planned": 745988,
+          "base_physical_copied": 745973,
+          "base_actual_per_lane": [
+            186497,
+            186491,
+            186488,
+            186497
+          ],
+          "extra_planned": 1958,
+          "extra_copied": 657,
+          "extra_expired": 1301,
+          "extra_physical_planned": 7832,
+          "extra_physical_copied": 2628,
+          "extra_actual_per_lane": [
+            657,
+            657,
+            657,
+            657
+          ]
+        }
+      }
+    },
+    {
+      "job_id": 163276117810,
+      "arm": "B",
+      "profile": "game2-fixed4",
+      "formal": {
+        "accepted_mbps": 46.45628586666667,
+        "delivered_mbps": 45.54369546666667
+      },
+      "steady": {
+        "accepted_mbps": 47.37815893333333,
+        "delivered_mbps": 49.12004195555556
+      },
+      "voice": {
+        "sent": 6000,
+        "loss": 60,
+        "echo_missing": 209,
+        "p99": 426.295959
+      },
+      "bulk": {
+        "sent": 12000,
+        "loss": 126
+      },
+      "ping": {
+        "sent": 60,
+        "received": 55,
+        "p99": 456
+      },
+      "fairness": 0.9806190111193834,
+      "flow_zero_seconds": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "formal_wire_cost": {
+        "qualified": true,
+        "wire_scope": "both direction exact outer TCP443 on fixture owned veth/TAP egress before qdisc; skb bytes, not driver TX or peer delivery",
+        "outer_bytes": 2069681680,
+        "packets": 2349779,
+        "cpu_seconds_per_GiB": {
+          "client": 25.32241500511325,
+          "server": 13.026958426109275
+        },
+        "cpu_seconds_per_Mpacket": {
+          "client": 20.772166233505367,
+          "server": 10.68611133217209
+        },
+        "combined_cpu_seconds_per_GiB": 38.349373431222524
+      },
+      "formal_cpu": {
+        "start_offset_s": -0.226798259,
+        "end_offset_s": 59.851633756,
+        "span_s": 60.078432015,
+        "client_ticks": 4881,
+        "server_ticks": 2511,
+        "host_hz": 100,
+        "guest_hz": 100,
+        "guest_hz_scope": "guest getconf CLK_TCK",
+        "guest_user_hz_observed": 99.65034965034965,
+        "client_cpu_s": 48.81,
+        "server_cpu_s": 25.11,
+        "owned_emulator_cpu_s": 154.42,
+        "qualified_boundary": true
+      },
+      "core_peak": {
+        "host_cores": {
+          "cpu0": 88.29787234042553,
+          "cpu1": 100,
+          "cpu2": 100,
+          "cpu3": 100
+        },
+        "guest_cores": {
+          "cpu0": 100,
+          "cpu1": 100
+        }
+      },
+      "netem_lifetime": {
+        "m0droidtap0": {
+          "bytes": 138105100,
+          "packets": 652209,
+          "drops": 163802,
+          "overlimits": 0,
+          "requeues": 0,
+          "backlog": 0,
+          "qlen": 0,
+          "drop_pct": 20.073503911099237
+        },
+        "m0droids0": {
+          "bytes": 1524805421,
+          "packets": 1238764,
+          "drops": 311552,
+          "overlimits": 0,
+          "requeues": 0,
+          "backlog": 0,
+          "qlen": 0,
+          "drop_pct": 20.096032034759364
+        }
+      },
+      "selector": {
+        "arm": "B",
+        "client_pid": "2579",
+        "client": {
+          "WBD_H3338_GAME4_FIRST_DATA": "0",
+          "WBD_H3342_GAME_AUDIT": "1"
+        },
+        "server_launch": {
+          "WBD_H3338_GAME4_FIRST_DATA": "0",
+          "WBD_H3342_GAME_AUDIT": "1"
+        },
+        "server_pid": 4581,
+        "server_actual": {
+          "WBD_H3338_GAME4_FIRST_DATA": "0",
+          "WBD_H3342_GAME_AUDIT": "1"
+        },
+        "keys": [
+          "WBD_H3341_SHORT_REPAIR",
+          "WBD_H3342_GAME_SHORT_REPAIR",
+          "WBD_H3342_GAME_AUDIT",
+          "WBD_H3349_GAME_WIDE_CACHE",
+          "WBD_H3349_GAME_WIDE_PRESSURE",
+          "WBD_H3352_FAIR_TURNS",
+          "WBD_H3338_GAME4_FIRST_DATA",
+          "WBD_H3332_GAME_PHYSICAL_AUDIT",
+          "WBD_H3330_ANDROID_GAME4_EARLY",
+          "WBD_H3329_ANDROID_ROW_COORD",
+          "WBD_H3313_FEC_MTU_GROUP_FILL",
+          "WBD_H3299_DELAYED_MIDDLE_RETRANS",
+          "WBD_H3307_DOWNLINK_PAIR",
+          "WBD_H3305_RAW_SNDBUF",
+          "WBD_H3305_RAW_SNDBUF_ADAPT",
+          "WBD_H3305_RAW_CREDIT",
+          "WBD_H3305_RAW_RELAY",
+          "WBD_H3306_ANDROID_GAME_RESERVE",
+          "WBD_H3306_ANDROID_GAME_TCP_ADMISSION",
+          "WBD_H3306_GAME_RAW_SNDBUF_ADAPT",
+          "WBD_XDP_GAME_DOWNLOAD_DIAG",
+          "WBD_H3289_GAME_RX_BATCH",
+          "WBD_M0_RX_PACKET_STATS",
+          "WBD_H3288_SPARSE_ISOLATION",
+          "WBD_H3288_BULK_PRESSURE",
+          "WBD_H3247_ECHO_READY",
+          "WBD_H3257_OFF_PARTIAL_REOBSERVE",
+          "WBD_H3221_SPARSE_UDP_ADMISSION",
+          "WBD_H3188_ELASTIC_RESERVE",
+          "WBD_M0_ACK_PROBE",
+          "WBD_H3227_UPLINK_WIRE_MBIT",
+          "WBD_H3220_UPLINK_WIRE_MBIT"
+        ]
+      },
+      "base_extra": {
+        "client": {
+          "base_planned": 399161,
+          "base_generated": 394607,
+          "base_first_copied": 393618,
+          "base_physical_planned": 798322,
+          "base_physical_copied": 783477,
+          "base_actual_per_lane": [
+            390368,
+            393109
+          ],
+          "extra_planned": 48647,
+          "extra_copied": 44147,
+          "extra_expired": 4500,
+          "extra_physical_planned": 97294,
+          "extra_physical_copied": 88132,
+          "extra_actual_per_lane": [
+            44032,
+            44100
+          ]
+        },
+        "server": {
+          "base_planned": 202226,
+          "base_generated": 202222,
+          "base_first_copied": 202222,
+          "base_physical_planned": 404452,
+          "base_physical_copied": 404444,
+          "base_actual_per_lane": [
+            202222,
+            202222
+          ],
+          "extra_planned": 10326,
+          "extra_copied": 10319,
+          "extra_expired": 7,
+          "extra_physical_planned": 20652,
+          "extra_physical_copied": 20638,
+          "extra_actual_per_lane": [
+            10319,
+            10319
+          ]
+        }
+      }
+    },
+    {
+      "job_id": 163276117810,
+      "arm": "A",
+      "profile": "game2-fixed4",
+      "formal": {
+        "accepted_mbps": 42.4607744,
+        "delivered_mbps": 39.77578773333333
+      },
+      "steady": {
+        "accepted_mbps": 49.67046257777778,
+        "delivered_mbps": 48.63055217777777
+      },
+      "voice": {
+        "sent": 6000,
+        "loss": 188,
+        "echo_missing": 223,
+        "p99": 422.837053
+      },
+      "bulk": {
+        "sent": 12000,
+        "loss": 361
+      },
+      "ping": {
+        "sent": 60,
+        "received": 54,
+        "p99": 444
+      },
+      "fairness": 0.9650933894014742,
+      "flow_zero_seconds": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "formal_wire_cost": {
+        "qualified": true,
+        "wire_scope": "both direction exact outer TCP443 on fixture owned veth/TAP egress before qdisc; skb bytes, not driver TX or peer delivery",
+        "outer_bytes": 1828026163,
+        "packets": 1960165,
+        "cpu_seconds_per_GiB": {
+          "client": 25.139766047867006,
+          "server": 13.29235760895398
+        },
+        "cpu_seconds_per_Mpacket": {
+          "client": 21.83489655207597,
+          "server": 11.544946471342973
+        },
+        "combined_cpu_seconds_per_GiB": 38.432123656820984
+      },
+      "formal_cpu": {
+        "start_offset_s": 0.310793852,
+        "end_offset_s": 60.419342434,
+        "span_s": 60.108548582,
+        "client_ticks": 4280,
+        "server_ticks": 2263,
+        "host_hz": 100,
+        "guest_hz": 100,
+        "guest_hz_scope": "guest getconf CLK_TCK",
+        "guest_user_hz_observed": 97.81198003327783,
+        "client_cpu_s": 42.8,
+        "server_cpu_s": 22.63,
+        "owned_emulator_cpu_s": 138.2,
+        "qualified_boundary": true
+      },
+      "core_peak": {
+        "host_cores": {
+          "cpu0": 100,
+          "cpu1": 100,
+          "cpu2": 100,
+          "cpu3": 100
+        },
+        "guest_cores": {
+          "cpu0": 100,
+          "cpu1": 100
+        }
+      },
+      "netem_lifetime": {
+        "m0droidtap0": {
+          "bytes": 113912452,
+          "packets": 531559,
+          "drops": 131659,
+          "overlimits": 0,
+          "requeues": 0,
+          "backlog": 0,
+          "qlen": 0,
+          "drop_pct": 19.85154202690518
+        },
+        "m0droids0": {
+          "bytes": 1400562396,
+          "packets": 1095348,
+          "drops": 273919,
+          "overlimits": 0,
+          "requeues": 0,
+          "backlog": 0,
+          "qlen": 0,
+          "drop_pct": 20.004790884465923
+        }
+      },
+      "selector": {
+        "arm": "A",
+        "client_pid": "3306",
+        "client": {
+          "WBD_H3338_GAME4_FIRST_DATA": "0",
+          "WBD_H3342_GAME_AUDIT": "1",
+          "WBD_H3341_SHORT_REPAIR": "0",
+          "WBD_H3342_GAME_SHORT_REPAIR": "0"
+        },
+        "server_launch": {
+          "WBD_H3338_GAME4_FIRST_DATA": "0",
+          "WBD_H3342_GAME_AUDIT": "1",
+          "WBD_H3341_SHORT_REPAIR": "0",
+          "WBD_H3342_GAME_SHORT_REPAIR": "0"
+        },
+        "server_pid": 5016,
+        "server_actual": {
+          "WBD_H3338_GAME4_FIRST_DATA": "0",
+          "WBD_H3342_GAME_AUDIT": "1",
+          "WBD_H3341_SHORT_REPAIR": "0",
+          "WBD_H3342_GAME_SHORT_REPAIR": "0"
+        },
+        "keys": [
+          "WBD_H3341_SHORT_REPAIR",
+          "WBD_H3342_GAME_SHORT_REPAIR",
+          "WBD_H3342_GAME_AUDIT",
+          "WBD_H3349_GAME_WIDE_CACHE",
+          "WBD_H3349_GAME_WIDE_PRESSURE",
+          "WBD_H3352_FAIR_TURNS",
+          "WBD_H3338_GAME4_FIRST_DATA",
+          "WBD_H3332_GAME_PHYSICAL_AUDIT",
+          "WBD_H3330_ANDROID_GAME4_EARLY",
+          "WBD_H3329_ANDROID_ROW_COORD",
+          "WBD_H3313_FEC_MTU_GROUP_FILL",
+          "WBD_H3299_DELAYED_MIDDLE_RETRANS",
+          "WBD_H3307_DOWNLINK_PAIR",
+          "WBD_H3305_RAW_SNDBUF",
+          "WBD_H3305_RAW_SNDBUF_ADAPT",
+          "WBD_H3305_RAW_CREDIT",
+          "WBD_H3305_RAW_RELAY",
+          "WBD_H3306_ANDROID_GAME_RESERVE",
+          "WBD_H3306_ANDROID_GAME_TCP_ADMISSION",
+          "WBD_H3306_GAME_RAW_SNDBUF_ADAPT",
+          "WBD_XDP_GAME_DOWNLOAD_DIAG",
+          "WBD_H3289_GAME_RX_BATCH",
+          "WBD_M0_RX_PACKET_STATS",
+          "WBD_H3288_SPARSE_ISOLATION",
+          "WBD_H3288_BULK_PRESSURE",
+          "WBD_H3247_ECHO_READY",
+          "WBD_H3257_OFF_PARTIAL_REOBSERVE",
+          "WBD_H3221_SPARSE_UDP_ADMISSION",
+          "WBD_H3188_ELASTIC_RESERVE",
+          "WBD_M0_ACK_PROBE",
+          "WBD_H3227_UPLINK_WIRE_MBIT",
+          "WBD_H3220_UPLINK_WIRE_MBIT"
+        ]
+      },
+      "base_extra": {
+        "client": {
+          "base_planned": 394433,
+          "base_generated": 391816,
+          "base_first_copied": 371537,
+          "base_physical_planned": 788866,
+          "base_physical_copied": 734471,
+          "base_actual_per_lane": [
+            365350,
+            369121
+          ],
+          "extra_planned": 0,
+          "extra_copied": 0,
+          "extra_expired": 0,
+          "extra_physical_planned": 0,
+          "extra_physical_copied": 0,
+          "extra_actual_per_lane": [
+            0,
+            0
+          ]
+        },
+        "server": {
+          "base_planned": 168930,
+          "base_generated": 168930,
+          "base_first_copied": 168930,
+          "base_physical_planned": 337860,
+          "base_physical_copied": 337860,
+          "base_actual_per_lane": [
+            168930,
+            168930
+          ],
+          "extra_planned": 0,
+          "extra_copied": 0,
+          "extra_expired": 0,
+          "extra_physical_planned": 0,
+          "extra_physical_copied": 0,
+          "extra_actual_per_lane": [
+            0,
+            0
+          ]
+        }
+      }
+    }
+  ],
+  "qualification": "Four actual arms Game2/Game4 pass strict fixture; Normal both failed app foreground focus before business, not a product outcome. Outer wire bytes are host pre-qdisc skb classified egress of both directions; not driver receipt. Host/guest peaks100% preclude clean efficiency causal attribution. Game4 high pressure base repair incomplete both A/B; optional enhancement mostly expires."
+}

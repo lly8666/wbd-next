@@ -1,0 +1,3820 @@
+{
+  "source": "cbbb4c014f40f2dc91f38abc1ca028f07653a37d",
+  "run": 52754038624,
+  "scope": "true Windows WinXDP/WinDivert to independent WSL Linux server, original TLS/Rust owners; 120s only 50pps 128B UDP echo, both directions GE20 constant 200ms each, outer replay OFF; A explicit0, B unset default; exact authenticated selector proof, actual physical M4 base and extras, raw artifact re-observation for Normal missing report field; physical Win CPU denominators driver counter scope includes startup/stop, excludes peer delivery; WinXDP TX bytes unavailable, Linux both-way physical bytes unavailable; qdisc bytes are post-loss delivered scope and not driver-actual bytes. CPU sampled formal interval, approximate alignment with generation-level driver totals.",
+  "action_note": "12 Game job success; 6 Normal job failure exclusively post-business observer KeyError 'original_outer_repair_effective' (raw archive both actual arms PASS and validated independently; not action-green), no reruns.",
+  "totals": {
+    "fixed": {
+      "A": {
+        "offer": 35998,
+        "fwd": 3954,
+        "echo": 7480,
+        "d450": 7480,
+        "d500": 7480,
+        "cpuWin": 19.84375,
+        "cpuLinux": 24.69,
+        "physicalWin": 217429,
+        "gates": 6
+      },
+      "B": {
+        "offer": 35997,
+        "fwd": 157,
+        "echo": 355,
+        "d450": 464,
+        "d500": 355,
+        "cpuWin": 28.390625,
+        "cpuLinux": 36.040000000000006,
+        "physicalWin": 487872,
+        "gates": 6
+      }
+    },
+    "game2-fec": {
+      "A": {
+        "offer": 36000,
+        "fwd": 1452,
+        "echo": 2983,
+        "d450": 2983,
+        "d500": 2983,
+        "cpuWin": 20.984375,
+        "cpuLinux": 29.849999999999998,
+        "physicalWin": 462718,
+        "gates": 6
+      },
+      "B": {
+        "offer": 36000,
+        "fwd": 32,
+        "echo": 54,
+        "d450": 60,
+        "d500": 54,
+        "cpuWin": 34.421875,
+        "cpuLinux": 40.69,
+        "physicalWin": 836028,
+        "gates": 6
+      }
+    },
+    "game4-fec": {
+      "A": {
+        "offer": 35992,
+        "fwd": 11,
+        "echo": 23,
+        "d450": 1567,
+        "d500": 229,
+        "cpuWin": 40.390625,
+        "cpuLinux": 53.58,
+        "physicalWin": 940605,
+        "gates": 6
+      },
+      "B": {
+        "offer": 35998,
+        "fwd": 0,
+        "echo": 0,
+        "d450": 30,
+        "d500": 2,
+        "cpuWin": 55.8125,
+        "cpuLinux": 73.29,
+        "physicalWin": 1460727,
+        "gates": 6
+      }
+    }
+  },
+  "rows": [
+    {
+      "cell": "divert-fixed-4",
+      "artifact": 18242512097,
+      "action": "failure",
+      "arms": {
+        "A": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 5999,
+          "forwardMissing": 713,
+          "echoMissing": 1363,
+          "deadline": {
+            "450": 1363,
+            "500": 1363
+          },
+          "deadlineScheduled": {
+            "450": 1364,
+            "500": 1364
+          },
+          "p99": 420.533,
+          "p50": 402.551,
+          "max": 435.174,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 4.421875,
+            "linuxSeconds": 5.01,
+            "winCore": 0.036848958333333334,
+            "linuxCore": 0.041749999999999995,
+            "pressure": {
+              "windows_cores": {
+                "peak": 18.125,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 7.12223291626564,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 18373,
+            "winRX": 13835,
+            "winTXbytes": 3714755,
+            "winRXbytes": 2852486,
+            "winBothBytes": 6567241,
+            "winCPUperMillionPhysicalPackets": 137.29120094386488,
+            "winCPUperGiB": 722.9751623246352,
+            "linuxTXpackets": 17155,
+            "linuxCPUperMillionTxOnly": 292.0431361119207,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 3069691,
+              "deliveredPackets": 14566,
+              "drops": 3483,
+              "actualDropPct": 19.297468003767523,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 2730911,
+              "deliveredPackets": 13363,
+              "drops": 3327,
+              "actualDropPct": 19.93409227082085,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                6167
+              ],
+              "extra": [
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            },
+            "server": {
+              "base": [
+                5474
+              ],
+              "extra": [
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            }
+          }
+        },
+        "B": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 6000,
+          "forwardMissing": 22,
+          "echoMissing": 53,
+          "deadline": {
+            "450": 74,
+            "500": 53
+          },
+          "deadlineScheduled": {
+            "450": 74,
+            "500": 53
+          },
+          "p99": 441.748,
+          "p50": 402.805,
+          "max": 467.421,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 6.6875,
+            "linuxSeconds": 7.56,
+            "winCore": 0.05572916666666667,
+            "linuxCore": 0.063,
+            "pressure": {
+              "windows_cores": {
+                "peak": 22.535211267605632,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 8.309178743961352,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 45315,
+            "winRX": 35945,
+            "winTXbytes": 10074297,
+            "winRXbytes": 8353736,
+            "winBothBytes": 18428033,
+            "winCPUperMillionPhysicalPackets": 82.29756337681516,
+            "winCPUperGiB": 389.658974888964,
+            "linuxTXpackets": 44895,
+            "linuxCPUperMillionTxOnly": 168.3929168058804,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 8434245,
+              "deliveredPackets": 35901,
+              "drops": 8656,
+              "actualDropPct": 19.42680162488498,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 8467006,
+              "deliveredPackets": 35071,
+              "drops": 8956,
+              "actualDropPct": 20.342062825084607,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                6178
+              ],
+              "extra": [
+                23004
+              ],
+              "planned": [
+                24486
+              ],
+              "copied": [
+                23004
+              ]
+            },
+            "server": {
+              "base": [
+                6162
+              ],
+              "extra": [
+                24264
+              ],
+              "planned": [
+                24328
+              ],
+              "copied": [
+                24264
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "cell": "divert-fixed-5",
+      "artifact": 18242037982,
+      "action": "failure",
+      "arms": {
+        "A": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 6000,
+          "forwardMissing": 730,
+          "echoMissing": 1425,
+          "deadline": {
+            "450": 1425,
+            "500": 1425
+          },
+          "deadlineScheduled": {
+            "450": 1425,
+            "500": 1425
+          },
+          "p99": 419.336,
+          "p50": 402.308,
+          "max": 431.842,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 2.75,
+            "linuxSeconds": 3.8100000000000005,
+            "winCore": 0.022916666666666665,
+            "linuxCore": 0.03175000000000001,
+            "pressure": {
+              "windows_cores": {
+                "peak": 42.74570982839314,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 4.911591355599215,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 18523,
+            "winRX": 13767,
+            "winTXbytes": 3741425,
+            "winRXbytes": 2874003,
+            "winBothBytes": 6615428,
+            "winCPUperMillionPhysicalPackets": 85.16568597088882,
+            "winCPUperGiB": 446.3490519434268,
+            "linuxTXpackets": 17137,
+            "linuxCPUperMillionTxOnly": 222.32596137013482,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 3048752,
+              "deliveredPackets": 14507,
+              "drops": 3601,
+              "actualDropPct": 19.886238126794787,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 2712235,
+              "deliveredPackets": 13243,
+              "drops": 3377,
+              "actualDropPct": 20.318892900120336,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                6196
+              ],
+              "extra": [
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            },
+            "server": {
+              "base": [
+                5498
+              ],
+              "extra": [
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            }
+          }
+        },
+        "B": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 6000,
+          "forwardMissing": 27,
+          "echoMissing": 53,
+          "deadline": {
+            "450": 69,
+            "500": 53
+          },
+          "deadlineScheduled": {
+            "450": 69,
+            "500": 53
+          },
+          "p99": 440.749,
+          "p50": 402.55,
+          "max": 464.75,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 6.546875,
+            "linuxSeconds": 5.91,
+            "winCore": 0.054557291666666695,
+            "linuxCore": 0.04925000000000002,
+            "pressure": {
+              "windows_cores": {
+                "peak": 19.6875,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 6.719367588932807,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 45336,
+            "winRX": 36099,
+            "winTXbytes": 10113533,
+            "winRXbytes": 8458607,
+            "winBothBytes": 18572140,
+            "winCPUperMillionPhysicalPackets": 80.39387241358138,
+            "winCPUperGiB": 378.5053043968008,
+            "linuxTXpackets": 44874,
+            "linuxCPUperMillionTxOnly": 131.70209921112448,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 8446438,
+              "deliveredPackets": 35933,
+              "drops": 8719,
+              "actualDropPct": 19.526560960315326,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 8503213,
+              "deliveredPackets": 35183,
+              "drops": 8732,
+              "actualDropPct": 19.883866560400776,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                6173
+              ],
+              "extra": [
+                23064
+              ],
+              "planned": [
+                24433
+              ],
+              "copied": [
+                23064
+              ]
+            },
+            "server": {
+              "base": [
+                6193
+              ],
+              "extra": [
+                24280
+              ],
+              "planned": [
+                24310
+              ],
+              "copied": [
+                24280
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "cell": "divert-fixed-6",
+      "artifact": 18242093502,
+      "action": "failure",
+      "arms": {
+        "A": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 6000,
+          "forwardMissing": 473,
+          "echoMissing": 938,
+          "deadline": {
+            "450": 938,
+            "500": 938
+          },
+          "deadlineScheduled": {
+            "450": 938,
+            "500": 938
+          },
+          "p99": 420.894,
+          "p50": 402.391,
+          "max": 432.307,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 5.515625,
+            "linuxSeconds": 3.56,
+            "winCore": 0.04596354166666667,
+            "linuxCore": 0.029666666666666668,
+            "pressure": {
+              "windows_cores": {
+                "peak": 17.601246105919003,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 5.658536585365853,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 25080,
+            "winRX": 18979,
+            "winTXbytes": 5407088,
+            "winRXbytes": 4236013,
+            "winBothBytes": 9643101,
+            "winCPUperMillionPhysicalPackets": 125.18724891622597,
+            "winCPUperGiB": 614.1548499803124,
+            "linuxTXpackets": 23527,
+            "linuxCPUperMillionTxOnly": 151.31550983975856,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 4466315,
+              "deliveredPackets": 19885,
+              "drops": 4758,
+              "actualDropPct": 19.307714158178793,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 4088646,
+              "deliveredPackets": 18337,
+              "drops": 4555,
+              "actualDropPct": 19.89778088415167,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                12348
+              ],
+              "extra": [
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            },
+            "server": {
+              "base": [
+                11408
+              ],
+              "extra": [
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            }
+          }
+        },
+        "B": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 6000,
+          "forwardMissing": 21,
+          "echoMissing": 49,
+          "deadline": {
+            "450": 60,
+            "500": 49
+          },
+          "deadlineScheduled": {
+            "450": 60,
+            "500": 49
+          },
+          "p99": 441.197,
+          "p50": 402.575,
+          "max": 485.826,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 5.53125,
+            "linuxSeconds": 4.96,
+            "winCore": 0.04609375,
+            "linuxCore": 0.04133333333333333,
+            "pressure": {
+              "windows_cores": {
+                "peak": 21.25,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 8.42911877394636,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 45285,
+            "winRX": 36167,
+            "winTXbytes": 10142514,
+            "winRXbytes": 8518217,
+            "winBothBytes": 18660731,
+            "winCPUperMillionPhysicalPackets": 67.90809311005255,
+            "winCPUperGiB": 318.269121611581,
+            "linuxTXpackets": 44853,
+            "linuxCPUperMillionTxOnly": 110.58346152988652,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 8389025,
+              "deliveredPackets": 35622,
+              "drops": 8869,
+              "actualDropPct": 19.9343687487357,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 8515564,
+              "deliveredPackets": 35164,
+              "drops": 8691,
+              "actualDropPct": 19.817580663550338,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                12377
+              ],
+              "extra": [
+                17083
+              ],
+              "planned": [
+                18504
+              ],
+              "copied": [
+                17083
+              ]
+            },
+            "server": {
+              "base": [
+                12304
+              ],
+              "extra": [
+                18264
+              ],
+              "planned": [
+                18275
+              ],
+              "copied": [
+                18264
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "cell": "divert-game2-fec-4",
+      "artifact": 18243640607,
+      "action": "success",
+      "arms": {
+        "A": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 6000,
+          "forwardMissing": 288,
+          "echoMissing": 591,
+          "deadline": {
+            "450": 591,
+            "500": 591
+          },
+          "deadlineScheduled": {
+            "450": 591,
+            "500": 591
+          },
+          "p99": 407.649,
+          "p50": 402.433,
+          "max": 420.241,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 3.859375,
+            "linuxSeconds": 5.17,
+            "winCore": 0.03215717071057192,
+            "linuxCore": 0.0430775896547127,
+            "pressure": {
+              "windows_cores": {
+                "peak": 17.96875,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 5.143422354104847,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 38061,
+            "winRX": 31632,
+            "winTXbytes": 8031878,
+            "winRXbytes": 6621137,
+            "winBothBytes": 14653015,
+            "winCPUperMillionPhysicalPackets": 55.37679537399739,
+            "winCPUperGiB": 282.80680474291466,
+            "linuxTXpackets": 39435,
+            "linuxCPUperMillionTxOnly": 131.1018131101813,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 6602900,
+              "deliveredPackets": 30098,
+              "drops": 7338,
+              "actualDropPct": 19.601453146703708,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 6411483,
+              "deliveredPackets": 30663,
+              "drops": 7815,
+              "actualDropPct": 20.31030718852331,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                6163,
+                6163
+              ],
+              "extra": [
+                0,
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            },
+            "server": {
+              "base": [
+                5913,
+                5913
+              ],
+              "extra": [
+                0,
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            }
+          }
+        },
+        "B": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 6000,
+          "forwardMissing": 3,
+          "echoMissing": 9,
+          "deadline": {
+            "450": 11,
+            "500": 9
+          },
+          "deadlineScheduled": {
+            "450": 11,
+            "500": 9
+          },
+          "p99": 428.185,
+          "p50": 402.589,
+          "max": 464.687,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 9.09375,
+            "linuxSeconds": 8.16,
+            "winCore": 0.07578125,
+            "linuxCore": 0.068,
+            "pressure": {
+              "windows_cores": {
+                "peak": 51.794071762870516,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 8.923375363724539,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 76356,
+            "winRX": 63625,
+            "winTXbytes": 17844038,
+            "winRXbytes": 15274720,
+            "winBothBytes": 33118758,
+            "winCPUperMillionPhysicalPackets": 64.96417370928911,
+            "winCPUperGiB": 294.8280763427179,
+            "linuxTXpackets": 79138,
+            "linuxCPUperMillionTxOnly": 103.11102125401197,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 14815596,
+              "deliveredPackets": 60450,
+              "drops": 14758,
+              "actualDropPct": 19.62291245612169,
+              "backlog": 444,
+              "qlen": 6
+            },
+            "down": {
+              "deliveredBytes": 15366722,
+              "deliveredPackets": 62005,
+              "drops": 15463,
+              "actualDropPct": 19.96049981928022,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                6174,
+                6174
+              ],
+              "extra": [
+                16702,
+                16702
+              ],
+              "planned": [
+                18366
+              ],
+              "copied": [
+                16702
+              ]
+            },
+            "server": {
+              "base": [
+                6207,
+                6207
+              ],
+              "extra": [
+                18313,
+                18313
+              ],
+              "planned": [
+                18324
+              ],
+              "copied": [
+                18313
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "cell": "divert-game2-fec-5",
+      "artifact": 18243255653,
+      "action": "success",
+      "arms": {
+        "A": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 6000,
+          "forwardMissing": 256,
+          "echoMissing": 555,
+          "deadline": {
+            "450": 555,
+            "500": 555
+          },
+          "deadlineScheduled": {
+            "450": 555,
+            "500": 555
+          },
+          "p99": 407.969,
+          "p50": 402.46,
+          "max": 421.368,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 3.59375,
+            "linuxSeconds": 4.1000000000000005,
+            "winCore": 0.029947916666666668,
+            "linuxCore": 0.03416666666666667,
+            "pressure": {
+              "windows_cores": {
+                "peak": 16.74491392801252,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 5.819592628516004,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 38072,
+            "winRX": 31503,
+            "winTXbytes": 8065864,
+            "winRXbytes": 6715047,
+            "winBothBytes": 14780911,
+            "winCPUperMillionPhysicalPackets": 51.65289256198347,
+            "winCPUperGiB": 261.0637246919354,
+            "linuxTXpackets": 39109,
+            "linuxCPUperMillionTxOnly": 104.83520417295253,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 6655609,
+              "deliveredPackets": 30352,
+              "drops": 7049,
+              "actualDropPct": 18.84708965000936,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 6434596,
+              "deliveredPackets": 30478,
+              "drops": 7620,
+              "actualDropPct": 20.00104992388052,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                6184,
+                6184
+              ],
+              "extra": [
+                0,
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            },
+            "server": {
+              "base": [
+                5968,
+                5968
+              ],
+              "extra": [
+                0,
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            }
+          }
+        },
+        "B": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 6000,
+          "forwardMissing": 6,
+          "echoMissing": 11,
+          "deadline": {
+            "450": 12,
+            "500": 11
+          },
+          "deadlineScheduled": {
+            "450": 12,
+            "500": 11
+          },
+          "p99": 430.459,
+          "p50": 402.487,
+          "max": 463.36,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 6.78125,
+            "linuxSeconds": 5.78,
+            "winCore": 0.05651748135183564,
+            "linuxCore": 0.04817268825269825,
+            "pressure": {
+              "windows_cores": {
+                "peak": 17.8125,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 6.943105110896818,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 76553,
+            "winRX": 63198,
+            "winTXbytes": 17960072,
+            "winRXbytes": 15288460,
+            "winBothBytes": 33248532,
+            "winCPUperMillionPhysicalPackets": 48.52380304970984,
+            "winCPUperGiB": 218.9964881457022,
+            "linuxTXpackets": 79039,
+            "linuxCPUperMillionTxOnly": 73.12845557256544,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 14640432,
+              "deliveredPackets": 59639,
+              "drops": 15819,
+              "actualDropPct": 20.96397996236317,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 15323553,
+              "deliveredPackets": 61777,
+              "drops": 15543,
+              "actualDropPct": 20.102172788411796,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                6182,
+                6182
+              ],
+              "extra": [
+                16930,
+                16930
+              ],
+              "planned": [
+                18347
+              ],
+              "copied": [
+                16930
+              ]
+            },
+            "server": {
+              "base": [
+                6225,
+                6225
+              ],
+              "extra": [
+                18285,
+                18285
+              ],
+              "planned": [
+                18293
+              ],
+              "copied": [
+                18285
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "cell": "divert-game2-fec-6",
+      "artifact": 18242723503,
+      "action": "success",
+      "arms": {
+        "A": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 6000,
+          "forwardMissing": 151,
+          "echoMissing": 318,
+          "deadline": {
+            "450": 318,
+            "500": 318
+          },
+          "deadlineScheduled": {
+            "450": 318,
+            "500": 318
+          },
+          "p99": 407.927,
+          "p50": 402.202,
+          "max": 419.526,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 3.8125,
+            "linuxSeconds": 4.52,
+            "winCore": 0.03177083333333333,
+            "linuxCore": 0.03766666666666666,
+            "pressure": {
+              "windows_cores": {
+                "peak": 18.125,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 5.330700888450148,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 51134,
+            "winRX": 40847,
+            "winTXbytes": 11615728,
+            "winRXbytes": 9482195,
+            "winBothBytes": 21097923,
+            "winCPUperMillionPhysicalPackets": 41.44877746491123,
+            "winCPUperGiB": 194.03050736321296,
+            "linuxTXpackets": 51169,
+            "linuxCPUperMillionTxOnly": 88.33473392092868,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 9573379,
+              "deliveredPackets": 40555,
+              "drops": 9765,
+              "actualDropPct": 19.405802861685213,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 9209879,
+              "deliveredPackets": 39599,
+              "drops": 10280,
+              "actualDropPct": 20.60987589967722,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                12347,
+                12347
+              ],
+              "extra": [
+                0,
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            },
+            "server": {
+              "base": [
+                12103,
+                12103
+              ],
+              "extra": [
+                0,
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            }
+          }
+        },
+        "B": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 6000,
+          "forwardMissing": 8,
+          "echoMissing": 9,
+          "deadline": {
+            "450": 10,
+            "500": 9
+          },
+          "deadlineScheduled": {
+            "450": 10,
+            "500": 9
+          },
+          "p99": 422.513,
+          "p50": 402.237,
+          "max": 450.7,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 5.5625,
+            "linuxSeconds": 5.97,
+            "winCore": 0.04635416666666667,
+            "linuxCore": 0.049749999999999996,
+            "pressure": {
+              "windows_cores": {
+                "peak": 23.354231974921632,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 6.963249516441006,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 75456,
+            "winRX": 62364,
+            "winTXbytes": 17991782,
+            "winRXbytes": 15321945,
+            "winBothBytes": 33313727,
+            "winCPUperMillionPhysicalPackets": 40.360615295312726,
+            "winCPUperGiB": 179.286121183619,
+            "linuxTXpackets": 77624,
+            "linuxCPUperMillionTxOnly": 76.90920333917344,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 14842336,
+              "deliveredPackets": 59567,
+              "drops": 14637,
+              "actualDropPct": 19.72535173306021,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 15214568,
+              "deliveredPackets": 60597,
+              "drops": 15208,
+              "actualDropPct": 20.062001187256776,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                12375,
+                12375
+              ],
+              "extra": [
+                11040,
+                11040
+              ],
+              "planned": [
+                12323
+              ],
+              "copied": [
+                11040
+              ]
+            },
+            "server": {
+              "base": [
+                12400,
+                12400
+              ],
+              "extra": [
+                12277,
+                12277
+              ],
+              "planned": [
+                12284
+              ],
+              "copied": [
+                12277
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "cell": "divert-game4-fec-4",
+      "artifact": 18241908862,
+      "action": "success",
+      "arms": {
+        "A": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 5994,
+          "forwardMissing": 1,
+          "echoMissing": 4,
+          "deadline": {
+            "450": 324,
+            "500": 46
+          },
+          "deadlineScheduled": {
+            "450": 330,
+            "500": 52
+          },
+          "p99": 457.926,
+          "p50": 402.689,
+          "max": 594.523,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 8.796875,
+            "linuxSeconds": 8.49,
+            "winCore": 0.07331706727563676,
+            "linuxCore": 0.07075943459127886,
+            "pressure": {
+              "windows_cores": {
+                "peak": 34.862385321100916,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 9.58627648839556,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 76278,
+            "winRX": 64795,
+            "winTXbytes": 15723154,
+            "winRXbytes": 13770972,
+            "winBothBytes": 29494126,
+            "winCPUperMillionPhysicalPackets": 62.356900328198876,
+            "winCPUperGiB": 320.2526702435597,
+            "linuxTXpackets": 80982,
+            "linuxCPUperMillionTxOnly": 104.8381121730755,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 12914258,
+              "deliveredPackets": 60231,
+              "drops": 14872,
+              "actualDropPct": 19.802138396602,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 13410043,
+              "deliveredPackets": 63139,
+              "drops": 15959,
+              "actualDropPct": 20.176237072998052,
+              "backlog": 167,
+              "qlen": 1
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                6263,
+                5713,
+                5505,
+                5977
+              ],
+              "extra": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            },
+            "server": {
+              "base": [
+                6253,
+                6250,
+                6245,
+                6247
+              ],
+              "extra": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            }
+          }
+        },
+        "B": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 6000,
+          "forwardMissing": 0,
+          "echoMissing": 0,
+          "deadline": {
+            "450": 6,
+            "500": 0
+          },
+          "deadlineScheduled": {
+            "450": 6,
+            "500": 0
+          },
+          "p99": 422.834,
+          "p50": 402.679,
+          "max": 469.108,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 14.65625,
+            "linuxSeconds": 12.950000000000001,
+            "winCore": 0.12213541666666672,
+            "linuxCore": 0.10791666666666673,
+            "pressure": {
+              "windows_cores": {
+                "peak": 31.669266770670827,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 13.365384615384615,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 132895,
+            "winRX": 111283,
+            "winTXbytes": 29481587,
+            "winRXbytes": 25366298,
+            "winBothBytes": 54847885,
+            "winCPUperMillionPhysicalPackets": 60.02281122787475,
+            "winCPUperGiB": 286.9213390452522,
+            "linuxTXpackets": 138435,
+            "linuxCPUperMillionTxOnly": 93.5457073716907,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 24383777,
+              "deliveredPackets": 104695,
+              "drops": 26292,
+              "actualDropPct": 20.072220907418295,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 25490489,
+              "deliveredPackets": 108668,
+              "drops": 26982,
+              "actualDropPct": 19.890895687430888,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                6222,
+                5934,
+                6024,
+                6098
+              ],
+              "extra": [
+                11306,
+                11145,
+                10757,
+                11225
+              ],
+              "planned": [
+                12321
+              ],
+              "copied": [
+                11306
+              ]
+            },
+            "server": {
+              "base": [
+                6209,
+                6209,
+                6196,
+                6197
+              ],
+              "extra": [
+                12172,
+                12162,
+                12145,
+                12147
+              ],
+              "planned": [
+                12190
+              ],
+              "copied": [
+                12172
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "cell": "divert-game4-fec-5",
+      "artifact": 18243381721,
+      "action": "success",
+      "arms": {
+        "A": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 6000,
+          "forwardMissing": 3,
+          "echoMissing": 4,
+          "deadline": {
+            "450": 323,
+            "500": 48
+          },
+          "deadlineScheduled": {
+            "450": 323,
+            "500": 48
+          },
+          "p99": 458.623,
+          "p50": 402.554,
+          "max": 551.98,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 8.203125,
+            "linuxSeconds": 8.03,
+            "winCore": 0.068359375,
+            "linuxCore": 0.06691666666666667,
+            "pressure": {
+              "windows_cores": {
+                "peak": 26.749611197511665,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 9.381044487427467,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 76764,
+            "winRX": 65630,
+            "winTXbytes": 15874444,
+            "winRXbytes": 14009497,
+            "winBothBytes": 29883941,
+            "winCPUperMillionPhysicalPackets": 57.60864221807098,
+            "winCPUperGiB": 294.74152689566614,
+            "linuxTXpackets": 81492,
+            "linuxCPUperMillionTxOnly": 98.53727973297991,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 13004610,
+              "deliveredPackets": 60626,
+              "drops": 14772,
+              "actualDropPct": 19.592031618875833,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 13485273,
+              "deliveredPackets": 63634,
+              "drops": 15872,
+              "actualDropPct": 19.963273212084623,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                6268,
+                5736,
+                5574,
+                6045
+              ],
+              "extra": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            },
+            "server": {
+              "base": [
+                6302,
+                6297,
+                6292,
+                6290
+              ],
+              "extra": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            }
+          }
+        },
+        "B": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 6000,
+          "forwardMissing": 0,
+          "echoMissing": 0,
+          "deadline": {
+            "450": 4,
+            "500": 1
+          },
+          "deadlineScheduled": {
+            "450": 4,
+            "500": 1
+          },
+          "p99": 422.668,
+          "p50": 402.468,
+          "max": 542.476,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 9.984375,
+            "linuxSeconds": 10.75,
+            "winCore": 0.083203125,
+            "linuxCore": 0.08958333333333333,
+            "pressure": {
+              "windows_cores": {
+                "peak": 24.21875,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 11.888782358581016,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 132013,
+            "winRX": 110081,
+            "winTXbytes": 29433137,
+            "winRXbytes": 25281972,
+            "winBothBytes": 54715109,
+            "winCPUperMillionPhysicalPackets": 41.24172841953952,
+            "winCPUperGiB": 195.93566055036095,
+            "linuxTXpackets": 138195,
+            "linuxCPUperMillionTxOnly": 77.78863200549948,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 24312425,
+              "deliveredPackets": 104119,
+              "drops": 26303,
+              "actualDropPct": 20.167609759089725,
+              "backlog": 191,
+              "qlen": 1
+            },
+            "down": {
+              "deliveredBytes": 25351702,
+              "deliveredPackets": 108001,
+              "drops": 27477,
+              "actualDropPct": 20.28152172308419,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                6177,
+                5861,
+                5957,
+                6069
+              ],
+              "extra": [
+                11296,
+                11110,
+                10735,
+                11211
+              ],
+              "planned": [
+                12196
+              ],
+              "copied": [
+                11296
+              ]
+            },
+            "server": {
+              "base": [
+                6233,
+                6226,
+                6224,
+                6224
+              ],
+              "extra": [
+                12148,
+                12140,
+                12124,
+                12122
+              ],
+              "planned": [
+                12184
+              ],
+              "copied": [
+                12148
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "cell": "divert-game4-fec-6",
+      "artifact": 18242283391,
+      "action": "success",
+      "arms": {
+        "A": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 6000,
+          "forwardMissing": 0,
+          "echoMissing": 1,
+          "deadline": {
+            "450": 134,
+            "500": 15
+          },
+          "deadlineScheduled": {
+            "450": 134,
+            "500": 15
+          },
+          "p99": 454.751,
+          "p50": 402.897,
+          "max": 555.396,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 11.03125,
+            "linuxSeconds": 11.31,
+            "winCore": 0.09192708333333334,
+            "linuxCore": 0.09425,
+            "pressure": {
+              "windows_cores": {
+                "peak": 26.291079812206572,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 13.220018885741265,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 102638,
+            "winRX": 85706,
+            "winTXbytes": 22835759,
+            "winRXbytes": 19607189,
+            "winBothBytes": 42442948,
+            "winCPUperMillionPhysicalPackets": 58.56969162808478,
+            "winCPUperGiB": 279.0737932718528,
+            "linuxTXpackets": 106734,
+            "linuxCPUperMillionTxOnly": 105.96435999775142,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 18730443,
+              "deliveredPackets": 81042,
+              "drops": 20106,
+              "actualDropPct": 19.87780282358524,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 19216578,
+              "deliveredPackets": 83611,
+              "drops": 20592,
+              "actualDropPct": 19.76142721418769,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                12365,
+                11660,
+                11298,
+                12179
+              ],
+              "extra": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            },
+            "server": {
+              "base": [
+                12357,
+                12351,
+                12335,
+                12333
+              ],
+              "extra": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            }
+          }
+        },
+        "B": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 5999,
+          "forwardMissing": 0,
+          "echoMissing": 0,
+          "deadline": {
+            "450": 8,
+            "500": 0
+          },
+          "deadlineScheduled": {
+            "450": 9,
+            "500": 1
+          },
+          "p99": 420.906,
+          "p50": 402.824,
+          "max": 473.911,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 13.828125,
+            "linuxSeconds": 14.280000000000001,
+            "winCore": 0.115234375,
+            "linuxCore": 0.11900000000000001,
+            "pressure": {
+              "windows_cores": {
+                "peak": 33.28125,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 15.917602996254681,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 134797,
+            "winRX": 109574,
+            "winTXbytes": 30376493,
+            "winRXbytes": 25285485,
+            "winBothBytes": 55661978,
+            "winCPUperMillionPhysicalPackets": 56.58660397510343,
+            "winCPUperGiB": 266.75006339156687,
+            "linuxTXpackets": 136192,
+            "linuxCPUperMillionTxOnly": 104.85197368421053,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 25194924,
+              "deliveredPackets": 106711,
+              "drops": 25969,
+              "actualDropPct": 19.57265601447091,
+              "backlog": 597,
+              "qlen": 3
+            },
+            "down": {
+              "deliveredBytes": 25305290,
+              "deliveredPackets": 106881,
+              "drops": 26450,
+              "actualDropPct": 19.83784716232534,
+              "backlog": 246,
+              "qlen": 3
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                12470,
+                11960,
+                11751,
+                12253
+              ],
+              "extra": [
+                6206,
+                6100,
+                5846,
+                6180
+              ],
+              "planned": [
+                6210
+              ],
+              "copied": [
+                6206
+              ]
+            },
+            "server": {
+              "base": [
+                12353,
+                12322,
+                12319,
+                12315
+              ],
+              "extra": [
+                6122,
+                6111,
+                6094,
+                6102
+              ],
+              "planned": [
+                6146
+              ],
+              "copied": [
+                6122
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "cell": "xdp-fixed-4",
+      "artifact": 18242058658,
+      "action": "failure",
+      "arms": {
+        "A": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 6000,
+          "forwardMissing": 768,
+          "echoMissing": 1396,
+          "deadline": {
+            "450": 1396,
+            "500": 1396
+          },
+          "deadlineScheduled": {
+            "450": 1396,
+            "500": 1396
+          },
+          "p99": 419.87,
+          "p50": 402.406,
+          "max": 433.844,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 2.359375,
+            "linuxSeconds": 5.22,
+            "winCore": 0.019664080210694754,
+            "linuxCore": 0.043505800773436444,
+            "pressure": {
+              "windows_cores": {
+                "peak": 17.160686427457097,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 6.426484907497565,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 18522,
+            "winRX": 13743,
+            "winTXbytes": null,
+            "winRXbytes": 3030639,
+            "winBothBytes": null,
+            "winCPUperMillionPhysicalPackets": 73.12490314582365,
+            "winCPUperGiB": null,
+            "linuxTXpackets": 16982,
+            "linuxCPUperMillionTxOnly": 307.38428924743846,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 3035621,
+              "deliveredPackets": 14509,
+              "drops": 3666,
+              "actualDropPct": 20.170563961485556,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 2717791,
+              "deliveredPackets": 13288,
+              "drops": 3246,
+              "actualDropPct": 19.632272892222087,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                6169
+              ],
+              "extra": [
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            },
+            "server": {
+              "base": [
+                5414
+              ],
+              "extra": [
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            }
+          }
+        },
+        "B": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 5999,
+          "forwardMissing": 29,
+          "echoMissing": 68,
+          "deadline": {
+            "450": 88,
+            "500": 68
+          },
+          "deadlineScheduled": {
+            "450": 89,
+            "500": 69
+          },
+          "p99": 441.385,
+          "p50": 402.525,
+          "max": 473.57,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 2.703125,
+            "linuxSeconds": 7.050000000000001,
+            "winCore": 0.022526041666666666,
+            "linuxCore": 0.058750000000000004,
+            "pressure": {
+              "windows_cores": {
+                "peak": 25.78125,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 7.788461538461538,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 45556,
+            "winRX": 35861,
+            "winTXbytes": null,
+            "winRXbytes": 8842462,
+            "winBothBytes": null,
+            "winCPUperMillionPhysicalPackets": 33.20098996524067,
+            "winCPUperGiB": null,
+            "linuxTXpackets": 45139,
+            "linuxCPUperMillionTxOnly": 156.1842309311239,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 8359778,
+              "deliveredPackets": 35783,
+              "drops": 9192,
+              "actualDropPct": 20.438021122846024,
+              "backlog": 370,
+              "qlen": 5
+            },
+            "down": {
+              "deliveredBytes": 8455513,
+              "deliveredPackets": 35055,
+              "drops": 9237,
+              "actualDropPct": 20.854781901923598,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                6239
+              ],
+              "extra": [
+                23089
+              ],
+              "planned": [
+                24715
+              ],
+              "copied": [
+                23089
+              ]
+            },
+            "server": {
+              "base": [
+                6225
+              ],
+              "extra": [
+                24488
+              ],
+              "planned": [
+                24535
+              ],
+              "copied": [
+                24488
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "cell": "xdp-fixed-5",
+      "artifact": 18242402486,
+      "action": "failure",
+      "arms": {
+        "A": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 5999,
+          "forwardMissing": 756,
+          "echoMissing": 1386,
+          "deadline": {
+            "450": 1386,
+            "500": 1386
+          },
+          "deadlineScheduled": {
+            "450": 1387,
+            "500": 1387
+          },
+          "p99": 418.835,
+          "p50": 402.304,
+          "max": 435.922,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 2.25,
+            "linuxSeconds": 3.8000000000000003,
+            "winCore": 0.018749999999999996,
+            "linuxCore": 0.03166666666666666,
+            "pressure": {
+              "windows_cores": {
+                "peak": 28.94333843797856,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 4.325955734406438,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 18821,
+            "winRX": 13840,
+            "winTXbytes": null,
+            "winRXbytes": 3092629,
+            "winBothBytes": null,
+            "winCPUperMillionPhysicalPackets": 68.88950124001103,
+            "winCPUperGiB": null,
+            "linuxTXpackets": 17060,
+            "linuxCPUperMillionTxOnly": 222.74325908558032,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 3068763,
+              "deliveredPackets": 14731,
+              "drops": 3740,
+              "actualDropPct": 20.24795625575226,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 2741415,
+              "deliveredPackets": 13347,
+              "drops": 3227,
+              "actualDropPct": 19.470254615663087,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                6295
+              ],
+              "extra": [
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            },
+            "server": {
+              "base": [
+                5503
+              ],
+              "extra": [
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            }
+          }
+        },
+        "B": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 5999,
+          "forwardMissing": 38,
+          "echoMissing": 82,
+          "deadline": {
+            "450": 108,
+            "500": 82
+          },
+          "deadlineScheduled": {
+            "450": 109,
+            "500": 83
+          },
+          "p99": 441.723,
+          "p50": 402.595,
+          "max": 466.728,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 3.578125,
+            "linuxSeconds": 5.83,
+            "winCore": 0.029817708333333318,
+            "linuxCore": 0.04858333333333331,
+            "pressure": {
+              "windows_cores": {
+                "peak": 20.031298904538342,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 7.170542635658915,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 45783,
+            "winRX": 35739,
+            "winTXbytes": null,
+            "winRXbytes": 8840761,
+            "winBothBytes": null,
+            "winCPUperMillionPhysicalPackets": 43.89152621378278,
+            "winCPUperGiB": null,
+            "linuxTXpackets": 44814,
+            "linuxCPUperMillionTxOnly": 130.09327442317132,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 8348360,
+              "deliveredPackets": 35612,
+              "drops": 9395,
+              "actualDropPct": 20.874530628568888,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 8410571,
+              "deliveredPackets": 34809,
+              "drops": 9082,
+              "actualDropPct": 20.692169237429084,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                6250
+              ],
+              "extra": [
+                23274
+              ],
+              "planned": [
+                24733
+              ],
+              "copied": [
+                23274
+              ]
+            },
+            "server": {
+              "base": [
+                6186
+              ],
+              "extra": [
+                24235
+              ],
+              "planned": [
+                24293
+              ],
+              "copied": [
+                24235
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "cell": "xdp-fixed-6",
+      "artifact": 18242489505,
+      "action": "failure",
+      "arms": {
+        "A": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 6000,
+          "forwardMissing": 514,
+          "echoMissing": 972,
+          "deadline": {
+            "450": 972,
+            "500": 972
+          },
+          "deadlineScheduled": {
+            "450": 972,
+            "500": 972
+          },
+          "p99": 420.777,
+          "p50": 402.203,
+          "max": 432.689,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 2.546875,
+            "linuxSeconds": 3.29,
+            "winCore": 0.021223958333333334,
+            "linuxCore": 0.027416666666666666,
+            "pressure": {
+              "windows_cores": {
+                "peak": 15.576323987538942,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 4.2042042042042045,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 25051,
+            "winRX": 18895,
+            "winTXbytes": null,
+            "winRXbytes": 4488550,
+            "winBothBytes": null,
+            "winCPUperMillionPhysicalPackets": 57.95464888727074,
+            "winCPUperGiB": null,
+            "linuxTXpackets": 23325,
+            "linuxCPUperMillionTxOnly": 141.05037513397642,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 4409332,
+              "deliveredPackets": 19688,
+              "drops": 4920,
+              "actualDropPct": 19.993498049414825,
+              "backlog": 74,
+              "qlen": 1
+            },
+            "down": {
+              "deliveredBytes": 4081886,
+              "deliveredPackets": 18300,
+              "drops": 4437,
+              "actualDropPct": 19.51444781633461,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                12302
+              ],
+              "extra": [
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            },
+            "server": {
+              "base": [
+                11311
+              ],
+              "extra": [
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            }
+          }
+        },
+        "B": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 5999,
+          "forwardMissing": 20,
+          "echoMissing": 50,
+          "deadline": {
+            "450": 65,
+            "500": 50
+          },
+          "deadlineScheduled": {
+            "450": 66,
+            "500": 51
+          },
+          "p99": 440.538,
+          "p50": 402.42,
+          "max": 476.582,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 3.34375,
+            "linuxSeconds": 4.73,
+            "winCore": 0.027864583333333335,
+            "linuxCore": 0.03941666666666667,
+            "pressure": {
+              "windows_cores": {
+                "peak": 40.46875,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 6.0546875,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 45116,
+            "winRX": 35670,
+            "winTXbytes": null,
+            "winRXbytes": 8905358,
+            "winBothBytes": null,
+            "winCPUperMillionPhysicalPackets": 41.39021612655658,
+            "winCPUperGiB": null,
+            "linuxTXpackets": 44718,
+            "linuxCPUperMillionTxOnly": 105.77396126839304,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 8373179,
+              "deliveredPackets": 35546,
+              "drops": 8942,
+              "actualDropPct": 20.099802193850028,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 8424457,
+              "deliveredPackets": 34769,
+              "drops": 9011,
+              "actualDropPct": 20.582457743261763,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                12282
+              ],
+              "extra": [
+                17054
+              ],
+              "planned": [
+                18335
+              ],
+              "copied": [
+                17054
+              ]
+            },
+            "server": {
+              "base": [
+                12277
+              ],
+              "extra": [
+                18221
+              ],
+              "planned": [
+                18248
+              ],
+              "copied": [
+                18221
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "cell": "xdp-game2-fec-4",
+      "artifact": 18242778921,
+      "action": "success",
+      "arms": {
+        "A": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 6000,
+          "forwardMissing": 309,
+          "echoMissing": 608,
+          "deadline": {
+            "450": 608,
+            "500": 608
+          },
+          "deadlineScheduled": {
+            "450": 608,
+            "500": 608
+          },
+          "p99": 408.935,
+          "p50": 402.425,
+          "max": 428.686,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 3.953125,
+            "linuxSeconds": 5.6,
+            "winCore": 0.032942708333333334,
+            "linuxCore": 0.04666666666666666,
+            "pressure": {
+              "windows_cores": {
+                "peak": 47.50778816199377,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 7.400194741966894,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 37871,
+            "winRX": 31245,
+            "winTXbytes": null,
+            "winRXbytes": 7007922,
+            "winBothBytes": null,
+            "winCPUperMillionPhysicalPackets": 57.195511893049364,
+            "winCPUperGiB": null,
+            "linuxTXpackets": 39116,
+            "linuxCPUperMillionTxOnly": 143.16392269148176,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 6549415,
+              "deliveredPackets": 29750,
+              "drops": 7418,
+              "actualDropPct": 19.958028411536805,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 6351802,
+              "deliveredPackets": 30255,
+              "drops": 7885,
+              "actualDropPct": 20.673833245936024,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                6177,
+                6177
+              ],
+              "extra": [
+                0,
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            },
+            "server": {
+              "base": [
+                5903,
+                5903
+              ],
+              "extra": [
+                0,
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            }
+          }
+        },
+        "B": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 6000,
+          "forwardMissing": 4,
+          "echoMissing": 5,
+          "deadline": {
+            "450": 6,
+            "500": 5
+          },
+          "deadlineScheduled": {
+            "450": 6,
+            "500": 5
+          },
+          "p99": 428.239,
+          "p50": 402.462,
+          "max": 455.347,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 4.75,
+            "linuxSeconds": 7.56,
+            "winCore": 0.03958333333333333,
+            "linuxCore": 0.063,
+            "pressure": {
+              "windows_cores": {
+                "peak": 23.32814930015552,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 9.03041825095057,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 76661,
+            "winRX": 63670,
+            "winTXbytes": null,
+            "winRXbytes": 16202736,
+            "winBothBytes": null,
+            "winCPUperMillionPhysicalPackets": 33.848543800015676,
+            "winCPUperGiB": null,
+            "linuxTXpackets": 79173,
+            "linuxCPUperMillionTxOnly": 95.48709787427532,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 14802915,
+              "deliveredPackets": 60380,
+              "drops": 15257,
+              "actualDropPct": 20.171344712244007,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 15443203,
+              "deliveredPackets": 62341,
+              "drops": 15216,
+              "actualDropPct": 19.619118841626157,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                6173,
+                6173
+              ],
+              "extra": [
+                16872,
+                16872
+              ],
+              "planned": [
+                18352
+              ],
+              "copied": [
+                16872
+              ]
+            },
+            "server": {
+              "base": [
+                6198,
+                6198
+              ],
+              "extra": [
+                18285,
+                18285
+              ],
+              "planned": [
+                18292
+              ],
+              "copied": [
+                18285
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "cell": "xdp-game2-fec-5",
+      "artifact": 18243057337,
+      "action": "success",
+      "arms": {
+        "A": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 6000,
+          "forwardMissing": 294,
+          "echoMissing": 616,
+          "deadline": {
+            "450": 616,
+            "500": 616
+          },
+          "deadlineScheduled": {
+            "450": 616,
+            "500": 616
+          },
+          "p99": 408.53,
+          "p50": 402.288,
+          "max": 420.621,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 2.75,
+            "linuxSeconds": 5.1899999999999995,
+            "winCore": 0.022916666666666665,
+            "linuxCore": 0.04325,
+            "pressure": {
+              "windows_cores": {
+                "peak": 19.03276131045242,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 5.807086614173229,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 37990,
+            "winRX": 31825,
+            "winTXbytes": null,
+            "winRXbytes": 7143654,
+            "winBothBytes": null,
+            "winCPUperMillionPhysicalPackets": 39.38981594213278,
+            "winCPUperGiB": null,
+            "linuxTXpackets": 39495,
+            "linuxCPUperMillionTxOnly": 131.4090391188758,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 6597128,
+              "deliveredPackets": 30065,
+              "drops": 7262,
+              "actualDropPct": 19.455086130682883,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 6420042,
+              "deliveredPackets": 30802,
+              "drops": 7684,
+              "actualDropPct": 19.965701813646522,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                6185,
+                6185
+              ],
+              "extra": [
+                0,
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            },
+            "server": {
+              "base": [
+                5936,
+                5936
+              ],
+              "extra": [
+                0,
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            }
+          }
+        },
+        "B": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 6000,
+          "forwardMissing": 2,
+          "echoMissing": 6,
+          "deadline": {
+            "450": 6,
+            "500": 6
+          },
+          "deadlineScheduled": {
+            "450": 6,
+            "500": 6
+          },
+          "p99": 428.042,
+          "p50": 402.353,
+          "max": 444.719,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 4.671875,
+            "linuxSeconds": 7.470000000000001,
+            "winCore": 0.03893229166666663,
+            "linuxCore": 0.062249999999999944,
+            "pressure": {
+              "windows_cores": {
+                "peak": 22.677165354330707,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 7.017543859649122,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 77198,
+            "winRX": 63688,
+            "winTXbytes": null,
+            "winRXbytes": 16228241,
+            "winBothBytes": null,
+            "winCPUperMillionPhysicalPackets": 33.160676007552205,
+            "winCPUperGiB": null,
+            "linuxTXpackets": 79200,
+            "linuxCPUperMillionTxOnly": 94.31818181818183,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 14958408,
+              "deliveredPackets": 60946,
+              "drops": 15054,
+              "actualDropPct": 19.807894736842105,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 15363772,
+              "deliveredPackets": 62035,
+              "drops": 15466,
+              "actualDropPct": 19.955871537141455,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                6182,
+                6182
+              ],
+              "extra": [
+                17075,
+                17075
+              ],
+              "planned": [
+                18345
+              ],
+              "copied": [
+                17075
+              ]
+            },
+            "server": {
+              "base": [
+                6224,
+                6224
+              ],
+              "extra": [
+                18280,
+                18280
+              ],
+              "planned": [
+                18290
+              ],
+              "copied": [
+                18280
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "cell": "xdp-game2-fec-6",
+      "artifact": 18242027784,
+      "action": "success",
+      "arms": {
+        "A": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 6000,
+          "forwardMissing": 154,
+          "echoMissing": 295,
+          "deadline": {
+            "450": 295,
+            "500": 295
+          },
+          "deadlineScheduled": {
+            "450": 295,
+            "500": 295
+          },
+          "p99": 407.67,
+          "p50": 402.29,
+          "max": 421.143,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 3.015625,
+            "linuxSeconds": 5.2700000000000005,
+            "winCore": 0.025130208333333334,
+            "linuxCore": 0.04391666666666667,
+            "pressure": {
+              "windows_cores": {
+                "peak": 39.123630672926446,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 4.865938430983118,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 51263,
+            "winRX": 41275,
+            "winTXbytes": null,
+            "winRXbytes": 10091224,
+            "winBothBytes": null,
+            "winCPUperMillionPhysicalPackets": 32.58796386349392,
+            "winCPUperGiB": null,
+            "linuxTXpackets": 51166,
+            "linuxCPUperMillionTxOnly": 102.99808466559824,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 9492976,
+              "deliveredPackets": 40263,
+              "drops": 10115,
+              "actualDropPct": 20.07820874191115,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 9316326,
+              "deliveredPackets": 40010,
+              "drops": 9905,
+              "actualDropPct": 19.843734348392267,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                12362,
+                12362
+              ],
+              "extra": [
+                0,
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            },
+            "server": {
+              "base": [
+                12078,
+                12078
+              ],
+              "extra": [
+                0,
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            }
+          }
+        },
+        "B": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 6000,
+          "forwardMissing": 9,
+          "echoMissing": 14,
+          "deadline": {
+            "450": 15,
+            "500": 14
+          },
+          "deadlineScheduled": {
+            "450": 15,
+            "500": 14
+          },
+          "p99": 423.664,
+          "p50": 402.159,
+          "max": 453.128,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 3.5625,
+            "linuxSeconds": 5.75,
+            "winCore": 0.029683542194374093,
+            "linuxCore": 0.04791027862951608,
+            "pressure": {
+              "windows_cores": {
+                "peak": 17.03125,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 6.2984496124031,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 75488,
+            "winRX": 61771,
+            "winTXbytes": null,
+            "winRXbytes": 16139139,
+            "winBothBytes": null,
+            "winCPUperMillionPhysicalPackets": 25.954582213188207,
+            "winCPUperGiB": null,
+            "linuxTXpackets": 77007,
+            "linuxCPUperMillionTxOnly": 74.66853662654044,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 14847644,
+              "deliveredPackets": 59498,
+              "drops": 14855,
+              "actualDropPct": 19.97901900394066,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 15195012,
+              "deliveredPackets": 60286,
+              "drops": 14955,
+              "actualDropPct": 19.876131364548584,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                12306,
+                12306
+              ],
+              "extra": [
+                11220,
+                11220
+              ],
+              "planned": [
+                12239
+              ],
+              "copied": [
+                11220
+              ]
+            },
+            "server": {
+              "base": [
+                12331,
+                12331
+              ],
+              "extra": [
+                12198,
+                12198
+              ],
+              "planned": [
+                12205
+              ],
+              "copied": [
+                12198
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "cell": "xdp-game4-fec-4",
+      "artifact": 18243043479,
+      "action": "success",
+      "arms": {
+        "A": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 5999,
+          "forwardMissing": 4,
+          "echoMissing": 7,
+          "deadline": {
+            "450": 318,
+            "500": 43
+          },
+          "deadlineScheduled": {
+            "450": 319,
+            "500": 44
+          },
+          "p99": 458.393,
+          "p50": 402.799,
+          "max": 574.345,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 4.859375,
+            "linuxSeconds": 8.49,
+            "winCore": 0.04049479166666667,
+            "linuxCore": 0.07075000000000001,
+            "pressure": {
+              "windows_cores": {
+                "peak": 47.5,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 9.450337512054002,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 76306,
+            "winRX": 65002,
+            "winTXbytes": null,
+            "winRXbytes": 14706549,
+            "winBothBytes": null,
+            "winCPUperMillionPhysicalPackets": 34.388534265575906,
+            "winCPUperGiB": null,
+            "linuxTXpackets": 80518,
+            "linuxCPUperMillionTxOnly": 105.44226135770883,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 12820451,
+              "deliveredPackets": 59803,
+              "drops": 15215,
+              "actualDropPct": 20.28179903489829,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 13415167,
+              "deliveredPackets": 63142,
+              "drops": 15529,
+              "actualDropPct": 19.739166910297314,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                6174,
+                5700,
+                5481,
+                5957
+              ],
+              "extra": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            },
+            "server": {
+              "base": [
+                6201,
+                6197,
+                6184,
+                6182
+              ],
+              "extra": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            }
+          }
+        },
+        "B": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 6000,
+          "forwardMissing": 0,
+          "echoMissing": 0,
+          "deadline": {
+            "450": 5,
+            "500": 1
+          },
+          "deadlineScheduled": {
+            "450": 5,
+            "500": 1
+          },
+          "p99": 422.964,
+          "p50": 402.727,
+          "max": 546.298,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 6.453125,
+            "linuxSeconds": 12.059999999999999,
+            "winCore": 0.05377604166666669,
+            "linuxCore": 0.10050000000000003,
+            "pressure": {
+              "windows_cores": {
+                "peak": 27.96875,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 14.13562559694365,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 131703,
+            "winRX": 110390,
+            "winTXbytes": null,
+            "winRXbytes": 26805901,
+            "winBothBytes": null,
+            "winCPUperMillionPhysicalPackets": 26.655562118689925,
+            "winCPUperGiB": null,
+            "linuxTXpackets": 137908,
+            "linuxCPUperMillionTxOnly": 87.449604083882,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 24202922,
+              "deliveredPackets": 103918,
+              "drops": 26207,
+              "actualDropPct": 20.139865513928914,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 25474409,
+              "deliveredPackets": 108429,
+              "drops": 26844,
+              "actualDropPct": 19.844314830010422,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                6171,
+                5896,
+                5945,
+                6045
+              ],
+              "extra": [
+                11198,
+                11036,
+                10673,
+                11129
+              ],
+              "planned": [
+                12207
+              ],
+              "copied": [
+                11198
+              ]
+            },
+            "server": {
+              "base": [
+                6201,
+                6198,
+                6188,
+                6190
+              ],
+              "extra": [
+                12166,
+                12159,
+                12141,
+                12141
+              ],
+              "planned": [
+                12179
+              ],
+              "copied": [
+                12166
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "cell": "xdp-game4-fec-5",
+      "artifact": 18243122219,
+      "action": "success",
+      "arms": {
+        "A": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 6000,
+          "forwardMissing": 3,
+          "echoMissing": 7,
+          "deadline": {
+            "450": 344,
+            "500": 67
+          },
+          "deadlineScheduled": {
+            "450": 344,
+            "500": 67
+          },
+          "p99": 464.342,
+          "p50": 402.445,
+          "max": 593.629,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 3.34375,
+            "linuxSeconds": 7.26,
+            "winCore": 0.027864583333333335,
+            "linuxCore": 0.0605,
+            "pressure": {
+              "windows_cores": {
+                "peak": 22.677165354330707,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 8.96817743490839,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 75816,
+            "winRX": 64701,
+            "winTXbytes": null,
+            "winRXbytes": 14750199,
+            "winBothBytes": null,
+            "winCPUperMillionPhysicalPackets": 23.796053146594364,
+            "winCPUperGiB": null,
+            "linuxTXpackets": 81119,
+            "linuxCPUperMillionTxOnly": 89.49814470099483,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 12786163,
+              "deliveredPackets": 59545,
+              "drops": 14767,
+              "actualDropPct": 19.871622349014963,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 13293449,
+              "deliveredPackets": 62592,
+              "drops": 16198,
+              "actualDropPct": 20.55844650336337,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                6245,
+                5668,
+                5391,
+                5992
+              ],
+              "extra": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            },
+            "server": {
+              "base": [
+                6284,
+                6275,
+                6269,
+                6271
+              ],
+              "extra": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            }
+          }
+        },
+        "B": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 6000,
+          "forwardMissing": 0,
+          "echoMissing": 0,
+          "deadline": {
+            "450": 0,
+            "500": 0
+          },
+          "deadlineScheduled": {
+            "450": 0,
+            "500": 0
+          },
+          "p99": 421.65,
+          "p50": 402.388,
+          "max": 441.865,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 4.71875,
+            "linuxSeconds": 10.469999999999999,
+            "winCore": 0.03932291666666669,
+            "linuxCore": 0.08725000000000004,
+            "pressure": {
+              "windows_cores": {
+                "peak": 21.71875,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 12.571428571428571,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 132987,
+            "winRX": 111361,
+            "winTXbytes": null,
+            "winRXbytes": 27080250,
+            "winBothBytes": null,
+            "winCPUperMillionPhysicalPackets": 19.311596575376104,
+            "winCPUperGiB": null,
+            "linuxTXpackets": 138545,
+            "linuxCPUperMillionTxOnly": 75.57111407845825,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 24485678,
+              "deliveredPackets": 104879,
+              "drops": 26363,
+              "actualDropPct": 20.0873196080523,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 25612204,
+              "deliveredPackets": 109181,
+              "drops": 26612,
+              "actualDropPct": 19.597475569432888,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                6186,
+                5902,
+                5985,
+                6068
+              ],
+              "extra": [
+                11431,
+                11275,
+                10872,
+                11357
+              ],
+              "planned": [
+                12217
+              ],
+              "copied": [
+                11431
+              ]
+            },
+            "server": {
+              "base": [
+                6233,
+                6233,
+                6227,
+                6230
+              ],
+              "extra": [
+                12165,
+                12159,
+                12153,
+                12155
+              ],
+              "planned": [
+                12196
+              ],
+              "copied": [
+                12165
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "cell": "xdp-game4-fec-6",
+      "artifact": 18243077464,
+      "action": "success",
+      "arms": {
+        "A": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 5999,
+          "forwardMissing": 0,
+          "echoMissing": 0,
+          "deadline": {
+            "450": 124,
+            "500": 10
+          },
+          "deadlineScheduled": {
+            "450": 125,
+            "500": 11
+          },
+          "p99": 454.562,
+          "p50": 402.621,
+          "max": 547.786,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 4.15625,
+            "linuxSeconds": 10,
+            "winCore": 0.03463541666666667,
+            "linuxCore": 0.08333333333333333,
+            "pressure": {
+              "windows_cores": {
+                "peak": 22.776911076443056,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 12.215909090909092,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 101771,
+            "winRX": 85198,
+            "winTXbytes": null,
+            "winRXbytes": 20712424,
+            "winBothBytes": null,
+            "winCPUperMillionPhysicalPackets": 22.229620953206148,
+            "winCPUperGiB": null,
+            "linuxTXpackets": 106551,
+            "linuxCPUperMillionTxOnly": 93.85177051365073,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 18621895,
+              "deliveredPackets": 80392,
+              "drops": 19776,
+              "actualDropPct": 19.742832042169155,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 19050805,
+              "deliveredPackets": 82827,
+              "drops": 21275,
+              "actualDropPct": 20.43668709534879,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                12294,
+                11549,
+                11055,
+                12073
+              ],
+              "extra": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            },
+            "server": {
+              "base": [
+                12351,
+                12347,
+                12329,
+                12327
+              ],
+              "extra": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "planned": [
+                0
+              ],
+              "copied": [
+                0
+              ]
+            }
+          }
+        },
+        "B": {
+          "qualified": true,
+          "gate": true,
+          "accepted": 5999,
+          "forwardMissing": 0,
+          "echoMissing": 0,
+          "deadline": {
+            "450": 7,
+            "500": 0
+          },
+          "deadlineScheduled": {
+            "450": 8,
+            "500": 1
+          },
+          "p99": 421.12,
+          "p50": 402.655,
+          "max": 470.267,
+          "echoDuplicates": 0,
+          "socketDrops": 0,
+          "CPU": {
+            "winSeconds": 6.171875,
+            "linuxSeconds": 12.780000000000001,
+            "winCore": 0.051432291666666664,
+            "linuxCore": 0.10650000000000001,
+            "pressure": {
+              "windows_cores": {
+                "peak": 37.34375,
+                "max_intervals_ge95": 0
+              },
+              "guest_proc_stat": {
+                "peak": 14.678030303030303,
+                "max_intervals_ge95": 0
+              }
+            },
+            "winTX": 133977,
+            "winRX": 109666,
+            "winTXbytes": null,
+            "winRXbytes": 27056908,
+            "winBothBytes": null,
+            "winCPUperMillionPhysicalPackets": 25.331632757764435,
+            "winCPUperGiB": null,
+            "linuxTXpackets": 136915,
+            "linuxCPUperMillionTxOnly": 93.34258481539642,
+            "linuxBothBytes": null,
+            "linuxCPUperGiB": null
+          },
+          "qdisc": {
+            "up": {
+              "deliveredBytes": 24959425,
+              "deliveredPackets": 105362,
+              "drops": 25925,
+              "actualDropPct": 19.746814231416668,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "down": {
+              "deliveredBytes": 25269965,
+              "deliveredPackets": 106566,
+              "drops": 26546,
+              "actualDropPct": 19.942604723841576,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "lanes": {
+            "client": {
+              "base": [
+                12459,
+                11925,
+                11743,
+                12260
+              ],
+              "extra": [
+                6200,
+                6096,
+                5808,
+                6162
+              ],
+              "planned": [
+                6201
+              ],
+              "copied": [
+                6200
+              ]
+            },
+            "server": {
+              "base": [
+                12474,
+                12466,
+                12448,
+                12454
+              ],
+              "extra": [
+                6154,
+                6151,
+                6138,
+                6142
+              ],
+              "planned": [
+                6170
+              ],
+              "copied": [
+                6154
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

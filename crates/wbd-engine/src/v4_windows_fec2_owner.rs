@@ -438,6 +438,12 @@ pub(super) fn stage_fixed_parity_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
 pub(super) fn stage_fixed_parity_entry_with_policy(e:&mut Entry,epoch:[u8;16],luid:u64,
     ifindex:u32,deadline_only:bool
 )->Result<WindowsFixedParityBatch,i32>{
+    stage_fixed_parity_entry_tagged(e,epoch,luid,ifindex,deadline_only).map(|(batch,_)|batch)
+}
+// Native-only metadata, not part of the frozen Windows FFI batch layout.
+pub(super) fn stage_fixed_parity_entry_tagged(e:&mut Entry,epoch:[u8;16],luid:u64,
+    ifindex:u32,deadline_only:bool
+)->Result<(WindowsFixedParityBatch,u8),i32>{
     use crate::v4_fixed_stream::DriverProof;
     if !v3_ready(e,epoch,luid,ifindex)||!e.feature7||e.m2.is_none(){
         return Err(BAD_STAGE)
@@ -448,20 +454,22 @@ pub(super) fn stage_fixed_parity_entry_with_policy(e:&mut Entry,epoch:[u8;16],lu
     let mut out=WindowsFixedParityBatch{
         count:0,reserved:0,rows:[empty_parity_row();4],
     };
-    let mut err=None;
+    let mut err=None;let mut extra_mask=0u8;
     let pipeline=stream.pipeline_enabled();
-    let mut stage=|parity:&[u8],_block:u64,_row:u8,revision:wbd_types::ConfigRevision|{
+    let mut stage=|parity:&[u8],_block:u64,row:u8,revision:wbd_types::ConfigRevision|{
+        let extra=row&0x80!=0;let row=row&0x7f;
         if (revision!=active_revision&&Some(revision)!=previous_revision)
-            || out.count>=4{
-            err=Some(BAD_STAGE);return DriverProof::NotSent
+            || out.count>=4||usize::from(row)>=fec_v2::MAX_R{
+            if !extra{err=Some(BAD_STAGE);}return DriverProof::NotSent
         }
         let item=&mut out.rows[out.count as usize];
         match seal_symbol_entry(e,epoch,luid,ifindex,3,parity,&mut item.wire){
             Ok((used,seq,pn))=>{
                 item.used=used as u32;item.seq=seq;item.pn=pn;
+                if extra{extra_mask|=1u8<<out.count;}
                 out.count+=1;DriverProof::Staged
             }
-            Err(code)=>{err=Some(code);DriverProof::NotSent}
+            Err(code)=>{if !extra{err=Some(code);}DriverProof::NotSent}
         }
     };
     let result=if pipeline{
@@ -472,7 +480,7 @@ pub(super) fn stage_fixed_parity_entry_with_policy(e:&mut Entry,epoch:[u8;16],lu
     e.fec2_tx=Some(stream);
     if let Some(code)=err{return Err(code)}
     result.map_err(|_|BAD_STAGE)?;
-    Ok(out)
+    Ok((out,extra_mask))
 }
 // Original-Go TLS-bound initial Fixed/Auto profile. Linux's exact
 // FixedStream starts at revision1 with an explicitly selected profile.

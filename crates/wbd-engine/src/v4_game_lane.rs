@@ -891,9 +891,19 @@ impl GameAdapter{
         self.configure_game4_stagger_mode(1)
     }
     pub fn configure_game4_stagger_mode(&mut self,mode:u32)->Result<(),Error>{
-        let cache=std::env::var_os("WBD_H3349_GAME_WIDE_CACHE").as_deref().map_or(cfg!(target_os="linux"),|v|v==std::ffi::OsStr::new("1"));
+        self.configure_game4_stagger_mode_with_backend(mode,false)
+    }
+    // Cold native Windows startup supplies the validated actual carrier_kind,
+    // not an environment/backend preference. NPF/WinDivert keep the old cap.
+    pub(crate) fn configure_game4_stagger_mode_with_backend(&mut self,mode:u32,winxdp_native:bool)->Result<(),Error>{
+        let cache=Self::h3353_game_wide_cache_requested(mode,
+            std::env::var_os("WBD_H3349_GAME_WIDE_CACHE").as_deref(),
+            cfg!(target_os="linux"),cfg!(target_os="windows")&&winxdp_native);
         let pressure=std::env::var_os("WBD_H3349_GAME_WIDE_PRESSURE").as_deref()==Some(std::ffi::OsStr::new("1"));
         self.configure_game4_stagger_policy(mode,cache,pressure)
+    }
+    fn h3353_game_wide_cache_requested(mode:u32,override_value:Option<&std::ffi::OsStr>,linux:bool,winxdp:bool)->bool{
+        mode==2&&override_value.map_or(linux||winxdp,|v|v==std::ffi::OsStr::new("1"))
     }
     fn configure_game4_stagger_policy(&mut self,mode:u32,cache:bool,pressure:bool)->Result<(),Error>{
         if mode!=1&&mode!=2{return Err(Error::Invalid)}
@@ -977,6 +987,11 @@ impl GameAdapter{
     pub(crate) fn stage_for_windows_native_with_kind<F>(&mut self,now:MonoNs,audit_kind:bool,stage:F)->usize
     where F:FnMut(LaneKey,LogicalPacketId,u64,&[u8],usize,u8)->bool{
         self.drain_dispatch(now,32,false,audit_kind,stage)
+    }
+    #[cfg(feature="fec2_product_record")]
+    pub(crate) fn stage_for_windows_native_with_credit_and_kind<F>(&mut self,now:MonoNs,credit:usize,audit_kind:bool,stage:F)->usize
+    where F:FnMut(LaneKey,LogicalPacketId,u64,&[u8],usize,u8)->bool{
+        self.drain_dispatch(now,credit,false,audit_kind,stage)
     }
     fn fec_copy_kind(payload:&[u8],mtu:usize)->u8{
         match wbd_codec::decode_game(payload,mtu+16).ok().and_then(|(_,body)|body.first().copied()){
@@ -1069,7 +1084,7 @@ impl GameAdapter{
     pub(crate) fn note_windows_native_m4_copy(&mut self,id:LogicalPacketId){
         if let Some(f)=self.fec.as_mut(){f.copied(id);}
     }
-    #[cfg(all(feature="fec2_product_record",target_os="linux"))]
+    #[cfg(feature="fec2_product_record")]
     pub(crate) fn note_h3342_native_m4_copy(&mut self,id:LogicalPacketId,lane:usize){
         if let Some(f)=self.fec.as_mut(){f.h3342_m4_copy(id,lane);}
     }
@@ -1432,6 +1447,23 @@ mod tests{
         game.drain(MonoNs(70_000_000),|_,_,_,_|true);
         game.stop();
         assert_eq!(game.drain(MonoNs(150_000_000),|_,_,_,_|true),0);
+    }
+    #[test]
+    fn h3353_wide_cache_cold_backend_scope_and_override(){
+        use std::ffi::OsStr;
+        for (linux,winxdp,default_wide) in [
+            (true,false,true), // Linux native
+            (false,true,true), // actual Windows XDP
+            (false,false,false), // Android, WinDivert, NPF
+        ]{
+            for mode in [1,2]{
+                for (value,expected) in [(None,default_wide),(Some("0"),false),
+                    (Some("1"),true),(Some("invalid"),false)]{
+                    assert_eq!(GameAdapter::h3353_game_wide_cache_requested(mode,
+                        value.map(OsStr::new),linux,winxdp),mode==2&&expected);
+                }
+            }
+        }
     }
     #[test]
     fn h3349_wide_cache_and_pressure_preserve_four_lane_receipts(){

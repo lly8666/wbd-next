@@ -8265,8 +8265,9 @@ fn original_fixed_stage_source(e:&mut Entry,
             if depth!=0{
                 stream.enable_max_pipeline(depth).ok_or(INVALID)?;
                 stream.enable_product_pressure();
-                stream.h3341_enable_short_repair(cfg!(target_os="linux")&&matches!(profile,4..=6)&&!e.auto_low_rate_mode&&
-                    std::env::var_os("WBD_H3341_SHORT_REPAIR").as_deref().map_or(true,|v|v==std::ffi::OsStr::new("1")));
+                stream.h3341_enable_short_repair(crate::v4_short_fec_tail::short_repair_selected(
+                    cfg!(any(target_os="linux",target_os="android")),!e.auto_low_rate_mode,profile,depth,
+                    std::env::var_os("WBD_H3341_SHORT_REPAIR").as_deref()));
                 if depth==2&&profile==6&&e.server_side{
                     if let Some(cpu)=e.shared_tun.as_ref().and_then(|sh|sh.tx_cpu.as_ref()){
                         if let Some(init)=cpu.helper("B"){stream.trial_encoder(init);}
