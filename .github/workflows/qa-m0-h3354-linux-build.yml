@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: f90a873057b9af48b130c8e93d505af512867393
+  PRODUCT_SOURCE: 05d27960eb37a03f98b343cedc72b502fb272932
 jobs:
   linux-peer:
     if: contains(github.event.head_commit.message, '[h3354-linux-build]')
