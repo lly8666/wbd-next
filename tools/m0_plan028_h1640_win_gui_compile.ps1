@@ -531,6 +531,12 @@ $qa=@'
                     Assert(form.ApplyQualityLine(fresh) && form.OuterQualityText.Contains("43.21%") &&
                            form.ApplyQualityLine(stale) && form.OuterQualityText.Contains("43.21%"),
                            "new native generation replaces all windows and retired generation cannot reappear");
+                    // Simulate multiple native same-process rotations; no retired-ID
+                    // eviction can let an old frame supersede the current generation.
+                    for(int id=9;id<=18;id++)
+                        Assert(form.ApplyQualityLine(fresh.Replace("\"session\":8","\"session\":"+id)),"generation accepted");
+                    Assert(form.ApplyQualityLine(stale) && form.OuterQualityText.Contains("43.21%"),
+                           "old generation remains retired after more than eight renewals");
 '@
 $tests=Replace-OuterQualityAnchor $tests $qaAnchor ($qaAnchor+[Environment]::NewLine+$qa)
 $tests=Replace-OuterQualityAnchor $tests 'int before = fake.Events.Count; Wait(form.ConnectSelectedAsync());' @'

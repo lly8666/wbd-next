@@ -54,6 +54,14 @@ struct OuterQualityState{
     last:Option<OuterPair>,
     last_echo:u64,
 }
+// Each live history reserves its final capacity on the first real sample.
+// VecDeque is a circular buffer: no allocation or growth at subsequent
+// samples, and only the oldest row is overwritten at the configured bound.
+fn push_outer_history<T>(q:&mut std::collections::VecDeque<T>,row:T){
+    if q.capacity()==0{q.reserve_exact(OUTER_QUALITY_MAX_SAMPLES);}
+    if q.len()==OUTER_QUALITY_MAX_SAMPLES{q.pop_front();}
+    q.push_back(row);
+}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(crate) struct OuterQualityWindow{
     pub(crate) minutes:u64,
@@ -119,18 +127,20 @@ impl OuterQuality{
     // Health idle hint and can refresh its deadline. Piggyback the passive
     // sample on that real envelope when due rather than adding a new send.
     pub(crate) fn prepare_if_due(&self,now_ns:u64,interval_ns:u64)->Option<OuterQualityReport>{
-        let due={let s=self.state.lock().unwrap_or_else(|e|e.into_inner());
-            s.sent.back().is_none_or(|&(_,at)|now_ns.saturating_sub(at)>=interval_ns)};
-        due.then(||self.prepare(now_ns))
+        let mut s=self.state.lock().unwrap_or_else(|e|e.into_inner());
+        if s.sent.back().is_some_and(|&(_,at)|now_ns.saturating_sub(at)<interval_ns){return None}
+        Some(self.prepare_locked(now_ns,&mut s))
     }
     pub(crate) fn prepare(&self,now_ns:u64)->OuterQualityReport{
         let mut s=self.state.lock().unwrap_or_else(|e|e.into_inner());
+        self.prepare_locked(now_ns,&mut s)
+    }
+    fn prepare_locked(&self,now_ns:u64,s:&mut OuterQualityState)->OuterQualityReport{
         let c=self.counts();
         s.next_id=s.next_id.saturating_add(1);
         let sample_id=s.next_id;
-        while s.sent.front().is_some_and(|&(_,at)|now_ns.saturating_sub(at)>OUTER_QUALITY_HOUR_NS)
-            ||s.sent.len()>=OUTER_QUALITY_MAX_SAMPLES{s.sent.pop_front();}
-        s.sent.push_back((sample_id,now_ns));
+        while s.sent.front().is_some_and(|&(_,at)|now_ns.saturating_sub(at)>OUTER_QUALITY_HOUR_NS){s.sent.pop_front();}
+        push_outer_history(&mut s.sent,(sample_id,now_ns));
         let (echo_id,echo_dwell_us)=s.last.map_or((0,0),|p|{
             let us=now_ns.saturating_sub(p.at)/1000;
             if us>u64::from(u32::MAX){(0,0)}else{(p.peer.sample_id,us as u32)}
@@ -150,7 +160,14 @@ impl OuterQuality{
             // Repeated/old echoes cannot insert repeated RTT observations.
             let mut rtt_ns=None;
             if report.echo_id>s.last_echo{
-                if let Some((_,at))=s.sent.iter().find(|&&(id,_)|id==report.echo_id).copied(){
+                // Prepared sample IDs are consecutive inside this ring;
+                // only prefixes expire. A wrap of the storage head does not
+                // alter the logical ID or require a linear scan.
+                let echoed=s.sent.front().and_then(|&(first,_)|report.echo_id.checked_sub(first))
+                    .and_then(|index|usize::try_from(index).ok())
+                    .and_then(|index|s.sent.get(index)).copied()
+                    .filter(|&(id,_)|id==report.echo_id);
+                if let Some((_,at))=echoed{
                     let elapsed=now_ns.saturating_sub(at);
                     let dwell=u64::from(report.echo_dwell_us)*1000;
                     if now_ns>=at&&elapsed>=dwell&&elapsed<=OUTER_QUALITY_HOUR_NS{
@@ -159,17 +176,17 @@ impl OuterQuality{
                     s.last_echo=report.echo_id;
                 }
             }
-            let p=OuterPair{at:now_ns,local:self.counts(),peer:report,rtt_ns};
-            while s.pairs.front().is_some_and(|old|now_ns.saturating_sub(old.at)>OUTER_QUALITY_HOUR_NS)
-                  ||s.pairs.len()>=OUTER_QUALITY_MAX_SAMPLES{s.pairs.pop_front();}
-            // Preserve initial fast cold samples, then retain at most one
-            // representative per 5s bucket. Even a 1s configured heartbeat
-            // retains almost the full hour in the 720-entry bound.
+            let mut p=OuterPair{at:now_ns,local:self.counts(),peer:report,rtt_ns};
+            while s.pairs.front().is_some_and(|old|now_ns.saturating_sub(old.at)>OUTER_QUALITY_HOUR_NS){s.pairs.pop_front();}
+            // Keep the first fast cold samples, then one representative per
+            // 5s bucket. Replace IN PLACE before capacity eviction: a full
+            // ring receiving more reports in this same bucket must never
+            // lose its oldest distinct time sample.
             if s.pairs.len()>1&&s.pairs.back().is_some_and(|q|q.at/(5*SECOND_NS)==p.at/(5*SECOND_NS)){
-                let old=s.pairs.pop_back().unwrap();
-                let mut p=p;if p.rtt_ns.is_none(){p.rtt_ns=old.rtt_ns;}
-                s.pairs.push_back(p);
-            }else{s.pairs.push_back(p);}
+                let old=s.pairs.back_mut().unwrap();
+                if p.rtt_ns.is_none(){p.rtt_ns=old.rtt_ns;}
+                *old=p;
+            }else{push_outer_history(&mut s.pairs,p);}
             s.last=Some(p);
             if self.client&&self.visible.load(std::sync::atomic::Ordering::Acquire){Some(self.snapshot_locked(now_ns,&s))}else{None}
         };
@@ -244,7 +261,8 @@ impl OuterQualitySnapshot{
 }
 
 const MIN_RETRY_NS:u64=SECOND_NS;
-const MAX_CONTROL_PADDING:usize=64;
+const MAX_CONTROL_PADDING:usize=256;
+const MAX_HEALTH_SUFFIX:usize=MAX_CONTROL_PADDING+OUTER_QUALITY_LEN;
 use std::sync::OnceLock;
 
 // Per-slot authenticated activity. One existing 15s Health sequence visits
@@ -786,7 +804,7 @@ pub(crate) fn parse_authenticated_control(wire:&[u8])
                 if out.receipt.replace(r).is_some(){return Err(CodecError::DuplicateReceipt)}
             },
             ControlTlv::LegacyHealth(bytes)=>{
-                if !(10..=10+MAX_CONTROL_PADDING).contains(&bytes.len())||
+                if !(10..=10+MAX_HEALTH_SUFFIX).contains(&bytes.len())||
                     bytes[0]!=1||bytes[1]!=0||
                     out.peer_idle_ns.is_some(){return Err(CodecError::InvalidLength)}
                 let mut ns=[0u8;8];ns.copy_from_slice(&bytes[2..10]);
@@ -794,6 +812,11 @@ pub(crate) fn parse_authenticated_control(wire:&[u8])
                 // Ordinary historical random padding (including an unknown future
                 // extension) is harmless; it never changes Health admission.
                 out.outer_quality=OuterQualityReport::decode(&bytes[10..]);
+                // Telemetry consumes a separate authenticated prefix, not
+                // any of the independently randomized padding allowance.
+                if bytes.len()-10-OUTER_QUALITY_LEN*usize::from(out.outer_quality.is_some())>MAX_CONTROL_PADDING{
+                    return Err(CodecError::InvalidLength)
+                }
             },
             ControlTlv::LegacyQuality(bytes)=>{
                 // Opaque legacy quality is NOT a verified loss/Auto sample.
@@ -826,7 +849,7 @@ pub(crate) fn encode_authenticated_health(idle_ns:u64,
 }
 // One existing authenticated WBC4 Health TLV; no additional wire kind.
 // Optional opaque suffix is inside the same Health TLV, bounded by the
-// actual per-lane record payload MTU and 64-byte oracle-derived cap.
+// actual per-lane record payload MTU, plus independently randomized 0..256B.
 pub(crate) fn encode_authenticated_health_budgeted(idle_ns:u64,
     receipt:Option<&wbd_codec::Receipt>,quality:Option<&[u8]>,
     payload_budget:usize,max_padding:usize,
@@ -840,7 +863,7 @@ fn encode_authenticated_health_outer_quality_budgeted(idle_ns:u64,
     let budget=payload_budget.min(512);
     let mut tlvs=Vec::with_capacity(3);
     if let Some(r)=receipt{tlvs.push(wbd_codec::ControlTlv::Receipt(r.clone()))}
-    let mut bytes=Vec::with_capacity(10+MAX_CONTROL_PADDING);
+    let mut bytes=Vec::with_capacity(10+MAX_HEALTH_SUFFIX);
     bytes.extend_from_slice(&[1,0]);bytes.extend_from_slice(&idle_ns.to_be_bytes());
     let health_index=tlvs.len();
     tlvs.push(wbd_codec::ControlTlv::LegacyHealth(bytes.clone()));
@@ -857,7 +880,7 @@ fn encode_authenticated_health_outer_quality_budgeted(idle_ns:u64,
         }
     }
     let remaining=budget.saturating_sub(initial.len());
-    let maximum=remaining.min(max_padding).min(MAX_CONTROL_PADDING.saturating_sub(bytes.len()-10));
+    let maximum=remaining.min(max_padding).min(MAX_CONTROL_PADDING);
     if let Some(count)=control_random_below(maximum as u64+1){
         if count>0 {
             let mut suffix=vec![0u8;count as usize];
@@ -934,6 +957,87 @@ mod outer_quality_tests{
         assert_eq!(parse_authenticated_control(&encode_authenticated_health(99,None,None).unwrap()).unwrap().outer_quality,None);
         let mut unknown=r.encode();unknown[5]=2;
         assert_eq!(OuterQualityReport::decode(&unknown),None);
+    }
+    #[test]
+    fn h3355_health_padding_independent_of_telemetry_and_bounded_by_mtu(){
+        use wbd_codec::{ControlTlv,CodecError};
+        let r=report(5,200,180,0,3,40);
+        // Explicit exact boundaries do not depend on the random draw.
+        for sample in [None,Some(r)]{
+            let make=|padding:usize|{
+                let mut body=vec![1,0];body.extend_from_slice(&99u64.to_be_bytes());
+                if let Some(r)=sample{body.extend_from_slice(&r.encode());}
+                body.resize(body.len()+padding,0xA5);
+                wbd_codec::encode_control(&[ControlTlv::LegacyHealth(body)],512).unwrap()
+            };
+            let decoded=parse_authenticated_control(&make(256)).unwrap();
+            assert_eq!(decoded.peer_idle_ns,Some(99));
+            assert_eq!(decoded.outer_quality,sample);
+            assert_eq!(parse_authenticated_control(&make(257)),Err(CodecError::InvalidLength));
+            let base=encode_authenticated_health_outer_quality_budgeted(99,None,Some(&[4,1,0,0]),512,0,sample.as_ref()).unwrap();
+            for budget in [30,80,128,512]{
+                for _ in 0..16{
+                    let frame=encode_authenticated_health_outer_quality_budgeted(99,None,Some(&[4,1,0,0]),budget,256,sample.as_ref()).unwrap();
+                    assert!(frame.len()<=budget && frame.len()<=base.len()+256);
+                    let c=parse_authenticated_control(&frame).unwrap();
+                    assert_eq!(c.peer_idle_ns,Some(99));assert!(c.peer_retire);
+                    assert_eq!(c.outer_quality,if budget>=base.len(){sample}else{None});
+                }
+            }
+        }
+    }
+    #[test]
+    fn h3355_circular_histories_keep_order_over_three_days_and_u32_boundary(){
+        let q=OuterQuality::new(false);
+        let base=u64::from(u32::MAX)-100;
+        q.note_tx(base,0);q.note_rx(base);
+        {
+            let mut s=q.state.lock().unwrap();
+            s.next_id=u64::from(u32::MAX)-4;
+        }
+        let step=5*SECOND_NS;
+        let count=3*24*60*60/5;
+        let mut echo=0;
+        let mut capacities=None;
+        for i in 1..=count{
+            let now=i*step;
+            q.note_tx(10_000,0);q.note_rx(9_500);
+            let sent=q.prepare(now);
+            q.on_health(now,report(u64::from(u32::MAX)-4+i,base+i*10_000,base+i*9_000,0,echo,if echo==0{0}else{4_600_000}));
+            echo=sent.sample_id;
+            if i==1||i%(24*60*60/5)==0{
+                let s=q.state.lock().unwrap();
+                let cap=(s.sent.capacity(),s.pairs.capacity());
+                assert!(cap.0>=OUTER_QUALITY_MAX_SAMPLES&&cap.1>=OUTER_QUALITY_MAX_SAMPLES);
+                if let Some(expected)=capacities{assert_eq!(cap,expected)}else{capacities=Some(cap)}
+                if i>1{
+                    assert_eq!(s.sent.len(),OUTER_QUALITY_MAX_SAMPLES);
+                    assert_eq!(s.pairs.len(),OUTER_QUALITY_MAX_SAMPLES);
+                    assert!(s.sent.iter().zip(s.sent.iter().skip(1)).all(|(a,b)|a.0+1==b.0&&a.1<b.1));
+                    assert!(s.pairs.iter().zip(s.pairs.iter().skip(1)).all(|(a,b)|a.at<b.at&&a.peer.sample_id<b.peer.sample_id));
+                }
+            }
+        }
+        let end=count*step;
+        let oldest=q.state.lock().unwrap().pairs.front().unwrap().peer.sample_id;
+        // Coalescing into an already full ring's final bucket does not
+        // consume an oldest slot or discard its retained RTT witness.
+        q.on_health(end+SECOND_NS,report(u64::from(u32::MAX)-3+count,base+count*10_000,base+count*9_000,0,echo,1_000_000));
+        {let s=q.state.lock().unwrap();
+            assert_eq!(s.pairs.len(),OUTER_QUALITY_MAX_SAMPLES);
+            assert_eq!(s.pairs.front().unwrap().peer.sample_id,oldest);
+        }
+        let snapshot=q.snapshot(end+2*SECOND_NS);
+        assert_eq!(snapshot.age_ms,Some(1000));
+        for w in snapshot.windows{
+            assert!(!w.partial);
+            assert_eq!((w.up_loss_bp,w.down_loss_bp),(Some(500),Some(1000)));
+            assert_eq!(w.rtt_p50_ms,Some(400));
+            assert!(w.up_sent>=((w.minutes*60/5)-2)*10_000);
+        }
+        // An old, reordered post-wrap report is not a new peer observation.
+        q.on_health(end+3*SECOND_NS,report(u64::from(u32::MAX),0,0,0,0,0));
+        assert_eq!(q.snapshot(end+3*SECOND_NS).age_ms,Some(2000));
     }
     #[test]
     fn h3354_loss_window_direction_and_immediate_partial(){

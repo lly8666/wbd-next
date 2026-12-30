@@ -1,0 +1,145 @@
+{
+  "source": "88e947da68da48b2fc25e409e02d5d45fb155dcf",
+  "platform_builds": [
+    {
+      "run": 52787330133,
+      "jobs": [
+        {
+          "id": 163391299547,
+          "name": "linux-peer (ubuntu-24.04-arm, aarch64, arm64)",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 163391299940,
+          "name": "linux-peer (ubuntu-24.04, x86_64, x64)",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ],
+      "artifacts": [
+        {
+          "id": 18256601237,
+          "name": "h3355-native-linux-x64-peer",
+          "size": 16227038,
+          "digest": "sha256:fcbd07c4f18ccb5f721e54f00f4cd0bb0e203927331ec516d23ec10e975803a8"
+        },
+        {
+          "id": 18256497264,
+          "name": "h3355-native-linux-arm64-peer",
+          "size": 15082227,
+          "digest": "sha256:c5fb4da5a25538059531bb44f9f95003a606185658e7b25d085adda23cf9343a"
+        },
+        {
+          "id": 18256262831,
+          "name": "h3355-native-linux-arm64-evidence",
+          "size": 58552,
+          "digest": "sha256:ede549dcdfec836d799fe465369652c0e39e6f2324fcd70ab4166bd1f17f5c03"
+        },
+        {
+          "id": 18255647898,
+          "name": "h3355-native-linux-x64-evidence",
+          "size": 60086,
+          "digest": "sha256:f0047c709df704c6dce2a9861ddd6ce346a37b7127eaecafa86c74b25414face"
+        }
+      ]
+    },
+    {
+      "run": 52787595217,
+      "jobs": [
+        {
+          "id": 163392196991,
+          "name": "android-native (amd64, x64)",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 163392197493,
+          "name": "android-native (arm64, arm64)",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ],
+      "artifacts": [
+        {
+          "id": 18256632446,
+          "name": "h3355-native-android-x64",
+          "size": 10209789,
+          "digest": "sha256:e9f81961f1f8cd2abf1af4220d8b5857c8718e5db401085a055d7d98eddd0ea9"
+        },
+        {
+          "id": 18256107962,
+          "name": "h3355-android-host-unit",
+          "size": 2963,
+          "digest": "sha256:3ad87276967988d0d732fe221d6946660e385e2d388d601621dddf49c65e912f"
+        },
+        {
+          "id": 18254424576,
+          "name": "h3355-native-android-arm64",
+          "size": 9644982,
+          "digest": "sha256:bfe5efef49c70bd439bd5eb0281a4d06d8c2b4e3a5c5820e7d7eba9aaf3a34db"
+        }
+      ]
+    },
+    {
+      "run": 52787595300,
+      "jobs": [
+        {
+          "id": 163392197806,
+          "name": "windows-x64",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ],
+      "artifacts": [
+        {
+          "id": 18257010605,
+          "name": "h3310-windows-build-evidence",
+          "size": 67052,
+          "digest": "sha256:341cbfab8dedf553867d8cd5ea53a51c764b82b62cab51543663856cff7c8eb8"
+        },
+        {
+          "id": 18255668232,
+          "name": "h3310-native-win-x64",
+          "size": 13973912,
+          "digest": "sha256:8677a3811df9916182a19dc5b25a65ec69ec563673100f21157a439a6c9c5275"
+        }
+      ]
+    }
+  ],
+  "actual_log_extracts": {
+    "h3355LinuxX64Log": [
+      "2026-12-30T16:05:40.6713631Z test v4_native_health::outer_quality_tests::h3355_circular_histories_keep_order_over_three_days_and_u32_boundary ... ok",
+      "2026-12-30T16:05:40.6791749Z test v4_native_health::outer_quality_tests::h3355_health_padding_independent_of_telemetry_and_bounded_by_mtu ... ok",
+      "2026-12-30T16:05:40.6812143Z test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 934 filtered out; finished in 0.02s",
+      "2026-12-30T16:05:40.7897689Z test v4_game_lane::tests::winxdp_rotation_crypto_requires_fresh_peer_then_keeps_old_rx_and_sibling_pn ... ok",
+      "2026-12-30T16:05:41.1417636Z test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 930 filtered out; finished in 0.43s",
+      "2026-12-30T16:05:41.1953419Z test v4_native_health::outer_quality_tests::h3355_circular_histories_keep_order_over_three_days_and_u32_boundary ... ok",
+      "2026-12-30T16:05:41.1953965Z test v4_native_health::outer_quality_tests::h3355_health_padding_independent_of_telemetry_and_bounded_by_mtu ... ok"
+    ],
+    "h3355LinuxARMLog": [
+      "2026-12-30T16:05:45.5502094Z test v4_native_health::outer_quality_tests::h3355_health_padding_independent_of_telemetry_and_bounded_by_mtu ... ok",
+      "2026-12-30T16:05:45.5505493Z test v4_native_health::outer_quality_tests::h3355_circular_histories_keep_order_over_three_days_and_u32_boundary ... ok",
+      "2026-12-30T16:05:45.5529376Z test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 934 filtered out; finished in 0.04s",
+      "2026-12-30T16:05:45.6625922Z test v4_game_lane::tests::winxdp_rotation_crypto_requires_fresh_peer_then_keeps_old_rx_and_sibling_pn ... ok",
+      "2026-12-30T16:05:45.8526443Z test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 930 filtered out; finished in 0.27s",
+      "2026-12-30T16:05:45.9012153Z test v4_native_health::outer_quality_tests::h3355_circular_histories_keep_order_over_three_days_and_u32_boundary ... ok",
+      "2026-12-30T16:05:45.9012915Z test v4_native_health::outer_quality_tests::h3355_health_padding_independent_of_telemetry_and_bounded_by_mtu ... ok"
+    ],
+    "h3355androidHostLog": [
+      "2026-12-30T16:07:26.4785317Z test v4_native_health::outer_quality_tests::h3355_circular_histories_keep_order_over_three_days_and_u32_boundary ... ok",
+      "2026-12-30T16:07:26.4864323Z test v4_native_health::outer_quality_tests::h3355_health_padding_independent_of_telemetry_and_bounded_by_mtu ... ok",
+      "2026-12-30T16:07:26.4878740Z test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 934 filtered out; finished in 0.03s",
+      "2026-12-30T16:07:29.5140350Z H3354_ANDROID_OUTER_QUALITY_TEST_PASS",
+      "2026-12-30T16:07:29.5206707Z H3354_ANDROID_OUTER_QUALITY_TEST_PASS"
+    ],
+    "h3355WinLog": [
+      "2026-12-30T16:09:29.0934789Z test v4_native_health::outer_quality_tests::h3355_health_padding_independent_of_telemetry_and_bounded_by_mtu ... ok\r",
+      "2026-12-30T16:09:29.0949453Z test v4_native_health::outer_quality_tests::h3355_circular_histories_keep_order_over_three_days_and_u32_boundary ... ok\r",
+      "2026-12-30T16:09:29.0949995Z test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 988 filtered out; finished in 0.07s\r",
+      "2026-12-30T16:11:16.2273186Z GUI self-test exit=0 source=88e947da68da48b2fc25e409e02d5d45fb155dcf result=PASS checks=490\r",
+      "2026-12-30T16:11:17.9337489Z PORTABLE_ZIP WBD-Windows-x64-H3310WinXDP-WinDivert.zip bytes=13981253 sha256=31bfe4fd08adc3387af58e5821bb1db3b7d6e6993efad40bb7f35313f74c19d1 version=H3310 source=88e947da68da48b2fc25e409e02d5d45fb155dcf\r"
+    ]
+  },
+  "scope": "5 exact no-probe release source builds; Linux x64/ARM 31 Health 35 Game lane 1 normal ledger each; Windows 31 Health and 490 GUI checks, Android host 31 Health and Java parser; three-day synthetic sample clock, not physical soak."
+}

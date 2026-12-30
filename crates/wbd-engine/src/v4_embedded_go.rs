@@ -10929,7 +10929,13 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             e.native_health_policy,loop_now().0));
         e.native_health_evidence=Some(Arc::new(
             crate::v4_native_health::AuthenticatedActivity::default()));
-        e.native_outer_quality=Some(Arc::new(crate::v4_native_health::OuterQuality::new(!e.server_side)));
+        let outer_quality=crate::v4_native_health::OuterQuality::new(!e.server_side);
+        #[cfg(any(target_os="linux",target_os="android"))]
+        // A shared-TUN Normal replacement may receive authenticated Health
+        // before it owns the route. Do not publish its short provisional
+        // windows until initial route publication or exact MBB promotion.
+        if !e.server_side&&e.shared_tun.is_some(){outer_quality.set_visible(false);}
+        e.native_outer_quality=Some(Arc::new(outer_quality));
     }
     let normal=match e.normal.take(){Some(n)=>n,None=>return BAD_STAGE};
     let mut original_rx=match e.owner.detach_background_rx(normal){
@@ -12998,6 +13004,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     if server{"server"}else{"client"},sh.generation);
             }else if !shared_tun_publish_owned_route(&router,&mut routes,sh,new){
                 return BAD_STAGE
+            }else if !server{
+                #[cfg(feature="fec2_product_record")]
+                if let Some(q)=e.native_outer_quality.as_ref(){
+                    q.set_visible(true);q.publish(loop_now().0);
+                }
             }
         }
     }
@@ -13066,6 +13077,10 @@ pub extern "C" fn wbd_m0_embedded_go_client_shared_tun_promote_after_rx(handle:u
     ){return BAD_STAGE}
     sh.publish_pending=false;
     eprintln!("V4_PUBLIC_NORMAL_TUN_PROMOTED_AFTER_AUTH_RX generation={} native_rx={} authenticated_health={} old_route_revoked=1",sh.generation,received,u8::from(authenticated_health));
+    #[cfg(feature="fec2_product_record")]
+    if let Some(q)=e.native_outer_quality.as_ref(){
+        q.set_visible(true);q.publish(loop_now().0);
+    }
     OK
 }
 

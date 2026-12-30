@@ -18,7 +18,6 @@ namespace Wbd.Gui {
         readonly Label title;
         readonly Label[,] cells = new Label[3,5];
         readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength=4096, RecursionLimit=8 };
-        readonly Queue<ulong> retired = new Queue<ulong>();
         bool connected, have;
         ulong generation, mono, age;
         long receivedAt;
@@ -63,7 +62,7 @@ namespace Wbd.Gui {
         }
         internal void Reset(bool active) {
             connected=active;have=false;generation=mono=age=0;receivedAt=0;
-            retired.Clear();rendered=null;displayedSecond=ulong.MaxValue;
+            rendered=null;displayedSecond=ulong.MaxValue;
             title.Text=active?"外层线路质量 · 连接后正在采样":"外层线路质量 · 未连接";
             UnknownRows();
         }
@@ -109,7 +108,9 @@ namespace Wbd.Gui {
                     !UInt(frame,"age_ms",out initialAge)||!frame.TryGetValue("windows",out list))return true;
                 var windows=list as System.Collections.IList;
                 if(windows==null||windows.Count!=3)return true;
-                if(have && ((id==generation && stamp<=mono)||retired.Contains(id)))return true;
+                // Rust allocates a monotonic session ID inside this native process.
+                // A later queued old owner receipt must never replace a promoted owner.
+                if(id==0||(have&&(id<generation||(id==generation&&stamp<=mono))))return true;
                 var next=new string[3,5];var seen=new bool[3];
                 foreach(object item in windows) {
                     var row=item as Dictionary<string,object>;
@@ -131,9 +132,6 @@ namespace Wbd.Gui {
                     next[i,3]=Rtt(p50,samples);next[i,4]=Rtt(p95,samples);
                 }
                 if(seen.Any(x=>!x))return true;
-                if(have&&id!=generation){
-                    if(retired.Count>=8)retired.Dequeue();retired.Enqueue(generation);
-                }
                 have=true;generation=id;mono=stamp;age=initialAge;
                 receivedAt=Stopwatch.GetTimestamp();rendered=next;displayedSecond=ulong.MaxValue;
                 Tick();
