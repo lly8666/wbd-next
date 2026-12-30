@@ -344,6 +344,18 @@ public final class RootClientActivity extends Activity {
     private LinearLayout diagnosticsPanel;
     private static final String ACTIVE_SLOT="active-server-slot";
     private TextView status,diagnosticExportResult,dnsStatusBrief,fecStatusText,m4TrafficBrief;
+    private TextView outerQualityAge;
+    private final TextView[] outerQualityRows=new TextView[3];
+    private void refreshOuterQuality(){
+        if(outerQualityAge==null)return;
+        boolean ready=RootClientService.sessionUiReady;
+        RootOuterQuality.Snapshot q=ready?RootClientService.outerQuality:null;
+        long now=android.os.SystemClock.elapsedRealtime();
+        setTextIfChanged(outerQualityAge,q!=null?q.ageLabel(now):
+            ready?"尚无当前连接的有效样本":"当前未连接");
+        for(int i=0;i<outerQualityRows.length;i++)
+            setTextIfChanged(outerQualityRows[i],q!=null?q.row(i):RootOuterQuality.unknownRow(i));
+    }
     private static final int SAFE_DIAGNOSTIC_SAVE=2042, APP_TRACE_SAVE=2049;
     private Button appTraceStart,appTraceStop,appTraceMark,appTraceShare,appTraceSave;
     private TextView appTraceStatus;
@@ -768,6 +780,7 @@ public final class RootClientActivity extends Activity {
                     RootClientService.sessionOwnerActive,RootClientService.startDispatchPending.get()));
             }
             refreshHome();
+            refreshOuterQuality();
             refreshAppTrace();
             if(tetherStateText!=null)setTextIfChanged(tetherStateText,RootClientService.tetherStatus);
             if(tetherConeText!=null)setTextIfChanged(tetherConeText,RootClientService.tetherConeStatus);
@@ -1592,6 +1605,20 @@ public final class RootClientActivity extends Activity {
         LinearLayout.LayoutParams chooseServerLp=new LinearLayout.LayoutParams(-1,dp(52));
         chooseServerLp.topMargin=dp(8);
         pane.addView(homeServer,chooseServerLp);
+        LinearLayout quality=section(pages[0],"外层网络质量（估计）",
+            "上 / 下行丢包 · RTT P50/P95（毫秒）");
+        outerQualityAge=text("当前未连接",12,MUTED,false);
+        outerQualityAge.setContentDescription("M0_OUTER_QUALITY_STATUS");
+        quality.addView(outerQualityAge);
+        for(int i=0;i<outerQualityRows.length;i++){
+            TextView row=text(RootOuterQuality.unknownRow(i),13,INK,false);
+            row.setPadding(0,dp(6),0,0);
+            row.setContentDescription("M0_OUTER_QUALITY_"+RootOuterQuality.MINUTES[i]);
+            quality.addView(row);
+            outerQualityRows[i]=row;
+        }
+        TextView qualityNote=text("* 样本少（<100） · — 未知",12,MUTED,false);
+        qualityNote.setPadding(0,dp(6),0,0);quality.addView(qualityNote);
         buildScopeSettings();
         serviceDetail=text("",12,MUTED,false);
         pane=section(pages[0],"网络与传输","");
