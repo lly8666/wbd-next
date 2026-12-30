@@ -1,5 +1,5 @@
 name: H3310 final Windows native backend comparison
-# One actual representative unset downlink; exact immediate server default scope.
+# H3354 actual release peers ready; five-mode anchor preflight green.
 on:
   push:
     branches: [experiment/m0-h3317-linux-fec-audit]
