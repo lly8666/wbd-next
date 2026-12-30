@@ -8265,6 +8265,8 @@ fn original_fixed_stage_source(e:&mut Entry,
             if depth!=0{
                 stream.enable_max_pipeline(depth).ok_or(INVALID)?;
                 stream.enable_product_pressure();
+                stream.h3341_enable_short_repair(cfg!(target_os="linux")&&profile==6&&!e.auto_low_rate_mode&&
+                    std::env::var_os("WBD_H3341_SHORT_REPAIR").as_deref()==Some(std::ffi::OsStr::new("1")));
                 if depth==2&&profile==6&&e.server_side{
                     if let Some(cpu)=e.shared_tun.as_ref().and_then(|sh|sh.tx_cpu.as_ref()){
                         if let Some(init)=cpu.helper("B"){stream.trial_encoder(init);}
@@ -8408,6 +8410,10 @@ fn original_fixed_stage_due(e:&mut Entry,
     // Every ISA-L call is still a bounded <=4-row quantum.
     let quanta=(remaining_kernel_slots.saturating_sub(1)/4).min(5);
     let mut stage=|parity:&[u8],_block:u64,row:u8,revision:wbd_types::ConfigRevision|{
+        // The tag is owner-local only: actual protected record kind stays
+        // ordinary FEC repair, with its original legitimate row identity.
+        let extra=row&0x80!=0;
+        let row=row&0x7f;
         if (revision!=active_rev && Some(revision)!=prior_rev)
             ||!original_public_fixed_row_allowed(row){
             e.fec2_fail_reasons[3]+=1;return DriverProof::NotSent
@@ -8430,12 +8436,12 @@ fn original_fixed_stage_due(e:&mut Entry,
                 Ok(x)=>x,
                 Err(_)=>{e.fec2_fail_reasons[5]+=1;return Err(BAD_STAGE)}
             };
-            e.fec2_staged_pns.push((pn,3,revision.0));
+            e.fec2_staged_pns.push((pn,if extra{4}else{3},revision.0));
             Ok(())
         })();
         match attempt{
             Ok(())=>DriverProof::Staged,
-            Err(err)=>{failed=Some(err);DriverProof::NotSent},
+            Err(err)=>{if !extra{failed=Some(err);}DriverProof::NotSent},
         }
     };
     let result=if stream.pipeline_enabled(){
@@ -10178,14 +10184,14 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                     else if kind==3{t.stats.fixed_ready_repair+=1;if copied{t.stats.fixed_copied_repair+=1;}}
                 }
             }
-            if wide_fixed_enabled&&requested_wide&&fec_scope&&idx.is_some(){
+            if wide_fixed_enabled&&requested_wide&&fec_scope&&idx.is_some()&&kind!=4{
                 let k=usize::from(kind==3);
                 wide_fec_counts[k]+=1;
                 if copied{wide_fec_counts[2+k]+=1;}
             }
             if pipeline{
                 if copied{copied_kinds[idx.unwrap()]=kind;}
-                if kind==3{
+                if kind==3||kind==4{
                     parity_proofs[proof_count]=if copied{DriverProof::Copied}
                         else if uncertain{DriverProof::Uncertain}else{DriverProof::NotSent};
                     proof_count+=1;
@@ -10204,7 +10210,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                         e.fec2_fail_reasons[7]+=1;
                     }
                 }
-            }else{
+            }else if kind==3{
                 if copied{
                     parity_copied+=1;
                     // A successfully copied OLD sealed parity is still

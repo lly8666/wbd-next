@@ -962,6 +962,9 @@ impl GameKernelOwner{
                 let mut lane_last_ns=[0u64;4];
                 let h3199_obs=cfg!(target_os="linux")&&std::env::var_os("WBD_H3199_GAME_FLUSH_OBS").as_deref()==Some(std::ffi::OsStr::new("1"));
                 let h3201_group=cfg!(target_os="linux")&&!fec_enabled&&std::env::var_os("WBD_H3201_GAME_GROUP_OFF").as_deref()==Some(std::ffi::OsStr::new("1"));
+                let h3342_audit=cfg!(target_os="linux")&&fixed6_depth2&&
+                    std::env::var_os("WBD_H3342_GAME_AUDIT").as_deref()==Some(std::ffi::OsStr::new("1"));
+                let mut h3342_physical=[[0u64;4];2]; // source, all repair (base+extra)
                 let h3203_group=cfg!(target_os="linux")&&fixed6_depth2&&std::env::var_os("WBD_H3203_GAME_GROUP_FIXED6").as_deref()==Some(std::ffi::OsStr::new("1"));
                 let h3203_observe=cfg!(target_os="linux")&&fixed6_depth2&&
                     (h3203_group||std::env::var_os("WBD_H3203_GAME_GROUP_OBS").as_deref()==Some(std::ffi::OsStr::new("1")));
@@ -1455,7 +1458,7 @@ impl GameKernelOwner{
                             lanes.get(i).map_or(0,|l|l.seq));
                         let mut last_id:[Option<u64>;4]=std::array::from_fn(|i|
                             lanes.get(i).and_then(|l|l.last_initial_id));
-                        game.stage_for_windows_native_with_kind(due_now,h3203_observe,|lane,id,pn,wire,pad,kind|{
+                        game.stage_for_windows_native_with_kind(due_now,h3203_observe||h3342_audit,|lane,id,pn,wire,pad,kind|{
                             let Some(index)=lane.slot.checked_sub(1).map(|v|v as usize)else{
                                 tx_rejected.fetch_add(1,Ordering::Relaxed);return false
                             };
@@ -1601,6 +1604,7 @@ impl GameKernelOwner{
                                 }
                             }
                             for (frozen,&(id,pad,kind)) in records.iter().zip(ids.iter()).take(copied){
+                                if h3342_audit&&matches!(kind,1|2){h3342_physical[(kind-1) as usize][index]+=1;}
                                 if h3203_observe{phase.copied[kind as usize]+=1;if grouped.is_some(){phase.group_copied[kind as usize]+=1;}}
                                 let meta=frozen.metadata();
                                 let wire=frozen.bytes();
@@ -1619,6 +1623,9 @@ impl GameKernelOwner{
                                 }
                                 item.last_initial_id=Some(id.0);
                                 tx_copy.fetch_add(1,Ordering::Relaxed);
+                                #[cfg(target_os="linux")]
+                                game.note_h3342_native_m4_copy(id,index);
+                                #[cfg(not(target_os="linux"))]
                                 game.note_windows_native_m4_copy(id);
                             }
                             let missed=(records.len()-copied) as u64;
@@ -1864,6 +1871,11 @@ impl GameKernelOwner{
                 if copies.enabled(){tcp_out.retain(|f|{if f.kind==SourceKind::Extra{copies.note_extra_copied(f.len(),false,Instant::now());false}else{true}});}
                 copies.clear();copies.report();
                 if let Some(a)=a4_seat.as_ref(){a.report(server,generation,n,fec_enabled);}
+                if h3342_audit{
+                    eprintln!("H3342_GAME_M4_STOP source_lane0={} source_lane1={} source_lane2={} source_lane3={} repair_lane0={} repair_lane1={} repair_lane2={} repair_lane3={}",
+                        h3342_physical[0][0],h3342_physical[0][1],h3342_physical[0][2],h3342_physical[0][3],
+                        h3342_physical[1][0],h3342_physical[1][1],h3342_physical[1][2],h3342_physical[1][3]);
+                }
                 if h3203_observe{for (index,a) in fixed_group_audit.iter().enumerate(){
                     eprintln!("H3203_GAME_GROUP server={} generation={} mode=game{} profile=6 depth=2 enabled={} phase={} attempts={} groups={} fallback={} original_calls={} actual_calls={} error_lanes={} group_error_lanes={} uncertain_lanes={} physical_unknown_source_repair={:?} group_physical_unknown_source_repair={:?} actual_repair_logical={} group_actual_repair_logical={}",server,generation,n,h3203_group,if index==0{"source_flush"}else{"parity_flush"},a.attempts,a.groups,a.attempts-a.groups,a.original_calls,a.actual_calls,a.error_lanes,a.group_error_lanes,a.uncertain_lanes,a.copied,a.group_copied,a.repair_logical,a.group_repair_logical);
                 }}
