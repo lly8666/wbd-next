@@ -18,6 +18,11 @@ pub(super) fn native_game_health_context(
     group.adapter.health_context()
 }
 #[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_outer_quality_context(group:&WinGameGroup)
+    ->(Option<Arc<crate::v4_native_health::OuterQuality>>,Arc<Mutex<crate::v4_game_lane::GameReceiveOwner>>){
+    (group.adapter.outer_quality_context(),group.adapter.receiver_handle())
+}
+#[cfg(feature="fec2_product_record")]
 pub(super) fn native_game_seal_health(group:&mut WinGameGroup,slot:u32,
     idle_ns:u64,wire:&mut [u8])->Result<(u64,usize),i32>{
     group.adapter.seal_native_health(slot,idle_ns,wire).map_err(|_|BAD_STAGE)

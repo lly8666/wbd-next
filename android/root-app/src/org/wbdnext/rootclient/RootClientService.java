@@ -49,6 +49,17 @@ public final class RootClientService extends Service {
     static volatile String activeUiServer="";
     static volatile RootRouteScope activeUiScope;
     static volatile String liveTraffic="";
+    static volatile RootOuterQuality.Snapshot outerQuality;
+    private static final Object OUTER_QUALITY_LOCK=new Object();
+    private static void clearOuterQuality(){
+        synchronized(OUTER_QUALITY_LOCK){outerQuality=null;}
+    }
+    private void publishOuterQuality(String generation,RootOuterQuality.Snapshot next){
+        if(next==null)return;
+        synchronized(OUTER_QUALITY_LOCK){
+            if(generation.equals(ownerToken)&&!stopping.get()&&next.newerThan(outerQuality))outerQuality=next;
+        }
+    }
     static final AtomicBoolean startDispatchPending=new AtomicBoolean(false);
     static volatile boolean previousOwnerStopConfirmed=false;
     private boolean networkStopRequested;
@@ -378,7 +389,7 @@ public final class RootClientService extends Service {
         activeUiScope=RootRouteScope.launched(intent.getBooleanExtra("all_apps",false),
             intent.hasExtra(RootDeviceVpnService.SESSION),intent.getBooleanExtra(ROOT_SYSTEM_TUN,false));
         sessionOwnerActive=true;
-        sessionUiReady=false;activeUiServer="";liveTraffic="";
+        sessionUiReady=false;activeUiServer="";liveTraffic="";clearOuterQuality();
         ownerStartId=startId;
         if(attempt==null)cancelRotation();
         else {clearRecoveryRetry();recoveryWaiting=false;inFlightRecovery=attempt;}
@@ -861,6 +872,9 @@ public final class RootClientService extends Service {
                         diagnostics.recordNormalNativeReadback(line);
                     }
                     RootAppTrace.ownerLine(line);
+                    if(RootOuterQuality.isReceipt(line))
+                        publishOuterQuality(generation,RootOuterQuality.fromNative(line,
+                            android.os.SystemClock.elapsedRealtime()));
                     String live=RootM4TrafficBrief.fromNative(line);
                     if(live!=null&&generation.equals(ownerToken)&&!stopping.get())liveTraffic=live;
                     if(line.length()<128){
@@ -1601,7 +1615,7 @@ public final class RootClientService extends Service {
                 RootGameSessionStatus.confirmedPreviousOwnerStop(fecMode,gameStopSeen,nativeStopSeen,routeStopSeen,true,uidReady));
             retryableStartup=!expectedLeaseRejected&&attempt!=null&&!stopping.get()&&RootNetworkRecoveryPlan.nativeColdRetry(
                 coldFailure,tunAttempted,coldSynTxRecorded||synackSeen||readyRecorded);
-            sessionUiReady=false;
+            sessionUiReady=false;clearOuterQuality();
             trace(exit==0?RootDiagnosticReceipt.Event.ROOT_PROCESS_EXIT_ZERO:
                 RootDiagnosticReceipt.Event.ROOT_PROCESS_EXIT_NONZERO);
             if(exit==1)trace(RootDiagnosticReceipt.Event.ROOT_PROCESS_EXIT_1);
@@ -1665,6 +1679,7 @@ public final class RootClientService extends Service {
             root=null;
             selection=null;
             ownerToken=null;
+            clearOuterQuality();
             RootAppTrace.ownerEnded();
             fecStatus="会话已结束；"+fecStatus;
             stopWatchingPhysicalNetwork();
@@ -1807,7 +1822,7 @@ public final class RootClientService extends Service {
             stopForeground(true);
             stopSelf();
         }
-        sessionUiReady=false;activeUiServer="";
+        sessionUiReady=false;activeUiServer="";clearOuterQuality();
         sessionOwnerActive=false;activeUiScope=null;
     }
     // Observe validated platform events while waiting and while an attempt
@@ -2050,7 +2065,7 @@ public final class RootClientService extends Service {
             }else cancelRotation();
         }
         trace(RootDiagnosticReceipt.Event.STOP_REQUESTED);
-        sessionUiReady=false;
+        sessionUiReady=false;clearOuterQuality();
         status="STOP_REQUESTED ("+why+") — waiting for original Go/Rust joined Stop";
         // Before su launch: runRoot cancels at ownerLaunchLock.
         // During su launch: runRoot signals after root is published.

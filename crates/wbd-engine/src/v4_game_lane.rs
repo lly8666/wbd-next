@@ -10,7 +10,7 @@ use crate::v4_game_fec::{GameFecTx,GameFecRx,GameFecCounters};
 use crate::v4_fec2_live_rx::VerifiedReceiveEpoch;
 use std::sync::{Arc,Mutex};
 use std::time::Instant;
-use crate::v4_native_health::{AuthenticatedActivity,parse_authenticated_control,encode_authenticated_health_live};
+use crate::v4_native_health::{AuthenticatedActivity,OuterQuality,parse_authenticated_control,encode_authenticated_health_with_outer_quality_live};
 use crate::cold_v4::UntrustedColdV4;
 use wbd_types::TunnelKey;
 use crate::runtime::game_shared::{
@@ -52,8 +52,10 @@ impl WindowsGameLaneCandidate{
     pub(crate) fn seal_probe(&mut self,idle_ns:u64,wire:&mut [u8])
         ->Result<(u64,usize),Error>{
         if self.probe_pending.is_some(){return Err(Error::Invalid)}
-        let body=encode_authenticated_health_live(idle_ns,None,None,
-            wire.len().saturating_sub(31)).map_err(|_|Error::Invalid)?;
+        let now=self.rekey.opener.health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
+        let quality=self.rekey.opener.outer_quality.as_ref().map(|q|q.prepare(now));
+        let body=encode_authenticated_health_with_outer_quality_live(idle_ns,None,None,
+            wire.len().saturating_sub(31),quality.as_ref()).map_err(|_|Error::Invalid)?;
         if 14+body.len()>wire.len(){return Err(Error::Invalid)}
         wire[14..14+body.len()].copy_from_slice(&body);
         let (pn,len)=self.rekey.tx.seal_in_place(0,wire,body.len(),0)
@@ -64,14 +66,18 @@ impl WindowsGameLaneCandidate{
     /// A local seal or an outer TCP ACK is not this receipt.
     pub(crate) fn probe_result(&mut self,pn:u64,copied:bool)->Result<(),Error>{
         if self.probe_pending!=Some(pn){return Err(Error::Invalid)}
-        self.probe_pending=None;self.probe_copied|=copied;Ok(())
+        self.probe_pending=None;self.probe_copied|=copied;
+        if copied{if let Some(q)=self.rekey.opener.outer_quality.as_ref(){q.note_tx(1,0);}}
+        Ok(())
     }
     /// Only the candidate's distinct AEAD/replay owner can prove reverse
     /// path readiness. Any DATA is returned for the original shared GameRx
     /// /FEC writer, not discarded or committed by this cold state.
     pub(crate) fn open_peer<'a>(&mut self,wire:&'a mut [u8])
         ->Result<Option<(LogicalPacketId,&'a [u8])>,Error>{
-        let opened=self.rekey.opener.open(wire)?;
+        let opened=self.rekey.opener.open(wire);
+        self.rekey.opener.flush_outer_quality_rx();
+        let opened=opened?;
         self.peer_authenticated=true;Ok(opened)
     }
     pub(crate) fn ready(&self)->bool{
@@ -83,11 +89,21 @@ impl WindowsGameLaneCandidate{
 pub(crate) struct GameLaneOpener{
     lane:RxLane,inner_mtu:usize,health_origin:Instant,
     health:Arc<AuthenticatedActivity>,last_health_record_ns:u64,
+    outer_quality:Option<Arc<OuterQuality>>,outer_rx_pending:u64,
 }
 impl GameLaneOpener{
+    /// Settle authenticated receive attempts once at the real driver batch boundary.
+    pub(crate) fn flush_outer_quality_rx(&mut self){
+        let n=std::mem::take(&mut self.outer_rx_pending);
+        if n!=0{if let Some(q)=self.outer_quality.as_ref(){q.note_rx(n);}}
+    }
     pub(crate) fn open<'a>(&mut self,wire:&'a mut [u8])
         ->Result<Option<(LogicalPacketId,&'a [u8])>,Error>{
-        let opened=self.lane.rx.open_unique_in_place(wire).map_err(|e|match e{
+        let opened=self.lane.rx.open_unique_in_place(wire);
+        if matches!(&opened,Ok(_)|Err(UniqueOpenError::Duplicate|UniqueOpenError::Retired)){
+            self.outer_rx_pending+=1;
+        }
+        let opened=opened.map_err(|e|match e{
             UniqueOpenError::InvalidRecord(CryptoError::Authentication)=>Error::Crypto,
             UniqueOpenError::InvalidRecord(_)=>Error::Invalid,
             UniqueOpenError::Duplicate=>Error::Duplicate,
@@ -95,7 +111,8 @@ impl GameLaneOpener{
         })?;
         let now=self.health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
         if opened.kind==0{
-            read_game_health(opened.payload,now,&self.health)?;
+            self.flush_outer_quality_rx();
+            read_game_health(opened.payload,now,&self.health,self.outer_quality.as_deref())?;
             return Ok(None)
         }
         if opened.kind!=1{return Err(Error::Invalid)}
@@ -109,12 +126,13 @@ impl GameLaneOpener{
         Ok(Some((id,payload)))
     }
 }
-fn read_game_health(wire:&[u8],now:u64,evidence:&AuthenticatedActivity)
+fn read_game_health(wire:&[u8],now:u64,evidence:&AuthenticatedActivity,quality:Option<&OuterQuality>)
     ->Result<(),Error>{
     let value=parse_authenticated_control(wire).map_err(|_|Error::Invalid)?;
     let idle=value.peer_idle_ns.ok_or(Error::Invalid)?;
     if value.receipt.is_some()||value.quality{return Err(Error::Invalid)}
     evidence.record_batch(now,0,Some((now,idle)));
+    if let (Some(q),Some(report))=(quality,value.outer_quality){q.on_health(now,report);}
     #[cfg(target_os="windows")]
     if !value.peer_retire{evidence.record_windows_game_health(now);}
     Ok(())
@@ -156,10 +174,16 @@ pub(crate) struct GameReceiveOwner{
     pending:Vec<LogicalPacketId>,
     health_origin:Instant,health:Arc<AuthenticatedActivity>,
     last_health_record_ns:u64,
+    outer_quality:Option<Arc<OuterQuality>>,outer_rx_pending:u64,
     #[cfg(feature="fec2_product_record")]
     fec:Option<GameFecRx>,
 }
 impl GameReceiveOwner{
+    /// Shared Windows owner settles a full natural receive batch with one atomic increment.
+    pub(crate) fn flush_outer_quality_rx(&mut self){
+        let n=std::mem::take(&mut self.outer_rx_pending);
+        if n!=0{if let Some(q)=self.outer_quality.as_ref(){q.note_rx(n);}}
+    }
     /// Remove exactly one replay owner; repeated handoff is unauthorized.
     /// Shared GameRx still validates lane key, generation and epoch.
     pub(crate) fn take_lane_for_worker(&mut self,lane_key:LaneKey)
@@ -171,6 +195,7 @@ impl GameReceiveOwner{
             lane:self.lanes.swap_remove(at),inner_mtu:self.inner_mtu,
             health_origin:self.health_origin,health:Arc::clone(&self.health),
             last_health_record_ns:0,
+            outer_quality:self.outer_quality.clone(),outer_rx_pending:0,
         })
     }
     pub(crate) fn prepare_receive(&mut self,lane_key:LaneKey,wire:&mut [u8])
@@ -180,7 +205,11 @@ impl GameReceiveOwner{
         if self.fec.is_some(){return Err(Error::Invalid)}
         let lane=self.lanes.iter_mut().find(|l|l.key==lane_key)
             .ok_or(Error::Unauthorized)?;
-        let opened=lane.rx.open_unique_in_place(wire).map_err(|e|match e{
+        let opened=lane.rx.open_unique_in_place(wire);
+        if matches!(&opened,Ok(_)|Err(UniqueOpenError::Duplicate|UniqueOpenError::Retired)){
+            self.outer_rx_pending+=1;
+        }
+        let opened=opened.map_err(|e|match e{
             UniqueOpenError::InvalidRecord(CryptoError::Authentication)=>Error::Crypto,
             UniqueOpenError::InvalidRecord(_)=>Error::Invalid,
             UniqueOpenError::Duplicate=>Error::Duplicate,
@@ -188,7 +217,8 @@ impl GameReceiveOwner{
         })?;
         let observed=self.health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
         if opened.kind==0{
-            read_game_health(opened.payload,observed,&self.health)?;
+            self.flush_outer_quality_rx();
+            read_game_health(opened.payload,observed,&self.health,self.outer_quality.as_deref())?;
             return Ok(None)
         }
         if opened.kind!=1{return Err(Error::Invalid)}
@@ -254,7 +284,11 @@ impl GameReceiveOwner{
         if self.stopped||self.fec.is_none(){return Err(Error::Invalid)}
         let lane=self.lanes.iter_mut().find(|l|l.key==lane_key)
             .ok_or(Error::Unauthorized)?;
-        let opened=lane.rx.open_unique_in_place(wire).map_err(|e|match e{
+        let opened=lane.rx.open_unique_in_place(wire);
+        if matches!(&opened,Ok(_)|Err(UniqueOpenError::Duplicate|UniqueOpenError::Retired)){
+            self.outer_rx_pending+=1;
+        }
+        let opened=opened.map_err(|e|match e{
             UniqueOpenError::InvalidRecord(CryptoError::Authentication)=>Error::Crypto,
             UniqueOpenError::InvalidRecord(_)=>Error::Invalid,
             UniqueOpenError::Duplicate=>Error::Duplicate,
@@ -262,7 +296,8 @@ impl GameReceiveOwner{
         })?;
         let observed=self.health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
         if opened.kind==0{
-            read_game_health(opened.payload,observed,&self.health)?;
+            self.flush_outer_quality_rx();
+            read_game_health(opened.payload,observed,&self.health,self.outer_quality.as_deref())?;
             return Ok(None)
         }
         if opened.kind!=1{return Err(Error::Invalid)}
@@ -334,7 +369,11 @@ impl GameReceiveOwner{
         if self.stopped||self.fec.is_none(){return Err(Error::Invalid)}
         let lane=self.lanes.iter_mut().find(|l|l.key==lane_key)
             .ok_or(Error::Unauthorized)?;
-        let opened=lane.rx.open_unique_in_place(wire).map_err(|e|match e{
+        let opened=lane.rx.open_unique_in_place(wire);
+        if matches!(&opened,Ok(_)|Err(UniqueOpenError::Duplicate|UniqueOpenError::Retired)){
+            self.outer_rx_pending+=1;
+        }
+        let opened=opened.map_err(|e|match e{
             UniqueOpenError::InvalidRecord(CryptoError::Authentication)=>Error::Crypto,
             UniqueOpenError::InvalidRecord(_)=>Error::Invalid,
             UniqueOpenError::Duplicate=>Error::Duplicate,
@@ -342,7 +381,8 @@ impl GameReceiveOwner{
         })?;
         let observed=self.health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
         if opened.kind==0{
-            read_game_health(opened.payload,observed,&self.health)?;
+            self.flush_outer_quality_rx();
+            read_game_health(opened.payload,observed,&self.health,self.outer_quality.as_deref())?;
             return Ok(Vec::new())
         }
         if opened.kind!=1{return Err(Error::Invalid)}
@@ -374,13 +414,15 @@ impl GameReceiveOwner{
     /// delivery boundary. The live Linux worker uses prepare + TUN + finish.
     pub(crate) fn receive(&mut self,lane_key:LaneKey,wire:&mut [u8])
         ->Result<Option<Vec<u8>>,Error>{
-        let Some(mut prepared)=self.prepare_receive(lane_key,wire)?
-            else{return Ok(None)};
+        let prepared=self.prepare_receive(lane_key,wire);
+        self.flush_outer_quality_rx();
+        let Some(mut prepared)=prepared? else{return Ok(None)};
         let result=prepared.payload().to_vec();
         self.finish_receive(prepared,true)?;
         Ok(Some(result))
     }
     fn stop(&mut self){
+        self.flush_outer_quality_rx();
         if self.stopped{return}
         self.stopped=true;
         self.pending.clear();
@@ -408,6 +450,7 @@ pub struct GameAdapter{
     #[cfg(any(target_os="windows",any(target_os="linux",target_os="android"),test))]
     startup_pad_last_gc_ms:u64,
     health_origin:Instant,health:Arc<AuthenticatedActivity>,
+    outer_quality:Option<Arc<OuterQuality>>,
     #[cfg(feature="fec2_product_record")]
     fec:Option<GameFecTx>,
 }
@@ -471,6 +514,7 @@ impl GameAdapter{
             rx,rx_scope,lanes:rx_lanes,arena:rx_arena,stopped:false,inner_mtu,lane_count,
             pending:Vec::with_capacity(lane_count),
             health_origin,health:Arc::clone(&health),last_health_record_ns:0,
+            outer_quality:None,outer_rx_pending:0,
             #[cfg(feature="fec2_product_record")]
             fec:None
         }));
@@ -484,7 +528,7 @@ impl GameAdapter{
             startup_pad_wire_limit:0,
             #[cfg(any(target_os="windows",any(target_os="linux",target_os="android"),test))]
             startup_pad_last_gc_ms:0,
-            health_origin,health,
+            health_origin,health,outer_quality:None,
             #[cfg(feature="fec2_product_record")]
             fec:None})
     }
@@ -560,7 +604,11 @@ impl GameAdapter{
             direction:FlowDirection::Tx
         };
         let rx_scope=GameScope{direction:FlowDirection::Rx,..tx_scope};
-        Self::new(tx_scope,rx_scope,material,suite)
+        let mut adapter=Self::new(tx_scope,rx_scope,material,suite)?;
+        let quality=Arc::new(OuterQuality::new(!server));
+        adapter.rx_owner.lock().map_err(|_|Error::Stopped)?.outer_quality=Some(Arc::clone(&quality));
+        adapter.outer_quality=Some(quality);
+        Ok(adapter)
     }
     /// An existing ORIGINAL TLS/M1 committed single lane may be renewed
     /// without a new GameAdapter or per-lane GameRx/FEC duplicate authority.
@@ -609,6 +657,7 @@ impl GameAdapter{
                 health_origin:owner.health_origin,
                 health:Arc::clone(&owner.health),
                 last_health_record_ns:0,
+                outer_quality:owner.outer_quality.clone(),outer_rx_pending:0,
             },
         })
     }
@@ -642,18 +691,21 @@ impl GameAdapter{
         &mut self,candidate:WindowsGameLaneCandidate,
     )->Result<GameLaneOpener,Error>{
         if self.stopped||!candidate.ready(){return Err(Error::Unauthorized)}
-        let OriginalGameLaneRekey{slot,tx,opener}=candidate.rekey;
+        let OriginalGameLaneRekey{slot,tx,mut opener}=candidate.rekey;
+        opener.flush_outer_quality_rx();
         let lane=self.lanes.get_mut(slot).ok_or(Error::Unauthorized)?;
         if lane.key!=opener.lane.key{return Err(Error::Unauthorized)}
         let mut receiver=self.rx_owner.lock().map_err(|_|Error::Stopped)?;
         if receiver.stopped{return Err(Error::Stopped)}
+        receiver.flush_outer_quality_rx();
         let existing=receiver.lanes.iter_mut().find(|l|l.key==lane.key)
             .ok_or(Error::Unauthorized)?;
         let old=std::mem::replace(existing,opener.lane);
         lane.tx=tx;
         Ok(GameLaneOpener{lane:old,inner_mtu:receiver.inner_mtu,
             health_origin:receiver.health_origin,health:Arc::clone(&receiver.health),
-            last_health_record_ns:receiver.last_health_record_ns})
+            last_health_record_ns:receiver.last_health_record_ns,
+            outer_quality:receiver.outer_quality.clone(),outer_rx_pending:0})
     }
     pub fn counters(&self)->GameCounters{self.tx.counters()}
     pub(crate) fn inner_mtu(&self)->usize{self.inner_mtu}
@@ -707,6 +759,13 @@ impl GameAdapter{
     pub(crate) fn native_startup_padding_mode(&self)->&'static str{
         self.startup_padding.as_ref().map_or("off",|p|p.mode_name())
     }
+    /// One logical-session ledger survives every physical-lane rekey.
+    pub(crate) fn outer_quality_context(&self)->Option<Arc<OuterQuality>>{
+        self.outer_quality.clone()
+    }
+    pub(crate) fn note_native_outer_tx(&self,positive:u64,uncertain:u64){
+        if positive!=0||uncertain!=0{if let Some(q)=self.outer_quality.as_ref(){q.note_tx(positive,uncertain);}}
+    }
     pub(crate) fn health_context(&self)->(Instant,Arc<AuthenticatedActivity>){
         (self.health_origin,Arc::clone(&self.health))
     }
@@ -720,8 +779,10 @@ impl GameAdapter{
         // Limit only outgoing Health padding for the Linux cold carrier.
         let wire_cap=wire.len().min(self.native_tx_record_wire_mtu.unwrap_or(usize::MAX));
         let wire=&mut wire[..wire_cap];
-        let body=encode_authenticated_health_live(idle_ns,None,None,
-            wire.len().saturating_sub(31)).map_err(|_|Error::Invalid)?;
+        let now=self.health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
+        let quality=self.outer_quality.as_ref().map(|q|q.prepare(now));
+        let body=encode_authenticated_health_with_outer_quality_live(idle_ns,None,None,
+            wire.len().saturating_sub(31),quality.as_ref()).map_err(|_|Error::Invalid)?;
         if 14+body.len()>wire.len(){return Err(Error::Invalid)}
         wire[14..14+body.len()].copy_from_slice(&body);
         self.lanes[idx].tx.seal_in_place(0,wire,body.len(),0)
@@ -1037,6 +1098,7 @@ impl GameAdapter{
         };
         #[cfg(feature="fec2_product_record")]
         let fec=&mut self.fec;
+        let mut actual_native_copied=0u64;
         let processed=self.tx.drain_ready(now,budget,|view|{
             let Some(id)=view.logical_id else{return DispatchOutcome::PressureDrop};
             let Some((lane_index,lane))=lanes.iter_mut().enumerate().find(|(_,l)|l.key==view.lane)
@@ -1063,6 +1125,7 @@ impl GameAdapter{
             else{return DispatchOutcome::PressureDrop};
             let kind=if audit_kind{Self::fec_copy_kind(view.common_payload,audit_mtu)}else{0};
             if kernel_copy(view.lane,id,pn,&wire[..n],pad,kind){
+                if copied_by_native_kernel{actual_native_copied+=1;}
                 #[cfg(feature="fec2_product_record")]
                 if copied_by_native_kernel {
                     if let Some(f)=fec.as_mut(){f.h3342_m4_copy(id,lane_index);}
@@ -1078,6 +1141,7 @@ impl GameAdapter{
         }
         #[cfg(not(feature="fec2_product_record"))]
         let _=copied_by_native_kernel;
+        self.note_native_outer_tx(actual_native_copied,0);
         processed
     }
     #[cfg(feature="fec2_product_record")]
@@ -1330,6 +1394,39 @@ mod tests{
             });
         }
         assert!(padded_source,"Game4 FEC typed source stayed unpadded");
+        game.stop();
+    }
+    #[test]
+    fn h3354_game_outer_quality_counts_physical_attempts_and_shared_lane_health(){
+        let mut game=build(2);
+        let quality=Arc::new(OuterQuality::new(true));
+        game.outer_quality=Some(Arc::clone(&quality));
+        let receiver=game.receiver_handle();
+        let lane1=LaneKey{tunnel:TunnelKey{slot:4,generation:7},slot:1,generation:7};
+        let lane2=LaneKey{slot:2,..lane1};
+        let mut opener={
+            let mut guard=receiver.lock().unwrap();
+            guard.outer_quality=Some(Arc::clone(&quality));
+            guard.take_lane_for_worker(lane1).unwrap()
+        };
+        game.note_native_outer_tx(2,1);
+        let mut wire=[0u8;512];
+        let (_,n)=game.seal_native_health(1,0,&mut wire).unwrap();
+        let mut duplicate=wire;
+        let mut invalid=wire;invalid[n-1]^=1;
+        assert!(matches!(opener.open(&mut invalid[..n]),Err(Error::Crypto)));
+        opener.flush_outer_quality_rx();
+        assert_eq!(quality.prepare(0).rx,0);
+        assert!(opener.open(&mut wire[..n]).unwrap().is_none());
+        assert_eq!(quality.prepare(0).rx,1);
+        assert!(matches!(opener.open(&mut duplicate[..n]),Err(Error::Duplicate)));
+        opener.flush_outer_quality_rx();
+        assert_eq!(quality.prepare(0).rx,2);
+        let (_,n)=game.seal_native_health(2,0,&mut wire).unwrap();
+        assert!(receiver.lock().unwrap().prepare_receive(lane2,&mut wire[..n]).unwrap().is_none());
+        let report=quality.prepare(0);
+        assert_eq!((report.tx,report.uncertain,report.rx),(2,1,3));
+        // AEAD health did not enter the logical Game delivery or FEC source queue.
         game.stop();
     }
     #[test]
