@@ -1012,6 +1012,7 @@ fn stage_sources(
      }
      {
          let mut e=lock_owner(lane,counters,LockDirection::Tx)?;
+         m2_outer_quality_tx(&e,result.accepted_prefix as u64,u64::from(result.uncertain_index.is_some()));
          let settled_native_off=if let Some((loan,keep_pending))=deferred_loan{
              if keep_pending{e.tx_scratch=loan.recycle();false}
              else{v3_finish_native_off_loan(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,loan)?;true}
@@ -1183,6 +1184,7 @@ fn stage_sources(
      let not_sent=(count as u8)-copied-uncertain;
      {
          let mut e=lock_owner(lane,counters,LockDirection::Tx)?;
+         m2_outer_quality_tx(&e,u64::from(copied),u64::from(uncertain));
          let stream=e.fec2_tx.as_mut().ok_or(BAD_STAGE)?;
          if stream.pipeline_enabled(){
              use crate::v4_fixed_stream::DriverProof;
@@ -1251,12 +1253,14 @@ fn stage_sources(
          *ip_id=ip_id.wrapping_add(1);
          counters.tx_seq.store(seq.wrapping_add(used as u32),Ordering::Release);
          let outcome=native_send_batch(npf,&[raw])?;
-         let accepted=kernel_result(outcome,1,0)?==1;
+         let status=kernel_result(outcome,1,0)?;
+         let accepted=status==1;
          if accepted{
              counters.ack_sent.store(ack,Ordering::Release);
              counters.feedback_outer_bytes.fetch_add(cfg.physical_len(raw.len()) as u64,Ordering::Relaxed);
          }
          let mut e=lock_owner(lane,counters,LockDirection::Tx)?;
+         m2_outer_quality_tx(&e,u64::from(accepted),u64::from(status==2));
          m2_finish_feedback_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,
              pn,u32::from(accepted))?;
          if outcome.error.is_some()||native_tx_failed(npf){return Err(BAD_STAGE)}
@@ -1297,6 +1301,7 @@ fn stage_sources(
              counters.repair_uncertain_bytes.fetch_add(cfg.physical_len(raw.len()) as u64,Ordering::Relaxed);
          }
          let mut e=lock_owner(lane,counters,LockDirection::Tx)?;
+         m2_outer_quality_tx(&e,u64::from(kernel==1),u64::from(kernel==2));
          m2_complete_repair_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,
              pn,kernel)?;
          if outcome.error.is_some()||native_tx_failed(npf){return Err(BAD_STAGE)}
@@ -3044,6 +3049,7 @@ fn stage_sources(
          let mut e=match lane.lock(){Ok(v)=>v,Err(_)=>return BAD_STAGE};
          if !v3_ready(&e,config.epoch,config.luid,config.ifindex)
              ||e.role_server{return BAD_STAGE}
+         m2_outer_quality_start(&mut e,true);
          let Some(m)=e.m2.as_mut()else{return BAD_STAGE};
          m.health.arm_client_cold_ready(m2_clock().0);
      }

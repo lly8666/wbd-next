@@ -355,6 +355,8 @@ pub(crate) struct BackgroundRxReceipt{
     pub(crate) authenticated_health_hint:Option<u64>,
     pub(crate) authenticated_peer_retire:bool,
     #[cfg(feature="fec2_product_record")]
+    pub(crate) outer_quality:Option<crate::v4_native_health::OuterQualityReport>,
+    #[cfg(feature="fec2_product_record")]
     pub(crate) quality_signal:Option<crate::v4_native_health::QualityWindowSignal>,
     #[cfg(feature="fec2_product_record")]
     pub(crate) quality_report:Option<wbd_recovery::quality_window::WireReport>,
@@ -406,6 +408,12 @@ pub(crate) struct AuthenticatedNormalKind1{
 }
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl ProtectedBackgroundRx{
+    /// M3 authentic physical record arrivals, before native FEC/LINK delivery.
+    #[cfg(feature="fec2_product_record")]
+    pub(crate) fn outer_quality_rx_attempts(&self)->u64 {
+        let r=self.rx.stats();
+        r.delivered.saturating_add(r.duplicates).saturating_add(r.retired)
+    }
     #[cfg(feature="fec2_product_record")]
     pub(crate) fn maintain_fec2_idle(&mut self,now:MonoNs){
         if let Some((blocks,_,_))=self.fec2.as_mut(){blocks.maintain_idle(now);}
@@ -582,7 +590,8 @@ impl ProtectedBackgroundRx{
                     receipt.authenticated_peer_retire=control.peer_retire;
                     #[cfg(feature="fec2_product_record")]
                     {receipt.quality_signal=control.low_rate_signal;
-                     receipt.quality_report=control.low_rate_quality;}
+                     receipt.quality_report=control.low_rate_quality;
+                     receipt.outer_quality=control.outer_quality;}
                     if let Some(received)=control.receipt{
                         receipt.reverse_kind1=Some(AuthenticatedNormalKind1{
                             reverse_record_pn:opened.pn,receipt:received
@@ -1764,6 +1773,13 @@ impl ProtectedScopedOwner {
             }
         }
         Ok((borrowed.recycle(),report))
+    }
+
+    #[cfg(target_os="windows")]
+    pub(crate) fn outer_quality_rx_attempts(&self)->u64{
+        self.crypto.rx.as_ref().map_or(0,|rx|{
+            let s=rx.stats();s.delivered.saturating_add(s.duplicates).saturating_add(s.retired)
+        })
     }
 
     /// Windows M0's SAME original credential-TLS-scoped RX owner admits

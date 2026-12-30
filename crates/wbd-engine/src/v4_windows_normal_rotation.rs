@@ -81,6 +81,7 @@ impl NormalRotation{
         #[cfg(feature="fec2_product_record")]
         if self.fixed&&e.fec2_tx.is_none(){return Err(BAD_STAGE)}
         configure_native_auto(&mut e,self.auto_policy)?;
+        m2_outer_quality_start(&mut e,false);
         cfg.flow=e.flow;
         cfg.attach.owner=owner;
         cfg.attach.local_port=port;
@@ -126,6 +127,9 @@ impl NormalRotation{
                 self.retiring_id.store(old.cfg.owner,Ordering::Release);
                 self.current_id.store(next.cfg.owner,Ordering::Release);
                 self.candidate_id.store(0,Ordering::Release);
+                // A retiring owner must not replace the successor's GUI
+                // samples. Both still keep their own authenticated counters.
+                if let Ok(e)=old.lane.lock(){m2_outer_quality_visibility(&e,false);}
                 p.retiring=Some(old);
                 // Grace starts at actual TX publication, not at timer due
                 // or candidate TLS start. RX observes this same deadline.
@@ -137,6 +141,7 @@ impl NormalRotation{
                 // Linux can now retire A without cutting off new A uplink.
                 {
                     let mut e=next.lane.lock().map_err(|_|BAD_STAGE)?;
+                    m2_outer_quality_visibility(&e,true);
                     e.m2.as_mut().ok_or(BAD_STAGE)?.health.arm_client_cold_ready(m2_clock().0);
                 }
                 // Use the original ready-only control path. If no TX credit,

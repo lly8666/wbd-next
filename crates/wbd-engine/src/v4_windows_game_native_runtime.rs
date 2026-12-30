@@ -133,6 +133,7 @@ struct LaneConfig{
     rx_capture:usize,tx_capture:usize,npcap:CaptureFns,
 }
 struct GameCounters{
+    outer_quality:Option<Arc<crate::v4_native_health::OuterQuality>>,
     lane_activity:GameLaneActivity,
     stop:AtomicBool,err:AtomicI32,workers:AtomicU32,tx:AtomicU64,
     rx:AtomicU64,after:AtomicU64,rejected:AtomicU64,
@@ -147,7 +148,7 @@ struct GameCounters{
 }
 impl GameCounters{
     fn new(lanes:&[LaneConfig],clock:Instant)->Self{
-        Self{lane_activity:GameLaneActivity::new(lanes.len(),clock),stop:AtomicBool::new(false),err:AtomicI32::new(0),workers:AtomicU32::new(1),
+        Self{outer_quality:None,lane_activity:GameLaneActivity::new(lanes.len(),clock),stop:AtomicBool::new(false),err:AtomicI32::new(0),workers:AtomicU32::new(1),
             tx:AtomicU64::new(0),rx:AtomicU64::new(0),
             after:AtomicU64::new(0),rejected:AtomicU64::new(0),
             ack:std::array::from_fn(|i|AtomicU32::new(lanes.get(i).map_or(0,|x|x.rx_seq))),
@@ -162,6 +163,9 @@ impl GameCounters{
             #[cfg(feature="winxdp_native_trial")]
             download_bp:std::array::from_fn(|_|AtomicU64::new(0)),
         }
+    }
+    fn note_outer_tx(&self,positive:usize,uncertain:bool){
+        if let Some(q)=self.outer_quality.as_ref(){q.note_tx(positive as u64,u64::from(uncertain));}
     }
     fn snapshot(&self,workers:u32)->WbdWinNativeStatsV1{
         WbdWinNativeStatsV1{
@@ -232,7 +236,7 @@ impl GameColdCandidate {
     }
     // Only the original native TX worker seals and sends candidate Health.
     // No fresh DATA waits for this probe or its reverse receipt.
-    fn send_probe(&self,cfg:&WbdWinNativeAttachV1,npf:&mut GameTx,id:&mut u16)->Result<(),i32>{
+    fn send_probe(&self,cfg:&WbdWinNativeAttachV1,npf:&mut GameTx,c:&GameCounters,id:&mut u16)->Result<(),i32>{
         if !self.probe_needed.load(Ordering::Acquire){return Ok(())}
         let mut p=match self.proof.try_lock(){
             Ok(v)=>v,Err(std::sync::TryLockError::WouldBlock)=>return Ok(()),
@@ -247,6 +251,8 @@ impl GameColdCandidate {
         let outcome=send_lane(npf,p.prepared.slot(),&[bytes])?;
         let copied=outcome.accepted_prefix==1&&outcome.uncertain_index.is_none();
         p.prepared.crypto.probe_result(pn,copied).map_err(|_|BAD_STAGE)?;
+        // Candidate positive already counted by its shared adapter.
+        if outcome.uncertain_index.is_some(){c.note_outer_tx(0,true);}
         if copied{p.lane.tx_seq=p.lane.tx_seq.wrapping_add(n as u32);p.probe_sent=true;
             self.probe_needed.store(false,Ordering::Release);}
         if outcome.error.is_some_and(|e|e!=wbd_platform::TxError::WouldBlock){return Err(BAD_STAGE)}
@@ -445,6 +451,7 @@ fn send_divert_game_ready(group:u64,cfg:&WbdWinNativeAttachV1,
         // WinDivert success is all or unknown; unknown returns fatal even
         // if its driver supplied a processed-byte count. Never forge prefix.
         let outcome=batch.submit(&layout[..count]).map_err(|_|BAD_STAGE)?;
+        c.note_outer_tx(outcome.accepted_prefix,outcome.uncertain_index.is_some());
         if outcome.accepted_prefix!=count||outcome.uncertain_index.is_some()||outcome.error.is_some()||npf.failed(){
             return Err(BAD_STAGE)
         }
@@ -553,6 +560,7 @@ fn send_records(group:u64,cfg:&WbdWinNativeAttachV1,
                 Some(result)
             }else{None};
             let copied_prefix=outcome.as_ref().map_or(0,|x|x.accepted_prefix);
+            if let Some(o)=outcome.as_ref(){c.note_outer_tx(o.accepted_prefix,o.uncertain_index.is_some());}
             if outcome.is_some(){
                 for (i,r) in selected[..count].iter().enumerate(){
                     let id=r.unwrap().logical_id;
@@ -778,7 +786,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         #[cfg(feature="winxdp_native_trial")]
         if let Some(candidate)=cold_candidate.as_ref(){
             if let Err(e)=candidate.send_one(&mut npf){return e}
-            if let Err(e)=candidate.send_probe(&cfg.first,&mut npf,&mut id){return e}
+            if let Err(e)=candidate.send_probe(&cfg.first,&mut npf,&c,&mut id){return e}
             let owners:[u64;4]=if copies.enabled(){std::array::from_fn(|i|lanes.get(i).map_or(0,|l|l.owner))}else{[0;4]};
             if let Err(e)=candidate.promote_tx(&cfg,&mut lanes,&group,&outer,&c,&mut active,
                 &mut ack_last_ns,&mut ack_future_sent,&direct_wake){return e}
@@ -936,6 +944,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                             Ok(frame)=>{
                                 id=id.wrapping_add(1);
                                 let result=match send_lane(&mut npf,index,&[frame]){Ok(v)=>v,Err(rc)=>return rc};
+                                c.note_outer_tx(result.accepted_prefix,result.uncertain_index.is_some());
                                 let copied=result.accepted_prefix==1;
                                 if copied{
                                     // Health consumes real TCP sequence
@@ -1266,6 +1275,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             };
             id=id.wrapping_add(1);
             let outcome=match send_lane(&mut npf,index,&[frame]){Ok(v)=>v,Err(rc)=>return rc};
+            c.note_outer_tx(outcome.accepted_prefix,outcome.uncertain_index.is_some());
             let copied=outcome.accepted_prefix==1;
             let sent=if copied{1}else if outcome.uncertain_index.is_some(){2}else{0};
             let rc=match outer.lock(){Ok(mut m)=>m.complete(index,pn,sent),Err(_)=>Err(BAD_STAGE)};
@@ -1739,6 +1749,8 @@ fn make_game_rx_owner(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
     tunnel_dns:Option<Arc<Mutex<TunnelDnsMap>>>,split_clock:Instant,mut tcp_rx:TcpRx,
     #[cfg(feature="winxdp_native_trial")] cold_candidate:Option<Arc<GameColdCandidate>>,
 )->Result<GameRxOwner,i32>{
+    let quality_receiver={let g=group.lock().map_err(|_|BAD_STAGE)?;
+        game::native_game_outer_quality_context(&g).1};
     let mut ledgers:Vec<AckLedger>=lanes.iter().map(|x|AckLedger::new(x.rx_seq)).collect();
     let mut deferred:Vec<Option<DeferredFec>>=(0..lanes.len()).map(|_|None).collect();
     // A dead Npcap capture is lane-local. Stop/shared Wintun errors remain
@@ -1776,7 +1788,12 @@ fn make_game_rx_owner(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
     Ok(Box::new(move|command,out|{
         match command{
             GameRxCommand::Drive=>{},
-            GameRxCommand::Stop=>return stop_game_rx(&group,&mut deferred),
+            GameRxCommand::Stop=>{
+                if let Ok(mut rx)=quality_receiver.lock(){rx.flush_outer_quality_rx();}
+                #[cfg(feature="winxdp_native_trial")]
+                if let Some(h)=retiring.as_mut(){h.retired.opener.flush_outer_quality_rx();}
+                return stop_game_rx(&group,&mut deferred)
+            },
             GameRxCommand::Arm=>{
                 #[cfg(feature="winxdp_native_trial")]
                 {
@@ -1895,6 +1912,7 @@ fn make_game_rx_owner(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                     eprintln!("WBD_WINDOWS_GAME_SLOT_OLD_RX_RETIRED lane={} owner={} old_port={} native_rx_joined=1",
                         slot+1,h.retired.handle,h.old.flow.client_port);
                     candidate.last_retired.store(h.retired.handle,Ordering::Release);
+                    h.retired.opener.flush_outer_quality_rx();
                     retiring=None;old_frames.clear();
                     if next_slot.is_none(){candidate.promotion.store(0,Ordering::Release);}
                 }
@@ -1962,6 +1980,16 @@ fn make_game_rx_owner(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                     }
                 }
             }
+        }
+        // Flush any already queued/candidate/retiring authenticated work
+        // on the existing turn before an idle return. No per-packet atomic.
+        if queued>0||worked{
+            if let Ok(mut rx)=quality_receiver.lock(){rx.flush_outer_quality_rx();}
+        }
+        #[cfg(feature="winxdp_native_trial")]
+        {
+            if next_slot.is_some(){if let Ok(mut rx)=quality_receiver.lock(){rx.flush_outer_quality_rx();}}
+            if let Some(h)=retiring.as_mut(){h.retired.opener.flush_outer_quality_rx();}
         }
         // Never park indefinitely while a real decoded FEC batch is
         // awaiting Wintun capacity; never poll when there is no backlog.
@@ -2060,6 +2088,11 @@ fn make_game_rx_owner(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 }
                     }
             }
+        }
+        if worked||verified||full{
+            if let Ok(mut rx)=quality_receiver.lock(){rx.flush_outer_quality_rx();}
+            #[cfg(feature="winxdp_native_trial")]
+            if let Some(h)=retiring.as_mut(){h.retired.opener.flush_outer_quality_rx();}
         }
         if let Err(e)=tcp_rx.publish(&tx_wake){return Err(e)}
         if verified{let _=tx_wake.wake();}
@@ -2181,7 +2214,11 @@ fn start_game_native(cfg:WbdWinGameNativeAttachV3,
     let tx_wake=match WakeEvent::new_auto(){Ok(v)=>Arc::new(v),Err(_)=>return BAD_STAGE};
     let rx_wake=match WakeEvent::new_auto(){Ok(v)=>Arc::new(v),Err(_)=>return BAD_STAGE};
     let split_clock=Instant::now();
-    let counters=Arc::new(GameCounters::new(&lanes,split_clock));
+    let mut counter_state=GameCounters::new(&lanes,split_clock);
+    counter_state.outer_quality=match group.lock(){
+        Ok(g)=>game::native_game_outer_quality_context(&g).0,Err(_)=>return BAD_STAGE,
+    };
+    let counters=Arc::new(counter_state);
     let early=Arc::new(Mutex::new(VecDeque::with_capacity(EARLY_CAP)));
     let mtu=match group.lock().map_err(|_|BAD_STAGE).and_then(|g|game::game_effective_payload_mtu(&g,cfg.group)){
         Ok(v)=>v as u16,Err(e)=>return e,

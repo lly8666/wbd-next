@@ -125,6 +125,9 @@ struct WindowsOriginalM2 {
     quality_slow_due:VecDeque<(u64,wbd_recovery::quality_window::LossBounds)>,
     // Per-lane state, no thread/timer; TX Health deadline not yet activated.
     health:crate::v4_native_health::HealthClock,
+    // Attached only by the actual native M4 runtime, generation-scoped.
+    outer_quality:Option<crate::v4_native_health::OuterQuality>,
+    outer_quality_rx_seen:u64,
     verified_peer_health:bool, // exact original Health hint, not generic authenticated activity
     health_rx_count:u64,health_quality_rx_count:u64,health_retire_rx_count:u64,
     health_rx_last_log_ns:Option<u64>,
@@ -405,6 +408,7 @@ fn m2_arm_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32)->Result<(),i32>
         quality_slow_due:VecDeque::with_capacity(16),
         health:crate::v4_native_health::HealthClock::new(
             crate::v4_native_health::HealthPolicy::default_connected(),now.0),
+        outer_quality:None,outer_quality_rx_seen:0,
         verified_peer_health:false,
         health_rx_count:0,health_quality_rx_count:0,health_retire_rx_count:0,health_rx_last_log_ns:None,
         retire_notice_due:false,retire_notice_inflight:false,
@@ -461,6 +465,32 @@ fn win_mature_quality_due(m:&mut WindowsOriginalM2,now:MonoNs)
 // S865 original TLS-bound Windows reverse feedback: one bounded M3-unique
 // receipt draft. No TCP-appearance ACK, untrusted carrier, or replayed PN
 // may create a bit in this original-Go M2 receive bitmap.
+fn m2_outer_quality_start(e:&mut Entry,visible:bool){
+    let client=!e.role_server;
+    if let Some(m)=e.m2.as_mut(){
+        let q=crate::v4_native_health::OuterQuality::new(client);
+        q.set_visible(visible);m.outer_quality=Some(q);m.outer_quality_rx_seen=0;
+    }
+}
+fn m2_outer_quality_visibility(e:&Entry,visible:bool){
+    if let Some(q)=e.m2.as_ref().and_then(|m|m.outer_quality.as_ref()){
+        q.set_visible(visible);
+        if visible{q.publish(m2_clock().0);}
+    }
+}
+fn m2_outer_quality_tx(e:&Entry,positive:u64,uncertain:u64){
+    if let Some(q)=e.m2.as_ref().and_then(|m|m.outer_quality.as_ref()){
+        q.note_tx(positive,uncertain);
+    }
+}
+// Actual replay stats are updated after AEAD; include repeats and retired
+// PNs before business/FEC dedup. Snapshot only on existing Health turns.
+fn m2_outer_quality_rx(m:&mut WindowsOriginalM2,attempts:u64){
+    if let Some(q)=m.outer_quality.as_ref(){
+        q.note_rx(attempts.saturating_sub(m.outer_quality_rx_seen));
+        m.outer_quality_rx_seen=attempts;
+    }
+}
 fn m2_next_feedback_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
     ifindex:u32,out:&mut [u8]
 )->Result<Option<(usize,u32,u64)>,i32>{
@@ -532,29 +562,27 @@ fn m2_next_feedback_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
         // PLAN027: only sparse Quality or authenticated Health controls.
         // Fixed/off must never send per-record bitmap Receipts.
         let budget=normal_off_windows_budget(e)?;
+        let sample=if health_due&&!retire{
+            let attempts=e.owner.outer_quality_rx_attempts();
+            let m=e.m2.as_mut().ok_or(BAD_STAGE)?;
+            m2_outer_quality_rx(m,attempts);
+            m.outer_quality.as_ref().map(|q|q.prepare(now.0))
+        }else{None};
+        let m=e.m2.as_ref().ok_or(BAD_STAGE)?;
         let tlv=if retire{
-            let m=e.m2.as_ref().ok_or(BAD_STAGE)?;
             crate::v4_native_health::encode_authenticated_retire_live(
                 m.health.local_idle_ns(now.0),budget.record_payload_mtu
             ).map_err(|_|INVALID)?
-        }else if let Some(signal)=signal{
-            let m=e.m2.as_ref().ok_or(BAD_STAGE)?;
-            crate::v4_native_health::encode_authenticated_low_rate_signal_live(
-                m.health.local_idle_ns(now.0),signal,budget.record_payload_mtu
-            ).map_err(|_|INVALID)?
-        }else if let Some((_,report))=quality.as_ref(){
-            let m=e.m2.as_ref().ok_or(BAD_STAGE)?;
-            crate::v4_native_health::encode_authenticated_low_rate_quality_live(
-                m.health.local_idle_ns(now.0),report,budget.record_payload_mtu
-            ).map_err(|_|INVALID)?
-        }else if health_due{
-            let m=e.m2.as_ref().ok_or(BAD_STAGE)?;
-            crate::v4_native_health::encode_authenticated_health_live(
-                m.health.local_idle_ns(now.0),None,None,
-                budget.record_payload_mtu
-            ).map_err(|_|INVALID)?
         }else{
-            return Err(BAD_STAGE) // no Receipt-only control fallback
+            let body=if let Some(signal)=signal{
+                Some(signal.encode().map_err(|_|INVALID)?.to_vec())
+            }else if let Some((_,report))=quality.as_ref(){
+                Some(report.encode().map_err(|_|INVALID)?.to_vec())
+            }else if health_due{None}else{return Err(BAD_STAGE)};
+            crate::v4_native_health::encode_authenticated_health_with_outer_quality_live(
+                m.health.local_idle_ns(now.0),None,body.as_deref(),
+                budget.record_payload_mtu,sample.as_ref()
+            ).map_err(|_|INVALID)?
         };
         // Preflight the *actual encoded receipt* against the caller's
         // C ABI output BEFORE spending an AEAD PN and original TCP sequence.
@@ -875,6 +903,7 @@ fn m2_complete_repair_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
 fn m2_authenticated_kind1_entry(e:&mut Entry,reverse_pn:u64,
     control:&crate::v4_native_health::AuthenticatedControl,
 )->Result<u32,i32>{
+    let attempts=e.owner.outer_quality_rx_attempts();
     let m=e.m2.as_mut().ok_or(BAD_STAGE)?;
     // Fail atomically: even a valid replay-unique legacy Receipt mixed
     // with Health or Quality must not refresh peer liveness, grade a
@@ -886,6 +915,10 @@ fn m2_authenticated_kind1_entry(e:&mut Entry,reverse_pn:u64,
     if (control.low_rate_quality.is_some()||control.low_rate_signal.is_some())&&
         (!e.feature7||e.game_group.is_some()||!m.auto_low_rate_mode){
         return Err(INVALID)
+    }
+    if let Some(report)=control.outer_quality{
+        m2_outer_quality_rx(m,attempts);
+        if let Some(q)=m.outer_quality.as_ref(){q.on_health(now.0,report);}
     }
     // This exact old-generation retirement is admitted only by M3 AEAD
     // + replay-unique PN on the current bound epoch (never raw NPF ACK).
