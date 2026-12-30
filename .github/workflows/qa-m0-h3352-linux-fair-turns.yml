@@ -1,0 +1,185 @@
+name: H3352 Linux fair turns actual dual-arch audit
+on:
+  push:
+    branches: [experiment/m0-h3317-linux-fec-audit]
+    paths: [.github/workflows/qa-m0-h3352-linux-fair-turns.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: 9d2a60e6da70b15156b9e996a901c7413bcb8666
+jobs:
+  linux-peer:
+    if: contains(github.event.head_commit.message, '[h3352-linux-fair-turns]')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04-arm, arch: aarch64, label: arm64}
+          - {runner: ubuntu-24.04, arch: x86_64, label: x64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: ${{ matrix.arch }}
+      WBD_RUST_TOOLCHAIN: '1.85.1'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Exact final candidate targeted regression, core units and production peer
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          export GITHUB_SHA="$PRODUCT_SOURCE"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl
+          rustup toolchain install 1.85.1 --profile minimal
+          cargo +1.85.1 test --locked -p wbd-platform --lib m0_plan028_ | tee h3308-platform-unit.log
+          grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3308-platform-unit.log
+          cargo +1.85.1 test --locked -p wbd-platform --lib h3285_ | tee h3308-platform-stall.log
+          grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3308-platform-stall.log
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3305_ | tee h3308-engine-unit.log
+          grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3308-engine-unit.log
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3286_ | tee h3308-engine-h3286-unit.log
+          grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3308-engine-h3286-unit.log
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3285_ | tee h3308-engine-health.log
+          grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3308-engine-health.log
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3302_ | tee h3308-engine-pair.log
+          grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3308-engine-pair.log
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3299_ | tee h3308-engine-delay.log
+          grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3308-engine-delay.log
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3307_ | tee h3308-engine-owner-regression.log
+          grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3308-engine-owner-regression.log
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3319_ | tee h3308-engine-h3319-unit.log
+          grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3308-engine-h3319-unit.log
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3341_ | tee h3308-engine-h3341-unit.log
+          grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3308-engine-h3341-unit.log
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3342_ | tee h3308-engine-h3342-unit.log
+          grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3308-engine-h3342-unit.log
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3345_ | tee h3308-engine-h3345-unit.log
+          grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3308-engine-h3345-unit.log
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3347_ | tee h3308-engine-h3347-unit.log
+          grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3308-engine-h3347-unit.log
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3348_ | tee h3308-engine-h3348-unit.log
+          grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3308-engine-h3348-unit.log
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3349_ | tee h3308-engine-h3349-unit.log
+          grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3308-engine-h3349-unit.log
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3352_ | tee h3308-engine-h3352-unit.log
+          grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3308-engine-h3352-unit.log
+          WBD_PRODUCT_RELEASE=1 bash tools/m0_plan029_linux_dual_native_build.sh >linux-build.log 2>&1 || { tail -n 150 linux-build.log; exit 1; }
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          jq -e --arg sha "$GITHUB_SHA" --arg arch "$WBD_PLAN029_LINUX_EXPECTED_ARCH" '.source_sha==$sha and .architecture==$arch and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' linux-plan029-public-bundle/manifest.json
+          tar -cf linux-bundle.tar -C linux-plan029-public-bundle .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: 'h3352-linux-fair-turns-native-linux-${{ matrix.label }}-peer', path: linux-bundle.tar, if-no-files-found: error, retention-days: 14}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3352-linux-fair-turns-unit-${{ matrix.label }}
+          path: |
+            h3308-*
+            linux-build.log
+          if-no-files-found: warn
+          retention-days: 14
+  actual:
+    needs: linux-peer
+    if: contains(github.event.head_commit.message, '[h3352-linux-fair-turns]')
+    strategy:
+      fail-fast: false
+      max-parallel: 15
+      matrix:
+        include:
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: normal, grade: '6', ge: '0', order: 'A-base,B-base', direction: 'up', backend: '0', pair: audit, cpu: none, id: normal-up-xdp, flows: '8', duration: '60', source: 9d2a60e6da70b15156b9e996a901c7413bcb8666, artifact: h3352-linux-fair-turns-native-linux-arm64-peer, script: tools/h3352_normal_fair.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: '', adapt: ''}
+          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, mode: normal, grade: '6', ge: '0', order: 'B-base,A-base', direction: 'down', backend: '1', pair: audit, cpu: none, id: normal-down-raw, flows: '8', duration: '60', source: 9d2a60e6da70b15156b9e996a901c7413bcb8666, artifact: h3352-linux-fair-turns-native-linux-x64-peer, script: tools/h3352_normal_fair.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: '', adapt: ''}
+          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, mode: fixed, grade: '6', ge: '0', order: 'A-base,B-base', direction: 'up', backend: '1', pair: audit, cpu: none, id: fixed-up-raw, flows: '8', duration: '60', source: 9d2a60e6da70b15156b9e996a901c7413bcb8666, artifact: h3352-linux-fair-turns-native-linux-x64-peer, script: tools/h3352_normal_fair.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: '', adapt: ''}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: fixed, grade: '6', ge: '0', order: 'B-base,A-base', direction: 'down', backend: '0', pair: audit, cpu: none, id: fixed-down-xdp, flows: '8', duration: '60', source: 9d2a60e6da70b15156b9e996a901c7413bcb8666, artifact: h3352-linux-fair-turns-native-linux-arm64-peer, script: tools/h3352_normal_fair.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: '', adapt: ''}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: game2, grade: '6', ge: '0', order: 'A-base,B-base', direction: 'up', backend: '0', pair: audit, cpu: none, id: game2-up-xdp, flows: '8', duration: '60', source: 9d2a60e6da70b15156b9e996a901c7413bcb8666, artifact: h3352-linux-fair-turns-native-linux-arm64-peer, script: tools/h3352_game_fair.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: 'WBD_H3319_GAME_SOURCE_DEBT', adapt: 'WBD_H3319_GAME_REPAIR_ADAPT'}
+          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, mode: game2, grade: '6', ge: '0', order: 'B-base,A-base', direction: 'down', backend: '1', pair: audit, cpu: none, id: game2-down-raw, flows: '8', duration: '60', source: 9d2a60e6da70b15156b9e996a901c7413bcb8666, artifact: h3352-linux-fair-turns-native-linux-x64-peer, script: tools/h3352_game_fair.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: 'WBD_H3319_GAME_SOURCE_DEBT', adapt: 'WBD_H3319_GAME_REPAIR_ADAPT'}
+          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, mode: game2-fec, grade: '6', ge: '0', order: 'A-base,B-base', direction: 'up', backend: '1', pair: audit, cpu: none, id: game2-fec-up-raw, flows: '8', duration: '60', source: 9d2a60e6da70b15156b9e996a901c7413bcb8666, artifact: h3352-linux-fair-turns-native-linux-x64-peer, script: tools/h3352_game_fair.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: 'WBD_H3319_GAME_SOURCE_DEBT', adapt: 'WBD_H3319_GAME_REPAIR_ADAPT'}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: game2-fec, grade: '6', ge: '0', order: 'B-base,A-base', direction: 'down', backend: '0', pair: audit, cpu: none, id: game2-fec-down-xdp, flows: '8', duration: '60', source: 9d2a60e6da70b15156b9e996a901c7413bcb8666, artifact: h3352-linux-fair-turns-native-linux-arm64-peer, script: tools/h3352_game_fair.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: 'WBD_H3319_GAME_SOURCE_DEBT', adapt: 'WBD_H3319_GAME_REPAIR_ADAPT'}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: game4, grade: '6', ge: '0', order: 'A-base,B-base', direction: 'up', backend: '0', pair: audit, cpu: none, id: game4-up-xdp, flows: '8', duration: '60', source: 9d2a60e6da70b15156b9e996a901c7413bcb8666, artifact: h3352-linux-fair-turns-native-linux-arm64-peer, script: tools/h3352_game_fair.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: 'WBD_H3319_GAME_SOURCE_DEBT', adapt: 'WBD_H3319_GAME_REPAIR_ADAPT'}
+          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, mode: game4, grade: '6', ge: '0', order: 'B-base,A-base', direction: 'down', backend: '1', pair: audit, cpu: none, id: game4-down-raw, flows: '8', duration: '60', source: 9d2a60e6da70b15156b9e996a901c7413bcb8666, artifact: h3352-linux-fair-turns-native-linux-x64-peer, script: tools/h3352_game_fair.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: 'WBD_H3319_GAME_SOURCE_DEBT', adapt: 'WBD_H3319_GAME_REPAIR_ADAPT'}
+          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, mode: game4-fec, grade: '6', ge: '0', order: 'A-base,B-base', direction: 'up', backend: '1', pair: audit, cpu: none, id: game4-fec-up-raw, flows: '8', duration: '60', source: 9d2a60e6da70b15156b9e996a901c7413bcb8666, artifact: h3352-linux-fair-turns-native-linux-x64-peer, script: tools/h3352_game_fair.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: 'WBD_H3319_GAME_SOURCE_DEBT', adapt: 'WBD_H3319_GAME_REPAIR_ADAPT'}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: game4-fec, grade: '6', ge: '0', order: 'B-base,A-base', direction: 'down', backend: '0', pair: audit, cpu: none, id: game4-fec-down-xdp, flows: '8', duration: '60', source: 9d2a60e6da70b15156b9e996a901c7413bcb8666, artifact: h3352-linux-fair-turns-native-linux-arm64-peer, script: tools/h3352_game_fair.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: 'WBD_H3319_GAME_SOURCE_DEBT', adapt: 'WBD_H3319_GAME_REPAIR_ADAPT'}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      H3319_CPU_ROLE: ${{ matrix.cpu }}
+      H3319_LOCAL_FLAG: WBD_H3319_FEC_ROW_PLANNER
+      H3319_PEER_FLAG: WBD_H3319_PEER_PRESSURE
+      H3319_GAME_DEBT_FLAG: ${{ matrix.debt }}
+      H3319_GAME_ADAPT_FLAG: ${{ matrix.adapt }}
+      PRODUCT_SOURCE: ${{ matrix.source }}
+      NATIVE_RUN: ${{ github.run_id }}
+      H3346_SCRIPT: ${{ matrix.script }}
+      H3320_SENDER_RATIO: ${{ matrix.sender_ratio }}
+      H3338_FIXED_SENDER_CORES: ${{ matrix.fixed_sender }}
+      H3338_RATE_MODE: ${{ matrix.rate }}
+      H3338_TARGET_MBPS: ${{ matrix.target }}
+      H3320_RECEIVER_RATIO: ${{ matrix.receiver_ratio }}
+      H3318_BACKEND: ${{ matrix.backend }}
+      H3302_PAIR: ${{ matrix.pair }}
+      ARCH: ${{ matrix.arch }}
+      MACHINE: ${{ matrix.machine }}
+      MODE: ${{ matrix.mode }}
+      H3317_FEC_GRADE: ${{ matrix.grade }}
+      GE: ${{ matrix.ge }}
+      ORDER: ${{ matrix.order }}
+      DIRECTION: ${{ matrix.direction }}
+      H3288_PRESSURE: '1'
+      H3288_SCHEDULER: flow-fair
+      H3288_FLOWS: ${{ matrix.flows }}
+      H3288_LOAD_S: ${{ matrix.duration }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ github.sha }}', persist-credentials: false, fetch-depth: 8}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: '${{ matrix.artifact }}', path: frozen}
+      - name: Exact release native artifact manifest and no external probe overrides
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$MACHINE"
+          printf '%s' "$PRODUCT_SOURCE" | grep -Eq '^[0-9a-f]{40}$'
+          printf '%s' "$NATIVE_RUN" | grep -Eq '^[0-9]+$'
+          mkdir -p linux-plan029-public-bundle evidence
+          tar -xf frozen/linux-bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS &&
+           jq -e --arg s "$PRODUCT_SOURCE" --arg m "$MACHINE" '.source_sha==$s and .architecture==$m and .production_release==true and .test_probe_exports==false and (.rust_features|sort)==(["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]|sort)' manifest.json)
+          cp linux-plan029-public-bundle/{manifest.json,SHA256SUMS} evidence/
+          python3 -m py_compile "$H3346_SCRIPT"
+          if ! command -v nft || ! command -v ethtool || ! command -v iptables || ! command -v tc || ! command -v ping; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update -qq
+            sudo apt-get install -y -qq nftables iproute2 iptables ethtool iputils-ping openssl
+          fi
+          lscpu > evidence/cpu.txt
+          lscpu -e > evidence/cpu-topology.txt
+          { uname -a; nproc; grep -E 'Cpus_allowed_list|Mems_allowed_list' /proc/self/status; cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpuset.cpus.effective 2>/dev/null || true; } > evidence/runner.txt
+          printf '%s\n' "$GITHUB_SHA" "$PRODUCT_SOURCE" "$NATIVE_RUN" "$MODE/$DIRECTION/$ORDER GE$GE; mixed UDP+TCP $H3288_LOAD_S seconds; selected defaults; grade $H3317_FEC_GRADE" > evidence/sources-and-order.txt
+      - name: Actual mixed UDP/TCP/Ping/short
+        run: |
+          set -euo pipefail
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          run_pair() {
+            local mode="$1" ge="$2" order="$3" direction="$4"
+            mkdir -p "evidence/$mode-ge$ge/$direction"
+            sudo env H3338_RATE_MODE="$H3338_RATE_MODE" H3338_TARGET_MBPS="$H3338_TARGET_MBPS" H3338_FIXED_SENDER_CORES="$H3338_FIXED_SENDER_CORES" H3320_SENDER_RATIO="$H3320_SENDER_RATIO" H3320_RECEIVER_RATIO="$H3320_RECEIVER_RATIO" GITHUB_ACTIONS=true GITHUB_REF="$GITHUB_REF" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_SHA="$GITHUB_SHA" H3319_CPU_ROLE="$H3319_CPU_ROLE" H3319_LOCAL_FLAG="$H3319_LOCAL_FLAG" H3319_PEER_FLAG="$H3319_PEER_FLAG" H3319_GAME_DEBT_FLAG="$H3319_GAME_DEBT_FLAG" H3319_GAME_ADAPT_FLAG="$H3319_GAME_ADAPT_FLAG" H3318_BACKEND="$H3318_BACKEND" H3302_PAIR="$H3302_PAIR" H3299_GE="$ge" H3288_DIRECTION="$direction" H3288_PRESSURE="$H3288_PRESSURE" H3288_SCHEDULER="$H3288_SCHEDULER" H3288_FLOWS="$H3288_FLOWS" H3317_FEC_GRADE="$H3317_FEC_GRADE" H3288_LOAD_S="$H3288_LOAD_S" python3 -u "$H3346_SCRIPT" pair linux-plan029-public-bundle "evidence/$mode-ge$ge/$direction" "$PRODUCT_SOURCE" "$mode" "$order" "$GITHUB_REF" | tee "evidence/$mode-ge$ge/$direction/qualification.log"
+          }
+          run_pair "$MODE" "$GE" "$ORDER" "$DIRECTION"
+      - name: Compact actual receipt and measured ledger
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json,pathlib
+          for p in sorted(pathlib.Path("evidence").rglob("receipt.json")):
+              r=json.loads(p.read_text());q=(r.get("cycles") or [{}])[0];cpu=r.get("cpu_window",{});flow=q.get("flows",[]);sender="client" if r["direction"]=="up" else "server"
+              print("H3352_LINUX_FAIR_ACTUAL",json.dumps(dict(path=str(p),rotation=r.get("h3352_rotation"),rotation_exact=r.get("h3352_rotation_exact"),rotation_active=r.get("h3352_rotation_active"),rotation_parsed=r.get("h3352_rotation_parsed"),fairness=r.get("h3352_fairness"),qualified=r.get("qualification"),actual=r.get("h3317_actual_business_valid"),errors=r.get("errors"),cpu=r.get("cpu_window"),cpu_seconds=r.get("h3338_cpu_seconds"),clock_ticks=r.get("h3338_clock_ticks_per_s"),link=r.get("h3320_link_summary"),fec=r.get("h3317_fec"),backend=r.get("h3317_backend"),udp=q.get("udp"),stop=r.get("stop"),cleanup=r.get("ns_cleanup"),qos=r.get("qos_witness"),local_witness=r.get("h3319_local_witness"),native_receipts=r.get("native_receipts"),candidate=r.get("h3342_short_repair",r.get("h3341_short_repair")),candidate_exact=r.get("h3342_short_repair_exact",r.get("h3341_short_repair_exact")),arm=r.get("cpu_arm"),product_source=r.get("product_source"),outer_repair=r.get("h3342_outer_repair",r.get("h3340_outer_repair")),outer_repair_on_exact=r.get("h3342_outer_repair_on_exact",r.get("h3340_outer_repair_on_exact")),mode=r.get("mode"),flows_count=r.get("h3346_flows"),offer_qualified=r.get("h3346_offer_qualified"),link_exact=r.get("h3346_link_exact"),shape=r.get("h3345_shape"),flows=flow,loaded_short=r.get("loaded_short"),ping=q.get("ping"),load_progress=r.get("load_progress"),fec_m4=r.get("h3340_fec_m4"),fec_m4_exact=r.get("h3340_fec_m4_exact"),base_quality=r.get("h3342_base_quality"),physical=r.get("h3342_physical"),physical_exact=r.get("h3342_physical_exact"),quota=r.get("cpu_quota")),separators=(",",":")))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3352-linux-fair-turns-${{ matrix.id }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 14
