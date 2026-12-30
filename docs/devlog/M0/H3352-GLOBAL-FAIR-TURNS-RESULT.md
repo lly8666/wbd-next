@@ -21,3 +21,5 @@ Linux x64/ARM64 run52740640802 no-probe artifact18237536142/18237820014; Android
 依用户明确要求三平台所有现有模式默认推广真实ready公平轮转；功能/路径验证完整，性能不承诺全模式必然改善；保留可回退0。未改 H3351 原Game server RR、BBR、FEC、deadline、driver、low-water或pressure机制。无物理NIC/handset/public WAN证明。负样本与scope如上，不另开重复矩阵。
 
 Evidence: [Linux](../../evidence/M0/H3352-LINUX-COMPACT.json), [Android](../../evidence/M0/H3352-ANDROID-COMPACT.json), [Windows](../../evidence/M0/H3352-WINDOWS-COMPACT.json). 原始实际artifact/immutable log blob、scope与每流记录均索引。
+
+Catalog maintenance: feature entries are compacted to the repository's 16KiB card limit, preserving historical records, evidence and scope. Runtime source unchanged.
