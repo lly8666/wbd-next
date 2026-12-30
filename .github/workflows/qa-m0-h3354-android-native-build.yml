@@ -72,29 +72,7 @@ jobs:
             cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3354_ | tee h3307-android-host-h3354-unit.log
             grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3307-android-host-h3354-unit.log
             sudo apt-get install -y -qq libandroid-json-java
-            jsonjar="$(dpkg -L libandroid-json-java | grep '/com.android.json.jar | tee h3307-android-host-engine-unit.log
-            grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3307-android-host-engine-unit.log
-          fi
-          rustup target add --toolchain 1.85.1 "$target"
-          WBD_ANDROID_NDK="$sdk/ndk/$NDK_VERSION" WBD_ANDROID_SOURCE_SHA="$PRODUCT_SOURCE"             bash tools/m0_android_root_native_build.sh "$ARCH" legacy payload
-          (cd payload && sha256sum -c SHA256SUMS)
-          jq -e --arg s "$PRODUCT_SOURCE" --arg a "$ARCH" '.source_sha==$s and .go_arch==$a and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' payload/manifest.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: h3354-native-android-${{ matrix.label }}
-          path: payload/
-          if-no-files-found: error
-          retention-days: 14
-
-
-
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always() && matrix.arch == 'amd64'
-        with:
-          name: h3354-android-host-unit
-          path: h3307-android-host-*-unit.log
-          if-no-files-found: warn
- | head -n 1)"
+            jsonjar="$(dpkg -L libandroid-json-java | grep '/com.android.json.jar$' | head -n 1)"
             test -f "$jsonjar"
             mkdir -p "$RUNNER_TEMP/quality-java"
             javac -encoding UTF-8 -cp "$jsonjar" -d "$RUNNER_TEMP/quality-java" android/root-app/src/org/wbdnext/rootclient/{RootOuterQuality,OriginalGoMilestones}.java android/root-app/ci/RootOuterQualityTest.java
