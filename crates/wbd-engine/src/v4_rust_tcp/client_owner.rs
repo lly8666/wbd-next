@@ -88,7 +88,50 @@ impl UplinkOwnerObserve {
         self.last=now;(span,std::mem::take(&mut self.retired))
     }
 }
+// Client readiness is represented by actual owner deadlines, not socket
+// epoll. A service-only round retains the unserved suffix across the
+// existing packet-output break. Ingress and deadline refresh stay unchanged.
+#[derive(Default)]
+struct ClientReadyRound{
+    pending:VecDeque<u64>,continuation:Option<(Instant,(Instant,u64))>,rounds:u64,contended_rounds:u64,peak:usize,
+    serviced:u64,stale:u64,budget_breaks:u64,
+}
+impl ClientReadyRound{
+    fn prepare(&mut self,deadlines:&BTreeSet<(Instant,u64)>,now:Instant)->usize{
+        use std::ops::Bound::{Excluded,Included,Unbounded};
+        const READY_CHUNK:usize=256;
+        if !self.pending.is_empty(){return self.pending.len()}
+        // Fixed cutoff and strictly advancing ordered deadline key give
+        // a finite round even when serviced flows immediately re-arm.
+        // Only 256 IDs are retained at any time, and allocation is reused.
+        let old=self.continuation.take();
+        for continuation in [old,None]{
+            let (cutoff,lower)=continuation.map_or((now,Unbounded),|(cutoff,key)|(cutoff,Excluded(key)));
+            let mut last=None;
+            let mut it=deadlines.range((lower,Included((cutoff,u64::MAX))));
+            for &(d,id) in it.by_ref().take(READY_CHUNK){
+                self.pending.push_back(id);last=Some((d,id));
+            }
+            if self.pending.is_empty(){continue}
+            if continuation.is_none(){
+                self.rounds+=1;
+                self.contended_rounds+=u64::from(self.pending.len()>1);
+            }
+            self.peak=self.peak.max(self.pending.len());
+            if self.pending.len()==READY_CHUNK&&it.next().is_some(){
+                self.continuation=last.map(|key|(cutoff,key));
+            }
+            break
+        }
+        self.pending.len()
+    }
+    fn pop(&mut self)->Option<u64>{self.pending.pop_front()}
+}
+fn h3352_client_ready_rr_requested(requested:Option<&std::ffi::OsStr>)->bool{
+    requested.map_or(true,|v|v==std::ffi::OsStr::new("1"))
+}
 pub(crate) struct ClientOwner{
+    ready_round:Option<ClientReadyRound>,
     local_mtu:u16,middle_mtu:u16,next_id:u64,
     keys:HashMap<Tuple,u64>,flows:HashMap<u64,Entry>,
     deadlines:BTreeSet<(Instant,u64)>,parse_scratch:Segment,
@@ -104,7 +147,9 @@ pub(crate) struct ClientOwner{
 }
 impl ClientOwner{
     pub(crate) fn new(local_mtu:u16,middle_mtu:u16)->Self{
-        Self{local_mtu,middle_mtu,next_id:1,uplink_relay_credit:None,h3303_retry_marks:false,
+        let rr=h3352_client_ready_rr_requested(std::env::var_os("WBD_H3352_FAIR_TURNS").as_deref());
+        eprintln!("H3352_CLIENT_READY_RR_START enabled={}",u8::from(rr));
+        Self{ready_round:rr.then(ClientReadyRound::default),local_mtu,middle_mtu,next_id:1,uplink_relay_credit:None,h3303_retry_marks:false,
             #[cfg(any(target_os="linux",target_os="android"))]
             h3307_pair_observing:false,
             uplink_observe:(std::env::var_os("WBD_H3230_UPLINK_OBSERVE").as_deref()==Some(std::ffi::OsStr::new("1"))).then(||UplinkOwnerObserve::new(Instant::now())),align_plain_syn:false,private_peer:PrivatePeerTcp::default(),keys:HashMap::new(),flows:HashMap::new(),
@@ -403,13 +448,38 @@ impl ClientOwner{
 
     pub(crate) fn service(&mut self,now:Instant)->io::Result<ClientOutput>{
         let mut out=ClientOutput::default();
-        let due:Vec<_>=self.deadlines.range(..=(now,u64::MAX)).take(32).copied().collect();
-        for (_,id) in due{
-            let Some(e)=self.flows.get_mut(&id)else{continue};
+        // Snapshot real ready IDs only when the previous round is drained.
+        // Snapshot order is the original earliest-deadline order; unlike a
+        // fresh take(32), a flow which uses the output budget cannot restart
+        // the same prefix on the next owner turn. No all-flow/per-packet scan.
+        let legacy_due:Vec<_>=if self.ready_round.is_some(){Vec::new()}
+            else{self.deadlines.range(..=(now,u64::MAX)).take(32).copied().collect()};
+        let due=if let Some(rr)=self.ready_round.as_mut(){rr.prepare(&self.deadlines,now)}
+            else{legacy_due.len()};
+        let mut serviced=0usize;
+        for i in 0..due{
+            if serviced==32{break}
+            let id=if let Some(rr)=self.ready_round.as_mut(){rr.pop().expect("ready round")}
+                else{legacy_due[i].1};
+            let Some(e)=self.flows.get_mut(&id)else{
+                if let Some(rr)=self.ready_round.as_mut(){rr.stale+=1;}
+                continue
+            };
+            if let Some(rr)=self.ready_round.as_mut(){
+                // A normal receive/admission may have retired or moved
+                // this flow's old deadline since the snapshot. Never tick
+                // an invented readiness or consume any future timer.
+                if e.deadline.is_none_or(|deadline|deadline>now){rr.stale+=1;continue}
+                rr.serviced+=1;
+            }
+            serviced+=1;
             let o=e.flow.tick_limited(now,&mut self.uplink_relay_credit)?;
             let base=out.tunnel.len();out.retrans.extend(o.retrans.into_iter().map(|i|base+i));
             out.local.extend(o.local);out.tunnel.extend(o.tunnel);self.refresh(id)?;
-            if self.parity&&out.tunnel.len()+out.local.len()>=64{break;}
+            if self.parity&&out.tunnel.len()+out.local.len()>=64{
+                if let Some(rr)=self.ready_round.as_mut(){if !rr.pending.is_empty()||rr.continuation.is_some(){rr.budget_breaks+=1;}}
+                break;
+            }
         }
         self.local_out.output(&out.local);self.middle_out.output(&out.tunnel);
         let now=Instant::now();self.probe(now);self.observe_uplink(now,false);Ok(out)
@@ -417,6 +487,9 @@ impl ClientOwner{
 }
 impl Drop for ClientOwner{
     fn drop(&mut self){
+        if let Some(rr)=self.ready_round.as_ref(){
+            eprintln!("H3352_CLIENT_READY_RR_STOP enabled=1 rounds={} contended_rounds={} peak={} serviced={} stale={} budget_breaks={} pending={}",rr.rounds,rr.contended_rounds,rr.peak,rr.serviced,rr.stale,rr.budget_breaks,rr.pending.len());
+        }else{eprintln!("H3352_CLIENT_READY_RR_STOP enabled=0 rounds=0 contended_rounds=0 peak=0 serviced=0 stale=0 budget_breaks=0 pending=0");}
         if self.uplink_observe.is_some(){self.observe_uplink(Instant::now(),true);}
         if self.probe_next.is_some(){
             let wall_ns=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
@@ -433,6 +506,38 @@ impl Drop for ClientOwner{
 mod tests{
     use super::*;
     use super::super::pktkit::vtcp::ecn::IpEcn;
+    #[test]
+    fn h3352_client_ready_round_retains_real_due_suffix(){
+        let now=Instant::now();let mut d=BTreeSet::new();
+        for id in 1..=65{d.insert((now,id));}
+        d.insert((now+Duration::from_millis(2),66));
+        let mut rr=ClientReadyRound::default();
+        assert_eq!(rr.prepare(&d,now),65);
+        assert_eq!(rr.pop(),Some(1));
+        // Simulate a full-output budget from the first flow which keeps
+        // its immediate deadline. None of the other 64 ready IDs is lost.
+        let mut seen=vec![1];
+        while !rr.pending.is_empty(){
+            let n=rr.prepare(&d,now);
+            for _ in 0..n{seen.push(rr.pop().unwrap());}
+        }
+        assert_eq!(seen,(1..=65).collect::<Vec<_>>());
+        assert_eq!((rr.rounds,rr.contended_rounds,rr.peak),(1,1,65));
+        assert_eq!(rr.prepare(&d,now+Duration::from_millis(2)),66);
+        assert_eq!(rr.pending.back(),Some(&66));
+        let mut many=BTreeSet::new();for id in 1..=520{many.insert((now,id));}
+        let mut bounded=ClientReadyRound::default();let mut ids=Vec::new();
+        loop{
+            bounded.prepare(&many,now);
+            while let Some(id)=bounded.pop(){ids.push(id);}
+            if bounded.continuation.is_none(){break}
+        }
+        assert_eq!(ids,(1..=520).collect::<Vec<_>>());
+        assert_eq!((bounded.rounds,bounded.peak),(1,256));
+        assert!(h3352_client_ready_rr_requested(None));
+        assert!(h3352_client_ready_rr_requested(Some(std::ffi::OsStr::new("1"))));
+        assert!(!h3352_client_ready_rr_requested(Some(std::ffi::OsStr::new("0"))));
+    }
     #[test]
     fn h3230_retired_delta_once_and_live_gauges(){
         let t=Instant::now();let mut o=UplinkOwnerObserve::new(t);
