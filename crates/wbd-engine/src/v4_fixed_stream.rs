@@ -977,7 +977,7 @@ impl FixedStream {
         // H3344 audit only: exact owner histograms, not an inference from
         // aggregate row counts. Sample after all active flights settle, and
         // before Stop cancels open groups; k_hist covers closed groups only.
-        #[cfg(target_os="linux")]
+        #[cfg(any(target_os="linux", target_os="android", target_os="windows"))]
         for (class,s) in ["small","medium","mtu"].into_iter().zip(self.owner.report().classes.iter()){
             eprintln!("H3344_NORMAL_FEC_CLASS_STOP class={} accepted={} closed={} full={} partial={} k_hist={:?} r_planned={} r_sent={}",
                 class,s.accepted,s.closed,s.full,s.partial,s.k_hist,s.r_planned,s.r_sent);

@@ -10,7 +10,7 @@ use wbd_types::{MonoNs,LaneKey,TunnelKey};
 
 #[cfg(feature="fec2_product_record")]
 #[derive(Clone,Copy)]
-struct WinGameStagedRecord{lane:u32,id:u64,pn:u64,pad:u16}
+struct WinGameStagedRecord{lane:u32,id:u64,pn:u64,pad:u16,kind:u8}
 #[cfg(feature="fec2_product_record")]
 pub(super) fn native_game_health_context(
     group:&WinGameGroup
@@ -416,6 +416,10 @@ pub(super) struct WinGameGroup {
     #[cfg(feature="fec2_product_record")]
     staged:Vec<WinGameStagedRecord>,
     #[cfg(feature="fec2_product_record")]
+    h3353_audit:bool,
+    #[cfg(feature="fec2_product_record")]
+    h3353_physical:[[u64;4];2],
+    #[cfg(feature="fec2_product_record")]
     pad_npf_records:u64,pad_npf_bytes:u64,
     #[cfg(feature="fec2_product_record")]
     source_capacity_turns:u64,
@@ -514,6 +518,10 @@ pub(super) fn join(
         #[cfg(feature="fec2_product_record")]
         staged:Vec::with_capacity(16),
         #[cfg(feature="fec2_product_record")]
+        h3353_audit:std::env::var_os("WBD_H3342_GAME_AUDIT").as_deref()==Some(std::ffi::OsStr::new("1")),
+        #[cfg(feature="fec2_product_record")]
+        h3353_physical:[[0;4];2],
+        #[cfg(feature="fec2_product_record")]
         pad_npf_records:0,pad_npf_bytes:0,
         #[cfg(feature="fec2_product_record")]
         source_capacity_turns:0,
@@ -608,6 +616,12 @@ fn stopped_group(r:&mut Registry,h:u64)->i32{
                 s.granted_bulk,s.used_bulk,s.blocked_head_turns,owner.classes.iter().map(|c|c.r_planned).sum::<u64>(),
                 tx.parity_generated,tx.parity_kernel_copied,terminal,missing);
         }
+    }
+    #[cfg(feature="fec2_product_record")]
+    if game.h3353_audit&&game.adapter.has_game_fec(){
+        let a=&game.h3353_physical;
+        eprintln!("H3342_GAME_M4_STOP source_lane0={} source_lane1={} source_lane2={} source_lane3={} repair_lane0={} repair_lane1={} repair_lane2={} repair_lane3={}",
+            a[0][0],a[0][1],a[0][2],a[0][3],a[1][0],a[1][1],a[1][2],a[1][3]);
     }
     game.adapter.stop();
     #[cfg(feature="fec2_product_record")]
@@ -882,13 +896,14 @@ pub(super) fn native_game_offer_batch(
     let now=game_monotonic_now(group);
     let mut out=Vec::with_capacity(32);
     let mut pads=Vec::with_capacity(32);
-    let _=group.adapter.stage_for_windows_native_with_credit(MonoNs(now.0.saturating_add(1)),credit,|lane,id,pn,wire,pad|{
+    let audit=group.h3353_audit&&group.adapter.has_game_fec();
+    let _=group.adapter.stage_for_windows_native_with_credit_and_kind(MonoNs(now.0.saturating_add(1)),credit,audit,|lane,id,pn,wire,pad,kind|{
         if let Some(record)=game_record(lane,id,pn,wire){
-            out.push(record);pads.push(pad as u16);true
+            out.push(record);pads.push((pad as u16,kind));true
         }else{false}
     });
-    group.staged.extend(out.iter().zip(pads).map(|(r,pad)|WinGameStagedRecord{
-        lane:r.lane,id:r.logical_id,pn:r.pn,pad,
+    group.staged.extend(out.iter().zip(pads).map(|(r,(pad,kind))|WinGameStagedRecord{
+        lane:r.lane,id:r.logical_id,pn:r.pn,pad,kind,
     }));
     Ok((out,accepted))
 }
@@ -1006,9 +1021,9 @@ pub(super) fn native_game_has_fec(group:&WinGameGroup)->bool{
 #[cfg(feature="fec2_product_record")]
 pub(super) fn native_game_adaptive_strength(group:&WinGameGroup)->u8{group.adaptive_fec_strength}
 // Same default as Linux; configure the original owner before workers start.
-pub(super) fn native_game_configure_copy_schedule(group:&mut WinGameGroup)->Result<(),i32>{
+pub(super) fn native_game_configure_copy_schedule(group:&mut WinGameGroup,winxdp_native:bool)->Result<(),i32>{
     if group.lanes.len()==4 {
-        group.adapter.configure_game4_stagger_mode(2).map_err(|_|INVALID)?;
+        group.adapter.configure_game4_stagger_mode_with_backend(2,winxdp_native).map_err(|_|INVALID)?;
     }
     Ok(())
 }
@@ -1100,10 +1115,12 @@ fn offer_group(
     #[cfg(feature="fec2_product_record")]
     let mut pads=Vec::with_capacity(game.handles.len());
     #[cfg(feature="fec2_product_record")]
-    let sent=game.adapter.stage_for_windows_native(
-        MonoNs(now.0.saturating_add(1)),|lane,id,pn,wire,pad|{
+    let audit=game.h3353_audit&&fec;
+    #[cfg(feature="fec2_product_record")]
+    let sent=game.adapter.stage_for_windows_native_with_credit_and_kind(
+        MonoNs(now.0.saturating_add(1)),32,audit,|lane,id,pn,wire,pad,kind|{
             if let Some(record)=game_record(lane,id,pn,wire){
-                out.push(record);pads.push(pad as u16);true
+                out.push(record);pads.push((pad as u16,kind));true
             }else{false}
         });
     #[cfg(not(feature="fec2_product_record"))]
@@ -1118,8 +1135,8 @@ fn offer_group(
     // requiring all lanes here creates a false group-level HOL failure.
     if sent>game.handles.len()||out.len()!=sent{return Err(BAD_STAGE)}
     #[cfg(feature="fec2_product_record")]
-    game.staged.extend(out.iter().zip(pads).map(|(r,pad)|WinGameStagedRecord{
-        lane:r.lane,id:r.logical_id,pn:r.pn,pad,
+    game.staged.extend(out.iter().zip(pads).map(|(r,(pad,kind))|WinGameStagedRecord{
+        lane:r.lane,id:r.logical_id,pn:r.pn,pad,kind,
     }));
     Ok(out)
 }
@@ -1152,14 +1169,15 @@ fn game_fec_poll_group_inner(
     }else if fec_ready_only{return Ok(Vec::new())}
     let mut out=Vec::with_capacity(capacity);
     let mut pads=Vec::with_capacity(capacity);
-    let _=game.adapter.stage_for_windows_native_with_credit(
-        MonoNs(now.0.saturating_add(1)),capacity,|lane,id,pn,wire,pad|{
+    let audit=game.h3353_audit&&game.adapter.has_game_fec();
+    let _=game.adapter.stage_for_windows_native_with_credit_and_kind(
+        MonoNs(now.0.saturating_add(1)),capacity,audit,|lane,id,pn,wire,pad,kind|{
             if let Some(record)=game_record(lane,id,pn,wire){
-                out.push(record);pads.push(pad as u16);true
+                out.push(record);pads.push((pad as u16,kind));true
             }else{false}
         });
-    game.staged.extend(out.iter().zip(pads).map(|(r,pad)|WinGameStagedRecord{
-        lane:r.lane,id:r.logical_id,pn:r.pn,pad,
+    game.staged.extend(out.iter().zip(pads).map(|(r,(pad,kind))|WinGameStagedRecord{
+        lane:r.lane,id:r.logical_id,pn:r.pn,pad,kind,
     }));
     Ok(out)
 }
@@ -1188,8 +1206,15 @@ fn game_m4_settle_row(game:&mut WinGameGroup,lane:u32,
         game.pad_npf_bytes=game.pad_npf_bytes.saturating_add(u64::from(staged.pad));
     }
     if sent && game.adapter.has_game_fec() {
-        game.adapter.note_windows_native_m4_copy(
-            wbd_types::LogicalPacketId(logical_id));
+        // Staging is keyed by the original authenticated 1-based Game lane,
+        // logical ID and PN. Only its unique positive M4 result reaches here.
+        // The shared API also credits the ordinary base logical row once.
+        let lane_index=staged.lane as usize-1;
+        if game.h3353_audit&&matches!(staged.kind,1|2){
+            game.h3353_physical[(staged.kind-1) as usize][lane_index]+=1;
+        }
+        game.adapter.note_h3342_native_m4_copy(
+            wbd_types::LogicalPacketId(logical_id),lane_index);
     }
     if game.staged.is_empty()&&game.adapter.has_game_fec(){
         game.adapter.settle_windows_native_m4_batch();
@@ -2030,7 +2055,7 @@ mod tests{
         let hs=setup(&mut r,4,false);
         let h=join(&mut r,&hs,false).unwrap();
         let g=r.game_groups[&h].clone();
-        {let mut q=g.lock().unwrap();native_game_configure_copy_schedule(&mut q).unwrap();}
+        {let mut q=g.lock().unwrap();native_game_configure_copy_schedule(&mut q,false).unwrap();}
         let first=offer_records(&r,h,&frame,4).unwrap();
         {
             let mut q=g.lock().unwrap();
@@ -2079,7 +2104,7 @@ mod tests{
         let g=r.game_groups[&c].clone();
         {
             let mut game=g.lock().unwrap();
-            native_game_configure_copy_schedule(&mut game).unwrap();
+            native_game_configure_copy_schedule(&mut game,false).unwrap();
             assert_eq!(game.adapter.game4_copy_schedule_mode(),2);
         }
         let mut frame=[0u8;40];

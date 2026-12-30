@@ -2144,7 +2144,8 @@ fn start_game_native(cfg:WbdWinGameNativeAttachV3,
     {
         let mut g=match group.lock(){Ok(v)=>v,Err(_)=>return BAD_STAGE};
         if game::native_game_has_fec(&g)!=(cfg.fec==1){return INVALID}
-        if let Err(rc)=game::native_game_configure_copy_schedule(&mut g){return rc}
+        if let Err(rc)=game::native_game_configure_copy_schedule(&mut g,
+            cfg!(feature="winxdp_native_trial")&&cfg.first.carrier_kind==0){return rc}
         if let Err(rc)=game::native_game_set_padding(&mut g,padding_mode,
             cfg.first.epoch,cfg.group,cfg.first.path_mtu as usize,&lanes[0].flow){return rc}
         eprintln!("WBD_PLAN029_GAME_PADDING_COLD_EFFECTIVE mode={} lanes={} fec={} original_authenticated_game_owner=1",

@@ -508,7 +508,7 @@ fn log_health_terminal(m:&WindowsOriginalM2,now:u64)->i32{
  ){
      let Some(i)=outcome.accepted_prefix.checked_sub(1).filter(|&i|i<count)else{return};
      let (kind,seq,used)=row(i);
-     if kind!=3{return} // last copied source already advanced the bound
+     if !matches!(kind,3|4){return} // last copied source already advanced the bound
      let Some(first)=first else{return};
      let offset=(0..i).map(|j|row(j).2 as u64).sum::<u64>();
      let Some(full_seq)=first.checked_add(offset)else{return};
@@ -858,17 +858,18 @@ fn stage_sources(
                          let previous=stream.prior_parity_revision();
                          let mut error=None;
                          let staged=stream.poll_pipeline_rows(m2_clock(),quota.min(room),false,
-                             |parity,_,_,rev|{
+                             |parity,_,row,rev|{
+                                 let extra=row&0x80!=0;let row=row&0x7f;
                                  use crate::v4_fixed_stream::DriverProof;
-                                 if rev!=revision&&Some(rev)!=previous{
-                                     error=Some(BAD_STAGE);return DriverProof::NotSent
+                                 if (rev!=revision&&Some(rev)!=previous)||usize::from(row)>=wbd_codec::fec_v2::MAX_R{
+                                     if !extra{error=Some(BAD_STAGE);}return DriverProof::NotSent
                                  }
                                  match fec2::queue_symbol_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,3,parity,MAX_IPV4,turn){
                                      Ok((used,seq,pn))=>{
-                                         meta[total]=(pn,seq,used);kinds[total]=3;total+=1;
+                                         meta[total]=(pn,seq,used);kinds[total]=if extra{4}else{3};total+=1;
                                          DriverProof::Staged
                                      },
-                                     Err(code)=>{error=Some(code);DriverProof::NotSent},
+                                     Err(code)=>{if !extra{error=Some(code);}DriverProof::NotSent},
                                  }
                              });
                          e.fec2_tx=Some(stream);
@@ -891,20 +892,21 @@ fn stage_sources(
                  let before=total;
                  let mut error=None;
                  let staged=stream.poll_pipeline_rows(m2_clock(),room,false,
-                     |parity,_,_,rev|{
+                     |parity,_,row,rev|{
+                                 let extra=row&0x80!=0;let row=row&0x7f;
                          use crate::v4_fixed_stream::DriverProof;
-                         if rev!=revision&&Some(rev)!=previous{
-                             error=Some(BAD_STAGE);return DriverProof::NotSent
+                         if (rev!=revision&&Some(rev)!=previous)||usize::from(row)>=wbd_codec::fec_v2::MAX_R{
+                             if !extra{error=Some(BAD_STAGE);}return DriverProof::NotSent
                          }
                          match fec2::queue_symbol_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,3,parity,MAX_IPV4,turn){
                              Ok((used,seq,pn))=>{
-                                 meta[total]=(pn,seq,used);kinds[total]=3;total+=1;
+                                 meta[total]=(pn,seq,used);kinds[total]=if extra{4}else{3};total+=1;
                                  DriverProof::Staged
                              },
-                             Err(code)=>{error=Some(code);DriverProof::NotSent},
+                             Err(code)=>{if !extra{error=Some(code);}DriverProof::NotSent},
                          }
                      });
-                 stream.note_after_sources_rows(total-before);
+                 stream.note_after_sources_rows(kinds[before..total].iter().filter(|&&k|k==3).count());
                  e.fec2_tx=Some(stream);
                  if let Some(code)=error{return Err(code)}
                  staged.map_err(|_|BAD_STAGE)?;
@@ -1036,7 +1038,7 @@ fn stage_sources(
                  {
                      use crate::v4_fixed_stream::DriverProof;
                      proofs[proof_count]=match status{
-                         1=>{copied_parity+=1;DriverProof::Copied},
+                         1=>{copied_parity+=u64::from(kinds[i]==3);DriverProof::Copied},
                          2=>DriverProof::Uncertain,
                          _=>DriverProof::NotSent,
                      };
@@ -1066,7 +1068,7 @@ fn stage_sources(
              stream.settle_pipeline(&proofs[..proof_count]).map_err(|_|BAD_STAGE)?;
              let m=e.m2.as_mut().ok_or(BAD_STAGE)?;
              m.fec_copied_parity=m.fec_copied_parity.saturating_add(copied_parity);
-             if copied_parity>0&&m.outer_repair_enabled{
+             if result.accepted_prefix>0&&m.outer_repair_enabled{
                  note_copied_m4_parity_tail(&mut m.outer_ack,copied_prefix_start,result,total,
                      |i|(kinds[i],meta[i].1,meta[i].2),m2_clock());
              }
@@ -1117,12 +1119,13 @@ fn stage_sources(
      // polled. Do not consume its PN/row if carrier admission is unavailable.
      #[cfg(feature="winxdp_tx_trial")]
      if npf.credit(4).map_err(|_|BAD_STAGE)?<4{return Ok(false)}
-     let (batch,copied_prefix_start)={
+     let (batch,extra_mask,copied_prefix_start)={
          let mut e=lock_owner(lane,counters,LockDirection::Tx)?;
          let first=e.owner.next_original_record_seq();
-         (fec2::stage_fixed_parity_entry_with_policy(
+         let (batch,extra_mask)=fec2::stage_fixed_parity_entry_tagged(
              &mut e,cfg.epoch,cfg.luid,cfg.ifindex,deadline_only
-         )?,first)
+         )?;
+         (batch,extra_mask,first)
      };
      let count=batch.count as usize;
      if count==0{return Ok(false)}
@@ -1190,16 +1193,18 @@ fn stage_sources(
                  };
              }
              stream.settle_pipeline(&proofs[..count]).map_err(|_|BAD_STAGE)?;
-             stream.observe_pipeline_copy(&[3u8;4][..copied as usize]);
+             let kinds:[u8;4]=std::array::from_fn(|i|if extra_mask&(1u8<<i)!=0{4}else{3});
+             stream.observe_pipeline_copy(&kinds[..copied as usize]);
          }else{
              stream.settle_staged(copied,not_sent,uncertain).map_err(|_|BAD_STAGE)?;
          }
          if copied>0{
              let m=e.m2.as_mut().ok_or(BAD_STAGE)?;
-             m.fec_copied_parity=m.fec_copied_parity.saturating_add(copied as u64);
+             let base_copied=(0..usize::from(copied)).filter(|&i|extra_mask&(1u8<<i)==0).count();
+             m.fec_copied_parity=m.fec_copied_parity.saturating_add(base_copied as u64);
              if m.outer_repair_enabled{
                  note_copied_m4_parity_tail(&mut m.outer_ack,copied_prefix_start,outcome,count,
-                     |i|{let r=&batch.rows[i];(3,r.seq,r.used as usize)},m2_clock());
+                     |i|{let r=&batch.rows[i];(if extra_mask&(1u8<<i)!=0{4}else{3},r.seq,r.used as usize)},m2_clock());
              }
              counters.ack_sent.store(ack,Ordering::Release);
          }
@@ -2882,6 +2887,8 @@ fn stage_sources(
          if depth!=0{
              stream.enable_max_pipeline(depth).ok_or(BAD_STAGE)?;
              stream.enable_product_pressure();
+             let short=crate::v4_short_fec_tail::short_repair_selected(true,auto_policy.is_none(),stream.profile_index(),depth,std::env::var_os("WBD_H3341_SHORT_REPAIR").as_deref());
+             stream.h3341_enable_short_repair(short);
              eprintln!("WBD_FEC_PRODUCT_PRESSURE mode=normal policy={:?} depth={} profile={}",stream.product_pressure_name(),depth,stream.profile_index());
              eprintln!("WBD_FEC_MAX_PIPELINE_START depth={} generation={}",depth,e.generation);
          }
