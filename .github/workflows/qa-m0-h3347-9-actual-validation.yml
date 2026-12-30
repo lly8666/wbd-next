@@ -1,0 +1,296 @@
+name: H3347-9 ARM independent mode candidates actual validation
+on:
+  push:
+    branches: [experiment/m0-h3317-linux-fec-audit]
+    paths: [.github/workflows/qa-m0-h3347-9-actual-validation.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: 9fff1bad69895118aff263c2911e8d8bed9b6aac
+jobs:
+  short_rate:
+    if: contains(github.event.head_commit.message, '[h3347-9-actual-validation]')
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        include:
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: fixed, grade: '4', ge: '20', order: 'A-base,B-base', direction: 'up', backend: '0', pair: audit, cpu: none, id: f4-fixed-50pps, pps: '50', flows: '4', duration: '120', kind: repair, source: 9fff1bad69895118aff263c2911e8d8bed9b6aac, artifact: h3347-9-native-build-native-linux-arm64-peer, script: tools/h3347_normal_rate_audit.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: '', adapt: ''}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: game2-fec, grade: '4', ge: '20', order: 'A-base,B-base', direction: 'up', backend: '0', pair: audit, cpu: none, id: f4-game2-fec-50pps, pps: '50', flows: '4', duration: '120', kind: repair, source: 9fff1bad69895118aff263c2911e8d8bed9b6aac, artifact: h3347-9-native-build-native-linux-arm64-peer, script: tools/h3347_game_rate_audit.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: WBD_H3319_GAME_SOURCE_DEBT, adapt: WBD_H3319_GAME_REPAIR_ADAPT}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: game4-fec, grade: '4', ge: '20', order: 'A-base,B-base', direction: 'up', backend: '0', pair: audit, cpu: none, id: f4-game4-fec-50pps, pps: '50', flows: '4', duration: '120', kind: repair, source: 9fff1bad69895118aff263c2911e8d8bed9b6aac, artifact: h3347-9-native-build-native-linux-arm64-peer, script: tools/h3347_game_rate_audit.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: WBD_H3319_GAME_SOURCE_DEBT, adapt: WBD_H3319_GAME_REPAIR_ADAPT}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: fixed, grade: '5', ge: '20', order: 'B-base,A-base', direction: 'up', backend: '0', pair: audit, cpu: none, id: f5-fixed-50pps, pps: '50', flows: '4', duration: '120', kind: repair, source: 9fff1bad69895118aff263c2911e8d8bed9b6aac, artifact: h3347-9-native-build-native-linux-arm64-peer, script: tools/h3347_normal_rate_audit.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: '', adapt: ''}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: game2-fec, grade: '5', ge: '20', order: 'B-base,A-base', direction: 'up', backend: '0', pair: audit, cpu: none, id: f5-game2-fec-50pps, pps: '50', flows: '4', duration: '120', kind: repair, source: 9fff1bad69895118aff263c2911e8d8bed9b6aac, artifact: h3347-9-native-build-native-linux-arm64-peer, script: tools/h3347_game_rate_audit.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: WBD_H3319_GAME_SOURCE_DEBT, adapt: WBD_H3319_GAME_REPAIR_ADAPT}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: game4-fec, grade: '5', ge: '20', order: 'B-base,A-base', direction: 'up', backend: '0', pair: audit, cpu: none, id: f5-game4-fec-50pps, pps: '50', flows: '4', duration: '120', kind: repair, source: 9fff1bad69895118aff263c2911e8d8bed9b6aac, artifact: h3347-9-native-build-native-linux-arm64-peer, script: tools/h3347_game_rate_audit.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: WBD_H3319_GAME_SOURCE_DEBT, adapt: WBD_H3319_GAME_REPAIR_ADAPT}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      H3319_CPU_ROLE: ${{ matrix.cpu }}
+      H3319_LOCAL_FLAG: WBD_H3319_FEC_ROW_PLANNER
+      H3319_PEER_FLAG: WBD_H3319_PEER_PRESSURE
+      H3319_GAME_DEBT_FLAG: ${{ matrix.debt }}
+      H3319_GAME_ADAPT_FLAG: ${{ matrix.adapt }}
+      PRODUCT_SOURCE: ${{ matrix.source }}
+      NATIVE_RUN: 52734365090
+      H3345_PPS: ${{ matrix.pps }}
+      H3345_SCRIPT: ${{ matrix.script }}
+      H3320_SENDER_RATIO: ${{ matrix.sender_ratio }}
+      H3338_FIXED_SENDER_CORES: ${{ matrix.fixed_sender }}
+      H3338_RATE_MODE: ${{ matrix.rate }}
+      H3338_TARGET_MBPS: ${{ matrix.target }}
+      H3320_RECEIVER_RATIO: ${{ matrix.receiver_ratio }}
+      H3318_BACKEND: ${{ matrix.backend }}
+      H3302_PAIR: ${{ matrix.pair }}
+      ARCH: ${{ matrix.arch }}
+      MACHINE: ${{ matrix.machine }}
+      MODE: ${{ matrix.mode }}
+      H3317_FEC_GRADE: ${{ matrix.grade }}
+      GE: ${{ matrix.ge }}
+      ORDER: ${{ matrix.order }}
+      DIRECTION: ${{ matrix.direction }}
+      H3288_PRESSURE: '0'
+      H3288_SCHEDULER: flow-fair
+      H3288_FLOWS: '0'
+      H3288_LOAD_S: ${{ matrix.duration }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ github.sha }}', persist-credentials: false, fetch-depth: 8}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: '${{ matrix.artifact }}', path: frozen, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
+      - name: Exact release native artifact manifest and no external probe overrides
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$MACHINE"
+          printf '%s' "$PRODUCT_SOURCE" | grep -Eq '^[0-9a-f]{40}$'
+          printf '%s' "$NATIVE_RUN" | grep -Eq '^[0-9]+$'
+          mkdir -p linux-plan029-public-bundle evidence
+          tar -xf frozen/linux-bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS &&
+           jq -e --arg s "$PRODUCT_SOURCE" --arg m "$MACHINE" '.source_sha==$s and .architecture==$m and .production_release==true and .test_probe_exports==false and (.rust_features|sort)==(["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]|sort)' manifest.json)
+          cp linux-plan029-public-bundle/{manifest.json,SHA256SUMS} evidence/
+          python3 -m py_compile "$H3345_SCRIPT"
+          if ! command -v nft || ! command -v ethtool || ! command -v iptables || ! command -v tc || ! command -v ping; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update -qq
+            sudo apt-get install -y -qq nftables iproute2 iptables ethtool iputils-ping openssl
+          fi
+          lscpu > evidence/cpu.txt
+          lscpu -e > evidence/cpu-topology.txt
+          { uname -a; nproc; grep -E 'Cpus_allowed_list|Mems_allowed_list' /proc/self/status; cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpuset.cpus.effective 2>/dev/null || true; } > evidence/runner.txt
+          printf '%s\n' "$GITHUB_SHA" "$PRODUCT_SOURCE" "$NATIVE_RUN" "$MODE/$DIRECTION/$ORDER GE$GE; one game echo stream $H3288_LOAD_S seconds; selected defaults; grade $H3317_FEC_GRADE" > evidence/sources-and-order.txt
+      - name: Actual UDP game echo only
+        run: |
+          set -euo pipefail
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          run_pair() {
+            local mode="$1" ge="$2" order="$3" direction="$4"
+            mkdir -p "evidence/$mode-ge$ge/$direction"
+            sudo env H3345_PPS="$H3345_PPS" H3338_RATE_MODE="$H3338_RATE_MODE" H3338_TARGET_MBPS="$H3338_TARGET_MBPS" H3338_FIXED_SENDER_CORES="$H3338_FIXED_SENDER_CORES" H3320_SENDER_RATIO="$H3320_SENDER_RATIO" H3320_RECEIVER_RATIO="$H3320_RECEIVER_RATIO" GITHUB_ACTIONS=true GITHUB_REF="$GITHUB_REF" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_SHA="$GITHUB_SHA" H3319_CPU_ROLE="$H3319_CPU_ROLE" H3319_LOCAL_FLAG="$H3319_LOCAL_FLAG" H3319_PEER_FLAG="$H3319_PEER_FLAG" H3319_GAME_DEBT_FLAG="$H3319_GAME_DEBT_FLAG" H3319_GAME_ADAPT_FLAG="$H3319_GAME_ADAPT_FLAG" H3318_BACKEND="$H3318_BACKEND" H3302_PAIR="$H3302_PAIR" H3299_GE="$ge" H3288_DIRECTION="$direction" H3288_PRESSURE="$H3288_PRESSURE" H3288_SCHEDULER="$H3288_SCHEDULER" H3288_FLOWS="$H3288_FLOWS" H3317_FEC_GRADE="$H3317_FEC_GRADE" H3288_LOAD_S="$H3288_LOAD_S" python3 -u "$H3345_SCRIPT" pair linux-plan029-public-bundle "evidence/$mode-ge$ge/$direction" "$PRODUCT_SOURCE" "$mode" "$order" "$GITHUB_REF" | tee "evidence/$mode-ge$ge/$direction/qualification.log"
+          }
+          run_pair "$MODE" "$GE" "$ORDER" "$DIRECTION"
+      - name: Compact actual receipt and measured ledger
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json,pathlib
+          for p in sorted(pathlib.Path("evidence").rglob("receipt.json")):
+              r=json.loads(p.read_text());q=(r.get("cycles") or [{}])[0];cpu=r.get("cpu_window",{});flow=q.get("flows",[]);sender="client" if r["direction"]=="up" else "server"
+              print("H3347_SHORT_RATE_ACTUAL",json.dumps(dict(path=str(p),qualified=r.get("qualification"),actual=r.get("h3317_actual_business_valid"),errors=r.get("errors"),cpu=r.get("cpu_window"),cpu_seconds=r.get("h3338_cpu_seconds"),clock_ticks=r.get("h3338_clock_ticks_per_s"),link=r.get("h3320_link_summary"),fec=r.get("h3317_fec"),backend=r.get("h3317_backend"),udp=q.get("udp"),stop=r.get("stop"),cleanup=r.get("ns_cleanup"),qos=r.get("qos_witness"),local_witness=r.get("h3319_local_witness"),native_receipts=r.get("native_receipts"),candidate=r.get("h3342_short_repair",r.get("h3341_short_repair")),candidate_exact=r.get("h3342_short_repair_exact",r.get("h3341_short_repair_exact")),arm=r.get("cpu_arm"),product_source=r.get("product_source"),outer_repair=r.get("h3342_outer_repair",r.get("h3340_outer_repair")),outer_repair_off_exact=r.get("h3342_outer_repair_off_exact",r.get("h3340_outer_repair_off_exact")),mode=r.get("mode"),pps=r.get("h3345_requested_pps"),offer_qualified=r.get("h3345_offer_qualified"),link_exact=r.get("h3345_link_exact"),shape=r.get("h3345_shape"),fec_m4=r.get("h3340_fec_m4"),fec_m4_exact=r.get("h3340_fec_m4_exact"),base_quality=r.get("h3342_base_quality",r.get("h3347_base_quality")),physical=r.get("h3342_physical"),physical_exact=r.get("h3342_physical_exact"),quota=r.get("cpu_quota")),separators=(",",":")))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3347-9-actual-validation-sparse-${{ matrix.id }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 14
+
+  mixed_repair:
+    if: contains(github.event.head_commit.message, '[h3347-9-actual-validation]')
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        include:
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: fixed, grade: '4', ge: '20', order: 'A-base,B-base', direction: 'up', backend: '0', pair: audit, cpu: none, id: f4-fixed-mixed, pps: '50', flows: '4', duration: '90', kind: repair, source: 9fff1bad69895118aff263c2911e8d8bed9b6aac, artifact: h3347-9-native-build-native-linux-arm64-peer, script: tools/h3347_normal_mixed.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: '', adapt: ''}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: game2-fec, grade: '4', ge: '20', order: 'A-base,B-base', direction: 'up', backend: '0', pair: audit, cpu: none, id: f4-game2-fec-mixed, pps: '50', flows: '4', duration: '90', kind: repair, source: 9fff1bad69895118aff263c2911e8d8bed9b6aac, artifact: h3347-9-native-build-native-linux-arm64-peer, script: tools/h3347_game_mixed.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: WBD_H3319_GAME_SOURCE_DEBT, adapt: WBD_H3319_GAME_REPAIR_ADAPT}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: game4-fec, grade: '4', ge: '20', order: 'A-base,B-base', direction: 'up', backend: '0', pair: audit, cpu: none, id: f4-game4-fec-mixed, pps: '50', flows: '4', duration: '90', kind: repair, source: 9fff1bad69895118aff263c2911e8d8bed9b6aac, artifact: h3347-9-native-build-native-linux-arm64-peer, script: tools/h3347_game_mixed.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: WBD_H3319_GAME_SOURCE_DEBT, adapt: WBD_H3319_GAME_REPAIR_ADAPT}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: fixed, grade: '5', ge: '20', order: 'B-base,A-base', direction: 'up', backend: '0', pair: audit, cpu: none, id: f5-fixed-mixed, pps: '50', flows: '4', duration: '90', kind: repair, source: 9fff1bad69895118aff263c2911e8d8bed9b6aac, artifact: h3347-9-native-build-native-linux-arm64-peer, script: tools/h3347_normal_mixed.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: '', adapt: ''}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: game2-fec, grade: '5', ge: '20', order: 'B-base,A-base', direction: 'up', backend: '0', pair: audit, cpu: none, id: f5-game2-fec-mixed, pps: '50', flows: '4', duration: '90', kind: repair, source: 9fff1bad69895118aff263c2911e8d8bed9b6aac, artifact: h3347-9-native-build-native-linux-arm64-peer, script: tools/h3347_game_mixed.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: WBD_H3319_GAME_SOURCE_DEBT, adapt: WBD_H3319_GAME_REPAIR_ADAPT}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: game4-fec, grade: '5', ge: '20', order: 'B-base,A-base', direction: 'up', backend: '0', pair: audit, cpu: none, id: f5-game4-fec-mixed, pps: '50', flows: '4', duration: '90', kind: repair, source: 9fff1bad69895118aff263c2911e8d8bed9b6aac, artifact: h3347-9-native-build-native-linux-arm64-peer, script: tools/h3347_game_mixed.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: WBD_H3319_GAME_SOURCE_DEBT, adapt: WBD_H3319_GAME_REPAIR_ADAPT}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      H3319_CPU_ROLE: ${{ matrix.cpu }}
+      H3319_LOCAL_FLAG: WBD_H3319_FEC_ROW_PLANNER
+      H3319_PEER_FLAG: WBD_H3319_PEER_PRESSURE
+      H3319_GAME_DEBT_FLAG: ${{ matrix.debt }}
+      H3319_GAME_ADAPT_FLAG: ${{ matrix.adapt }}
+      PRODUCT_SOURCE: ${{ matrix.source }}
+      NATIVE_RUN: 52734365090
+      H3346_SCRIPT: ${{ matrix.script }}
+      H3320_SENDER_RATIO: ${{ matrix.sender_ratio }}
+      H3338_FIXED_SENDER_CORES: ${{ matrix.fixed_sender }}
+      H3338_RATE_MODE: ${{ matrix.rate }}
+      H3338_TARGET_MBPS: ${{ matrix.target }}
+      H3320_RECEIVER_RATIO: ${{ matrix.receiver_ratio }}
+      H3318_BACKEND: ${{ matrix.backend }}
+      H3302_PAIR: ${{ matrix.pair }}
+      ARCH: ${{ matrix.arch }}
+      MACHINE: ${{ matrix.machine }}
+      MODE: ${{ matrix.mode }}
+      H3317_FEC_GRADE: ${{ matrix.grade }}
+      GE: ${{ matrix.ge }}
+      ORDER: ${{ matrix.order }}
+      DIRECTION: ${{ matrix.direction }}
+      H3288_PRESSURE: '1'
+      H3288_SCHEDULER: flow-fair
+      H3288_FLOWS: ${{ matrix.flows }}
+      H3288_LOAD_S: ${{ matrix.duration }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ github.sha }}', persist-credentials: false, fetch-depth: 8}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: '${{ matrix.artifact }}', path: frozen, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
+      - name: Exact release native artifact manifest and no external probe overrides
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$MACHINE"
+          printf '%s' "$PRODUCT_SOURCE" | grep -Eq '^[0-9a-f]{40}$'
+          printf '%s' "$NATIVE_RUN" | grep -Eq '^[0-9]+$'
+          mkdir -p linux-plan029-public-bundle evidence
+          tar -xf frozen/linux-bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS &&
+           jq -e --arg s "$PRODUCT_SOURCE" --arg m "$MACHINE" '.source_sha==$s and .architecture==$m and .production_release==true and .test_probe_exports==false and (.rust_features|sort)==(["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]|sort)' manifest.json)
+          cp linux-plan029-public-bundle/{manifest.json,SHA256SUMS} evidence/
+          python3 -m py_compile "$H3346_SCRIPT"
+          if ! command -v nft || ! command -v ethtool || ! command -v iptables || ! command -v tc || ! command -v ping; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update -qq
+            sudo apt-get install -y -qq nftables iproute2 iptables ethtool iputils-ping openssl
+          fi
+          lscpu > evidence/cpu.txt
+          lscpu -e > evidence/cpu-topology.txt
+          { uname -a; nproc; grep -E 'Cpus_allowed_list|Mems_allowed_list' /proc/self/status; cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpuset.cpus.effective 2>/dev/null || true; } > evidence/runner.txt
+          printf '%s\n' "$GITHUB_SHA" "$PRODUCT_SOURCE" "$NATIVE_RUN" "$MODE/$DIRECTION/$ORDER GE$GE; mixed UDP+TCP $H3288_LOAD_S seconds; selected defaults; grade $H3317_FEC_GRADE" > evidence/sources-and-order.txt
+      - name: Actual mixed UDP/TCP/Ping/short
+        run: |
+          set -euo pipefail
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          run_pair() {
+            local mode="$1" ge="$2" order="$3" direction="$4"
+            mkdir -p "evidence/$mode-ge$ge/$direction"
+            sudo env H3338_RATE_MODE="$H3338_RATE_MODE" H3338_TARGET_MBPS="$H3338_TARGET_MBPS" H3338_FIXED_SENDER_CORES="$H3338_FIXED_SENDER_CORES" H3320_SENDER_RATIO="$H3320_SENDER_RATIO" H3320_RECEIVER_RATIO="$H3320_RECEIVER_RATIO" GITHUB_ACTIONS=true GITHUB_REF="$GITHUB_REF" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_SHA="$GITHUB_SHA" H3319_CPU_ROLE="$H3319_CPU_ROLE" H3319_LOCAL_FLAG="$H3319_LOCAL_FLAG" H3319_PEER_FLAG="$H3319_PEER_FLAG" H3319_GAME_DEBT_FLAG="$H3319_GAME_DEBT_FLAG" H3319_GAME_ADAPT_FLAG="$H3319_GAME_ADAPT_FLAG" H3318_BACKEND="$H3318_BACKEND" H3302_PAIR="$H3302_PAIR" H3299_GE="$ge" H3288_DIRECTION="$direction" H3288_PRESSURE="$H3288_PRESSURE" H3288_SCHEDULER="$H3288_SCHEDULER" H3288_FLOWS="$H3288_FLOWS" H3317_FEC_GRADE="$H3317_FEC_GRADE" H3288_LOAD_S="$H3288_LOAD_S" python3 -u "$H3346_SCRIPT" pair linux-plan029-public-bundle "evidence/$mode-ge$ge/$direction" "$PRODUCT_SOURCE" "$mode" "$order" "$GITHUB_REF" | tee "evidence/$mode-ge$ge/$direction/qualification.log"
+          }
+          run_pair "$MODE" "$GE" "$ORDER" "$DIRECTION"
+      - name: Compact actual receipt and measured ledger
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json,pathlib
+          for p in sorted(pathlib.Path("evidence").rglob("receipt.json")):
+              r=json.loads(p.read_text());q=(r.get("cycles") or [{}])[0];cpu=r.get("cpu_window",{});flow=q.get("flows",[]);sender="client" if r["direction"]=="up" else "server"
+              print("H3347_MIXED_ACTUAL",json.dumps(dict(path=str(p),qualified=r.get("qualification"),actual=r.get("h3317_actual_business_valid"),errors=r.get("errors"),cpu=r.get("cpu_window"),cpu_seconds=r.get("h3338_cpu_seconds"),clock_ticks=r.get("h3338_clock_ticks_per_s"),link=r.get("h3320_link_summary"),fec=r.get("h3317_fec"),backend=r.get("h3317_backend"),udp=q.get("udp"),stop=r.get("stop"),cleanup=r.get("ns_cleanup"),qos=r.get("qos_witness"),local_witness=r.get("h3319_local_witness"),native_receipts=r.get("native_receipts"),candidate=r.get("h3342_short_repair",r.get("h3341_short_repair")),candidate_exact=r.get("h3342_short_repair_exact",r.get("h3341_short_repair_exact")),arm=r.get("cpu_arm"),product_source=r.get("product_source"),outer_repair=r.get("h3342_outer_repair",r.get("h3340_outer_repair")),outer_repair_on_exact=r.get("h3342_outer_repair_on_exact",r.get("h3340_outer_repair_on_exact")),mode=r.get("mode"),flows_count=r.get("h3346_flows"),fixed_offer=r.get("fixed_offer_qualification"),rate_mode=r.get("rate_mode"),offer_qualified=r.get("h3346_offer_qualified"),link_exact=r.get("h3346_link_exact"),shape=r.get("h3345_shape"),flows=flow,loaded_short=r.get("loaded_short"),ping=q.get("ping"),load_progress=r.get("load_progress"),fec_m4=r.get("h3340_fec_m4"),fec_m4_exact=r.get("h3340_fec_m4_exact"),base_quality=r.get("h3342_base_quality",r.get("h3347_base_quality")),physical=r.get("h3342_physical"),physical_exact=r.get("h3342_physical_exact"),quota=r.get("cpu_quota")),separators=(",",":")))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3347-9-actual-validation-mixed-${{ matrix.id }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 14
+
+  game_coordination:
+    if: contains(github.event.head_commit.message, '[h3347-9-actual-validation]')
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        include:
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: game2-fec, grade: '6', ge: '0', order: 'A-base,B-base,C-base', direction: 'down', backend: '0', pair: audit, cpu: none, id: g2-sat-ABC, pps: '50', flows: '8', duration: '60', kind: fair, source: 9fff1bad69895118aff263c2911e8d8bed9b6aac, artifact: h3347-9-native-build-native-linux-arm64-peer, script: tools/h3348_h3349_game_mixed.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: WBD_H3319_GAME_SOURCE_DEBT, adapt: WBD_H3319_GAME_REPAIR_ADAPT}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: game2-fec, grade: '6', ge: '0', order: 'C-base,B-base,A-base', direction: 'down', backend: '0', pair: audit, cpu: none, id: g2-sat-CBA, pps: '50', flows: '8', duration: '60', kind: fair, source: 9fff1bad69895118aff263c2911e8d8bed9b6aac, artifact: h3347-9-native-build-native-linux-arm64-peer, script: tools/h3348_h3349_game_mixed.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: WBD_H3319_GAME_SOURCE_DEBT, adapt: WBD_H3319_GAME_REPAIR_ADAPT}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: game4-fec, grade: '6', ge: '0', order: 'A-base,B-base,C-base', direction: 'down', backend: '0', pair: audit, cpu: none, id: g4-sat-ABC, pps: '50', flows: '8', duration: '60', kind: fair, source: 9fff1bad69895118aff263c2911e8d8bed9b6aac, artifact: h3347-9-native-build-native-linux-arm64-peer, script: tools/h3348_h3349_game_mixed.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: WBD_H3319_GAME_SOURCE_DEBT, adapt: WBD_H3319_GAME_REPAIR_ADAPT}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: game2-fec, grade: '6', ge: '0', order: 'A-base,B-base,C-base', direction: 'down', backend: '0', pair: audit, cpu: none, id: g2-fixed-160, pps: '50', flows: '8', duration: '60', kind: fair, source: 9fff1bad69895118aff263c2911e8d8bed9b6aac, artifact: h3347-9-native-build-native-linux-arm64-peer, script: tools/h3348_h3349_game_mixed.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: fixed, target: '160', debt: WBD_H3319_GAME_SOURCE_DEBT, adapt: WBD_H3319_GAME_REPAIR_ADAPT}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: game2-fec, grade: '6', ge: '20', order: 'A-base,B-base,C-base', direction: 'down', backend: '0', pair: audit, cpu: none, id: g2-ge20-8-down, pps: '50', flows: '8', duration: '90', kind: fair, source: 9fff1bad69895118aff263c2911e8d8bed9b6aac, artifact: h3347-9-native-build-native-linux-arm64-peer, script: tools/h3348_h3349_game_mixed.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: WBD_H3319_GAME_SOURCE_DEBT, adapt: WBD_H3319_GAME_REPAIR_ADAPT}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: game4-fec, grade: '6', ge: '0', order: 'A-base,B-base,C-base', direction: 'up', backend: '0', pair: audit, cpu: none, id: g4-single-sat-ABC, pps: '50', flows: '1', duration: '60', kind: capacity, source: 9fff1bad69895118aff263c2911e8d8bed9b6aac, artifact: h3347-9-native-build-native-linux-arm64-peer, script: tools/h3348_h3349_game_mixed.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: WBD_H3319_GAME_SOURCE_DEBT, adapt: WBD_H3319_GAME_REPAIR_ADAPT}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: game4-fec, grade: '6', ge: '20', order: 'A-base,B-base,C-base', direction: 'up', backend: '0', pair: audit, cpu: none, id: g4-single-ge20-ABC, pps: '50', flows: '1', duration: '90', kind: capacity, source: 9fff1bad69895118aff263c2911e8d8bed9b6aac, artifact: h3347-9-native-build-native-linux-arm64-peer, script: tools/h3348_h3349_game_mixed.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '', rate: unlimited, target: '0', debt: WBD_H3319_GAME_SOURCE_DEBT, adapt: WBD_H3319_GAME_REPAIR_ADAPT}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: game4-fec, grade: '6', ge: '20', order: 'A-client,B-client,C-client', direction: 'up', backend: '0', pair: audit, cpu: client, id: g4-single-ge20-cap, pps: '50', flows: '1', duration: '90', kind: capacity, source: 9fff1bad69895118aff263c2911e8d8bed9b6aac, artifact: h3347-9-native-build-native-linux-arm64-peer, script: tools/h3348_h3349_game_mixed.py, sender_ratio: '.55', receiver_ratio: '.25', fixed_sender: '.35', rate: unlimited, target: '0', debt: WBD_H3319_GAME_SOURCE_DEBT, adapt: WBD_H3319_GAME_REPAIR_ADAPT}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      H3319_CPU_ROLE: ${{ matrix.cpu }}
+      H3319_LOCAL_FLAG: WBD_H3319_FEC_ROW_PLANNER
+      H3319_PEER_FLAG: WBD_H3319_PEER_PRESSURE
+      H3319_GAME_DEBT_FLAG: ${{ matrix.debt }}
+      H3319_GAME_ADAPT_FLAG: ${{ matrix.adapt }}
+      PRODUCT_SOURCE: ${{ matrix.source }}
+      NATIVE_RUN: 52734365090
+      H3348_TEST_KIND: ${{ matrix.kind }}
+      H3346_SCRIPT: ${{ matrix.script }}
+      H3320_SENDER_RATIO: ${{ matrix.sender_ratio }}
+      H3338_FIXED_SENDER_CORES: ${{ matrix.fixed_sender }}
+      H3338_RATE_MODE: ${{ matrix.rate }}
+      H3338_TARGET_MBPS: ${{ matrix.target }}
+      H3320_RECEIVER_RATIO: ${{ matrix.receiver_ratio }}
+      H3318_BACKEND: ${{ matrix.backend }}
+      H3302_PAIR: ${{ matrix.pair }}
+      ARCH: ${{ matrix.arch }}
+      MACHINE: ${{ matrix.machine }}
+      MODE: ${{ matrix.mode }}
+      H3317_FEC_GRADE: ${{ matrix.grade }}
+      GE: ${{ matrix.ge }}
+      ORDER: ${{ matrix.order }}
+      DIRECTION: ${{ matrix.direction }}
+      H3288_PRESSURE: '1'
+      H3288_SCHEDULER: flow-fair
+      H3288_FLOWS: ${{ matrix.flows }}
+      H3288_LOAD_S: ${{ matrix.duration }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ github.sha }}', persist-credentials: false, fetch-depth: 8}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: '${{ matrix.artifact }}', path: frozen, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
+      - name: Exact release native artifact manifest and no external probe overrides
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$MACHINE"
+          printf '%s' "$PRODUCT_SOURCE" | grep -Eq '^[0-9a-f]{40}$'
+          printf '%s' "$NATIVE_RUN" | grep -Eq '^[0-9]+$'
+          mkdir -p linux-plan029-public-bundle evidence
+          tar -xf frozen/linux-bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS &&
+           jq -e --arg s "$PRODUCT_SOURCE" --arg m "$MACHINE" '.source_sha==$s and .architecture==$m and .production_release==true and .test_probe_exports==false and (.rust_features|sort)==(["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]|sort)' manifest.json)
+          cp linux-plan029-public-bundle/{manifest.json,SHA256SUMS} evidence/
+          python3 -m py_compile "$H3346_SCRIPT"
+          if ! command -v nft || ! command -v ethtool || ! command -v iptables || ! command -v tc || ! command -v ping; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update -qq
+            sudo apt-get install -y -qq nftables iproute2 iptables ethtool iputils-ping openssl
+          fi
+          lscpu > evidence/cpu.txt
+          lscpu -e > evidence/cpu-topology.txt
+          { uname -a; nproc; grep -E 'Cpus_allowed_list|Mems_allowed_list' /proc/self/status; cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpuset.cpus.effective 2>/dev/null || true; } > evidence/runner.txt
+          printf '%s\n' "$GITHUB_SHA" "$PRODUCT_SOURCE" "$NATIVE_RUN" "$MODE/$DIRECTION/$ORDER GE$GE; mixed UDP+TCP $H3288_LOAD_S seconds; selected defaults; grade $H3317_FEC_GRADE" > evidence/sources-and-order.txt
+      - name: Actual mixed UDP/TCP/Ping/short
+        run: |
+          set -euo pipefail
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          run_pair() {
+            local mode="$1" ge="$2" order="$3" direction="$4"
+            mkdir -p "evidence/$mode-ge$ge/$direction"
+            sudo env H3348_TEST_KIND="$H3348_TEST_KIND" H3338_RATE_MODE="$H3338_RATE_MODE" H3338_TARGET_MBPS="$H3338_TARGET_MBPS" H3338_FIXED_SENDER_CORES="$H3338_FIXED_SENDER_CORES" H3320_SENDER_RATIO="$H3320_SENDER_RATIO" H3320_RECEIVER_RATIO="$H3320_RECEIVER_RATIO" GITHUB_ACTIONS=true GITHUB_REF="$GITHUB_REF" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_SHA="$GITHUB_SHA" H3319_CPU_ROLE="$H3319_CPU_ROLE" H3319_LOCAL_FLAG="$H3319_LOCAL_FLAG" H3319_PEER_FLAG="$H3319_PEER_FLAG" H3319_GAME_DEBT_FLAG="$H3319_GAME_DEBT_FLAG" H3319_GAME_ADAPT_FLAG="$H3319_GAME_ADAPT_FLAG" H3318_BACKEND="$H3318_BACKEND" H3302_PAIR="$H3302_PAIR" H3299_GE="$ge" H3288_DIRECTION="$direction" H3288_PRESSURE="$H3288_PRESSURE" H3288_SCHEDULER="$H3288_SCHEDULER" H3288_FLOWS="$H3288_FLOWS" H3317_FEC_GRADE="$H3317_FEC_GRADE" H3288_LOAD_S="$H3288_LOAD_S" python3 -u "$H3346_SCRIPT" pair linux-plan029-public-bundle "evidence/$mode-ge$ge/$direction" "$PRODUCT_SOURCE" "$mode" "$order" "$GITHUB_REF" | tee "evidence/$mode-ge$ge/$direction/qualification.log"
+          }
+          run_pair "$MODE" "$GE" "$ORDER" "$DIRECTION"
+      - name: Compact actual receipt and measured ledger
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json,pathlib
+          for p in sorted(pathlib.Path("evidence").rglob("receipt.json")):
+              r=json.loads(p.read_text());q=(r.get("cycles") or [{}])[0];cpu=r.get("cpu_window",{});flow=q.get("flows",[]);sender="client" if r["direction"]=="up" else "server"
+              print("H3348_9_MIXED_ACTUAL",json.dumps(dict(path=str(p),qualified=r.get("qualification"),actual=r.get("h3317_actual_business_valid"),errors=r.get("errors"),cpu=r.get("cpu_window"),cpu_seconds=r.get("h3338_cpu_seconds"),clock_ticks=r.get("h3338_clock_ticks_per_s"),link=r.get("h3320_link_summary"),fec=r.get("h3317_fec"),backend=r.get("h3317_backend"),udp=q.get("udp"),stop=r.get("stop"),cleanup=r.get("ns_cleanup"),qos=r.get("qos_witness"),local_witness=r.get("h3319_local_witness"),native_receipts=r.get("native_receipts"),candidate=r.get("h3342_short_repair",r.get("h3341_short_repair")),candidate_exact=r.get("h3342_short_repair_exact",r.get("h3341_short_repair_exact")),arm=r.get("cpu_arm"),product_source=r.get("product_source"),outer_repair=r.get("h3342_outer_repair",r.get("h3340_outer_repair")),outer_repair_on_exact=r.get("h3342_outer_repair_on_exact",r.get("h3340_outer_repair_on_exact")),mode=r.get("mode"),flows_count=r.get("h3346_flows"),fixed_offer=r.get("fixed_offer_qualification"),rate_mode=r.get("rate_mode"),offer_qualified=r.get("h3346_offer_qualified"),link_exact=r.get("h3346_link_exact"),shape=r.get("h3345_shape"),flows=flow,loaded_short=r.get("loaded_short"),ping=q.get("ping"),load_progress=r.get("load_progress"),fec_m4=r.get("h3340_fec_m4"),fec_m4_exact=r.get("h3340_fec_m4_exact"),base_quality=r.get("h3342_base_quality"),physical=r.get("h3342_physical"),physical_exact=r.get("h3342_physical_exact"),quota=r.get("cpu_quota"),kind=r.get("h3348_test_kind"),service=r.get("h3348_service"),service_exact=r.get("h3348_service_exact"),capacity=r.get("h3349_capacity"),capacity_exact=r.get("h3349_capacity_exact"),fairness=r.get("h3348_fairness")),separators=(",",":")))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3347-9-actual-validation-coordination-${{ matrix.id }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 14
