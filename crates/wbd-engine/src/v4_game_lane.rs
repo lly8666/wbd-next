@@ -852,6 +852,10 @@ impl GameAdapter{
     /// or one typed FEC source/parity symbol. All lane AEAD stays independent.
     fn enqueue(tx:&mut GameTx,arena:&mut Arena,bytes:&[u8],
         inner_mtu:usize,now:MonoNs)->Result<LogicalPacketId,Error>{
+        Self::enqueue_policy(tx,arena,bytes,inner_mtu,now,false)
+    }
+    fn enqueue_policy(tx:&mut GameTx,arena:&mut Arena,bytes:&[u8],
+        inner_mtu:usize,now:MonoNs,optional_extra:bool)->Result<LogicalPacketId,Error>{
         if bytes.is_empty()||bytes.len()>inner_mtu{return Err(Error::Invalid)}
         let id=tx.next_packet().ok_or(Error::Stopped)?;
         let packet=wbd_codec::encode_game(id,bytes,inner_mtu+16)
@@ -859,7 +863,7 @@ impl GameAdapter{
         // Evict only overdue retained copies at the explicit Game4 capacity
         // boundary BEFORE borrowing a source slab. A fresh first cannot be
         // blocked simply because an old packet holds 60ms future duplicates.
-        tx.reserve_game4_first(packet.len(),31+packet.len());
+        if !optional_extra{tx.reserve_game4_first(packet.len(),31+packet.len());}
         let mut slab=arena.allocate().map_err(|_|Error::Capacity)?;
         let end=14+packet.len();
         slab.writable()[14..end].copy_from_slice(&packet);
@@ -875,8 +879,10 @@ impl GameAdapter{
         let tx=&mut self.tx;
         let arena=&mut self.arena;
         let mtu=self.inner_mtu;
-        let quiet=tx.in_use().0==0;
-        fec.poll(now,quiet,|symbol|Self::enqueue(tx,arena,symbol,mtu,now))
+        // Optional duplicates may use spare seats only, never evict a
+        // crowded original GameTx queue. Same source/repair path otherwise.
+        let extra_room=tx.in_use().0 < if self.lanes.len()==4{256}else{128};
+        fec.poll_with_extra(now,extra_room,|symbol,extra|Self::enqueue_policy(tx,arena,symbol,mtu,now,extra))
     }
     pub fn configure_game4_stagger(&mut self)->Result<(),Error>{
         self.configure_game4_stagger_mode(1)
@@ -1009,7 +1015,7 @@ impl GameAdapter{
         let fec=&mut self.fec;
         let processed=self.tx.drain_ready(now,budget,|view|{
             let Some(id)=view.logical_id else{return DispatchOutcome::PressureDrop};
-            let Some(lane)=lanes.iter_mut().find(|l|l.key==view.lane)
+            let Some((lane_index,lane))=lanes.iter_mut().enumerate().find(|(_,l)|l.key==view.lane)
             else{return DispatchOutcome::PressureDrop};
             let len=view.common_payload.len();
             let Some(end)=31usize.checked_add(len)else{
@@ -1035,7 +1041,7 @@ impl GameAdapter{
             if kernel_copy(view.lane,id,pn,&wire[..n],pad,kind){
                 #[cfg(feature="fec2_product_record")]
                 if copied_by_native_kernel {
-                    if let Some(f)=fec.as_mut(){f.copied(id);}
+                    if let Some(f)=fec.as_mut(){f.h3342_m4_copy(id,lane_index);}
                 }
                 DispatchOutcome::Accepted
             }else{DispatchOutcome::PressureDrop}
@@ -1053,6 +1059,10 @@ impl GameAdapter{
     #[cfg(feature="fec2_product_record")]
     pub(crate) fn note_windows_native_m4_copy(&mut self,id:LogicalPacketId){
         if let Some(f)=self.fec.as_mut(){f.copied(id);}
+    }
+    #[cfg(all(feature="fec2_product_record",target_os="linux"))]
+    pub(crate) fn note_h3342_native_m4_copy(&mut self,id:LogicalPacketId,lane:usize){
+        if let Some(f)=self.fec.as_mut(){f.h3342_m4_copy(id,lane);}
     }
     #[cfg(feature="fec2_product_record")]
     pub(crate) fn settle_windows_native_m4_batch(&mut self){
