@@ -218,11 +218,13 @@ def actual(root,out,source):
             deadline=time.monotonic()+150;proof=[]
             while time.monotonic()<deadline:
                 snapshot(f"cycle-{cycle}-wait-native-zero")
-                proof=[l for l in text(out/"server.log").splitlines()[before:] if re.search(r"V4_PUBLIC_(GAME_GROUP|MIXED_NORMAL)_STOP_DRAINED reason=.*remaining_flows=0\\b",l)]
+                proof=[l for l in text(out/"server.log").splitlines()[before:] if re.search(r"V4_PUBLIC_(GAME_GROUP|MIXED_NORMAL)_STOP_DRAINED reason=.*remaining_flows=0(?: |$)",l)]
                 if proof:break
                 time.sleep(5)
             assert proof,"actual server owner zero not confirmed"
             cr["native_zero_proof"]=proof
+            # A newer actual last_retire marker (when above trim floor) is additional corroboration.
+            cr["last_retire_markers"]=[l for l in text(out/"server.log").splitlines()[before:] if "H3284_MEMORY_RECLAIM scope=process reason=last_retire active_owners=0" in l]
             mappings("cycle-"+str(cycle)+"-zero")
             tick(f"cycle-{cycle}-zero-idle",60)
             end=snapshot(f"cycle-{cycle}-zero-tail")
@@ -235,6 +237,7 @@ def actual(root,out,source):
             print("H3361_ROUND "+json.dumps(cr,separators=(",",":")),flush=True)
         assert len(receipt["rounds"])==4
         receipt["native_zero_confirmed"]=True
+        receipt["server_backend_markers"]=[l for l in text(out/"server.log").splitlines() if ("XDP" in l or "RAW" in l) and ("READY" in l or "STOP" in l or "carrier=" in l)][:80]
         receipt["stop_server"]=stop("server",30)
         assert receipt["stop_server"]==0
         receipt["status"]="PASS_REAL_MEMORY_LIFECYCLE"
