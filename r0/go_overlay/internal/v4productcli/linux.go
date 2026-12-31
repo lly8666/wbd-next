@@ -1202,6 +1202,7 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
         return err
     }
     androidStartupLog(role,"GO_ARGS_ACCEPTED","")
+    if runtime.GOOS!="android"{configureLinuxGlibcMmapPolicy()}
     cfg.management=management
     if role=="client"{
         cfg.reconnectBudget=reconnect.New(cfg.reconnectMaxAttempts,time.Second,30*time.Second)
