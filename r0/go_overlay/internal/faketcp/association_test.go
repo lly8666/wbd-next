@@ -1012,3 +1012,29 @@ func TestIPv6OuterOriginalAssociationAndTCPWire(t *testing.T) {
     raw[len(raw)-1]^=1
     if _,err=ParseOuterTCP(raw);err==nil{t.Fatal("bad IPv6 pseudoheader checksum accepted")}
 }
+
+func TestH3361PreDetachFaultOncePerAssociation(t *testing.T) {
+	emit := func(Segment) error { return nil }
+	table, err := NewServerAssociationTable(2, emit)
+	if err != nil { t.Fatal(err) }
+	defer table.Close()
+	syn := p2SYN(21001, 1000)
+	first, err := table.AddSYN(syn, 5000, time.Second)
+	if err != nil { t.Fatal(err) }
+	if !first.MarkPreDetachFaultLogged() || first.MarkPreDetachFaultLogged() {
+		t.Fatal("one-shot diagnostic repeated")
+	}
+	// The actual association lifetime, including same-tuple reuse after
+	// sweep, not a global pointer or tuple, owns the marker.
+	if got := table.Sweep(time.Now().Add(2*MaxHalfOpenLifetime)); got != 1 {
+		t.Fatalf("expected retired half-open association, got %d", got)
+	}
+	second, err := table.AddSYN(syn, 6000, time.Second)
+	if err != nil { t.Fatal(err) }
+	if first == second || !second.MarkPreDetachFaultLogged() || second.MarkPreDetachFaultLogged() {
+		t.Fatal("new exact association inherited stale marker")
+	}
+	if second.State() != ServerAssociationAwaitACK {
+		t.Fatal("diagnostic changed actual association state")
+	}
+}

@@ -1976,14 +1976,14 @@
       "path": "internal/faketcp/association.go",
       "original_blob": "779cb74a9719f15615b6315ec548996951ae9138",
       "overlay_path": "r0/go_overlay/internal/faketcp/association.go",
-      "result_blob": "3f299b259e6ca1d1cd569dab7810e01ef7fc395f"
+      "result_blob": "7707cf533a8bcb4f87f0686ae59822d4d0d00c50"
     },
     {
       "kind": "replace",
       "path": "internal/faketcp/association_test.go",
       "original_blob": "1a0180f7c3033b4d0e6980bc351735cf93ef08cc",
       "overlay_path": "r0/go_overlay/internal/faketcp/association_test.go",
-      "result_blob": "d134790f518383b03696e2fd4733abb07132366a"
+      "result_blob": "91645656679223222d4d4af911e0bfbb8b491faf"
     },
     {
       "kind": "create",
@@ -2134,7 +2134,7 @@
       "kind": "create",
       "path": "internal/v4productcli/game_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/game_linux.go",
-      "result_blob": "e00b954b32d099d0759b6dcd0730dc698a9249e4"
+      "result_blob": "d08feb010cf60ce72fd8e2524ff541dbb646f8b9"
     },
     {
       "kind": "create",

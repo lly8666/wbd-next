@@ -207,6 +207,9 @@ pub(crate) struct Scoreboard {
     /// Keep the transmission queue: only RACK reads it.
     rack_on: bool,
     tq: VecDeque<TxRec>,
+    // Next length at which an additional cumulative-ACK cleanup is useful.
+    // Avoid rescanning the same live/retransmission records on every ACK.
+    tq_prune_after: usize,
     next_tx: u64,
     epoch: Instant,
     rack: Rack,
@@ -241,6 +244,7 @@ impl Scoreboard {
             lost_set: BTreeSet::new(),
             rack_on: false,
             tq: VecDeque::new(),
+            tq_prune_after: 0,
             next_tx: 0,
             epoch: now,
             rack: Rack {
@@ -277,6 +281,7 @@ impl Scoreboard {
         self.rack_on = on;
         if !on {
             self.tq = VecDeque::new();
+            self.tq_prune_after=0;
         }
     }
 
@@ -636,7 +641,34 @@ impl Scoreboard {
         // An ACK past what was recorded covers a SYN.
         self.una = ack;
         self.una_off = ack_off;
+        self.prune_cumulatively_acked_tx();
         d
+    }
+
+    // Cumulative ACK is independently sufficient proof that a transmission
+    // record ending at/below UNA can never matter to a later RACK scan.
+    // In particular, an ambiguously timed retransmission ACK advances UNA
+    // without advancing RACK's reliable delivery horizon.
+    fn prune_cumulatively_acked_tx(&mut self){
+        const KEEP_IDLE:usize=128;
+        if self.segs.is_empty(){
+            // No in-flight record remains. Keep a small ordinary-flight
+            // allocation but release peaks from long-lived idle connections.
+            if self.segs.capacity()>KEEP_IDLE{self.segs=VecDeque::new();}
+            if self.tq.capacity()>KEEP_IDLE{self.tq=VecDeque::new();}
+            else{self.tq.clear();}
+            self.tq_prune_after=0;
+            return
+        }
+        let n=self.tq.len();
+        let threshold=self.segs.len().saturating_mul(2).saturating_add(KEEP_IDLE);
+        // Lower a previous high scan threshold after the existing RACK
+        // detector has independently retired records.
+        self.tq_prune_after=self.tq_prune_after.min(n.saturating_add(KEEP_IDLE));
+        if n<=threshold||n<self.tq_prune_after{return}
+        let una=self.una_off;
+        self.tq.retain(|rec|rec.end>una); // preserve exact order and all potential live ranges
+        self.tq_prune_after=self.tq.len().saturating_add(KEEP_IDLE);
     }
 
     /// Does an ordinary SACK report at least one complete,
@@ -1335,6 +1367,37 @@ pub(crate) fn dsack_valid(b: SackBlock, snd_nxt: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn h3361_ambiguous_retransmit_acks_cannot_accumulate_retired_rack_records(){
+        let t0=Instant::now();
+        let mut b=Scoreboard::new(100,t0);
+        b.set_rack(true);
+        b.on_send(100,1000,false,t0,1);
+        for i in 0..2048u32{
+            let old=100+i*1000;
+            let now=t0+Duration::from_millis(u64::from(i)*10+1);
+            // Keep one outstanding successor: flight never empties during
+            // the loop. Timestamp echo is older than the retransmit's TS,
+            // so cumulative delivery advances UNA but cannot update RACK.
+            b.on_send(old+1000,1000,false,now,1);
+            b.on_retransmit(old,1000,now+Duration::from_millis(1),2);
+            let at=now+Duration::from_millis(2);
+            b.begin_ack();
+            assert_eq!(b.ack(old+1000,at,Some(1)).delivered,1000);
+            assert!(!b.rack.valid);
+            assert_eq!(b.detect_loss(at,Duration::ZERO),(false,None));
+            assert_eq!(b.segs.len(),1);
+            assert!(b.tq.len()<=132,"retired RACK records accumulated: {}",b.tq.len());
+            let live=b.segs[0].tx;
+            assert!(b.tq.iter().any(|rec|rec.tx==live));
+        }
+        let at=t0+Duration::from_secs(30);
+        b.begin_ack();
+        b.ack(100+2049*1000,at,None);
+        assert!(b.segs.is_empty()&&b.tq.is_empty());
+        assert!(b.segs.capacity()<=128&&b.tq.capacity()<=128);
+    }
+
     #[test]
     fn native_reserved_data_is_not_in_delivery_clock_until_admitted(){
         let now=Instant::now();let mut s=Scoreboard::new(100,now);s.set_rack(true);
