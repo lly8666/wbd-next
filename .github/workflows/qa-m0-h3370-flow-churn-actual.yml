@@ -1,0 +1,60 @@
+name: H3370 real same-runner TCP flow churn and connected memory reclamation
+on:
+  push:
+    branches: [experiment/m0-h3317-linux-fec-audit]
+    paths: [.github/workflows/qa-m0-h3370-flow-churn-actual.yml]
+permissions: {contents: read, actions: read}
+env:
+  BASE_SOURCE: cd3e2c663459ffb566651e602800066ac9836217
+  CAND_SOURCE: 6eaf9d1c886c734b534bccfd6c562c1119a5ef79
+  BUILD_RUN: '52976500740'
+jobs:
+  actual:
+    if: contains(github.event.head_commit.message, '[h3370-flow-churn]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3366-native-linux-x64-peer, path: frozen, run-id: '52971565873', github-token: '${{ github.token }}'}
+      - name: Wait for exact candidate Linux unit and native build
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 120);do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN/artifacts" --jq '.artifacts[].name' | grep -Fx h3370-linux-candidate;then exit 0;fi
+            status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" --jq '.status')
+            test "$status" != completed || exit 1
+            sleep 5
+          done
+          exit 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3370-linux-candidate, path: tuned, run-id: '${{ env.BUILD_RUN }}', github-token: '${{ github.token }}'}
+      - name: Qualify original and candidate same host, true live then retired TCP connections
+        run: |
+          set -euo pipefail
+          mkdir -p base candidate evidence/baseline evidence/candidate
+          tar -xf frozen/linux-bundle.tar -C base
+          (cd base && sha256sum -c SHA256SUMS && jq -e --arg s "$BASE_SOURCE" '.source_sha==$s and .architecture=="x86_64" and .production_release==true and .test_probe_exports==false' manifest.json)
+          (cd tuned && sha256sum -c SHA256SUMS && jq -e --arg s "$CAND_SOURCE" '.source_sha==$s and .diagnostic==false' manifest.json)
+          grep -F h3367_retired_flow_map_shrinks_only_at_low_water_and_preserves_live_values tuned/unit.log
+          cp base/{wbd-v4-client,wbd-v4-server,manifest.json,libwbd_engine.so} candidate/
+          cp tuned/libwbd_engine.so candidate/
+          jq --arg s "$CAND_SOURCE" --arg g "$BASE_SOURCE" '.source_sha=$s | .go_source_sha=$g | .scope="H3370 exact Rust candidate, original equally qualified unchanged Go CLI"' base/manifest.json > candidate/manifest.json
+          (cd candidate && sha256sum wbd-v4-client wbd-v4-server libwbd_engine.so) > evidence/candidate/SHA256SUMS
+          cp base/SHA256SUMS evidence/baseline/
+          cp base/manifest.json evidence/baseline/
+          cp candidate/manifest.json evidence/candidate/
+          cp tuned/unit.log evidence/
+          python3 -m py_compile tools/h3370_flow_churn.py
+          if ! command -v ethtool || ! command -v iptables || ! command -v openssl; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update -qq
+            sudo apt-get install -y -qq iproute2 iptables ethtool openssl
+          fi
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          sudo env GITHUB_ACTIONS=true GITHUB_REF="$GITHUB_REF" GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" python3 -u tools/h3370_flow_churn.py actual base evidence/baseline "$BASE_SOURCE" baseline | tee evidence/baseline/qualification.log
+          sudo env GITHUB_ACTIONS=true GITHUB_REF="$GITHUB_REF" GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" python3 -u tools/h3370_flow_churn.py actual candidate evidence/candidate "$CAND_SOURCE" candidate | tee evidence/candidate/qualification.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: h3370-flow-churn-actual, path: evidence/, if-no-files-found: warn, retention-days: 14}
