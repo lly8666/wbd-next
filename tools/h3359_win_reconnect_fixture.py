@@ -6,6 +6,8 @@ def once(a,b):
  global s
  assert s.count(a)==1,("exact harness anchor",a,s.count(a))
  s=s.replace(a,b,1)
+once(' --mode "+server_mode',' --full-cone=false --mode "+server_mode')
+once('w,110 if (p029_gui_reconnect or packaged_gui) else 30)','w,110 if (p029_gui_reconnect or packaged_gui) else 150)')
 once(' w=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=log,stderr=subprocess.STDOUT,\n                    text=True,env=client_env)',
 ''' from h3359_reconnect_actual import before_win,cold_win,qualify_ready
  reconnect_limit=int(os.environ["H3359_RECONNECT_LIMIT"])
@@ -19,7 +21,9 @@ once(' w=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=log,stderr=subproces
   raise
  if not cold_win(out,wsl,w,peer_pid,reconnect_limit):
   stop_linux()
-  raise SystemExit(0)''')
+  raise SystemExit(0)
+ # The original app bind deadline is 30s, so only start it after actual OS Apply.
+ ready(out/"client.log","WBD_WINDOWS_OS_APPLIED",w,150)''')
 once(' report["app_duplex"]="PASS_ACTUAL_TWO_OS_KERNEL_UDP"',' report["app_duplex"]="PASS_ACTUAL_TWO_OS_KERNEL_UDP"\n qualify_ready(out,w)')
 # compile before execution with the original __file__ / sys.path.
 code=compile(s,str(p),"exec")

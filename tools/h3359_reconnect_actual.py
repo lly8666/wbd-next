@@ -20,6 +20,13 @@ def before_win(out,wsl,server_proc):
         if server_proc.poll() is not None or time.monotonic()>end:raise RuntimeError("peer PID missing")
         time.sleep(.1)
     p=pid.read_text().strip()
+    end=time.monotonic()+35
+    while True:
+        srv=(out/"server.log").read_text(errors="replace")
+        if any(x in srv for x in ("V4_PUBLIC_GAME_MULTI_SERVER_READY role=server","V4_PUBLIC_MIXED_MULTI_SERVER_READY role=server","V4_PUBLIC_MULTI_SERVER_READY role=server")):break
+        if server_proc.poll() is not None or time.monotonic()>end:raise RuntimeError("real server listener not ready before suspension: "+srv[-2000:])
+        time.sleep(.1)
+    (out/"h3359-server-ready-before-suspend.log").write_text("\n".join(l for l in srv.splitlines() if "SERVER_READY" in l)+"\n")
     wsl("kill","-STOP",p)
     # /proc readback makes sure an actual original server stopped processing.
     state=wsl("cat","/proc/"+p+"/status")
@@ -47,6 +54,9 @@ def cold_win(out,wsl,client,server_pid,limit):
         return True
     finally:
         wsl("kill","-CONT",server_pid)
+        state=wsl("cat","/proc/"+server_pid+"/status")
+        if re.search(r"(?m)^State:\s+T\b",state):raise RuntimeError("real server did not resume")
+        (out/"h3359-server-resumed.json").write_text(json.dumps({"pid":server_pid,"live":True,"not_suspended":True})+"\n")
 def qualify_ready(out,proc):
     rows=await_event(out/"client.log",proc,lambda rs:any(k=="READY" for k,_ in rs))
     assert len(retry_numbers(rows))>=3 and not any(k=="EXHAUSTED" for k,_ in rows),rows
