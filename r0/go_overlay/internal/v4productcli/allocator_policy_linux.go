@@ -3,6 +3,7 @@
 package v4productcli
 
 /*
+#include <stdlib.h>
 #if defined(__GLIBC__) && !defined(__ANDROID__)
 #include <malloc.h>
 static int wbd_glibc_fixed_mmap_threshold(void) {
