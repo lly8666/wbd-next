@@ -1,0 +1,136 @@
+name: H3261 harness H3358B Android WiFi Normal Off actual retry
+on:
+  push:
+    branches: [experiment/m0-h3317-linux-fec-audit]
+    paths: [.github/workflows/qa-m0-h3358b-normal-off-once.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: 623411ca5eb66c6e839efdea908094eaec7e2319
+  NATIVE_RUN: '52901596741'
+  PEER_RUN: '52901654889'
+jobs:
+  android-functional:
+    if: contains(github.event.head_commit.message, '[h3358b-normal-off-once]')
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - {label: 'normal4-rotation', ge: '0', grade: '6', profiles: 'normal4', plan: 'normal4:up:B', target: '0'}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    env:
+      WBD_H3147_FEC_VERIFY: '1'
+      WBD_H3261_ANDROID_QUAL: '1'
+      H3261_EXPECTED_REF: ${{ github.ref }}
+      H3261_EXPECTED_WORKFLOW: H3261 harness H3358B Android WiFi Normal Off actual retry
+      H3338_APP_FLOW_MBPS: '${{ matrix.target }}'
+      H3299_GE: '${{ matrix.ge }}'
+      H3317_FEC_GRADE: '${{ matrix.grade }}'
+      H3261_PLAN: '${{ matrix.plan }}'
+      H3287_PROFILES: '${{ matrix.profiles }}'
+      H3261_EXPECT_ECHO_CLIENT: '1'
+      H3261_EXPECT_ECHO_SERVER: '1'
+      H3261_EXPECT_GAME_RESERVE_CLIENT: '0'
+      H3261_EXPECT_GAME_RESERVE_SERVER: '0'
+      H3261_ANDROID_ARTIFACT: h3358b-native-android-x64
+      H3261_LINUX_ARTIFACT: h3358b-native-linux-x64-peer
+      WBD_H3216_FEC_SETTLE_SECONDS: '0'
+      
+      WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3125rxaux
+      WBD_ANDROID_FIXTURE_FOREGROUND: '1'
+      WBD_ANDROID_MODE_CASE: normal-switch-drained
+      WBD_ANDROID_REQUIRE_BUDGET_TRANSITION: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', fetch-depth: 32, persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', path: qualification-harness, persist-credentials: false}
+      - name: Exact source and isolated fixture overlays
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          cp qualification-harness/tools/h3353_android_sparse_fixture.py tools/m0_android_root_fixture.py
+          cp qualification-harness/tools/h3358b_android_rotation_business.py tools/m0_android_root_business.py
+          cp qualification-harness/tools/h3353_android_sparse_mixed.py tools/h3246_android_mixed.py
+          cp qualification-harness/tools/h3353_android_sparse_H3246Mixed.java tools/H3246Mixed.java
+          cp qualification-harness/tools/h3330_android_network_refresh.py tools/h3289_android_network_refresh.py
+          cp qualification-harness/tools/h3358_android_rotation_summary.py "$RUNNER_TEMP/h3358_android_rotation_summary.py"
+          rm -rf qualification-harness
+          git status --porcelain
+          python3 -m py_compile tools/m0_android_root_fixture.py tools/m0_android_root_business.py tools/h3246_android_mixed.py "$RUNNER_TEMP/h3358_android_rotation_summary.py"
+          echo "WBD_ANDROID_ARTIFACT_SOURCE=$PRODUCT_SOURCE" >>"$GITHUB_ENV"
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Wait for exact Android and Linux x64 artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          wait_artifact() {
+            local rid="$1" name="$2"
+            for i in $(seq 1 100);do
+              if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$rid/artifacts" --jq '.artifacts[].name' | grep -Fx "$name";then return 0;fi
+              status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$rid" --jq '.status')
+              test "$status" != completed || return 1
+              sleep 8
+            done
+            return 1
+          }
+          wait_artifact "$NATIVE_RUN" "$H3261_ANDROID_ARTIFACT"
+          wait_artifact "$PEER_RUN" "$H3261_LINUX_ARTIFACT"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: '${{ env.H3261_ANDROID_ARTIFACT }}', path: android-root-native, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: '${{ env.H3261_LINUX_ARTIFACT }}', path: android-root-peer, run-id: '${{ env.PEER_RUN }}', github-token: '${{ github.token }}'}
+      - name: Stock Android 16 and immutable signed native bytes
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-36;default;x86_64'
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          test -c /dev/kvm
+          test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl nftables libpulse0 dnsmasq-base
+          mkdir linux-peer
+          tar -xf android-root-peer/linux-bundle.tar -C linux-peer
+          (cd linux-peer && sha256sum -c SHA256SUMS)
+          (cd android-root-native && sha256sum -c SHA256SUMS)
+          mkdir -p result
+          git ls-tree HEAD -- android/root-app crates r0 Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh > result/product-inputs-current.log
+          git ls-tree "$WBD_ANDROID_ARTIFACT_SOURCE" -- android/root-app crates r0 Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh > result/product-inputs-replayed.log
+          cmp result/product-inputs-{current,replayed}.log
+          jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' linux-peer/manifest.json
+          jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s and .go_arch=="amd64" and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' android-root-native/manifest.json
+      - name: Stock Android actual WiFi native scheduled rotation sparse UDP echo
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tools/h3246_android_mixed.py tools/m0_android_root_business.py tools/m0_android_root_fixture.py
+          # Direct ordinary-app sockets. No physical rate shaping, and no
+          # experimental native wire budget, GSO, or relay fast-path override.
+          rc=0
+          args=()
+          IFS=, read -ra profiles <<< "$H3287_PROFILES"
+          for profile in "${profiles[@]}"; do args+=(--business "$profile"); done
+          env -u WBD_H3341_SHORT_REPAIR -u WBD_H3342_GAME_SHORT_REPAIR -u WBD_H3342_GAME_AUDIT -u WBD_H3349_GAME_WIDE_CACHE -u WBD_H3349_GAME_WIDE_PRESSURE -u WBD_H3352_FAIR_TURNS -u WBD_H3338_GAME4_FIRST_DATA -u WBD_H3332_GAME_PHYSICAL_AUDIT -u WBD_H3330_ANDROID_GAME4_EARLY -u WBD_H3329_ANDROID_ROW_COORD -u WBD_H3313_FEC_MTU_GROUP_FILL -u WBD_H3307_DOWNLINK_PAIR -u WBD_H3305_RAW_SNDBUF -u WBD_H3305_RAW_SNDBUF_ADAPT -u WBD_H3305_RAW_CREDIT -u WBD_H3305_RAW_RELAY -u WBD_H3306_ANDROID_GAME_RESERVE -u WBD_H3306_ANDROID_GAME_TCP_ADMISSION -u WBD_H3306_GAME_RAW_SNDBUF_ADAPT -u WBD_XDP_GAME_DOWNLOAD_DIAG -u WBD_H3289_GAME_RX_BATCH -u WBD_H3299_DELAYED_MIDDLE_RETRANS -u WBD_H3289_GAME_RX_BATCH -u WBD_M0_RX_PACKET_STATS -u WBD_H3288_SPARSE_ISOLATION -u WBD_H3288_BULK_PRESSURE -u WBD_H3257_OFF_PARTIAL_REOBSERVE -u WBD_H3247_ECHO_READY -u WBD_H3188_ELASTIC_RESERVE -u WBD_M0_ACK_PROBE -u WBD_H3221_SPARSE_UDP_ADMISSION -u WBD_H3227_UPLINK_WIRE_MBIT -u WBD_H3220_UPLINK_WIRE_MBIT \
+            GITHUB_SHA="$PRODUCT_SOURCE" python3 -u tools/m0_android_root_fixture.py "${args[@]}" --medium wifi --classic-wifi --android-api 36 --android-native android-root-native --linux-native linux-peer --out result || rc=1
+          python3 "$RUNNER_TEMP/h3358_android_rotation_summary.py" result || rc=1
+          exit "$rc"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3358b-android-normal-off-once
+          path: |
+            result/
+          if-no-files-found: warn
+          retention-days: 14
+
+
+
+# H3338 preserve original invalid cleanup run, restore both owned qdisc directions with dev names before next arm.
