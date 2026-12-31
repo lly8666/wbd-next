@@ -13156,6 +13156,24 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_loop_authenticated_dead(
     OK
 }
 
+// Separate local native terminal readback. A worker shutdown/exit is NOT
+// authenticated peer-death; Go must join the exact owner before reconnect.
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),
+    any(target_env="gnu",target_env="musl",target_os="android")))]
+#[no_mangle]
+pub unsafe extern "C" fn wbd_m0_embedded_go_loop_native_stopped(
+    handle:u64,out:*mut u32
+)->i32{
+    if out.is_null(){return INVALID}
+    let Ok(cell)=session(handle)else{return UNKNOWN};
+    let Ok(e)=cell.lock()else{return BAD_STAGE};
+    let Some(w)=e.workers.as_ref()else{return BAD_STAGE};
+    let stopped=w.shutdown.load(Ordering::Acquire)||w.rx.is_finished()||w.tx.is_finished()
+        ||w.ingress.as_ref().is_some_and(|worker|worker.is_finished());
+    unsafe{out.write(u32::from(stopped))};
+    OK
+}
+
 // Client-only preterminal health observation. Unlike the existing
 // terminal flag, this is a COLD intent to prepare B WHILE authenticated
 // A is still transmitting. It never stops A, promotes a route, resets
