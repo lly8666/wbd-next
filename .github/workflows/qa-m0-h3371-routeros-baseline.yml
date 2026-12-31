@@ -1,0 +1,97 @@
+name: H3371 RouterOS isolated compatibility
+on:
+  push:
+    branches: ['experiment/m0-routeros-server']
+    paths: ['.github/workflows/qa-m0-h3371-routeros-baseline.yml']
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: 0af1e173324824fc828619a72651c3af095c7737
+  HISTORICAL_FIXTURE: 34820438a495af7fadba92dcc7e4401278c23850
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: x86_64
+      WBD_RUST_TOOLCHAIN: 1.85.1
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false, check-latest: false}
+      - name: Build unmodified exact current production x86 server and peer
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl
+          rustup toolchain install 1.85.1 --profile minimal
+          export GITHUB_SHA="$PRODUCT_SOURCE"
+          WBD_PRODUCT_RELEASE=1 bash tools/m0_plan029_linux_dual_native_build.sh >ros-build.log 2>&1 || { tail -n 150 ros-build.log; exit 1; }
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          jq -e --arg s "$PRODUCT_SOURCE" '.source_sha==$s and .architecture=="x86_64" and .production_release==true and .test_probe_exports==false' linux-plan029-public-bundle/manifest.json
+          tar -cf ros-product.tar -C linux-plan029-public-bundle .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3371-ros-exact-linux-x64
+          path: ros-product.tar
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3371-ros-build-log
+          path: ros-build.log
+          if-no-files-found: warn
+  chr:
+    needs: build
+    name: CHR 7.24.7 ${{ matrix.scene }} functional only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        scene: [routed, dnat, dnat-fec-fixed, dnat-game4-fec]
+    env:
+      ROS_SCENE: ${{ matrix.scene }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ env.HISTORICAL_FIXTURE }}', persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3371-ros-exact-linux-x64, path: frozen}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: {bun-version: '1.4.4'}
+      - name: Reuse original isolated CHR fixture and verify latest exact release payload
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HISTORICAL_FIXTURE"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils iproute2 iptables tcpdump socat openssl gcc acl
+          if test -e /dev/kvm; then sudo setfacl -m "u:$(id -u):rw" /dev/kvm; fi
+          bun install -g @tikoci/quickchr@0.7.0
+          echo "$HOME/.bun/bin" >>"$GITHUB_PATH"
+          mkdir -p linux-plan029-public-bundle
+          tar -xf frozen/ros-product.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          jq -e --arg s "$PRODUCT_SOURCE" '.source_sha==$s and .architecture=="x86_64" and .production_release==true and .test_probe_exports==false' linux-plan029-public-bundle/manifest.json
+          # Restore the historical plain-routed test case; no product/runtime change.
+          sed -i '/^  dnat) mode=normal; ingress= ;;$/a\  routed) mode=normal; ingress= ;;' tools/routeros-server/chr-lab.sh
+          bash -n tools/routeros-server/chr-lab.sh
+      - name: Run finite TCP and UDP against only the isolated lab origin
+        run: |
+          set -euo pipefail
+          export GITHUB_SHA="$PRODUCT_SOURCE"
+          bash tools/routeros-server/chr-lab.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3371-ros-${{ matrix.scene }}
+          path: |
+            ros-evidence/
+            linux-plan029-public-bundle/manifest.json
+          if-no-files-found: warn
+          retention-days: 14
