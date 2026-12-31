@@ -1360,7 +1360,11 @@ fn release(r:&mut Registry,h:u64)->i32{
     let Ok(e)=lane.lock()else{return BAD_STAGE};
     if e.phase!=PH_STOPPED{return BAD_STAGE}
     drop(e);
+    #[cfg(feature="h3367_win_alloc_diag")]
+    let refs=Arc::strong_count(lane);
     r.entries.remove(&h);
+    #[cfg(feature="h3367_win_alloc_diag")]
+    crate::h3367_win_alloc_diag::report("owner_release",h,r.entries.len(),refs);
     OK
 }
 #[repr(C)]

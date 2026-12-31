@@ -226,7 +226,15 @@ pub(crate) struct Scoreboard {
     m0_trace_ack_at: Option<Instant>,
 }
 
+// Capacities are requested element bytes, not CRT heap commit or BTree node overhead.
 impl Scoreboard {
+    #[cfg(all(target_os="windows",feature="h3367_win_alloc_diag"))]
+    pub(crate) fn h3367_memory(&self)->[usize;5]{
+        [self.segs.capacity()*std::mem::size_of::<Seg>(),self.segs.len(),
+         self.tq.capacity()*std::mem::size_of::<TxRec>(),self.tq.len(),
+         self.sack_cache.capacity()*std::mem::size_of::<(u64,u64)>()]
+    }
+
     /// An empty scoreboard, with SND.UNA at `una`.
     pub fn new(una: u32, now: Instant) -> Self {
         Self {

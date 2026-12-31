@@ -3189,6 +3189,8 @@ fn stage_sources(
      // duplex worker count belongs to the root session, not a path epoch.
      snapshot.workers=session.counters.workers.load(Ordering::Acquire);
      unsafe{out.write(snapshot)};
+     #[cfg(feature="h3367_win_alloc_diag")]
+     crate::h3367_win_alloc_diag::report("native_stats",h,guard.len(),0);
      OK
  }
  // Stop belongs to the original Win32 native owner, not the Go timeout.

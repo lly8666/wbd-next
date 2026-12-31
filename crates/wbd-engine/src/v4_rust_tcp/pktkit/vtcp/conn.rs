@@ -1343,6 +1343,20 @@ impl Conn {
     /// the window and what limits it, round-trip estimates, losses and
     /// how they were repaired, rates, buffers, and where the sender's time
     /// went. See [`TcpInfo`].
+    #[cfg(all(target_os="windows",feature="h3367_win_alloc_diag"))]
+    pub(crate) fn h3367_memory(&self)->[usize;16]{
+        let (sc,sb)=self.send_buf.as_ref().map_or((0,0),SendBuf::h3367_memory);
+        let [rc,rb,oc,ob,on]=self.recv_buf.as_ref().map_or([0;5],RecvBuf::h3367_memory);
+        let [ss,sn,tc,tn,ac]=self.score.h3367_memory();
+        let output=self.outgoing.capacity()*std::mem::size_of::<Vec<u8>>()+
+            self.outgoing.iter().map(|p|p.capacity()).sum::<usize>()+
+            self.outgoing_ecn.capacity()*std::mem::size_of::<IpEcn>()+
+            self.last_marks.capacity()*std::mem::size_of::<IpEcn>()+
+            (self.outgoing_retrans.capacity()+self.last_retrans.capacity())*std::mem::size_of::<usize>();
+        [sc,sb,rc,rb,oc,ob,on,ss,sn,tc,tn,ac,output,self.syn_data.capacity(),
+         usize::from(self.state==State::Established),usize::from(self.is_closed())]
+    }
+
     pub fn info(&self) -> TcpInfo {
         let mss = u32::from(self.mss).max(1);
         let cwnd = self.cc.cwnd();

@@ -44,6 +44,11 @@ impl SendBuf {
         }
     }
 
+    #[cfg(all(target_os="windows",feature="h3367_win_alloc_diag"))]
+    pub(crate) fn h3367_memory(&self)->(usize,usize){
+        (self.buf.capacity(),self.data().len())
+    }
+
     /// The unacknowledged and unsent data, from SND.UNA on.
     #[inline]
     fn data(&self) -> &[u8] {

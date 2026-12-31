@@ -269,6 +269,11 @@ pub(crate) struct ClientFlow {
     h3239_observe:Option<[u64;4]>,
 }
 impl ClientFlow {
+    #[cfg(all(target_os="windows",feature="h3367_win_alloc_diag"))]
+    pub(crate) fn h3367_memory(&self)->[[usize;16];2]{
+        [self.local.conn.h3367_memory(),self.middle.conn.h3367_memory()]
+    }
+
     #[cfg(test)]
     pub(crate) fn open(syn:&Packet,local_mtu:u16,middle_mtu:u16)->io::Result<(Self,ClientOutput)>{
         Self::open_with_local_mss_alignment(syn,local_mtu,middle_mtu,false)

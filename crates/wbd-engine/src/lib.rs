@@ -3,6 +3,9 @@
 //! C ABI is owned by engine alone; wbd-types stays pure Rust and no pointers
 //! or arena BufferKeys ever cross this FFI boundary.
 
+#[cfg(all(target_os="windows",feature="h3367_win_alloc_diag"))]
+mod h3367_win_alloc_diag;
+
 // M0-owned composition hooks. Worker M1 owns the implementations below.
 #[path = "runtime/mod.rs"]
 pub mod runtime;

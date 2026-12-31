@@ -226,6 +226,23 @@ impl ClientOwner{
     }
     pub(crate) fn set_uplink_relay_credit(&mut self,credit:Option<usize>){self.uplink_relay_credit=credit;}
     pub(crate) fn uplink_relay_credit(&self)->Option<usize>{self.uplink_relay_credit}
+    #[cfg(all(target_os="windows",feature="h3367_win_alloc_diag"))]
+    pub(crate) fn h3367_report_memory(&self,carrier:&str,generation:u64,phase:&str){
+        let mut legs=[[0usize;16];2];
+        let mut max_flow=0usize;
+        for e in self.flows.values(){
+            let pair=e.flow.h3367_memory();
+            let mut bytes=0usize;
+            for (sum,row) in legs.iter_mut().zip(pair){
+                for (s,v) in sum.iter_mut().zip(row){*s=s.saturating_add(v);}
+                for i in [0,2,4,7,9,11,12,13]{bytes=bytes.saturating_add(row[i]);}
+            }
+            max_flow=max_flow.max(bytes);
+        }
+        eprintln!("H3367_WIN_TCP_MEMORY carrier={} logical_generation={} phase={} flows={} keys={} deadlines={} flow_map_capacity={} key_map_capacity={} oldest_id_next={} max_flow_known_capacity_bytes={} fields=send_cap,send_live,recv_cap,recv_live,ooo_cap,ooo_live,ooo_ranges,score_cap,score_len,ack_history_cap,ack_history_len,sack_cap,output_cap,syn_cap,established,closed local={:?} middle={:?}",
+            carrier,generation,phase,self.flows.len(),self.keys.len(),self.deadlines.len(),
+            self.flows.capacity(),self.keys.capacity(),self.next_id,max_flow,legs[0],legs[1]);
+    }
     pub(crate) fn reclaim_busy(&self)->bool{self.flows.values().any(|e|e.flow.reclaim_busy())}
     pub(crate) fn next_deadline(&self)->Option<Instant>{self.deadlines.first().map(|(d,_)|*d)}
     // Game's shared-TUN source needs an explicit raw policy decision, not

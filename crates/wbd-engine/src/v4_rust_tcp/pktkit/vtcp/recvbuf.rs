@@ -104,6 +104,13 @@ impl RecvBuf {
         }
     }
 
+    #[cfg(all(target_os="windows",feature="h3367_win_alloc_diag"))]
+    pub(crate) fn h3367_memory(&self)->[usize;5]{
+        [self.buf.capacity(),self.buf.len(),
+         self.ooo.values().map(|r|r.data.capacity()).sum(),
+         self.ooo.values().map(|r|r.data.len()).sum(),self.ooo.len()]
+    }
+
     /// The buffer size: in-order data not yet read, and the window, fit in
     /// it. Zero if unbounded.
     #[inline]

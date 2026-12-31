@@ -371,6 +371,8 @@ pub(crate) struct NormalTcp{
     local_peak:usize,tunnel_peak:usize,
     middle_ack_attempts:u64,middle_ack_copied:u64,middle_batch_count:u64,middle_batch_packets:u64,middle_batch_max:usize,
     probe_next:Option<Instant>,
+    #[cfg(all(target_os="windows",feature="h3367_win_alloc_diag"))]
+    h3367_memory_next:Instant,
     mss_probe:Option<(u16,[u64;4],u64)>,rx_overlap:Option<RxOverlapAudit>,
 }
 pub(crate) fn h3218_uplink_priority()->bool{
@@ -414,6 +416,8 @@ impl NormalTcp{
             h3218_priority:h3218_uplink_priority(),h3218_carry_promoted:0,
             timer,generation,carrier,local_attempts:0,middle_attempts:0,middle_copied:0,parse_errors:0,
             local_peak:0,tunnel_peak:0,middle_ack_attempts:0,middle_ack_copied:0,middle_batch_count:0,middle_batch_packets:0,middle_batch_max:0,
+            #[cfg(all(target_os="windows",feature="h3367_win_alloc_diag"))]
+            h3367_memory_next:Instant::now(),
             probe_next:crate::v4_rust_tcp::m0_ack_probe_enabled().then(Instant::now),mss_probe,
             rx_overlap:(std::env::var_os("WBD_A4_WIN_RX_SEAT_OBS").as_deref()==Some(std::ffi::OsStr::new("1"))).then(RxOverlapAudit::default)},TcpRx{inbox:Some(inbox),middle:Vec::new(),local:Vec::new(),trace_udp:std::env::var_os("WBD_M0_ARCH_UDP_TRACE").as_deref()==Some(std::ffi::OsStr::new("1"))}))
     }
@@ -721,6 +725,14 @@ impl NormalTcp{
             }
         }
         progressed|=self.flush_local(send,wake)?;
+        #[cfg(all(target_os="windows",feature="h3367_win_alloc_diag"))]
+        {
+            let now=Instant::now();
+            if now>=self.h3367_memory_next{
+                self.h3367_memory_next=now+Duration::from_secs(5);
+                self.owner.h3367_report_memory(self.carrier,self.generation,"turn");
+            }
+        }
         if self.probe_next.is_some_and(|d|Instant::now()>=d){
             let now=Instant::now();self.probe_next=Some(now+Duration::from_secs(1));
             let wall_ns=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
@@ -778,6 +790,8 @@ impl NormalTcp{
 }
 impl Drop for NormalTcp{
     fn drop(&mut self){
+        #[cfg(all(target_os="windows",feature="h3367_win_alloc_diag"))]
+        self.owner.h3367_report_memory(self.carrier,self.generation,"stop");
         // Same cold selector as the RX table. Explicit0 observes a zero
         // TX pair count without allocating or marking any live packet;
         // explicit1 reports the actual logical owner generator at Stop.
