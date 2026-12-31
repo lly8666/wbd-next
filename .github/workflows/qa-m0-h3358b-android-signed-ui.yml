@@ -1,0 +1,54 @@
+name: H3261 harness H3358B Android signed UI exact APK retry
+on:
+  push:
+    branches: [experiment/m0-h3317-linux-fec-audit]
+    paths: [.github/workflows/qa-m0-h3358b-android-signed-ui.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  signed-ui:
+    if: contains(github.event.head_commit.message, '[h3358b-android-signed-ui]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      PRODUCT_SOURCE: b6cc4fdb56616269a60d8e3add4df2def8a485cf
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', path: qualification-harness, persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3358-android-ui-amd64, path: frozen, run-id: '52900440821', github-token: '${{ github.token }}'}
+      - name: Actual signed APK cold rotation settings and real NIC homepage
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          H3261_EXPECTED_REF: ${{ github.ref }}
+          H3261_EXPECTED_WORKFLOW: H3261 harness H3358B Android signed UI exact APK retry
+          WBD_H3261_ANDROID_QUAL: '1'
+          WBD_ANDROID_ARTIFACT_SOURCE: ${{ env.PRODUCT_SOURCE }}
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'system-images;android-36;default;x86_64' 'build-tools;35.0.0'
+          export PATH="$sdk/platform-tools:$PATH"
+          test -c /dev/kvm
+          test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 libpulse0 dnsmasq-base tcpdump iptables
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          (cd frozen/dist && sha256sum -c SHA256SUMS)
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/build-tools/35.0.0/apksigner" verify --verbose --print-certs frozen/dist/WBD-Root-H3358-amd64.apk >"$RUNNER_TEMP/signature.txt"
+          grep -F "Verified using v3 scheme (APK Signature Scheme v3): true" "$RUNNER_TEMP/signature.txt"
+          test "$(unzip -p frozen/dist/WBD-Root-H3358-amd64.apk assets/native-amd64/SOURCE)" = "$PRODUCT_SOURCE"
+          PYTHONPATH="$PWD/tools" GITHUB_SHA="$PRODUCT_SOURCE" python3 -u qualification-harness/tools/h3358_android_rotation_ui.py frozen/dist/WBD-Root-H3358-amd64.apk ui-result
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3358b-android-ui-amd64
+          path: |
+            ui-result/
+          if-no-files-found: error
+          retention-days: 14

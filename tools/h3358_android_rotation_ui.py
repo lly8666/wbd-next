@@ -25,6 +25,7 @@ def select_interval(out,value):
 def rotation_roundtrip(out):
     f.click_tab("设置")
     f.spinner_value(ROT,"0")
+    print("H3358_ROTATION_FRESH_DEFAULT 0",flush=True)
     result={"fresh_default_minutes":0,"saved_minutes":[],"named_profile_reloaded":[],"native_start":"NOT_RUN"}
     f.click_tab("服务器")
     for k,v in (("PROFILE_NAME",LABEL),("SERVER_ADDRESS",f.SERVER4),
@@ -36,21 +37,25 @@ def rotation_roundtrip(out):
         receipt="已保存槽位1："+LABEL
         # The ordinary UI save result is on the Server page and status.
         f.click_tab("服务器")
-        assert f.find_view(receipt,scroll=True).get("text")==receipt
+        f.wait_for(lambda:any(n.get("text")==receipt for n in f.app_nodes(f.window())),12,"exact save acknowledgement not visible")
+        print("H3358_ROTATION_SAVED "+value,flush=True)
         f.guest("am","force-stop",f.PACKAGE)
         common.launch_signed(out,"relaunch-"+value)
         f.click_tab("设置")
         f.spinner_value(ROT,value)
         result["saved_minutes"].append(int(value))
+        print("H3358_ROTATION_RELAUNCHED "+value,flush=True)
+        (out/"rotation-results.json").write_text(json.dumps(result,ensure_ascii=False,indent=2)+"\n")
         # Deliberately edit current UI only, then activate saved slot.
         select_interval(out,"15" if value=="5" else "5")
         f.click_tab("服务器")
         f.click(f.find_view("M0_PROFILE_RELOAD",scroll=True))
-        assert f.find_view("已载入槽位1："+LABEL,scroll=True).get("text")=="已载入槽位1："+LABEL
+        f.wait_for(lambda:any(n.get("text")=="已载入槽位1："+LABEL for n in f.app_nodes(f.window())),12,"exact named-profile load acknowledgement not visible")
         assert f.find_view("M0_PROFILE_NAME",scroll=True).get("text")==LABEL
         f.click_tab("设置")
         f.spinner_value(ROT,value)
         result["named_profile_reloaded"].append(int(value))
+        print("H3358_ROTATION_RELOADED "+value,flush=True)
         (out/"rotation-results.json").write_text(json.dumps(result,ensure_ascii=False,indent=2)+"\n")
     return result
 
