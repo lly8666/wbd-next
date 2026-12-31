@@ -12,6 +12,7 @@ import (
     "fmt"
     "log"
     "os"
+    "slices"
     "sync"
     "sync/atomic"
     "time"
@@ -1551,12 +1552,12 @@ func runGameMultiServer(
                 for i:=0;i<len(normalRetiring);{
                     if !normalGone(normalRetiring[i].rec){i++;continue}
                     if e:=retireNormal(normalRetiring[i].rec,"outer-local-address-retired");e!=nil{return e}
-                    normalRetiring=append(normalRetiring[:i],normalRetiring[i+1:]...)
+                    normalRetiring=slices.Delete(normalRetiring,i,i+1) // clear retired pointer in backing array too
                 }
                 for i:=0;i<len(gameRetiring);{
                     if !gameGone(gameRetiring[i].group){i++;continue}
                     if e:=retire(gameRetiring[i].group,"outer-local-address-retired");e!=nil{return e}
-                    gameRetiring=append(gameRetiring[:i],gameRetiring[i+1:]...)
+                    gameRetiring=slices.Delete(gameRetiring,i,i+1) // clear retired pointer in backing array too
                 }
                 for k,r:=range pending{
                     remove:=false
@@ -1579,13 +1580,13 @@ func runGameMultiServer(
                 old:=gameRetiring[i]
                 if now.Before(old.due){i++;continue}
                 if e:=retire(old.group,"same-protected-cohort-grace-expired");e!=nil{return e}
-                gameRetiring=append(gameRetiring[:i],gameRetiring[i+1:]...)
+                gameRetiring=slices.Delete(gameRetiring,i,i+1) // clear retired pointer in backing array too
             }
             for i:=0;i<len(normalRetiring);{
                 old:=normalRetiring[i]
                 if now.Before(old.due){i++;continue}
                 if e:=retireNormal(old.rec,"same-protected-normal-grace-expired");e!=nil{return e}
-                normalRetiring=append(normalRetiring[:i],normalRetiring[i+1:]...)
+                normalRetiring=slices.Delete(normalRetiring,i,i+1) // clear retired pointer in backing array too
             }
             table.Sweep(now)
             if e:=table.EmitRetransmitDue(now);e!=nil&&!errors.Is(e,errOriginalColdAddressGone){return e}

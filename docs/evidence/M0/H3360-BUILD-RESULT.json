@@ -1,0 +1,139 @@
+{
+  "schema": "H3360.build_and_scope.v1",
+  "baseline": "253e6d069aa8f692be15dcba8c25cec7891ff581",
+  "baseline_linux_source": "06e93cd48dcad3b988f10cdafeca62bc73331cac",
+  "B": "b57a82b6f61390d4b180e128861f1d0d98eb78f0",
+  "C": "4a8e582660224748e80b38c28a7f321d3327b9c9",
+  "D": "6a3fa3e14d38cbb05d50945b38fb811c812f266b",
+  "scope": "B128MiB first tier, C96MiB measured floor, D adds four Go stale reference removals; no selection of B/C separately. Current all Linux native inputs verified. Windows unchanged, Android allocator default off retains.",
+  "builds": {
+    "B": {
+      "run": 52932722225,
+      "result": "x64+ARM64 PASS; 4/4 memory unit both"
+    },
+    "C": {
+      "run": 52933665100,
+      "result": "x64+ARM64 PASS; 4/4 memory unit both"
+    },
+    "D": {
+      "run": 52934072991,
+      "result": "x64+ARM64 PASS; 4/4 exact memory unit both and actual native full product builds including Go slices.Delete"
+    }
+  },
+  "artifacts": {
+    "52932258818": [
+      {
+        "id": 18317136481,
+        "name": "h3360-linux-arm64-memory-actual",
+        "size_in_bytes": 181497,
+        "digest": "sha256:d2f570a4f19a86f5cb0f49827f82a3698ac1645424c5d64358dfa10b5e47d485"
+      },
+      {
+        "id": 18317045578,
+        "name": "h3360-linux-x64-memory-actual",
+        "size_in_bytes": 185718,
+        "digest": "sha256:fb4528d0174822f0056e70c5149746512daa2755c0ce2c4f56510d8e9e40a2fb"
+      }
+    ],
+    "52932722225": [
+      {
+        "id": 18317665301,
+        "name": "h3360-native-linux-arm64-evidence",
+        "size_in_bytes": 56302,
+        "digest": "sha256:ea42b1f301eaf25abbe4ee9c700e420896b2a688ec8929029fc878a7dd7e3e4a"
+      },
+      {
+        "id": 18317005868,
+        "name": "h3360-native-linux-arm64-peer",
+        "size_in_bytes": 15128251,
+        "digest": "sha256:a1c08df052904196e3adc20e72269af064bda82f8c18401b008cb848b8d98157"
+      },
+      {
+        "id": 18316513454,
+        "name": "h3360-native-linux-x64-evidence",
+        "size_in_bytes": 57779,
+        "digest": "sha256:24f4a7e2d52ec97b5ac62842198ac822500d88436011c545d543c35833e6518f"
+      },
+      {
+        "id": 18316407234,
+        "name": "h3360-native-linux-x64-peer",
+        "size_in_bytes": 16275648,
+        "digest": "sha256:e3315d216e1a3ab08cede6c8766468b562bad23ce70752fc5be8c6e3e31106be"
+      }
+    ],
+    "52933396950": [
+      {
+        "id": 18317041969,
+        "name": "h3360b-linux-arm64-memory-actual",
+        "size_in_bytes": 189980,
+        "digest": "sha256:9c891bc788207f89613031492548f1b1417d3a86ce010c1ef0bc219f23fb8310"
+      },
+      {
+        "id": 18316387754,
+        "name": "h3360b-linux-x64-memory-actual",
+        "size_in_bytes": 187962,
+        "digest": "sha256:5d0062776fef3075fbb30d10fe6970e80cf0a77d7e8c2c75080a8d9e1d459e31"
+      }
+    ],
+    "52933665100": [
+      {
+        "id": 18317631669,
+        "name": "h3360c-native-linux-x64-peer",
+        "size_in_bytes": 16275565,
+        "digest": "sha256:6fc4dff29851620c05d75641826064bd90c14082f6d4cd2fdd698da33544a08f"
+      },
+      {
+        "id": 18317406090,
+        "name": "h3360c-native-linux-x64-evidence",
+        "size_in_bytes": 57521,
+        "digest": "sha256:14f035f1a42494050d7124c58646b97acda3ebb2d2240fbf4ec8e95c6287efe3"
+      },
+      {
+        "id": 18317177761,
+        "name": "h3360c-native-linux-arm64-peer",
+        "size_in_bytes": 15128246,
+        "digest": "sha256:092f9264337204dae118246c3fce119a4ffbf8b1f8cd7ba8e41d86c047c94db6"
+      },
+      {
+        "id": 18316948518,
+        "name": "h3360c-native-linux-arm64-evidence",
+        "size_in_bytes": 56275,
+        "digest": "sha256:50b5192a81553a6757770f71eb1665010c02d9c3d7962779ec1b382304bc44db"
+      }
+    ],
+    "52934072991": [
+      {
+        "id": 18318010698,
+        "name": "h3360d-native-linux-x64-evidence",
+        "size_in_bytes": 57733,
+        "digest": "sha256:5d85147736372e27c3cde7b358958f5fb939efa0437ce89e15981cd0210efd41"
+      },
+      {
+        "id": 18317905588,
+        "name": "h3360d-native-linux-arm64-peer",
+        "size_in_bytes": 15131800,
+        "digest": "sha256:3f0b3c809f956f430b8a65a66449e7d30218d41a6102d5f446d3e4bf03256508"
+      },
+      {
+        "id": 18317323651,
+        "name": "h3360d-native-linux-x64-peer",
+        "size_in_bytes": 16281107,
+        "digest": "sha256:c90977470ca4124cd62f1c69056b39b9282ffb16d428e758922a059d639a5ac2"
+      },
+      {
+        "id": 18316744861,
+        "name": "h3360d-native-linux-arm64-evidence",
+        "size_in_bytes": 56266,
+        "digest": "sha256:f9d0353d0ce1487895a157df776176bc078b24773d5315e75da42d74698baf47"
+      }
+    ],
+    "52934500675": [
+      {
+        "id": 18317426877,
+        "name": "h3360a-linux-arm64-last-retire",
+        "size_in_bytes": 234847,
+        "digest": "sha256:9014caa0531b92e968f302e0a2ac25da05698d8ca45d680e0f166f159e5f7829"
+      }
+    ]
+  }
+}

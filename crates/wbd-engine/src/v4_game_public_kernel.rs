@@ -1824,15 +1824,23 @@ impl GameKernelOwner{
                     if reclaim_tx.due(health_now){
                         let work=source_turn.work();
                         let age=health.local_business_age_ns(health_now);
-                        let busy=work!=reclaim_source_work||native_admitted!=reclaim_native_admitted||
-                            age<1_500_000_000||health.cold_receipts_pending()||native_tcp.is_none()||
-                            copy_due.is_some()||fec_due.is_some()||cosmetic_due.is_some()||parity_ready||
+                        let hard_debt=health.cold_receipts_pending()||native_tcp.is_none()||
+                            copy_due.is_some_and(|d|d<=clock_ns)||fec_due.is_some_and(|d|d<=clock_ns)||
+                            cosmetic_due.is_some_and(|d|d<=clock_ns)||parity_ready||
                             !tcp_out.is_empty()||!native_pending.local.is_empty()||!native_pending.tunnel.is_empty()||
                             !native_clocks.is_empty()||wakeup_shared.is_some()||!pending_ip_fragments.is_empty()||
                             shared_ingress.as_ref().is_some_and(|r|r.queued_work()!=0)||
                             middle_ingress.as_ref().is_some_and(|r|r.queued_work()!=0);
+                        let busy=work!=reclaim_source_work||native_admitted!=reclaim_native_admitted||
+                            age<1_500_000_000||hard_debt||copy_due.is_some()||fec_due.is_some()||cosmetic_due.is_some();
                         let pending=!busy&&age>=20_000_000_000&&native_tcp.as_ref().is_some_and(|o|o.reclaim_busy());
-                        reclaim_tx.observe(busy||pending);reclaim_source_work=work;reclaim_native_admitted=native_admitted;
+                        // The original strict idle scan protects existing TCP pending state.
+                        // Low-work trim only returns allocator-free pages; an idle FIN/RTO
+                        // alone is not immediate carrier backlog and must not block it.
+                        reclaim_tx.observe(busy||pending,hard_debt,
+                            work.into_iter().fold(native_admitted,u64::saturating_add),
+                            crate::v4_embedded_go::owner_thread_cpu_ns());
+                        reclaim_source_work=work;reclaim_native_admitted=native_admitted;
                     }
                     drop(game);
                     // Same Normal attempt settlement, outside the Game adapter lock.
@@ -2133,7 +2141,8 @@ impl GameKernelOwner{
                                 }
                             }
                             if reclaim_rx.due(rx_start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64){
-                                reclaim_rx.observe(reclaim_rx_business);reclaim_rx_business=false;
+                                reclaim_rx.observe(reclaim_rx_business,false,raw_seen.load(Ordering::Relaxed),
+                                    crate::v4_embedded_go::owner_thread_cpu_ns());reclaim_rx_business=false;
                             }
                             continue
                         },
@@ -2198,7 +2207,8 @@ impl GameKernelOwner{
                     // Actual authenticated DATA/parity, excluding kind0 Health.
                     reclaim_rx_business|=matches!(&opened,Ok(Some(_)));
                     if now_ns!=0&&reclaim_rx.due(now_ns){
-                        reclaim_rx.observe(reclaim_rx_business);reclaim_rx_business=false;
+                        reclaim_rx.observe(reclaim_rx_business,false,raw_seen.load(Ordering::Relaxed),
+                                    crate::v4_embedded_go::owner_thread_cpu_ns());reclaim_rx_business=false;
                     }
                     if matches!(&opened,Ok(Some(_))){
                         // The original AEAD/PN accepted a physical lane

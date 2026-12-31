@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "idle-memory-reclaim",
   "name": "原生空闲后内存归还",
-  "summary": "H3284 default Linux GNU: process-wide idle return of freed allocator pages; shared native FEC >150ms expiry; Android allocator explicit-only after ineffective M_PURGE A/B.",
+  "summary": "Linux GNU idle return of already-free native allocator pages with strict idle and low-work recovery tiers; shared native FEC >150ms expiry. Android allocator remains explicit-only.",
   "owner": "M0 native runtime / Rust allocator",
   "stage": "experimental",
   "development_branch": "experiment/h3284-memory-reclaim-candidate",
@@ -11,7 +11,7 @@
     "experiment/m0-win-android-integration-h3085"
   ],
   "defaults": {
-    "Linux GNU": "Default ON unset; WBD_H3284_MEMORY_RECLAIM=0 rollback. 25s true process-wide quiet, 5s maintenance, 1s worker samples, anon floor32MiB, later connected +16MiB, true final retirement absolute floor.",
+    "Linux GNU": "Default ON unset; WBD_H3284_MEMORY_RECLAIM=0 rollback. Strict process-wide quiet25s, 5s maintenance, 1s worker samples, anon floor32MiB, connected +16MiB fast threshold, actual retirement absolute floor. H3360 low-work120s, anon floor96MiB, at least180s between slow trim calls, no-gain retry backoff up to30min, all workers fresh and no immediate hard debt.",
     "Android native API28+": "Default OFF after real paired M_PURGE failed sustained resident improvement; explicit WBD_H3284_MEMORY_RECLAIM=1 remains experimental; unsupported API no-op. FEC RX expiry active.",
     "Windows": "no process heap purge; underlying FEC idle expiry only",
     "FEC receive": "original strict >150ms age; existing owner maintenance, no math/wire/profile change"
@@ -26,11 +26,13 @@
     "crates/wbd-engine/src/v4_android_memory_reclaim.rs",
     "crates/wbd-engine/src/v4_embedded_go.rs",
     "crates/wbd-engine/src/v4_game_public_kernel.rs",
-    "crates/wbd-engine/src/v4_fec2_live_rx.rs"
+    "crates/wbd-engine/src/v4_fec2_live_rx.rs",
+    "r0/go_overlay/internal/v4productcli/game_linux.go"
   ],
   "doc_refs": [
     "docs/devlog/M0/H3284-FINAL-LINUX-WINDOWS-MEMORY-RESULT.md",
-    "docs/devlog/M0/H3284-ANDROID-STRONG-PURGE-NOT-SELECTED.md"
+    "docs/devlog/M0/H3284-ANDROID-STRONG-PURGE-NOT-SELECTED.md",
+    "docs/devlog/M0/H3360-LINUX-LOW-WORK-MEMORY-RESULT.md"
   ],
   "verification": [
     {
@@ -67,6 +69,20 @@
       "status": "FAIL",
       "source_sha": "9bf70aecbdc0c1e9cde0e8f28d1bf498107f7e30",
       "evidence": "docs/devlog/M0/H3284-ANDROID-STRONG-PURGE-NOT-SELECTED.md"
+    },
+    {
+      "platform": "Linux GNU x64/ARM64 actual three authenticated RAW clients",
+      "scope": "H3360D actual same-process low-work 1pps echo + other two authenticated, new slow trim ~126s, anon return18.5/11.5MiB, 180/180 UDP per ISA, exact all owner zero and +60s RSS32.2/24.2MiB. Whole jobs strict PASS; different runners, no direct performance causality or user184MiB repro.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "6a3fa3e14d38cbb05d50945b38fb811c812f266b",
+      "evidence": "docs/devlog/M0/H3360-LINUX-LOW-WORK-MEMORY-RESULT.md"
+    },
+    {
+      "platform": "Linux GNU ARM64 actual original A high-BDP true last-retire",
+      "scope": "Three connected RAW clients real120s high-BDP load, exact all owner zero, natural original last_retire, same PID +60s RSS35MiB vs cold12.4; live Go heap~1MiB, no active FEC remaining. Actual user184 not reproduced.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "06e93cd48dcad3b988f10cdafeca62bc73331cac",
+      "evidence": "docs/evidence/M0/H3360A-HIGH-BDP-ARM-LAST-RETIRE-ACTUAL.json"
     }
   ],
   "limitations": [
@@ -74,7 +90,7 @@
     "Do not infer released page amount from allocator API return code, or conflate working set and private commit.",
     "No main/physical device performance claim, no package promotion until explicit qualification.",
     "Old Windows all-flow probe-contaminated memory/traffic tests are limited evidence.",
-    "Pure quiet eligibility: ongoing sparse application traffic may postpone return; active TCP pressure and total hard process budget unchanged.",
+    "Strict idle still requires all workers quiet; low-work tier can release already-free pages with sparse traffic after120s, no active bulk/queue pressure; no guarantee of return to cold-start RSS.",
     "API34+ strong-purge separate experiment returned 6.4–7.8MiB per actual idle call but did not attain sustained paired >=8MiB PSS/Anon goal, no default selected."
   ],
   "promotion": null

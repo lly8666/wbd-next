@@ -11112,7 +11112,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     if reclaim_rx.due(loop_now().0){
                         let counts=[stats_rx.rx.load(Ordering::Relaxed),middle_offered,
                             stats_rx.fec_rx[0].load(Ordering::Relaxed),stats_rx.fec_rx[2].load(Ordering::Relaxed)];
-                        reclaim_rx.observe(counts!=reclaim_rx_last||thread_cpu.saturating_sub(reclaim_rx_cpu)>200_000_000);
+                        reclaim_rx.observe(counts!=reclaim_rx_last||thread_cpu.saturating_sub(reclaim_rx_cpu)>200_000_000,
+                            false,counts.into_iter().fold(0u64,u64::saturating_add),thread_cpu);
                         reclaim_rx_last=counts;reclaim_rx_cpu=thread_cpu;
                     }
                     stage_probe::maybe_report(if rx_server_side{"server"}else{"client"},generation,"rx",thread_cpu);
@@ -12347,17 +12348,23 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         if reclaim_tx.due(now.0){
                             let work=source_turn.work();
                             let age=e.native_health.as_ref().map_or(0,|h|h.local_business_age_ns(now.0));
-                            let busy=work!=reclaim_source_work||age<1_500_000_000||
-                                (dual_tcp&&native_tcp_owner.is_none())||
+                            let hard_debt=(dual_tcp&&native_tcp_owner.is_none())||
                                 e.native_health.as_ref().is_none_or(|h|h.cold_receipts_pending())||
-                                queued||fec_deadline.is_some()||!tx_pending.is_empty()||!tcp_out.is_empty()||
+                                queued||fec_deadline.is_some_and(|d|d<=now)||!tx_pending.is_empty()||!tcp_out.is_empty()||
                                 !local_ready.is_empty()||!jumbo_queue.is_empty()||active_jumbo.is_some()||
                                 deferred_shared.is_some()||wakeup_shared.is_some()||
                                 ingress_recv.as_ref().is_some_and(|r|r.queued_work()!=0)||
                                 middle_ingress.as_ref().is_some_and(|r|r.queued_work()!=0)||
                                 child_m4_borrowed||p1_deferred_service;
+                            let busy=work!=reclaim_source_work||age<1_500_000_000||hard_debt||fec_deadline.is_some();
                             let pending= !busy&&age>=20_000_000_000&&native_tcp_owner.as_ref().is_some_and(|o|o.reclaim_busy());
-                            reclaim_tx.observe(busy||pending);reclaim_source_work=work;
+                            // The original strict idle scan protects existing TCP pending state.
+                            // Low-work trim only returns allocator-free pages; an idle FIN/RTO
+                            // alone is not immediate carrier backlog and must not block it.
+                            reclaim_tx.observe(busy||pending,hard_debt,
+                                work.into_iter().fold(0u64,u64::saturating_add),
+                                stats.tx_thread_cpu_ns.load(Ordering::Relaxed));
+                            reclaim_source_work=work;
                         }
                         let feedback_deadline=if e.feedback_queued.is_none(){
                             e.rx_feedback.as_ref().and_then(|f|

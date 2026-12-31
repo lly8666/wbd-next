@@ -1,0 +1,17 @@
+H3284_MEMORY_RECLAIM_POLICY scope=process enabled=1 quiet_ms=25000 floor_anon_kib=32768 delta_anon_kib=16384 tick_ms=5000
+gc 1 @0.546s 0%: 0.023+0.40+0.005 ms clock, 0.092+0.067/0.20/0.077+0.020 ms cpu, 3->3->1 MB, 4 MB goal, 0 MB stacks, 0 MB globals, 4 P
+scav 0 KiB work (bg), 0 KiB work (eager), 3384 KiB now, 70% util
+H3284_MEMORY_RECLAIM scope=process reason=connected_idle active_owners=3 busy_owners=0 anon_before_kib=51428 anon_after_kib=50996 elapsed_us=85 result=1
+gc 2 @120.547s 0%: 0.076+0.31+0.004 ms clock, 0.30+0/0.30/0+0.019 ms cpu, 2->2->1 MB, 4 MB goal, 0 MB stacks, 0 MB globals, 4 P
+scav 0 KiB work (bg), 0 KiB work (eager), 3096 KiB now, 61% util
+gc 3 @240.616s 0%: 0.037+0.26+0.004 ms clock, 0.15+0/0.25/0+0.017 ms cpu, 1->1->1 MB, 4 MB goal, 0 MB stacks, 0 MB globals, 4 P
+scav 384 KiB work (bg), 0 KiB work (eager), 3464 KiB now, 66% util
+H3284_FEC_IDLE_STOP generation=2 role=server retired_blocks=528 reclaimed_bytes=1736442 remaining_active=0 remaining_bytes=0
+H3284_FEC_IDLE_STOP generation=1 role=server retired_blocks=615 reclaimed_bytes=3626805 remaining_active=0 remaining_bytes=0
+H3284_FEC_IDLE_STOP generation=7 role=server retired_blocks=83 reclaimed_bytes=116712 remaining_active=0 remaining_bytes=0
+H3317_GAME_FEC_ROWS_STOP role=server group=30064789325 lanes=4 planned=356561 generated=356561 offered=356561 copied=356561 sent=356561 source_offered=272289 expired_flights=0 failed=0 source_arena_refused=0 source_owner_refused=0 source_submit_refused=0 stop_open_bytes=0 stop_charged_bytes=0 stop_queued_jobs=0 stop_outstanding_jobs=0 stop_flight_jobs=0 final_charged_bytes=0 final_outstanding_jobs=0
+2026/12/31 08:55:22 V4_PUBLIC_GAME_GROUP_STOP_DRAINED reason=authenticated-rust-game-health90 remaining_flows=2
+2026/12/31 08:55:22 V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=authenticated-rust-normal-health90 remaining_flows=1
+2026/12/31 08:55:22 V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=authenticated-rust-normal-health90 remaining_flows=0
+H3284_MEMORY_RECLAIM scope=process reason=last_retire active_owners=0 busy_owners=0 anon_before_kib=56320 anon_after_kib=23504 elapsed_us=2884 result=1
+gc count 3

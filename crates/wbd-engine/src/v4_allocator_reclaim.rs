@@ -18,6 +18,18 @@ const STALE_MS:u64=3_500;
 const SAMPLE_NS:u64=1_000_000_000;
 const TICK:Duration=Duration::from_secs(5);
 const DELTA_KIB:u64=16*1024;
+const RELAXED_QUIET_MS:u64=120_000;
+const MIN_TRIM_MS:u64=180_000;
+const MAX_TRIM_MS:u64=1_800_000;
+// Three-owner post-benchmark measurements H3360: 102–125MiB anon
+// retained during real sparse traffic, so 128MiB excludes ordinary
+// loaded deployments. Keep a 3x strict absolute floor for this slow tier.
+const RELAXED_FLOOR_KIB:u64=96*1024;
+const GAIN_KIB:u64=8*1024;
+const RESET_GROWTH_KIB:u64=32*1024;
+const RELAXED_PROBE_MS:u64=60_000;
+const HEAVY_WORK:u64=128;
+const HEAVY_CPU_NS:u64=50_000_000;
 const FLOOR_KIB:u64=if cfg!(target_os="android"){24*1024}else{32*1024};
 
 fn enabled()->bool{
@@ -47,17 +59,25 @@ struct Signal {
     // that worker's short busy sample. No process-global per-packet write.
     sample:AtomicU64,
     last_busy:AtomicU64,
+    last_heavy:AtomicU64,
 }
 impl Signal {
-    fn publish(&self,at:u64,busy:bool){
+    fn publish(&self,at:u64,busy:bool,heavy:bool,hard_debt:bool){
         if busy{self.last_busy.store(at,Ordering::Release)}
-        self.sample.store((at<<1)|u64::from(busy),Ordering::Release);
+        if heavy{self.last_heavy.store(at,Ordering::Release)}
+        self.sample.store((at<<2)|u64::from(busy)|(u64::from(hard_debt)<<1),Ordering::Release);
     }
     fn read(&self,at:u64)->(bool,u64){
         let sample=self.sample.load(Ordering::Acquire);
-        let stamp=sample>>1;
+        let stamp=sample>>2;
         let busy=stamp==0||at.saturating_sub(stamp)>STALE_MS||sample&1!=0;
         (busy,self.last_busy.load(Ordering::Acquire))
+    }
+    fn low_work(&self,at:u64)->Option<u64>{
+        let sample=self.sample.load(Ordering::Acquire);
+        let stamp=sample>>2;
+        if stamp==0||at.saturating_sub(stamp)>STALE_MS||sample&2!=0{return None}
+        Some(self.last_heavy.load(Ordering::Acquire))
     }
 }
 
@@ -66,6 +86,9 @@ impl Signal {
 pub(crate) struct Publisher {
     signal:Option<Arc<Signal>>,
     next_ns:u64,
+    last_work:u64,
+    last_cpu:u64,
+    sampled:bool,
 }
 impl Publisher{
     pub(crate) fn due(&mut self,worker_ns:u64)->bool{
@@ -73,11 +96,20 @@ impl Publisher{
         self.next_ns=worker_ns.saturating_add(SAMPLE_NS);
         true
     }
-    pub(crate) fn observe(&self,busy:bool){
-        if let Some(s)=&self.signal{s.publish(now_ms(),busy)}
+    pub(crate) fn observe(&mut self,busy:bool,hard_debt:bool,work:u64,cpu:u64){
+        if let Some(s)=&self.signal{
+            // Counters are cumulative and already maintained by the worker.
+            // One conservative fixed sample per existing second, no packet hook.
+            let heavy=self.sampled&&sample_heavy(self.last_work,self.last_cpu,work,cpu);
+            s.publish(now_ms(),busy,heavy,hard_debt);
+            self.last_work=work;self.last_cpu=cpu;self.sampled=true;
+        }
     }
 }
-impl Drop for Publisher{fn drop(&mut self){if let Some(s)=&self.signal{s.publish(now_ms(),true)}}}
+fn sample_heavy(previous_work:u64,previous_cpu:u64,work:u64,cpu:u64)->bool{
+    work.saturating_sub(previous_work)>=HEAVY_WORK||cpu.saturating_sub(previous_cpu)>=HEAVY_CPU_NS
+}
+impl Drop for Publisher{fn drop(&mut self){if let Some(s)=&self.signal{s.publish(now_ms(),true,true,true)}}}
 struct State{
     owners:BTreeMap<u64,Vec<Arc<Signal>>>,
     next_id:u64,
@@ -85,12 +117,21 @@ struct State{
     revision:u64,
     attempted:Option<(u64,u64)>,
     low_kib:Option<u64>,
+    last_trim:Option<u64>,
+    last_trim_revision:u64,
+    retired_revision:u64,
+    last_trim_retired_revision:u64,
+    last_trim_anon:Option<u64>,
+    relaxed_delay:u64,
+    last_relaxed_probe:Option<u64>,
     running:bool,
     unsupported:bool,
 }
 impl Default for State{
     fn default()->Self{
-        Self{owners:BTreeMap::new(),next_id:1,last_change:0,revision:0,attempted:None,low_kib:None,running:false,unsupported:false}
+        Self{owners:BTreeMap::new(),next_id:1,last_change:0,revision:0,attempted:None,low_kib:None,
+            last_trim:None,last_trim_revision:0,retired_revision:0,last_trim_retired_revision:0,
+            last_trim_anon:None,relaxed_delay:MIN_TRIM_MS,last_relaxed_probe:None,running:false,unsupported:false}
     }
 }
 impl State{
@@ -100,7 +141,7 @@ impl State{
     }
     fn reset_if_unknown(&mut self,at:u64){
         // A stalled or not-yet-started owner cannot claim earlier idle time.
-        if self.owners.values().flatten().any(|s|{let t=s.sample.load(Ordering::Acquire)>>1;t==0||at.saturating_sub(t)>STALE_MS}){self.last_change=at;}
+        if self.owners.values().flatten().any(|s|{let t=s.sample.load(Ordering::Acquire)>>2;t==0||at.saturating_sub(t)>STALE_MS}){self.last_change=at;}
     }
     fn epoch(&self,at:u64)->Option<(u64,u64)>{
         let mut last=self.last_change;
@@ -121,7 +162,37 @@ impl State{
         // without increasing RSS at all. Give that distinct epoch one
         // absolute-floor-qualified chance even after a connected-idle trim.
         anon>=FLOOR_KIB&&(self.owners.is_empty()||
+            self.retired_revision!=self.last_trim_retired_revision||
             !self.low_kib.is_some_and(|low|anon.saturating_sub(low)<DELTA_KIB))
+    }
+    fn relaxed_epoch(&self,at:u64)->Option<(u64,u64)>{
+        if self.owners.is_empty(){return None}
+        let mut last=self.last_change;
+        for signal in self.owners.values().flatten(){last=last.max(signal.low_work(at)?);}
+        (at.saturating_sub(last)>=RELAXED_QUIET_MS).then_some((self.revision,last))
+    }
+    fn relaxed_probe_due(&self,at:u64)->bool{
+        self.last_trim.is_none_or(|t|at.saturating_sub(t)>=MIN_TRIM_MS)&&
+            self.last_relaxed_probe.is_none_or(|t|at.saturating_sub(t)>=RELAXED_PROBE_MS)
+    }
+    fn relaxed_high(&self,at:u64,anon:u64)->bool{
+        let delay=if self.revision!=self.last_trim_revision||
+            self.last_trim_anon.is_some_and(|rss|anon.saturating_sub(rss)>=RESET_GROWTH_KIB){
+                MIN_TRIM_MS
+            }else{self.relaxed_delay};
+        anon>=RELAXED_FLOOR_KIB&&self.last_trim.is_none_or(|t|at.saturating_sub(t)>=delay)
+    }
+    fn note_trim(&mut self,at:u64,before:u64,after:Option<u64>){
+        let reset=self.revision!=self.last_trim_revision||
+            self.last_trim_anon.is_some_and(|rss|before.saturating_sub(rss)>=RESET_GROWTH_KIB);
+        let delay=if reset{MIN_TRIM_MS}else{self.relaxed_delay};
+        self.relaxed_delay=if after.is_some_and(|a|before.saturating_sub(a)>=GAIN_KIB){
+            MIN_TRIM_MS
+        }else{delay.saturating_mul(2).min(MAX_TRIM_MS)};
+        self.last_trim=Some(at);self.last_trim_revision=self.revision;
+        self.last_trim_retired_revision=self.retired_revision;
+        self.last_trim_anon=Some(after.unwrap_or(before));
+        if let Some(after)=after{self.low_kib=Some(after);}
     }
 }
 struct Coordinator{state:Mutex<State>,wake:Condvar}
@@ -162,7 +233,7 @@ impl Registration{
         Self{id:Some(id),signals}
     }
     pub(crate) fn publisher(&self,worker:usize)->Publisher{
-        Publisher{signal:self.signals.get(worker).cloned(),next_ns:0}
+        Publisher{signal:self.signals.get(worker).cloned(),next_ns:0,last_work:0,last_cpu:0,sampled:false}
     }
 }
 impl Drop for Registration{
@@ -170,7 +241,7 @@ impl Drop for Registration{
         let Some(id)=self.id else{return};
         let c=coordinator();
         if let Ok(mut s)=c.state.lock(){
-            if s.owners.remove(&id).is_some(){s.changed(now_ms());c.wake.notify_one();}
+            if s.owners.remove(&id).is_some(){s.changed(now_ms());s.retired_revision=s.revision;c.wake.notify_one();}
         }
     }
 }
@@ -196,38 +267,43 @@ fn maintenance(){
     loop {
         let at=now_ms();
         s.reset_if_unknown(at);
-        if let Some(epoch)=s.eligible(at){
+        let strict=s.eligible(at);
+        let relaxed=if s.relaxed_probe_due(at){s.relaxed_epoch(at)}else{None};
+        if strict.is_some()||relaxed.is_some(){
+            if relaxed.is_some(){s.last_relaxed_probe=Some(at);}
             let before=resident_anon();
-            // Keep the low-frequency registry lock across the final
-            // decision and call: no new cold owner registration can be
-            // mistaken for an idle owner. Existing workers never take it
-            // while publishing; they can receive new work asynchronously,
-            // so this remains a best-effort idle decision, not a data pause.
-            if s.eligible(now_ms())==Some(epoch){
-                s.attempted=Some(epoch);
+            let now=now_ms();
+            let strict_valid=strict.is_some()&&s.eligible(now)==strict;
+            let relaxed_valid=relaxed.is_some()&&s.relaxed_epoch(now)==relaxed;
+            if strict_valid||relaxed_valid{
+                if strict_valid{s.attempted=strict;}
                 if let Some(before)=before{
-                    if s.high(before){
+                    let fast=strict_valid&&s.high(before);
+                    // A flat-RSS strict idle epoch can still contain newly freed
+                    // pages. Give it the same rate-limited absolute-floor chance.
+                    let slow=(strict_valid||relaxed_valid)&&s.relaxed_high(now,before);
+                    if fast||slow{
+                        let reason=if s.owners.is_empty(){"last_retire"}else if fast{"connected_idle"}
+                            else if strict_valid{"connected_flat_idle"}else{"connected_low_work"};
                         let active=s.owners.len();
-                        let reason=if active==0{"last_retire"}else{"connected_idle"};
                         let start=Instant::now();
                         let result=reclaim();
                         let elapsed=start.elapsed().as_micros();
                         let after=resident_anon();
                         if let Some(result)=result{
-                            if let Some(after)=after{s.low_kib=Some(after);}
-                            eprintln!("H3284_MEMORY_RECLAIM scope=process reason={} active_owners={} busy_owners=0 anon_before_kib={} anon_after_kib={} elapsed_us={} result={}",
-                                reason,active,before,after.map_or(-1,|x|x as i64),elapsed,result);
+                            s.note_trim(now_ms(),before,after);
+                            eprintln!("H3284_MEMORY_RECLAIM scope=process reason={} active_owners={} busy_owners={} anon_before_kib={} anon_after_kib={} elapsed_us={} result={}",
+                                reason,active,if strict_valid{0}else{s.owners.values().filter(|signals|signals.iter().any(|x|x.read(now).0)).count()},
+                                before,after.map_or(-1,|x|x as i64),elapsed,result);
                         }else{
                             s.unsupported=true;s.running=false;
                             return
                         }
-                    }else{
-                        // Remember a genuine low-water observation, not
-                        // a higher untrimmed idle RSS, for subsequent epochs.
+                    }else if strict_valid{
                         s.low_kib=Some(s.low_kib.map_or(before,|low|low.min(before)));
                     }
                 }
-                if s.owners.is_empty(){
+                if strict_valid&&s.owners.is_empty(){
                     s.running=false;
                     return
                 }
@@ -245,17 +321,17 @@ mod tests{
         let a=Arc::new(Signal::default());let b=Arc::new(Signal::default());
         let mut s=State::default();s.owners.insert(1,vec![a.clone()]);s.owners.insert(2,vec![b.clone()]);
         s.changed(1);
-        a.publish(25_001,false);
+        a.publish(25_001,false,false,false);
         assert_eq!(s.eligible(25_001),None); // newly registered, no first heartbeat
-        b.publish(25_001,true);
+        b.publish(25_001,true,true,false);
         assert_eq!(s.eligible(25_001),None);
-        a.publish(50_000,false);b.publish(50_000,false);
+        a.publish(50_000,false,false,false);b.publish(50_000,false,false,false);
         assert_eq!(s.eligible(50_000),None); // quiet not yet 25s since last busy
-        a.publish(50_001,false);b.publish(50_001,false);
+        a.publish(50_001,false,false,false);b.publish(50_001,false,false,false);
         let epoch=s.eligible(50_001).unwrap();s.attempted=Some(epoch);
         assert_eq!(s.eligible(50_001),None);
-        a.publish(50_100,true);a.publish(50_200,false); // missed by maintenance
-        b.publish(75_100,false);a.publish(75_100,false);
+        a.publish(50_100,true,true,false);a.publish(50_200,false,false,false); // missed by maintenance
+        b.publish(75_100,false,false,false);a.publish(75_100,false,false,false);
         assert!(s.eligible(75_100).is_some());
         assert_eq!(s.eligible(80_000),None); // heartbeat stale, fail closed
     }
@@ -264,7 +340,7 @@ mod tests{
         let a=Arc::new(Signal::default());let b=Arc::new(Signal::default());
         let mut s=State::default();s.owners.insert(1,vec![a]);s.owners.insert(2,vec![b.clone()]);
         s.changed(1);s.owners.remove(&1);s.changed(2);
-        b.publish(25_002,true);
+        b.publish(25_002,true,true,false);
         assert_eq!(s.eligible(25_002),None);
         s.owners.remove(&2);s.changed(25_003);
         assert_eq!(s.eligible(50_002),None);
@@ -279,4 +355,49 @@ mod tests{
         assert!(!s.high(FLOOR_KIB+DELTA_KIB-1));assert!(s.high(FLOOR_KIB+DELTA_KIB));
         assert_eq!(parse_kib("Rss: 99 kB\nAnonymous: 33 kB\n","Anonymous:"),Some(33));
     }
+    #[test]
+    fn h3360_low_work_ping_all_fresh_and_no_heavy_sibling(){
+        assert!(!sample_heavy(100,100,101,1_000_100));
+        assert!(sample_heavy(0,0,HEAVY_WORK,0));
+        assert!(sample_heavy(0,0,0,HEAVY_CPU_NS));
+        assert!(!sample_heavy(200,200,0,0)); // saturating reset
+        let a=Arc::new(Signal::default());let b=Arc::new(Signal::default());
+        let mut s=State::default();
+        s.owners.insert(1,vec![a.clone()]);s.owners.insert(2,vec![b.clone()]);s.changed(1);
+        // Every second contains a real ping, so strict idle is impossible.
+        for t in (1_001..=120_001).step_by(1000){a.publish(t,true,false,false);b.publish(t,false,false,false);}
+        assert_eq!(s.eligible(120_001),None);
+        assert!(s.relaxed_epoch(120_001).is_some());
+        b.publish(120_001,true,true,false);
+        assert_eq!(s.relaxed_epoch(120_001),None);
+        a.publish(240_001,true,false,false);b.publish(240_001,true,false,true);
+        assert_eq!(s.relaxed_epoch(240_001),None); // actual hard backlog
+        b.publish(240_001,false,false,false);
+        assert!(s.relaxed_epoch(240_001).is_some());
+        assert_eq!(s.relaxed_epoch(244_000),None); // stale
+    }
+    #[test]
+    fn h3360_flat_rss_retirement_and_bounded_no_gain_retries(){
+        let mut s=State::default();
+        s.owners.insert(1,vec![Arc::new(Signal::default())]);s.changed(1);
+        let rss=200*1024;
+        s.note_trim(1_000,rss,Some(rss));
+        assert_eq!(s.relaxed_delay,360_000);
+        assert!(!s.high(rss));
+        assert!(!s.relaxed_high(181_000,rss)); // no gain backoff
+        assert!(s.relaxed_high(361_000,rss)); // same RSS is eligible later
+        s.note_trim(361_000,rss,Some(rss));
+        assert_eq!(s.relaxed_delay,720_000);
+        assert!(!s.relaxed_high(540_999,rss+RESET_GROWTH_KIB));
+        assert!(s.relaxed_high(541_000,rss+RESET_GROWTH_KIB));
+        s.changed(541_000);s.retired_revision=s.revision;
+        assert!(s.high(rss)); // real retirement is an independent strict epoch
+        assert!(s.relaxed_high(541_000,rss));
+        s.note_trim(541_000,rss,Some(rss-GAIN_KIB));
+        assert_eq!(s.relaxed_delay,MIN_TRIM_MS);
+        for i in 0..10{s.note_trim(1_000_000+i*MAX_TRIM_MS,rss,Some(rss));}
+        assert_eq!(s.relaxed_delay,MAX_TRIM_MS);
+        assert!(!s.relaxed_high(u64::MAX,RELAXED_FLOOR_KIB-1));
+    }
+
 }
