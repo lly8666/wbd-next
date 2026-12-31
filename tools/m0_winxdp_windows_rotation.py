@@ -49,7 +49,7 @@ def measure_rotation(root,out,unix,win,server):
                                 failure_at=now-start
                                 subprocess.run(["wsl.exe","-d","Ubuntu","-u","root","--","python3",unix(root/"tools/m0_wl_netem.py"),"candidate-release",unix(out),"rotation-400ms-loss0"],check=True,timeout=25)
                                 failure_seen=True
-                    if drain_until is None and (now-start>=(265 if fault else (200 if game else 110)) or (ready>=target and gen_receipts.get(target,0)>=20 and (not (mbb or game) or retired>=target-1))):
+                    if drain_until is None and (now-start>=(265 if fault else (260 if game and os.environ.get("WBD_WINDOWS_CARRIER")=="divert" else 200 if game else 110)) or (ready>=target and gen_receipts.get(target,0)>=20 and (not (mbb or game) or retired>=target-1))):
                         drain_until=now+1.5
                     if drain_until is not None and now>=drain_until:break
                     if drain_until is None and now>=next_send:
@@ -111,7 +111,9 @@ def audit_stop(out):
     server=(out/"server.log").read_text(errors="replace")
     if os.environ.get("WBD_XDP_CANDIDATE_FAILURE")=="1":return audit_candidate_failure(out,client,server)
     if "scope=normal_mbb" in client:return audit_normal_mbb(out,client,server)
-    if "scope=game_slot" in client:return audit_game_slot(out,client,server)
+    if "scope=game_slot" in client:
+        if os.environ.get("WBD_WINDOWS_CARRIER")=="divert":return audit_divert_game_slot(out,client,server)
+        return audit_game_slot(out,client,server)
     arms=[tuple(map(int,x)) for x in re.findall(r"WBD_WINDOWS_TIMER_ROTATION_ARMED min_ms=(\d+) max_ms=(\d+) actual_delay_ms=(\d+) scope=full_generation unix_ms=(\d+)",client)]
     dues=[int(x) for x in re.findall(r"WBD_WINDOWS_TIMER_ROTATION_DUE scope=full_generation unix_ms=(\d+)",client)]
     generations=[int(x) for x in re.findall(r"WBD_WINDOWS_TIMER_ROTATION_REAUTHORIZE generation=(\d+) previous_native_joined=1",client)]
@@ -235,6 +237,57 @@ def audit_game_slot(out,client,server):
     (out/"windows-timer-audit.json").write_text(json.dumps(result,indent=2))
     return result
 
+
+def audit_divert_game_slot(out,client,server):
+    """Actual per-port capture lease, qualified promotion/retirement and shared business."""
+    n=int(os.environ["WBD_WL_PUBLIC_MODE"][4])
+    business=json.loads((out/"windows-timer-business.json").read_text())
+    nums=lambda pat,log:[tuple(map(int,x)) for x in re.findall(pat,log)]
+    ready=nums(r"WBD_WINDOWS_GAME_SINGLE_LANE_READY lane=(\d+) cycle=(\d+) old_port=(\d+) new_port=(\d+) unchanged_siblings=(\d+) grace_ms=(\d+) same_game_adapter=1 unix_ms=(\d+)",client)
+    retired=nums(r"WBD_WINDOWS_GAME_SINGLE_LANE_OLD_STOP lane=(\d+) old_port=(\d+) unix_ms=(\d+)",client)
+    native=nums(r"WBD_WINDOWS_GAME_SLOT_PROMOTED lane=(\d+) old_owner=(\d+) new_owner=(\d+) old_port=(\d+) new_port=(\d+) same_game_adapter=1 same_wintun=1",client)
+    proof=nums(r"WBD_WINDOWS_GAME_SLOT_OLD_RX_RETIRED lane=(\d+) owner=(\d+) old_port=(\d+) native_rx_joined=1 tx_proven=(\d+) rx_proven=(\d+) since_promotion_ms=(\d+)",client)
+    remote=nums(r"V4_PUBLIC_GAME_SINGLE_LANE_READY role=server lane=(\d+) rotation=(\d+) client_port=(\d+) server_port=(\d+) same_game_adapter=1 sibling_lane_restarts=0 original_TLS=1 Rust_M4=1",server)
+    initial=nums(r"V4_PUBLIC_GAME_GROUP_LANE_READY role=server lanes="+str(n)+r" lane=(\d+) client_port=(\d+) server_port=(\d+) protected_TLS=1 original_Rust_M4=1 grouped_commit=1",server)
+    adopted=[int(x) for x in re.findall(r"WBD_H3357_DIVERT_RX_PORT_ADOPTED port=(\d+)",client)]
+    removed=[int(x) for x in re.findall(r"WBD_H3357_DIVERT_RX_PORT_RETIRED port=(\d+)",client)]
+    switched=nums(r"WBD_H3357_DIVERT_TX_PORT_PROMOTED old=(\d+) new=(\d+)",client)
+    opens=nums(r"WBD_DIVERT_OPEN ifindex=(\d+) family=(\d+) lanes=(\d+) rx_handles=(\d+)",client)
+    arms=nums(r"WBD_WINDOWS_TIMER_ROTATION_ARMED min_ms=(\d+) max_ms=(\d+) actual_delay_ms=(\d+) scope=game_slot unix_ms=(\d+)",client)
+    dues=[int(x) for x in re.findall(r"WBD_WINDOWS_TIMER_ROTATION_DUE scope=game_slot unix_ms=(\d+)",client)]
+    result={"scope":"H3357_WINDIVERT_GAME_SELECTED_SLOT","mode":os.environ["WBD_WL_PUBLIC_MODE"],"lanes":n,"ready":ready,"retired":retired,
+      "native_promotions":native,"native_retired_proof":proof,"server":remote,"initial_server_lanes":initial,
+      "adopted_exact_ports":adopted,"removed_exact_ports":removed,"shared_tx_switches":switched,"divert_opens":opens,"armed":arms,"due_unix_ms":dues,
+      "os_applies":client.count("WBD_WINDOWS_GAME_NATIVE_APPLIED"),"os_stops":client.count("WBD_WINDOWS_GAME_NATIVE_DISCONNECTED"),
+      "group_ready":server.count("V4_ORIGINAL_GO_GAME_NATIVE_READY role=server"),"initial_ready":client.count("WBD_WINDOWS_CLIENT_READY"),
+      "physical_path_events":client.count("WBD_WINDOWS_NATIVE_PATH_REAUTHORIZE"),
+      "business":{k:v for k,v in business.items() if k!="receipts"}}
+    (out/"windows-timer-audit.json").write_text(json.dumps(result,indent=2))
+    assert len(ready)==len(retired)==len(native)==len(proof)==len(remote)==4,result
+    assert len(initial)==n and sorted(x[0] for x in initial)==list(range(1,n+1)),result
+    current={lane:port for lane,port,peer in initial if peer==443}
+    assert len(current)==n and len(set(current.values()))==n,result
+    for k,(lane,cycle,old,new,siblings,grace,at) in enumerate(ready):
+        assert lane==k%n+1 and cycle==k+1 and siblings==n-1 and 10000<=grace<=20000,result
+        assert current[lane]==old and new not in current.values(),result
+        current[lane]=new
+        assert remote[k]==(lane,k//n+1,new,443),result
+        assert native[k][0]==lane and native[k][3:]==(old,new),result
+        assert proof[k][:5]==(lane,native[k][1],old,1,1),result
+        assert proof[k][5]>=grace-500 and retired[k][:2]==(lane,old) and retired[k][2]-at>=grace-500,result
+    assert adopted==[x[3] for x in ready] and removed==[x[2] for x in ready] and switched==[(x[2],x[3]) for x in ready],result
+    assert len([x for x in opens if x[2:]==(n,n)])==1 and len([x for x in opens if x[2:]==(1,1)])>=4,result
+    assert result["os_applies"]==result["os_stops"]==result["group_ready"]==result["initial_ready"]==1,result
+    assert not result["physical_path_events"] and len(arms)>=5 and len(dues)==4,result
+    assert all(lo==30000 and hi==35000 and lo<=d<=hi for lo,hi,d,_ in arms),result
+    assert all(-1<=due-(arm[3]+arm[2])<=2000 for due,arm in zip(dues,arms)),result
+    assert business["missing"]==0 and not business["socket_errors"] and business["socket_accepted"]==business["sent"],result
+    assert all(business["generation_receipts"].get(str(i),0)>0 for i in range(1,6)),result
+    assert 350<=business["rtt_p50_ms"]<=500 and business["max_successful_receive_gap_ms"]<=100,result
+    result["continuity"]="PASS_ZERO_MISSING_SAME_SOCKET"
+    (out/"windows-timer-audit.json").write_text(json.dumps(result,indent=2))
+    print("H3357_WIN_DIVERT_GAME_ROTATION_ACTUAL "+json.dumps(result,separators=(",",":")),flush=True)
+    return result
 
 def audit_candidate_failure(out,client,server):
     b=json.loads((out/"windows-timer-business.json").read_text())

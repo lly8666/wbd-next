@@ -1,0 +1,44 @@
+name: H3357 Linux native pre-TUN DNS recovery and cancellation
+on:
+  push:
+    branches: [experiment/m0-h3317-linux-fec-audit]
+    paths: [.github/workflows/qa-m0-h3357-linux-bootstrap-dns.yml]
+permissions: {contents: read, actions: read}
+env:
+  PRODUCT_SOURCE: 0fd6870d943245e4e11e518979693e82e09359bc
+  NATIVE_RUN: '52892786107'
+jobs:
+  actual:
+    if: contains(github.event.head_commit.message, '[h3357-linux-bootstrap-dns]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - name: Wait for exact Linux native release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run watch "$NATIVE_RUN" --repo "$GITHUB_REPOSITORY" --exit-status --interval 10
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: 'h3357-native-linux-x64-peer', path: frozen, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
+      - name: Exact native release and fixture syntax
+        run: |
+          set -euo pipefail
+          mkdir -p linux-plan029-public-bundle evidence
+          tar -xf frozen/linux-bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS &&
+            jq -e --arg s "$PRODUCT_SOURCE" '.source_sha==$s and .architecture=="x86_64" and .production_release==true and .test_probe_exports==false and (.rust_features|sort)==(["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]|sort)' manifest.json)
+          cp linux-plan029-public-bundle/{manifest.json,SHA256SUMS} evidence/
+          python3 -m py_compile tools/h3357_linux_bootstrap_dns.py
+          if ! command -v ethtool || ! command -v iptables || ! command -v openssl; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update -qq
+            sudo apt-get install -y -qq iproute2 iptables ethtool openssl
+          fi
+      - name: Actual root namespace DNS cancel and transparent business
+        run: |
+          set -euo pipefail
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          sudo env GITHUB_ACTIONS=true GITHUB_REF="$GITHUB_REF" GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" python3 -u tools/h3357_linux_bootstrap_dns.py actual linux-plan029-public-bundle evidence "$PRODUCT_SOURCE" | tee evidence/qualification.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: h3357-linux-bootstrap-dns-actual, path: evidence/, retention-days: 14, if-no-files-found: warn}
