@@ -369,3 +369,58 @@ func TestNativeOuterMuxSIGTERMDoesNotPublishClosedReader(t *testing.T) {
 		t.Fatal("non-mux endpoint was classified as an owned mux wake")
 	}
 }
+
+type h3357DNSTimeout struct{}
+func(h3357DNSTimeout)Error()string{return "test timeout"}
+func(h3357DNSTimeout)Timeout()bool{return true}
+func(h3357DNSTimeout)Temporary()bool{return true}
+func TestH3357PhysicalDNSRetryAndValidNegative(t *testing.T){
+ waits:=[]time.Duration{time.Second,time.Second,time.Second,time.Second}
+ sent,received:=0,0
+ ip:=netip.MustParseAddr("192.0.2.8")
+ ips,tc,e:=originalPeerUDPExchange(context.Background(),waits,func()error{sent++;return nil},
+  func(time.Time)([]byte,error){received++;if received<3{return nil,h3357DNSTimeout{}};return []byte{1},nil},
+  func([]byte)([]netip.Addr,bool,error){return []netip.Addr{ip},false,nil})
+ if e!=nil||tc||len(ips)!=1||ips[0]!=ip||sent!=3{t.Fatalf("retry %v %t %v sends=%d",ips,tc,e,sent)}
+ sent=0
+ _,tc,e=originalPeerUDPExchange(context.Background(),waits,func()error{sent++;return nil},
+  func(time.Time)([]byte,error){return []byte{1},nil},
+  func([]byte)([]netip.Addr,bool,error){return nil,true,nil})
+ if e!=nil||!tc||sent!=1{t.Fatal("TC not immediate")}
+ sent=0
+ _,tc,e=originalPeerUDPExchange(context.Background(),waits,func()error{sent++;return nil},
+  func(time.Time)([]byte,error){return []byte{1},nil},
+  func([]byte)([]netip.Addr,bool,error){return nil,false,originalPeerDNSCodeError{code:dnsmessage.RCodeNameError}})
+ if e==nil||tc||sent!=1{t.Fatal("NXDOMAIN triggered more UDP/TCP")}
+ sent=0
+ _,tc,e=originalPeerUDPExchange(context.Background(),waits,func()error{sent++;return nil},
+  func(time.Time)([]byte,error){return nil,h3357DNSTimeout{}},
+  func([]byte)([]netip.Addr,bool,error){t.Fatal("unexpected packet");return nil,false,nil})
+ if !errors.Is(e,errOriginalPeerUDPTimeout)||tc||sent!=4{t.Fatalf("timeout %v %d",e,sent)}
+ ctx,cancel:=context.WithCancel(context.Background());sent=0
+ _,_,e=originalPeerUDPExchange(ctx,waits,func()error{sent++;return nil},
+  func(time.Time)([]byte,error){cancel();return nil,h3357DNSTimeout{}},
+  func([]byte)([]netip.Addr,bool,error){t.Fatal("parse after cancel");return nil,false,nil})
+ if !errors.Is(e,context.Canceled)||sent!=1{t.Fatalf("cancel %v %d",e,sent)}
+}
+func TestH3357PreTunDNSFailureRetriesWithoutOwnerAndStops(t *testing.T){
+ ip:=netip.MustParseAddr("192.0.2.8")
+ route:=func(peer netip.Addr,_ string)(originalLinuxUnderlay,error){
+  return originalLinuxUnderlay{ifindex:3,iface:"eth0",peer:peer,src:netip.MustParseAddr("192.0.2.2"),mtu:1500},nil
+ }
+ calls:=0;var delays []time.Duration
+ lookup:=func(context.Context,config,dnsmessage.Type)([]netip.Addr,error){
+  calls++;if calls<=2{return nil,errors.New("temporary DNS timeout")};return []netip.Addr{ip},nil
+ }
+ path,e:=initialOriginalClientPathWithWait(context.Background(),config{peerName:"vpn.example.test"},lookup,route,
+  func(_ context.Context,d time.Duration)error{delays=append(delays,d);return nil})
+ if e!=nil||path.peer!=ip||calls!=3||len(delays)!=1||delays[0]!=time.Second{t.Fatalf("cold retry %v %v calls=%d waits=%v",path,e,calls,delays)}
+ ctx,cancel:=context.WithCancel(context.Background())
+ _,e=initialOriginalClientPathWithWait(ctx,config{peerName:"vpn.example.test"},func(context.Context,config,dnsmessage.Type)([]netip.Addr,error){return nil,errors.New("timeout")},route,
+  func(ctx context.Context,d time.Duration)error{cancel();return ctx.Err()})
+ if !errors.Is(e,context.Canceled){t.Fatalf("Stop before TUN %v",e)}
+ _,e=initialOriginalClientPathWithWait(context.Background(),config{peerIP:ip},nil,
+  func(netip.Addr,string)(originalLinuxUnderlay,error){return originalLinuxUnderlay{},errors.New("no route")},
+  func(context.Context,time.Duration)error{t.Fatal("numeric endpoint changed behavior");return nil})
+ if e==nil{t.Fatal("numeric route failure hidden")}
+}

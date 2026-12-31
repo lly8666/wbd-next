@@ -7,6 +7,7 @@
     <!-- B32: rooted sideload selector lists ordinary installed apps even without launcher/share/view activities. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- Android11+ rooted selector needs installed ordinary App visibility.

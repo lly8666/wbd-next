@@ -44,6 +44,9 @@ impl WinTx {
             Self::Divert(d)=>divert_outcome(d.send_batch(frames)),
         }
     }
+    pub(super) fn divert_replace_port(&mut self,old:u16,new:u16)->Result<(),TxError>{
+        match self{Self::Divert(d)=>d.replace_port(old,new),Self::Xdp(_)=>Err(TxError::IoFailed)}
+    }
     pub(super) fn failed(&self)->bool{
         match self{Self::Xdp(x)=>x.failed(),Self::Divert(d)=>d.failed()}
     }
@@ -84,6 +87,9 @@ impl WinRx{
             DIVERT=>Ok(Self::Divert(unsafe{DivertRx::from_cold(raw)}?)),
             _=>Err(TxError::IoFailed),
         }
+    }
+    pub(super) fn adopt_divert(&mut self,fresh:&mut Self)->Result<(),TxError>{
+        match(self,fresh){(Self::Divert(a),Self::Divert(b))=>a.adopt(b),_=>Err(TxError::IoFailed)}
     }
     pub(super) fn try_ready(&mut self)->Result<Option<WinRxBatch<'_>>,TxError>{
         match self{

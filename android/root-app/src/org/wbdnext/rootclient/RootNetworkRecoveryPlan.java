@@ -23,6 +23,12 @@ final class RootNetworkRecoveryPlan {
         return true;
     }
     void backoff(long now){earliest=now+(attempts<=1?1000:2000);}
+    static boolean startupDnsRetry(String stage,boolean existingRecovery,boolean stopping){
+        return !existingRecovery&&!stopping&&"DNS_RESOLUTION_FAILED".equals(stage);
+    }
+    static long startupDnsBackoffMillis(int failures){
+        return Math.min(15000L,1000L<<Math.min(4,Math.max(0,failures)));
+    }
     static boolean platformColdRetry(String stage){
         return "NETWORK_CHANGED".equals(stage)||"DNS_RESOLUTION_FAILED".equals(stage)||
             "NO_COMPATIBLE_PEER".equals(stage)||"IPV4_SOURCE_UNAVAILABLE".equals(stage)||

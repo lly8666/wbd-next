@@ -281,6 +281,10 @@ impl GameLaneActivity {
         let last=&self.last_ms[slot];
         if ms.saturating_sub(last.load(Relaxed))>=500{last.store(ms,Relaxed);}
     }
+    /// Cold handoff proof only: existing real per-slot authenticated RX stamp.
+    pub(crate) fn last_ms_at(&self,slot:usize)->u64{
+        self.last_ms[slot].load(std::sync::atomic::Ordering::Relaxed)
+    }
     pub(crate) fn reset_at(&self,slot:usize,ms:u64){
         self.last_ms[slot].store(ms,std::sync::atomic::Ordering::Relaxed);
     }

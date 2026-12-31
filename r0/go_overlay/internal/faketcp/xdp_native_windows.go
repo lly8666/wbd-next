@@ -7,6 +7,7 @@ package faketcp
 // directly; no Go per-packet FFI in the steady path.
 import (
  "fmt"
+ "encoding/binary"
  "runtime"
  "sync"
  "syscall"
@@ -228,14 +229,19 @@ type XdpGameCandidate struct{
  sendMu sync.Mutex
  ipID uint16
  native bool // cold serialized transfer; no Go ring access after handoff
+ layer3 bool // WinDivert uses IP; internal cold ABI keeps a synthetic Ethernet wrapper
 }
-func BeginXdpGameCandidate(group uint64,cfg NpcapConfig,port,read,write *syscall.Proc)(*XdpGameCandidate,error){
+func BeginXdpGameCandidate(group uint64,cfg NpcapConfig,port,read,write *syscall.Proc,layer3 ...bool)(*XdpGameCandidate,error){
  if group==0||port==nil||read==nil||write==nil{return nil,ErrNpcapClosed}
- if err:=cfg.Validate();err!=nil{return nil,err}
+ l3:=len(layer3)==1&&layer3[0]
+ if len(layer3)>1{return nil,ErrNpcapConfig}
+ if l3{
+  if cfg.Generation==0||cfg.Flow.Validate()!=nil{return nil,ErrNpcapConfig}
+ }else if err:=cfg.Validate();err!=nil{return nil,err}
  rc,_,_:=port.Call(uintptr(group),uintptr(cfg.Flow.LocalPort),1)
  if rc!=0{return nil,fmt.Errorf("WinXDP candidate port rc=%d",rc)}
  return &XdpGameCandidate{group:group,cfg:cfg,port:port,read:read,write:write,
-  gate:newNpcapCallGate(cfg.Generation),ipID:1},nil
+  gate:newNpcapCallGate(cfg.Generation),ipID:1,layer3:l3},nil
 }
 func(c *XdpGameCandidate) ReadSegment()(Segment,error){
  if err:=c.gate.begin(c.cfg.Generation);err!=nil{return Segment{},err}
@@ -253,11 +259,25 @@ func(c *XdpGameCandidate) ReadSegment()(Segment,error){
  }
  return Segment{},ErrNpcapClosed
 }
+// L3 candidate FFI shares the existing private Ethernet envelope contract.
+// Only the authenticated tuple is carried; zero MAC bytes are never sent on
+// WinDivert or used to select a route.
+func encodeNativeColdCandidateFrame(seg Segment,cfg NpcapConfig,ipID uint16,layer3 bool)([]byte,error){
+ if !layer3{_,frame,err:=encodeNpcapOutbound(seg,cfg,ipID);return frame,err}
+ if cfg.Generation==0||cfg.Flow.Validate()!=nil{return nil,ErrNpcapConfig}
+ if !cfg.Flow.matchesSegment(seg,false){return nil,ErrNpcapOutboundFlow}
+ packet:=MarshalSegment(seg,ipID,cfg.Persona)
+ if !cfg.Flow.matchesPacket(packet,false){return nil,ErrNpcapOutboundFlow}
+ frame:=make([]byte,14+len(packet))
+ if cfg.Flow.IsIPv6(){binary.BigEndian.PutUint16(frame[12:14],0x86dd)}else{binary.BigEndian.PutUint16(frame[12:14],0x0800)}
+ copy(frame[14:],packet)
+ return frame,nil
+}
 func(c *XdpGameCandidate) WriteSegment(seg Segment)error{
  if err:=c.gate.begin(c.cfg.Generation);err!=nil{return err}
  defer c.gate.end()
  c.sendMu.Lock();defer c.sendMu.Unlock()
- _,frame,err:=encodeNpcapOutbound(seg,c.cfg,c.ipID)
+ frame,err:=encodeNativeColdCandidateFrame(seg,c.cfg,c.ipID,c.layer3)
  if err!=nil{return err}
  c.ipID++
  rc,_,_:=c.write.Call(uintptr(c.group),uintptr(c.cfg.Flow.LocalPort),uintptr(unsafe.Pointer(&frame[0])),uintptr(len(frame)))

@@ -1151,12 +1151,10 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
     }
     androidStartupLog(role,"GO_ARGS_ACCEPTED","")
     cfg.management=management
-    var ctx context.Context
-    if role=="server"{
-        var stop context.CancelFunc
-        ctx,stop=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM)
-        defer stop()
-    }
+    // DNS may be waiting before any TUN/native owner exists. The same
+    // process Stop context must cover that cold phase as well as runtime.
+    ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM)
+    defer stop()
     if runtime.GOOS=="android"&&role=="client"&&os.Geteuid()!=0{
         androidStartupLog(role,"PRE_TUN_FAILED","ROOT_UID")
         return fmt.Errorf("Android root client needs an already authorized root session")
@@ -1189,13 +1187,15 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
             }
         }
     }else{
-        initial,err=originalClientPath(context.Background(),cfg,lookupOriginalPeer,cfg.readOriginalUnderlay)
+        initial,err=initialOriginalClientPath(ctx,cfg,lookupOriginalPeer,cfg.readOriginalUnderlay)
         if err!=nil{
+            if ctx.Err()!=nil{return nil} // stopped before any TUN ownership
             stage:="NETWORK"
             if cfg.peerName!=""{stage="BOOTSTRAP_DNS"}
             androidStartupLog(role,"PRE_TUN_FAILED",startupClass(err,stage))
             return err
         }
+        if ctx.Err()!=nil{return nil}
         if cfg.androidRoot.handle!=0{androidStartupLog(role,"GO_MARKED_ROUTE_VERIFIED","")}
         cfg.peerIP=initial.peer
         deviceMTU=initial.mtu
@@ -1327,11 +1327,6 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
             }
         }()
         log.Printf("V4_PUBLIC_SHARED_TUN_READER_READY role=client auto_lease=1 owner=rust_single_kernel_reader game_lanes=%d",cfg.gameLanes)
-    }
-    if ctx==nil{
-        var stop context.CancelFunc
-        ctx,stop=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM)
-        defer stop()
     }
     if cfg.gameLanes!=0||(role=="server"&&cfg.mixedModes){
         if role=="client"&&cfg.autoIP{

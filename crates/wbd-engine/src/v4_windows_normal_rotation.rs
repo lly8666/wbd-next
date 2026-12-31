@@ -38,17 +38,21 @@ pub(super) struct NormalRotation{
     retiring_id:AtomicU64,
     last_retired:AtomicU64,
     last_promoted:AtomicU64,
+    post_switch_proof:AtomicBool,
     early:Mutex<VecDeque<(u32,Vec<u8>)>>,
 }
 impl NormalRotation{
-    pub(super) fn new(initial:NormalPath,fixed:bool,auto_policy:Option<bool>)->Self{
+    pub(super) fn new(initial:NormalPath,fixed:bool,auto_policy:Option<bool>)->Result<Self,i32>{
         let id=initial.cfg.owner;
-        Self{transport:NativeColdPort::new(initial.cfg.rx_capture,[initial.cfg.local_port,0,0,0],initial.cfg.flow),
+        let ports=[initial.cfg.local_port,0,0,0];
+        let transport=if initial.cfg.is_l3(){NativeColdPort::new_divert(initial.cfg.rx_capture,ports,initial.cfg.flow)?}
+            else{NativeColdPort::new(initial.cfg.rx_capture,ports,initial.cfg.flow)};
+        Ok(Self{transport,
             fixed,auto_policy,phase:AtomicU32::new(IDLE),root:Arc::clone(&initial.counters),
             paths:Mutex::new(Paths{current:initial,candidate:None,retiring:None,
                 grace:Duration::ZERO,deadline:None}),current_id:AtomicU64::new(id),
             candidate_id:AtomicU64::new(0),retiring_id:AtomicU64::new(0),
-            last_retired:AtomicU64::new(0),last_promoted:AtomicU64::new(0),early:Mutex::new(VecDeque::with_capacity(64))}
+            last_retired:AtomicU64::new(0),last_promoted:AtomicU64::new(0),post_switch_proof:AtomicBool::new(false),early:Mutex::new(VecDeque::with_capacity(64))})
     }
     fn phase(&self)->u32{self.phase.load(Ordering::Acquire)}
     pub(super) fn owns(&self,h:u64)->bool{
@@ -110,7 +114,12 @@ impl NormalRotation{
         if !(10000..=20000).contains(&grace_ms)||!self.candidate_ready(port)?{return Err(BAD_STAGE)}
         let mut p=self.paths.lock().map_err(|_|BAD_STAGE)?;
         if self.phase()!=PROBE{return Err(BAD_STAGE)}
-        let id=p.candidate.as_ref().ok_or(BAD_STAGE)?.cfg.owner;
+        let next=p.candidate.as_ref().ok_or(BAD_STAGE)?;
+        let id=next.cfg.owner;
+        let health=next.lane.lock().map_err(|_|BAD_STAGE)?.m2.as_ref().is_some_and(|m|m.verified_peer_health);
+        eprintln!("WBD_WINDOWS_NORMAL_MBB_CANDIDATE_PROVEN owner={} port={} authenticated_health={} actual_rx_business={} carrier={}",
+            id,port,u8::from(health),next.counters.rx_delivered.load(Ordering::Acquire),if next.cfg.is_l3(){"divert"}else{"xdp"});
+        self.post_switch_proof.store(false,Ordering::Release);
         p.grace=Duration::from_millis(u64::from(grace_ms));
         self.phase.store(PROMOTE,Ordering::Release);Ok(id)
     }
@@ -119,9 +128,15 @@ impl NormalRotation{
     pub(super) fn tx_turn(&self,npf:&mut NativeTx,ip_id:&mut u16,
         wake_rx:&WakeEvent)->Result<(Option<NormalPath>,bool),i32>{
         match self.phase(){
-            COLD=>{self.transport.send_one(npf)?;Ok((None,false))},
+            COLD=>{if !self.transport.is_divert(){self.transport.send_one(npf)?;}Ok((None,false))},
             PROMOTE=>{
                 let mut p=self.paths.lock().map_err(|_|BAD_STAGE)?;
+                if self.transport.is_divert(){
+                    let port=p.candidate.as_ref().ok_or(BAD_STAGE)?.cfg.local_port;
+                    // All A send receipts settled; only the sole TX worker
+                    // changes the exact authorized physical source port.
+                    npf.divert_replace_port(p.current.cfg.local_port,port).map_err(|_|BAD_STAGE)?;
+                }
                 let next=p.candidate.take().ok_or(BAD_STAGE)?;
                 let old=std::mem::replace(&mut p.current,next.clone());
                 self.retiring_id.store(old.cfg.owner,Ordering::Release);
@@ -167,14 +182,32 @@ impl NormalRotation{
             self.retiring_id.load(Ordering::Acquire),p.current.cfg.owner,p.grace.as_millis());
         Ok(())
     }
+    /// A replay-unique B record following actual B TX proves both
+    /// directions of the new carrier. No generated app DATA while idle.
+    pub(super) fn active_tx_proven(&self,owner:u64,c:&Counters)->bool{
+        self.phase()==GRACE&&self.current_id.load(Ordering::Acquire)==owner
+            &&!self.post_switch_proof.load(Ordering::Acquire)
+            &&proof_sufficient(c.tx_copied.load(Ordering::Acquire),c.feedback_outer_bytes.load(Ordering::Acquire),true)
+    }
+    pub(super) fn note_active_verified(&self,owner:u64,c:&Counters){
+        if self.phase()!=GRACE||self.current_id.load(Ordering::Acquire)!=owner
+            ||self.post_switch_proof.load(Ordering::Acquire){return}
+        let data=c.tx_copied.load(Ordering::Acquire);
+        let control=c.feedback_outer_bytes.load(Ordering::Acquire);
+        if !proof_sufficient(data,control,true){return}
+        if !self.post_switch_proof.swap(true,Ordering::AcqRel){
+            eprintln!("WBD_WINDOWS_NORMAL_MBB_B_PROVEN owner={} actual_tx_data={} actual_tx_control_bytes={} actual_rx_business={} authenticated_post_switch_rx=1",
+                owner,data,control,c.rx_delivered.load(Ordering::Acquire));
+        }
+    }
     fn retire_due(&self)->bool{
-        self.phase()==GRACE&&self.paths.lock().is_ok_and(|p|p.deadline.is_some_and(|d|Instant::now()>=d))
+        self.phase()==GRACE&&self.post_switch_proof.load(Ordering::Acquire)
+            &&self.paths.lock().is_ok_and(|p|p.deadline.is_some_and(|d|Instant::now()>=d))
     }
     fn finish_retirement(&self)->Result<(),i32>{
         let mut p=self.paths.lock().map_err(|_|BAD_STAGE)?;
         let old=p.retiring.take().ok_or(BAD_STAGE)?;
-        unsafe{wbd_platform::windows_xdp_rx::cold_change_port(self.transport.raw_rx,old.cfg.local_port,false)}
-            .map_err(|_|BAD_STAGE)?;
+        self.transport.remove_live(old.cfg.local_port)?;
         self.fold(&old.counters);
         p.deadline=None;
         self.retiring_id.store(0,Ordering::Release);
@@ -198,8 +231,11 @@ impl NormalRotation{
         if matches!(self.phase(),PROBE|PROMOTE|TX_SWITCHED)&&
             self.transport.rx.lock().is_ok_and(|q|!q.is_empty()){return 1}
         if self.phase()!=GRACE{return u32::MAX}
-        self.paths.lock().ok().and_then(|p|p.deadline).map_or(u32::MAX,|d|
-            d.saturating_duration_since(Instant::now()).as_millis().max(1).min(u128::from(u32::MAX-1)) as u32)
+        self.paths.lock().ok().and_then(|p|p.deadline).map_or(u32::MAX,|d|{
+            let remaining=d.saturating_duration_since(Instant::now());
+            if remaining.is_zero()&&!self.post_switch_proof.load(Ordering::Acquire){return u32::MAX}
+            remaining.as_millis().max(1).min(u128::from(u32::MAX-1)) as u32
+        })
     }
     fn fold(&self,c:&Arc<Counters>){
         if Arc::ptr_eq(c,&self.root){return}
@@ -239,6 +275,15 @@ impl NormalRotation{
         }
     }
 }
+fn proof_sufficient(tx_data:u64,tx_control:u64,authenticated_rx:bool)->bool{
+    authenticated_rx&&(tx_data!=0||tx_control!=0)
+}
+#[cfg(test)]
+#[test]
+fn h3357_normal_retirement_requires_positive_tx_and_auth_rx(){
+    assert!(!proof_sufficient(0,0,true));assert!(!proof_sufficient(1,1,false));
+    assert!(proof_sufficient(0,1,true));assert!(proof_sufficient(1,0,true));
+}
 struct RxPath{path:NormalPath,ack:PresentationAck}
 impl RxPath{
     fn new(path:NormalPath)->Self{
@@ -260,13 +305,19 @@ impl RxPath{
 pub(super) struct RotationRx{candidate:Option<RxPath>,retiring:Option<RxPath>}
 impl RotationRx{
     pub(super) fn turn(&mut self,r:&NormalRotation,cfg:&mut NormalConfig,
-        lane:&mut Arc<Mutex<Entry>>,counters:&mut Arc<Counters>,ack:&mut PresentationAck,
+        lane:&mut Arc<Mutex<Entry>>,counters:&mut Arc<Counters>,ack:&mut PresentationAck,npf:&mut NativeRx,
         sack:&mut bool,tun:&mut WintunTx,plain:&mut [u8;MAX_IPV4],wake:&WakeEvent,
         dns:Option<&Arc<Mutex<TunnelDnsMap>>>,tcp_rx:&mut TcpRx)->Result<bool,i32>{
         let phase=r.phase();
         if matches!(phase,PROBE|PROMOTE|TX_SWITCHED){
             if self.candidate.is_none(){
-                if let Some(p)=r.rx_candidate()?{self.candidate=Some(RxPath::new(p));}
+                if let Some(p)=r.rx_candidate()?{
+                    if r.transport.is_divert(){
+                        let mut driver=r.transport.take_divert_rx(p.cfg.local_port)?.ok_or(BAD_STAGE)?;
+                        npf.adopt_divert(&mut driver).map_err(|_|BAD_STAGE)?;
+                    }
+                    self.candidate=Some(RxPath::new(p));
+                }
             }
             if let Some(p)=self.candidate.as_mut(){
                 for _ in 0..64{
@@ -278,7 +329,7 @@ impl RotationRx{
                 for _ in 0..32{
                     let frame=r.transport.rx.lock().map_err(|_|BAD_STAGE)?.pop_front();
                     let Some(frame)=frame else{break};
-                    if let Some(ip)=carrier::ethernet(&p.path.cfg.flow,&frame){p.receive(ip,tun,plain,wake,r.fixed,dns,tcp_rx)?;}
+                    if let Some(ip)=carrier::ip_packet(&p.path.cfg.flow,&frame,p.path.cfg.is_l3()){p.receive(ip,tun,plain,wake,r.fixed,dns,tcp_rx)?;}
                 }
             }
         }
@@ -291,7 +342,12 @@ impl RotationRx{
             r.finish_rx_switch(cfg.local_port)?;return Ok(true)
         }
         if r.retire_due(){self.retiring.take();r.finish_retirement()?;}
-        if r.phase()==ABORT_TX{self.candidate.take();r.finish_abort()?;}
+        if r.phase()==ABORT_TX{
+            if let Some(c)=self.candidate.take(){
+                if r.transport.is_divert(){r.transport.remove_live(c.path.cfg.local_port)?;}
+            }
+            r.finish_abort()?;
+        }
         Ok(false)
     }
     pub(super) fn other(&mut self,r:&NormalRotation,active:u16,packet:&[u8],frame:&[u8],

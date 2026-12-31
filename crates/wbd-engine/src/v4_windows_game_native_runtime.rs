@@ -193,6 +193,7 @@ struct GameColdCandidate {
     transport:super::cold_port::NativeColdPort,
     proof:Mutex<Option<NativeCandidateProof>>,
     staged:AtomicBool,
+    divert_adopted_port:AtomicU32,
     probe_needed:AtomicBool,
     promotion:AtomicU32, // 0 idle, 1 requested, 2 RX parked, 3 TX switched, 4 grace
     grace_ms:AtomicU32,
@@ -206,32 +207,56 @@ struct NativeCandidateProof{
     lane:LaneConfig,
     ack:AckLedger,
     probe_sent:bool,
+    divert_tx:Option<GameTx>,
 }
 #[cfg(feature="winxdp_native_trial")]
 struct GameLaneHandoff{
     slot:usize,next:LaneConfig,ack:AckLedger,old:LaneConfig,
-    retired:game::RetiredWinGameLane,deadline:Instant,
+    retired:game::RetiredWinGameLane,deadline:Instant,promoted_ms:u64,
+}
+#[cfg(feature="winxdp_native_trial")]
+fn game_retirement_ready(divert:bool,grace_elapsed:bool,tx_proven:bool,rx_proven:bool)->bool{
+    grace_elapsed&&(!divert||(tx_proven&&rx_proven))
 }
 #[cfg(feature="winxdp_native_trial")]
 impl GameColdCandidate {
-    fn new(raw_rx:usize,lanes:&[LaneConfig])->Self{
-        Self{transport:super::cold_port::NativeColdPort::new(raw_rx,
-                std::array::from_fn(|i|lanes.get(i).map_or(0,|l|l.flow.client_port)),lanes[0].flow),
-            proof:Mutex::new(None),staged:AtomicBool::new(false),probe_needed:AtomicBool::new(false),
+    fn new(raw_rx:usize,lanes:&[LaneConfig],divert:bool)->Result<Self,i32>{
+        let ports=std::array::from_fn(|i|lanes.get(i).map_or(0,|l|l.flow.client_port));
+        let transport=if divert{super::cold_port::NativeColdPort::new_divert(raw_rx,ports,lanes[0].flow)?}
+            else{super::cold_port::NativeColdPort::new(raw_rx,ports,lanes[0].flow)};
+        Ok(Self{transport,
+            proof:Mutex::new(None),staged:AtomicBool::new(false),divert_adopted_port:AtomicU32::new(0),probe_needed:AtomicBool::new(false),
             promotion:AtomicU32::new(0),grace_ms:AtomicU32::new(0),switched:Mutex::new(None),
-            last_promoted:AtomicU64::new(0),last_retired:AtomicU64::new(0),early:Mutex::new(VecDeque::new())}
+            last_promoted:AtomicU64::new(0),last_retired:AtomicU64::new(0),early:Mutex::new(VecDeque::new())})
     }
     fn begin(&self,port:u16)->Result<(),i32>{
-        if self.promotion.load(Ordering::Acquire)!=0{return Err(BAD_STAGE)}
+        if self.promotion.load(Ordering::Acquire)!=0||self.divert_adopted_port.load(Ordering::Acquire)!=0{return Err(BAD_STAGE)}
         self.transport.begin(port)
     }
-    fn close(&self,port:u16)->Result<(),i32>{
-        let mut proof=self.proof.lock().map_err(|_|BAD_STAGE)?;
+    fn close(&self,port:u16,rx_wake:Option<&WakeEvent>)->Result<(),i32>{
+        if self.port.load(Ordering::Acquire)!=u32::from(port){return Err(INVALID)}
+        {
+            let mut proof=self.proof.lock().map_err(|_|BAD_STAGE)?;
+            *proof=None;
+            self.staged.store(false,Ordering::Release);
+            self.probe_needed.store(false,Ordering::Release);
+        }
+        if self.divert_adopted_port.load(Ordering::Acquire)==u32::from(port){
+            if let Some(wake)=rx_wake{
+                wake.wake().map_err(|_|BAD_STAGE)?;
+                let until=Instant::now()+Duration::from_secs(2);
+                while self.divert_adopted_port.load(Ordering::Acquire)!=0{
+                    if Instant::now()>=until{return Err(BAD_STAGE)}
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            }else{
+                // Stop already joined RX; no remaining live borrowed batch.
+                self.transport.remove_live(port)?;
+                self.divert_adopted_port.store(0,Ordering::Release);
+            }
+        }
         self.transport.close(port)?;
-        *proof=None;
         self.early.lock().map_err(|_|BAD_STAGE)?.clear();
-        self.staged.store(false,Ordering::Release);
-        self.probe_needed.store(false,Ordering::Release);
         Ok(())
     }
     // Only the original native TX worker seals and sends candidate Health.
@@ -243,30 +268,50 @@ impl GameColdCandidate {
             Err(_)=>return Err(BAD_STAGE),
         };
         let Some(p)=p.as_mut()else{return Ok(())};
-        if p.probe_sent||npf.credit(1).map_err(|_|BAD_STAGE)?==0{return Ok(())}
+        let divert=p.divert_tx.is_some();
+        let sender=p.divert_tx.as_mut().unwrap_or(npf);
+        if p.probe_sent{return Ok(())}
+        match sender.credit(1){
+            Ok(0)=>return Ok(()),Ok(_)=>{},
+            Err(_) if divert=>{self.probe_needed.store(false,Ordering::Release);return Ok(())},
+            Err(_)=>return Err(BAD_STAGE),
+        }
         let mut wire=[0u8;512];let mut frame=[0u8;FRAME_CAP];
         let (pn,n)=p.prepared.crypto.seal_probe(0,&mut wire).map_err(|_|BAD_STAGE)?;
         let bytes=wire_frame(cfg,&p.lane,p.lane.tx_seq,p.ack.ack(),&wire[..n],*id,&mut frame)?;
         *id=id.wrapping_add(1);
-        let outcome=send_lane(npf,p.prepared.slot(),&[bytes])?;
+        let outcome=if divert{
+            match sender.send_batch(&[bytes]){
+                Ok(v)=>v,
+                Err(e)=>{
+                    if e==wbd_platform::TxError::IoUncertain{c.note_outer_tx(0,true);}
+                    p.prepared.crypto.probe_result(pn,false).map_err(|_|BAD_STAGE)?;
+                    self.probe_needed.store(false,Ordering::Release);
+                    return Ok(()) // isolated cold B failure never stops siblings
+                }
+            }
+        }else{send_lane(sender,p.prepared.slot(),&[bytes])?};
         let copied=outcome.accepted_prefix==1&&outcome.uncertain_index.is_none();
         p.prepared.crypto.probe_result(pn,copied).map_err(|_|BAD_STAGE)?;
         // Candidate positive already counted by its shared adapter.
         if outcome.uncertain_index.is_some(){c.note_outer_tx(0,true);}
         if copied{p.lane.tx_seq=p.lane.tx_seq.wrapping_add(n as u32);p.probe_sent=true;
             self.probe_needed.store(false,Ordering::Release);}
-        if outcome.error.is_some_and(|e|e!=wbd_platform::TxError::WouldBlock){return Err(BAD_STAGE)}
+        if outcome.error.is_some_and(|e|e!=wbd_platform::TxError::WouldBlock){
+            if divert{self.probe_needed.store(false,Ordering::Release);}else{return Err(BAD_STAGE)}
+        }
         Ok(())
     }
     // Called only by the original TX owner after its last staged driver batch.
     fn promote_tx(&self,cfg:&WbdWinGameNativeAttachV3,lanes:&mut [LaneConfig],
         group:&Arc<Mutex<game::WinGameGroup>>,outer:&Arc<Mutex<outer::GameOuter>>,
         c:&GameCounters,active:&mut [bool],ack_last:&mut [u64;4],
-        future_sent:&mut [u32;4],rx_wake:&WakeEvent)->Result<(),i32>{
+        future_sent:&mut [u32;4],rx_wake:&WakeEvent,npf:&mut GameTx)->Result<(),i32>{
         if self.promotion.load(Ordering::Acquire)!=2{return Ok(())}
         let p=self.proof.lock().map_err(|_|BAD_STAGE)?.take().ok_or(BAD_STAGE)?;
         let slot=p.prepared.slot();
         let next=p.lane;let old=lanes[slot];
+        if self.transport.is_divert(){npf.divert_replace_port(old.flow.client_port,next.flow.client_port).map_err(|_|BAD_STAGE)?;}
         let retired={
             let mut g=group.lock().map_err(|_|BAD_STAGE)?;
             game::commit_native_lane_candidate(&mut g,cfg.group,p.prepared)?
@@ -284,7 +329,7 @@ impl GameColdCandidate {
         ack_last[slot]=0;future_sent[slot]=0;
         let grace=self.grace_ms.load(Ordering::Acquire);
         *self.switched.lock().map_err(|_|BAD_STAGE)?=Some(GameLaneHandoff{
-            slot,next,ack:p.ack,old,retired,deadline:Instant::now()+Duration::from_millis(u64::from(grace))});
+            slot,next,ack:p.ack,old,retired,deadline:Instant::now()+Duration::from_millis(u64::from(grace)),promoted_ms:0});
         self.promotion.store(3,Ordering::Release);
         rx_wake.wake().map_err(|_|BAD_STAGE)
     }
@@ -789,7 +834,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             if let Err(e)=candidate.send_probe(&cfg.first,&mut npf,&c,&mut id){return e}
             let owners:[u64;4]=if copies.enabled(){std::array::from_fn(|i|lanes.get(i).map_or(0,|l|l.owner))}else{[0;4]};
             if let Err(e)=candidate.promote_tx(&cfg,&mut lanes,&group,&outer,&c,&mut active,
-                &mut ack_last_ns,&mut ack_future_sent,&direct_wake){return e}
+                &mut ack_last_ns,&mut ack_future_sent,&direct_wake,&mut npf){return e}
             if copies.enabled()&&lanes.iter().enumerate().any(|(i,l)|owners[i]!=l.owner){
                 copies.clear();
                 let at=Instant::now();
@@ -1863,11 +1908,30 @@ fn make_game_rx_owner(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         }
         #[cfg(feature="winxdp_native_trial")]
         if let Some(candidate)=cold_candidate.as_ref(){
+            if candidate.transport.is_divert(){
+                // B's exact-port receive owner enters the existing aggregate
+                // only here, after the cold Go reader has transferred it.
+                let adopted=candidate.divert_adopted_port.load(Ordering::Acquire) as u16;
+                if adopted!=0&&!candidate.staged.load(Ordering::Acquire)&&candidate.promotion.load(Ordering::Acquire)==0{
+                    if let Err(e)=candidate.transport.remove_live(adopted){return Err(e)}
+                    candidate.divert_adopted_port.store(0,Ordering::Release);
+                }
+                if adopted==0&&candidate.staged.load(Ordering::Acquire){
+                    let proof=candidate.proof.lock().map_err(|_|BAD_STAGE)?;
+                    if proof.is_some()&&candidate.staged.load(Ordering::Acquire){
+                        let port=candidate.port.load(Ordering::Acquire) as u16;
+                        let Some(mut b)=candidate.transport.take_divert_rx(port)?else{return Err(BAD_STAGE)};
+                        npf.adopt_divert(&mut b).map_err(|_|BAD_STAGE)?;
+                        candidate.divert_adopted_port.store(u32::from(port),Ordering::Release);
+                    }
+                }
+            }
             if candidate.promotion.load(Ordering::Acquire)==3{
                 let Some(mut h)=candidate.switched.lock().ok().and_then(|mut h|h.take())else{return Err(BAD_STAGE)};
                 let slot=h.slot;
                 lanes[slot]=h.next;
-                c.lane_activity.reset_at(slot,split_clock.elapsed().as_millis() as u64);
+                h.promoted_ms=split_clock.elapsed().as_millis() as u64;
+                c.lane_activity.reset_at(slot,h.promoted_ms);
                 contiguous=lanes.iter().enumerate().all(|(i,l)|l.flow.client_port==lanes[0].flow.client_port.wrapping_add(i as u16));
                 next_slot=Some(slot);
                 // The old ledger is no longer a TX authority. The candidate
@@ -1875,6 +1939,7 @@ fn make_game_rx_owner(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 std::mem::swap(&mut ledgers[slot],&mut h.ack);
                 next_frames=match candidate.rx.lock(){Ok(mut q)=>std::mem::take(&mut *q),Err(_)=>return Err(BAD_STAGE)};
                 if let Err(e)=candidate.transport.detach(h.next.flow.client_port){return Err(e)}
+                candidate.divert_adopted_port.store(0,Ordering::Release);
                 candidate.staged.store(false,Ordering::Release);
                 parked=None;
                 candidate.last_promoted.store(h.next.owner,Ordering::Release);
@@ -1887,7 +1952,7 @@ fn make_game_rx_owner(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 for _ in 0..32{
                     if deferred[slot].is_some(){break}
                     let Some(frame)=next_frames.pop_front()else{break};
-                    if let Some(ip)=carrier::ethernet(&lanes[slot].flow,&frame){
+                    if let Some(ip)=carrier::ip_packet(&lanes[slot].flow,&frame,cfg.first.is_l3()){
                         match receive_game_carrier_frame(&cfg,&lanes,slot,ip,&group,&outer,&mut tun,&c,
                             &mut ledgers,&mut deferred,&early,&tx_wake,tunnel_dns.as_ref(),
                             split_clock.elapsed().as_millis() as u64,&mut tcp_rx){
@@ -1902,15 +1967,19 @@ fn make_game_rx_owner(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 for _ in 0..32{
                     if deferred[slot].is_some(){break}
                     let Some(frame)=old_frames.pop_front()else{break};
-                    if let Some(ip)=carrier::ethernet(&h.old.flow,&frame){
+                    if let Some(ip)=carrier::ip_packet(&h.old.flow,&frame,cfg.first.is_l3()){
                         if let Err(e)=receive_retiring_game(&cfg,h,ip,&group,&mut tun,&c,&mut deferred,
                             tunnel_dns.as_ref(),split_clock.elapsed().as_millis() as u64,&mut tcp_rx){return Err(e)}
                     }
                 }
-                if Instant::now()>=h.deadline{
-                    if unsafe{wbd_platform::windows_xdp_rx::cold_change_port(candidate.raw_rx,h.old.flow.client_port,false)}.is_err(){return Err(BAD_STAGE)}
-                    eprintln!("WBD_WINDOWS_GAME_SLOT_OLD_RX_RETIRED lane={} owner={} old_port={} native_rx_joined=1",
-                        slot+1,h.retired.handle,h.old.flow.client_port);
+                let tx_proven=c.tx_seq[slot].load(Ordering::Acquire)!=h.next.tx_seq;
+                let rx_proven=c.lane_activity.last_ms_at(slot)>h.promoted_ms;
+                // Minimum grace is unchanged; idle slots wait for actual
+                // existing authenticated Health/traffic rather than fake DATA.
+                if game_retirement_ready(candidate.transport.is_divert(),Instant::now()>=h.deadline,tx_proven,rx_proven){
+                    if let Err(e)=candidate.transport.remove_live(h.old.flow.client_port){return Err(e)}
+                    eprintln!("WBD_WINDOWS_GAME_SLOT_OLD_RX_RETIRED lane={} owner={} old_port={} native_rx_joined=1 tx_proven={} rx_proven={} since_promotion_ms={}",
+                        slot+1,h.retired.handle,h.old.flow.client_port,u8::from(tx_proven),u8::from(rx_proven),split_clock.elapsed().as_millis() as u64-h.promoted_ms);
                     candidate.last_retired.store(h.retired.handle,Ordering::Release);
                     h.retired.opener.flush_outer_quality_rx();
                     retiring=None;old_frames.clear();
@@ -1932,7 +2001,7 @@ fn make_game_rx_owner(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                             let n=bytes.len();wire[..n].copy_from_slice(&bytes);(seq,n)
                         }else{
                             let Some(frame)=candidate.rx.lock().ok().and_then(|mut q|q.pop_front())else{break};
-                            let Some(ip)=carrier::ethernet(&p.lane.flow,&frame)else{continue};
+                            let Some(ip)=carrier::ip_packet(&p.lane.flow,&frame,cfg.first.is_l3())else{continue};
                             let trusted=trusted_windows_game_rx(&p.lane.flow,cfg.first.path_mtu as usize);
                             let Ok(data)=trusted.data(ip)else{continue};
                             let n=data.ciphertext.len();wire[..n].copy_from_slice(data.ciphertext);(data.seq32,n)
@@ -2002,7 +2071,10 @@ fn make_game_rx_owner(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             candidate.rx.lock().is_ok_and(|q|!q.is_empty())){1}else{timeout};
         #[cfg(feature="winxdp_native_trial")]
         let timeout=if let Some(h)=retiring.as_ref(){
-            let due=h.deadline.saturating_duration_since(Instant::now()).as_millis().max(1) as u32;
+            let waiting_proof=cfg.first.is_l3()&&Instant::now()>=h.deadline&&
+                (c.tx_seq[h.slot].load(Ordering::Acquire)==h.next.tx_seq||
+                 c.lane_activity.last_ms_at(h.slot)<=h.promoted_ms);
+            let due=if waiting_proof{u32::MAX}else{h.deadline.saturating_duration_since(Instant::now()).as_millis().max(1) as u32};
             timeout.min(if !old_frames.is_empty()||!next_frames.is_empty(){due.min(5)}else{due})
         }else{timeout};
         #[cfg(feature="winxdp_native_trial")]
@@ -2248,8 +2320,10 @@ fn start_game_native(cfg:WbdWinGameNativeAttachV3,
         Ok(v)=>v.repair_enabled,Err(_)=>return BAD_STAGE,
     };
     #[cfg(feature="winxdp_native_trial")]
-    let cold_candidate=if !cfg.first.is_l3()&&unsafe{wbd_platform::windows_xdp_rx::is_rotatable(lanes[0].rx_capture)}{
-        Some(Arc::new(GameColdCandidate::new(lanes[0].rx_capture,&lanes)))
+    let cold_candidate=if cfg.first.is_l3()||unsafe{wbd_platform::windows_xdp_rx::is_rotatable(lanes[0].rx_capture)}{
+        match GameColdCandidate::new(lanes[0].rx_capture,&lanes,cfg.first.is_l3()){
+            Ok(c)=>Some(Arc::new(c)),Err(e)=>return e
+        }
     }else{None};
     #[cfg(feature="winxdp_native_trial")]
     let tx_candidate=cold_candidate.clone();
@@ -2381,7 +2455,7 @@ pub extern "C" fn wbd_m0_win_game_candidate_port(h:u64,port:u16,add:u32)->i32{
     let Some(s)=map.get(&h)else{return UNKNOWN};
     if s.counters.stop.load(Ordering::Acquire)||add>1{return BAD_STAGE}
     let Some(c)=s.cold_candidate.as_ref()else{return INVALID};
-    match if add==1{c.begin(port)}else{c.close(port)}{Ok(())=>OK,Err(e)=>e}
+    match if add==1{c.begin(port)}else{c.close(port,Some(&s.rx_wake))}{Ok(())=>{let _=s.rx_wake.wake();OK},Err(e)=>e}
 }
 // Cold stage after the real original Go TLS owner and candidate reader
 // have been joined. The physical port remains reserved on the same XSK.
@@ -2403,9 +2477,10 @@ pub extern "C" fn wbd_m0_win_game_candidate_stage(h:u64,lane:u32,old:u64,new:u64
     if p.is_some(){return BAD_STAGE}
     let flow=prepared.flow;
     if flow.client_port!=local_port||flow.server_port!=peer_port{return INVALID}
+    let divert_tx=if candidate.transport.is_divert(){match candidate.transport.take_divert_tx(local_port){Ok(Some(v))=>Some(v),Ok(None)=>return BAD_STAGE,Err(e)=>return e}}else{None};
     *p=Some(NativeCandidateProof{prepared,lane:LaneConfig{owner:new,tx_seq,rx_seq,
         flow,rx_capture:candidate.raw_rx,tx_capture:0,npcap:[0;6]},
-        ack:AckLedger::new(rx_seq),probe_sent:false});
+        ack:AckLedger::new(rx_seq),probe_sent:false,divert_tx});
     candidate.staged.store(true,Ordering::Release);
     candidate.probe_needed.store(true,Ordering::Release);
     drop(p);
@@ -2584,7 +2659,7 @@ pub extern "C" fn wbd_m0_win_game_native_v3_stop(h:u64)->i32{
     #[cfg(feature="winxdp_native_trial")]
     if let Some(c)=session.cold_candidate.as_ref(){
         let port=c.port.load(Ordering::Acquire) as u16;
-        if port!=0&&c.close(port).is_err(){return STOP_INCOMPLETE}
+        if port!=0&&c.close(port,None).is_err(){return STOP_INCOMPLETE}
     }
     eprintln!("M0_PLAN027_GAME_NATIVE_STOP_JOIN group={h} tx_finished=true rx_finished=true tx_rc={tx} rx_rc={tx} single_owner=1");
     if tx!=OK&&tx!=BAD_STAGE&&tx!=AUTHENTICATED_PEER_DEAD{return tx}
@@ -2593,6 +2668,14 @@ pub extern "C" fn wbd_m0_win_game_native_v3_stop(h:u64)->i32{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[cfg(feature="winxdp_native_trial")]
+    #[test]
+    fn h3357_divert_game_grace_requires_actual_new_lane_tx_and_rx(){
+        for grace in [false,true]{for tx in [false,true]{for rx in [false,true]{
+            assert_eq!(game_retirement_ready(true,grace,tx,rx),grace&&tx&&rx);
+            assert_eq!(game_retirement_ready(false,grace,tx,rx),grace);
+        }}}
+    }
     #[test]
     fn h3317_feedback_default_all_divert_fixed_game_profiles(){
         use std::ffi::OsStr;

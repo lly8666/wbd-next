@@ -2479,7 +2479,7 @@ fn stage_sources(
          if root_counters.stopping.load(Ordering::Acquire){return Ok(RxStep::Stop)}
          #[cfg(feature="winxdp_native_trial")]
          if let Some(r)=rotation.as_ref(){
-             match rotation_rx.turn(r,&mut cfg,&mut lane,&mut counters,&mut ack,&mut sack_negotiated,
+             match rotation_rx.turn(r,&mut cfg,&mut lane,&mut counters,&mut ack,&mut npf,&mut sack_negotiated,
                  &mut tun,&mut plain,&tx_notify,tunnel_dns.as_ref(),&mut tcp_rx){
                  Ok(true)=>{last_sack_publish=Instant::now();ready_work=true;},Ok(false)=>{},Err(e)=>return Err(e),
              }
@@ -2563,6 +2563,10 @@ fn stage_sources(
          #[cfg(feature="winxdp_native_trial")]
          let wait_ms=wait_ms.min(rotation.as_ref().map_or(u32::MAX,|r|r.rx_wait_ms()));
          let trusted=carrier::Rx::new(&cfg.flow,cfg.path_mtu as usize,PacketPersona::Legacy);
+         // Snapshot B's actual positive TX before this RX batch is opened;
+         // a concurrent late TX result cannot authorize an earlier RX.
+         #[cfg(feature="winxdp_native_trial")]
+         let b_tx_before_rx=rotation.as_ref().is_some_and(|r|r.active_tx_proven(cfg.owner,&counters));
          #[cfg(feature="winxdp_native_trial")]
          let batch=match npf.try_ready().map_err(|_|BAD_STAGE)?{
              Some(b)=>b,None=>return Ok(RxStep::Progress{worked:ready_work,wait_ms,full:false}),
@@ -2641,6 +2645,8 @@ fn stage_sources(
           #[cfg(feature="winxdp_native_trial")]
           drop(batch); // recycle all driver chunks before taking the next Entry lock
           if let Err(e)=tcp_rx.publish(&tx_notify){return Err(e)}
+          #[cfg(feature="winxdp_native_trial")]
+          if verified_batch&&b_tx_before_rx{if let Some(r)=rotation.as_ref(){r.note_active_verified(cfg.owner,&counters);}}
           // Advance only on a genuine authenticated RX ready batch; this
           // cannot create a timer, extra DATA, or an inner delivery ACK.
           if sack_negotiated&&verified_batch&&ack.abandon_stalled(m2_clock().0){
@@ -3003,9 +3009,11 @@ fn stage_sources(
      }
      let counters=Arc::new(counter_state);
      #[cfg(feature="winxdp_native_trial")]
-     let rotation=if !config.is_l3()&&unsafe{wbd_platform::windows_xdp_rx::is_rotatable(config.rx_capture)}{
-         Some(Arc::new(rotation::NormalRotation::new(rotation::NormalPath{cfg:config,lane:Arc::clone(&lane),
-             counters:Arc::clone(&counters),sack:sack_negotiated},fixed,auto_policy)))
+     let rotation=if config.is_l3()||unsafe{wbd_platform::windows_xdp_rx::is_rotatable(config.rx_capture)}{
+         match rotation::NormalRotation::new(rotation::NormalPath{cfg:config,lane:Arc::clone(&lane),
+             counters:Arc::clone(&counters),sack:sack_negotiated},fixed,auto_policy){
+             Ok(r)=>Some(Arc::new(r)),Err(e)=>return e,
+         }
      }else{None};
      #[cfg(feature="winxdp_native_trial")]
      let tx_rotation=rotation.clone();

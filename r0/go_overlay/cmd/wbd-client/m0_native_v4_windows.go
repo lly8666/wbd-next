@@ -1091,9 +1091,9 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
   o.SourcePort=coldSourcePort
   return runM0NativeV4WindowsGame(ctx,o,ncfg,cold,physical,selected.ifindex,directSource,directIndex,planForGame,pathChanged,applied,nextDNS)
  }
- // WinDivert starts only when explicitly selected; full-generation
- // scheduled renewal joins/cleans before a fresh cold carrier/TLS.
- normalMBB:=o.RotateMin>0&&!divert
+ // Both explicit WinDivert and rotatable XDP keep the original logical
+ // owner/Wintun across scheduled same-peer lane changes.
+ normalMBB:=o.RotateMin>0
  openEndpoint:=faketcp.OpenXdpEndpoint
  if normalMBB{openEndpoint=faketcp.OpenXdpRotatableEndpoint}
  if divert{openEndpoint=faketcp.OpenDivertEndpoint}
@@ -1521,13 +1521,38 @@ waitNative:
      // Never launch a third incarnation before exact old RX retirement.
      rotation=nil;continue
     }
+    // WinDivert hostname preflight runs before B is opened; a transient
+    // DNS failure must keep the original A owner and native/WAL state.
+    // A genuinely different peer cannot satisfy same-path MBB authority.
+    if divert&&o.ServerHost!=""{
+     if e:=m0WindowsPrepareScheduledDNS(ctx,o,nextDNS,m0WindowsResolveConfiguredPeer);e!=nil{
+      if ctx.Err()!=nil{break waitNative}
+      scheduledDNSFailures++
+      stopRotation();rotation,stopRotation=m0WindowsScheduledDNSRetry(o,scheduledDNSFailures,e)
+      continue
+     }
+     scheduledDNSFailures=0
+     if nextDNS.result.Selected!=o.ServerIP{
+      fmt.Printf("WBD_WINDOWS_TIMER_ROTATION_PEER_CHANGE scope=full_generation old=%s selected=%s prepared=1 unix_ms=%d\n",o.ServerIP,nextDNS.result.Selected,time.Now().UnixMilli())
+      runtimeErr=m0WindowsTimedRotationDue()
+      break waitNative
+     }
+     // The result was used only to validate the current same-peer path.
+     // Never hand an old DNS preflight to a later unrelated generation.
+     *nextDNS=m0WindowsPreparedDNS{}
+    }
     grace,fatal,turnErr:=mbb.rotateNormal(ctx,o,auth,paddingMode,physical,cold)
     if turnErr!=nil{
      fmt.Printf("WBD_WINDOWS_NORMAL_MBB_CANDIDATE_FAILED fatal=%t error=%v\n",fatal,turnErr)
      if fatal{runtimeErr=turnErr;break waitNative}
     }else{
      retireTimer=time.NewTimer(grace);retireCh=retireTimer.C
-     retireUntil=time.Now().Add(grace+5*time.Second)
+     // An idle B may not have an application packet during grace. Wait
+     // for genuine authenticated B RX after a positive B TX; existing
+     // health failure remains the upper bound, never claim retirement early.
+     proofWait:=time.Duration(mbb.effectiveHealth.DeadSeconds)*time.Second
+     if proofWait<5*time.Second{proofWait=5*time.Second}
+     retireUntil=time.Now().Add(grace+proofWait)
     }
     stopRotation();rotation,stopRotation=m0WindowsArmRotation(o)
     continue
@@ -1712,7 +1737,7 @@ func(p *m0WinRustNativePeer) rotateNormal(ctx context.Context,o m0NativeV4Option
   gen,o.Mode,o.ConnectionMTU,physical,cold.EffectiveOuterIPMTU,cold.AdvertisedSynMSS,o.TunnelMTU,reason)
  fmt.Printf("WBD_WINDOWS_COLD_TLS_CLIENT_PORT generation=%d configured_port=%d source_port=%d original_peer_port=%d same_ip_reauth_safe_tuple=true lanes=1\n",
   gen,o.SourcePort,port,o.ServerPort)
- transport,e:=p.owner.BeginNativeNormalCandidate(turn,cfg);if e!=nil{return 0,false,e}
+ transport,e:=p.owner.BeginNativeNormalCandidate(turn,cfg,m0WindowsDivertSelected());if e!=nil{return 0,false,e}
  // Close a pre-stage candidate before stopping its owner. An ambiguous
  // post-stage promotion retains both owners until the exact product Stop.
  var readers sync.WaitGroup

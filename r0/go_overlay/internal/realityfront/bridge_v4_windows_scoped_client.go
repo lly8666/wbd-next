@@ -806,7 +806,7 @@ func(s *V4WindowsAuthenticatedClientOwner) PrepareOriginalNormalSuccessor(
  return next,session,nil
 }
 func(s *V4WindowsAuthenticatedClientOwner) BeginNativeNormalCandidate(
- ctx context.Context,cfg faketcp.NpcapConfig,
+ ctx context.Context,cfg faketcp.NpcapConfig,layer3 ...bool,
 )(*faketcp.XdpLaneCandidate,error){
  if s==nil||s.bridge==nil||ctx==nil{return nil,errV4WindowsOwner}
  if err:=ctx.Err();err!=nil{return nil,err}
@@ -814,7 +814,7 @@ func(s *V4WindowsAuthenticatedClientOwner) BeginNativeNormalCandidate(
  port,err:=b.fixedProc("wbd_m0_win_normal_candidate_port");if err!=nil{return nil,err}
  read,err:=b.fixedProc("wbd_m0_win_normal_candidate_read");if err!=nil{return nil,err}
  write,err:=b.fixedProc("wbd_m0_win_normal_candidate_write");if err!=nil{return nil,err}
- return faketcp.BeginXdpGameCandidate(b.handle,cfg,port,read,write)
+ return faketcp.BeginXdpGameCandidate(b.handle,cfg,port,read,write,layer3...)
 }
 func(s *V4WindowsAuthenticatedClientOwner) StageNativeNormalCandidate(
  ctx context.Context,next *V4WindowsAuthenticatedClientOwner,transport *faketcp.XdpLaneCandidate,
