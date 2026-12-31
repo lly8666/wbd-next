@@ -1,0 +1,156 @@
+name: H3261 harness H3357B Android signed and CLI background
+on:
+  push:
+    branches: [experiment/m0-h3317-linux-fec-audit]
+    paths: [.github/workflows/qa-m0-h3357b-android-background.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  android-apk:
+    if: contains(github.event.head_commit.message, '[h3357b-android-background]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: amd64, artifact: h3357b-native-android-x64}
+          - {arch: arm64, artifact: h3357b-native-android-arm64}
+    env:
+      PRODUCT_SOURCE: 04eaff1ad7ac58d2a476998fedb08e24a13a4851
+      NATIVE_RUN: '52893616523'
+      ARCH: ${{ matrix.arch }}
+      NDK_VERSION: '27.2.12479018'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Wait for exact Android native artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ matrix.artifact }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 100);do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN/artifacts" --jq '.artifacts[].name' | grep -Fx "$ARTIFACT";then exit 0;fi
+            status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN" --jq '.status')
+            test "$status" != completed || exit 1
+            sleep 8
+          done
+          exit 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: '${{ matrix.artifact }}', path: payload, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
+      - name: Verify frozen payload and package using exact H3216 user APK recipe
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" 'platforms;android-35' 'build-tools;35.0.0'
+          (cd payload && sha256sum -c SHA256SUMS)
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,shutil
+          arch=os.environ["ARCH"]; src=os.environ["PRODUCT_SOURCE"]
+          native=pathlib.Path("payload")
+          original=json.loads((native/"manifest.json").read_text())
+          assert original["source_sha"]==src and original["go_arch"]==arch
+          assert original["production_release"] is True and original["test_probe_exports"] is False
+          assert original["rust_features"]==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]
+          isa=original["isa_l"]
+          assert isa["source"]=="c387163fcbca62701d646149564c550c78a4f985" and isa["native_preferred"]
+          assert isa["target"]=={"arm64":"aarch64-linux-android","amd64":"x86_64-linux-android"}[arch]
+          out=pathlib.Path("apk-assets")/f"native-{arch}"
+          out.mkdir(parents=True)
+          artifacts={}
+          for old,new in (("wbd-v4-client",f"wbd-v4-client-{arch}"),("libwbd_engine.so",f"libwbd_engine-{arch}.so")):
+              data=(native/old).read_bytes()
+              digest=hashlib.sha256(data).hexdigest()
+              assert original["sha256"][old]==digest
+              shutil.copyfile(native/old,out/new)
+              artifacts[new]={"sha256":digest,"bytes":len(data)}
+          (out/"SOURCE").write_text(src+"\n")
+          (out/"manifest.json").write_text(json.dumps({"source":src,"go_os":"android",
+            "android_abis":["arm64" if arch=="arm64" else "x86_64"],"release":False,"artifacts":artifacts}))
+          PY
+          case "$ARCH" in
+            amd64) target=x86_64-linux-android;;
+            arm64) target=aarch64-linux-android;;
+            *) exit 2;;
+          esac
+          ndk="$sdk/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$ndk/${target}28-clang" -std=c11 -O2 -Wall -Wextra -Werror -fPIE -pie -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 android/root-app/diagnostic/app_trace.c -o "$RUNNER_TEMP/libwbd_apptrace.so"
+          mkdir dist
+          apk="dist/WBD-Root-H3357-$ARCH.apk"
+          EXPECTED_SOURCE="$PRODUCT_SOURCE" WBD_ANDROID_APK_MODE=ipv6-cellular-l3-native \
+            WBD_ANDROID_APP_TRACE_BUILD=1 WBD_ANDROID_SYSTEM_DNS_BUILD=1 WBD_ANDROID_ROOT_SYSTEM_BUILD=1 WBD_ANDROID_TETHER_BUILD=26 \
+            WBD_ANDROID_ISAL_LICENSE="$PWD/payload/isa-l-LICENSE.txt" \
+            WBD_ANDROID_APP_TRACE_HELPER="$RUNNER_TEMP/libwbd_apptrace.so" \
+            WBD_ANDROID_NATIVE_ASSETS="$PWD/apk-assets" bash android/root-app/ci/build-m0-root-apk.sh "$apk"
+          "$sdk/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" >dist/signature.txt
+          grep -F 'Verified using v3 scheme (APK Signature Scheme v3): true' dist/signature.txt
+          "$sdk/build-tools/35.0.0/aapt2" dump badging "$apk" >dist/badging.txt
+          grep -F "package: name='org.wbdnext.rootclient.h3125rxaux' versionCode='3216' versionName='0.3216'" dist/badging.txt
+          grep -F "minSdkVersion:'28'" dist/badging.txt
+          unzip -t "$apk"
+          unzip -p "$apk" assets/licenses/isa-l-LICENSE.txt | cmp - payload/isa-l-LICENSE.txt
+          test "$(unzip -p "$apk" "assets/native-$ARCH/SOURCE")" = "$PRODUCT_SOURCE"
+          unzip -p "$apk" "assets/native-$ARCH/wbd-v4-client-$ARCH" | cmp - payload/wbd-v4-client
+          unzip -p "$apk" "assets/native-$ARCH/libwbd_engine-$ARCH.so" | cmp - payload/libwbd_engine.so
+          "$sdk/build-tools/35.0.0/aapt2" dump resources "$apk" >"$RUNNER_TEMP/client-resources.txt"
+          grep -F 'mipmap/ic_launcher' "$RUNNER_TEMP/client-resources.txt"
+          cp payload/manifest.json dist/source.json
+          (cd dist && sha256sum *.apk > SHA256SUMS)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        if: matrix.arch == 'amd64'
+        with: {ref: '${{ github.sha }}', path: qualification-harness, persist-credentials: false}
+      - name: Wait for exact x64 Linux peer
+        if: matrix.arch == 'amd64'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 100);do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/52893616509/artifacts" --jq '.artifacts[].name' | grep -Fx h3357b-native-linux-x64-peer;then exit 0;fi
+            status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/52893616509" --jq '.status')
+            test "$status" != completed || exit 1
+            sleep 8
+          done
+          exit 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: matrix.arch == 'amd64'
+        with: {name: h3357b-native-linux-x64-peer, path: peer-payload, run-id: '52893616509', github-token: '${{ github.token }}'}
+      - name: Actual signed APK UI and independent stock-adb-root native CLI screen-off
+        if: matrix.arch == 'amd64'
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          H3261_EXPECTED_REF: ${{ github.ref }}
+          H3261_EXPECTED_WORKFLOW: H3261 harness H3357B Android signed and CLI background
+          WBD_H3261_ANDROID_QUAL: '1'
+          WBD_ANDROID_ARTIFACT_SOURCE: ${{ env.PRODUCT_SOURCE }}
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'system-images;android-36;default;x86_64'
+          export PATH="$sdk/platform-tools:$PATH"
+          test -c /dev/kvm
+          test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 libpulse0 dnsmasq-base tcpdump iptables
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          (cd dist && sha256sum -c SHA256SUMS)
+          mkdir linux-peer
+          tar -xf peer-payload/linux-bundle.tar -C linux-peer
+          (cd linux-peer && sha256sum -c SHA256SUMS)
+          python3 -c 'import json,os; m=json.load(open("linux-peer/manifest.json")); assert m["source_sha"]==os.environ["PRODUCT_SOURCE"] and m["production_release"] and not m["test_probe_exports"]'
+          PYTHONPATH="$PWD/tools" GITHUB_SHA="$PRODUCT_SOURCE" python3 -u qualification-harness/tools/h3357_android_background.py dist/WBD-Root-H3357-amd64.apk payload linux-peer ui-result
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3357b-android-ui-${{ matrix.arch }}
+          path: |
+            dist/
+            ui-result/
+          if-no-files-found: error
+          retention-days: 14
