@@ -1550,8 +1550,11 @@ waitNative:
      // An idle B may not have an application packet during grace. Wait
      // for genuine authenticated B RX after a positive B TX; existing
      // health failure remains the upper bound, never claim retirement early.
-     proofWait:=time.Duration(mbb.effectiveHealth.DeadSeconds)*time.Second
-     if proofWait<5*time.Second{proofWait=5*time.Second}
+     proofWait:=5*time.Second
+     if divert{
+      proofWait=time.Duration(mbb.effectiveHealth.DeadSeconds)*time.Second
+      if proofWait<5*time.Second{proofWait=5*time.Second}
+     }
      retireUntil=time.Now().Add(grace+proofWait)
     }
     stopRotation();rotation,stopRotation=m0WindowsArmRotation(o)

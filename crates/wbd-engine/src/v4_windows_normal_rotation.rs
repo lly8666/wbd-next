@@ -116,10 +116,12 @@ impl NormalRotation{
         if self.phase()!=PROBE{return Err(BAD_STAGE)}
         let next=p.candidate.as_ref().ok_or(BAD_STAGE)?;
         let id=next.cfg.owner;
-        let health=next.lane.lock().map_err(|_|BAD_STAGE)?.m2.as_ref().is_some_and(|m|m.verified_peer_health);
-        eprintln!("WBD_WINDOWS_NORMAL_MBB_CANDIDATE_PROVEN owner={} port={} authenticated_health={} actual_rx_business={} carrier={}",
-            id,port,u8::from(health),next.counters.rx_delivered.load(Ordering::Acquire),if next.cfg.is_l3(){"divert"}else{"xdp"});
-        self.post_switch_proof.store(false,Ordering::Release);
+        if self.transport.is_divert(){
+            let health=next.lane.lock().map_err(|_|BAD_STAGE)?.m2.as_ref().is_some_and(|m|m.verified_peer_health);
+            eprintln!("WBD_WINDOWS_NORMAL_MBB_CANDIDATE_PROVEN owner={} port={} authenticated_health={} actual_rx_business={} carrier={}",
+                id,port,u8::from(health),next.counters.rx_delivered.load(Ordering::Acquire),if next.cfg.is_l3(){"divert"}else{"xdp"});
+            self.post_switch_proof.store(false,Ordering::Release);
+        }
         p.grace=Duration::from_millis(u64::from(grace_ms));
         self.phase.store(PROMOTE,Ordering::Release);Ok(id)
     }
@@ -185,12 +187,12 @@ impl NormalRotation{
     /// A replay-unique B record following actual B TX proves both
     /// directions of the new carrier. No generated app DATA while idle.
     pub(super) fn active_tx_proven(&self,owner:u64,c:&Counters)->bool{
-        self.phase()==GRACE&&self.current_id.load(Ordering::Acquire)==owner
+        self.transport.is_divert()&&self.phase()==GRACE&&self.current_id.load(Ordering::Acquire)==owner
             &&!self.post_switch_proof.load(Ordering::Acquire)
             &&proof_sufficient(c.tx_copied.load(Ordering::Acquire),c.feedback_outer_bytes.load(Ordering::Acquire),true)
     }
     pub(super) fn note_active_verified(&self,owner:u64,c:&Counters){
-        if self.phase()!=GRACE||self.current_id.load(Ordering::Acquire)!=owner
+        if !self.transport.is_divert()||self.phase()!=GRACE||self.current_id.load(Ordering::Acquire)!=owner
             ||self.post_switch_proof.load(Ordering::Acquire){return}
         let data=c.tx_copied.load(Ordering::Acquire);
         let control=c.feedback_outer_bytes.load(Ordering::Acquire);
@@ -201,7 +203,7 @@ impl NormalRotation{
         }
     }
     fn retire_due(&self)->bool{
-        self.phase()==GRACE&&self.post_switch_proof.load(Ordering::Acquire)
+        self.phase()==GRACE&&(!self.transport.is_divert()||self.post_switch_proof.load(Ordering::Acquire))
             &&self.paths.lock().is_ok_and(|p|p.deadline.is_some_and(|d|Instant::now()>=d))
     }
     fn finish_retirement(&self)->Result<(),i32>{
@@ -233,7 +235,7 @@ impl NormalRotation{
         if self.phase()!=GRACE{return u32::MAX}
         self.paths.lock().ok().and_then(|p|p.deadline).map_or(u32::MAX,|d|{
             let remaining=d.saturating_duration_since(Instant::now());
-            if remaining.is_zero()&&!self.post_switch_proof.load(Ordering::Acquire){return u32::MAX}
+            if self.transport.is_divert()&&remaining.is_zero()&&!self.post_switch_proof.load(Ordering::Acquire){return u32::MAX}
             remaining.as_millis().max(1).min(u128::from(u32::MAX-1)) as u32
         })
     }
