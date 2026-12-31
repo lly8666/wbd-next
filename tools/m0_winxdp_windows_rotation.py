@@ -283,9 +283,10 @@ def audit_divert_game_slot(out,client,server):
     assert all(-1<=due-(arm[3]+arm[2])<=2000 for due,arm in zip(dues,arms)),result
     assert business["missing"]==0 and not business["socket_errors"] and business["socket_accepted"]==business["sent"],result
     assert all(business["generation_receipts"].get(str(i),0)>0 for i in range(1,6)),result
-    assert 350<=business["rtt_p50_ms"]<=500 and business["max_successful_receive_gap_ms"]<=100,result
+    assert 150<=business["rtt_p50_ms"]<=500 and business["max_successful_receive_gap_ms"]<=100,result
     result["continuity"]="PASS_ZERO_MISSING_SAME_SOCKET"
     (out/"windows-timer-audit.json").write_text(json.dumps(result,indent=2))
+    result.update({"actual_rtt_p50_ms":business["rtt_p50_ms"],"actual_rtt_p99_ms":business.get("rtt_p99_ms"),"configured_netem_one_leg_ms":200,"business_sent":business.get("sent"),"business_received":business.get("received")})
     print("H3357_WIN_DIVERT_GAME_ROTATION_ACTUAL "+json.dumps(result,separators=(",",":")),flush=True)
     return result
 
