@@ -52,8 +52,40 @@ type V4LinuxGameProduct struct{
     serverSessions []*V4ServerSession
     game *V4LinuxGameVerifiedGroup
     stopped bool
+    closing bool
+    networkCleaned bool
+    serverEpochsReleased int
+    pendingOldLane *gameOldLaneRetirement
     connected bool
     verifiedStartupPadding uint8 // authenticated, same in EVERY Game lane
+}
+// A successful native lane promotion ends the old lane's driver ownership,
+// but its original M1 handle and (server) authenticated incarnation still
+// require exact Stop/Release. Keep only this one transaction until both
+// stages succeed; a failed stage cannot be silently forgotten or overtaken.
+type gameOldLaneRetirement struct {
+    stopAndRelease func()error
+    releaseEpoch func()error
+}
+func (r *gameOldLaneRetirement) finish()error{
+    if r.stopAndRelease!=nil{
+        if e:=r.stopAndRelease();e!=nil{return e}
+        r.stopAndRelease=nil
+    }
+    if r.releaseEpoch!=nil{
+        if e:=r.releaseEpoch();e!=nil{return e}
+        r.releaseEpoch=nil
+    }
+    return nil
+}
+func (p *V4LinuxGameProduct) finishOldLaneLocked()error{
+    if p.pendingOldLane==nil{return nil}
+    if e:=p.pendingOldLane.finish();e!=nil{return e}
+    p.pendingOldLane=nil
+    return nil
+}
+func (p *V4LinuxGameProduct) newLaneAllowedLocked()bool{
+    return !p.closing&&p.pendingOldLane==nil
 }
 func newV4LinuxGameProduct(cfg V4LinuxGameProductConfig,server bool)(*V4LinuxGameProduct,error){
     if cfg.GameFecEnabled&&cfg.GameFecProfile>6{return nil,ErrAdmissionParams}
@@ -286,7 +318,7 @@ func (p *V4LinuxGameProduct) ReplaceClientGameLane(
     }
     p.mu.Lock();defer p.mu.Unlock()
     n:=len(p.bridges)
-    if p.stopped||!p.connected||p.native==nil||
+    if !p.newLaneAllowedLocked()||p.stopped||!p.connected||p.native==nil||
         !matchesOriginalGameLaneCount(n)||len(p.clientSessions)!=n||int(lane)>n||
         !validGameGroupPolicy(base.Policy,n)||int(base.DesiredLanes)!=n{
         return ErrAdmissionUnsupported
@@ -337,10 +369,12 @@ func (p *V4LinuxGameProduct) ReplaceClientGameLane(
     if e!=nil{return abort(e)}
     // New Rust M4 has acknowledged its original selected-slot driver
     // replacement. Publish Go pointer only now; other slots stay unchanged.
+    p.pendingOldLane=&gameOldLaneRetirement{
+        stopAndRelease:func()error{_,err:=oldBridge.StopAndReleaseOriginalOwner();return err},
+    }
     p.clientSessions[i]=next
     p.bridges[i]=bridge
-    if _,e=oldBridge.StopAndReleaseOriginalOwner();e!=nil{return e}
-    return nil
+    return p.finishOldLaneLocked()
 }
 // Authenticated Game cohort identity is available ONLY after original Go
 // credential TLS and Rust private Prepare/Commit. This struct is never
@@ -688,7 +722,7 @@ func (p *V4LinuxGameProduct) ReplaceServerGameLane(
         lane<1||lane>4{return ErrAdmissionParams}
     p.mu.Lock();defer p.mu.Unlock()
     n:=len(p.bridges)
-    if p.stopped||!p.connected||p.native==nil||
+    if !p.newLaneAllowedLocked()||p.stopped||!p.connected||p.native==nil||
         !matchesOriginalGameLaneCount(n)||len(p.serverSessions)!=n||int(lane)>n{
         return ErrAdmissionUnsupported
     }
@@ -714,19 +748,22 @@ func (p *V4LinuxGameProduct) ReplaceServerGameLane(
     }
     oldBridge,e:=p.native.replaceAuthenticatedOriginalLane(lane,member.bridge)
     if e!=nil{return e}
+    pending:=&gameOldLaneRetirement{
+        stopAndRelease:func()error{_,err:=oldBridge.StopAndReleaseOriginalOwner();return err},
+    }
+    // Copy only the exact old incarnation identity, not the old session or
+    // exporter snapshot. Never release the newly published successor.
+    if epochs:=p.cfg.Epochs;epochs!=nil{
+        principal,tunnelID,epoch,incarnation,laneID:=old.principal,old.tunnelID,old.epoch,old.incarnation,old.laneID
+        pending.releaseEpoch=func()error{
+            return epochs.ReleaseLaneInstance(principal,tunnelID[:],laneID,epoch,incarnation)
+        }
+    }
+    p.pendingOldLane=pending
     member.transferred=true
     p.serverSessions[idx]=member.session
     p.bridges[idx]=member.bridge
-    if _,e=oldBridge.StopAndReleaseOriginalOwner();e!=nil{return e}
-    // Release only exact former incarnation. The epoch store's matching
-    // incarnation fence must preserve the just-installed successor.
-    if p.cfg.Epochs!=nil{
-        if e=p.cfg.Epochs.ReleaseLaneInstance(
-            old.principal,old.tunnelID[:],old.laneID,old.epoch,
-            old.incarnation,
-        );e!=nil{return e}
-    }
-    return nil
+    return p.finishOldLaneLocked()
 }
 // The n original Go FakeTCP associations can arrive in ANY SYN order. The
 // client's protected TLS runs lane1..laneN sequentially, so processing the
@@ -948,6 +985,7 @@ func (p *V4LinuxGameProduct) Connected()bool{
     return p.connected&&!p.stopped&&p.native!=nil
 }
 func (p *V4LinuxGameProduct) abortLocked()error{
+    p.closing=true
     // This is also the normal joined native Stop. Original native drivers
     // must join BEFORE TUN Go FD or epoch cleanup. A failed Stop preserves
     // caller's owned network and refuses a false Disconnect.
@@ -960,14 +998,23 @@ func (p *V4LinuxGameProduct) abortLocked()error{
         }
         if p.game!=nil{if err:=p.game.revoke();err!=nil{return err}}
     }
-    if err:=p.cfg.CleanupOwnedNetwork();err!=nil{return err}
+    // Whole-group Stop has drained the current lane drivers. Retry the
+    // former selected lane's exact native handle/epoch before releasing
+    // network ownership. A successfully completed phase is not replayed.
+    if err:=p.finishOldLaneLocked();err!=nil{return err}
+    if !p.networkCleaned{
+        if err:=p.cfg.CleanupOwnedNetwork();err!=nil{return err}
+        p.networkCleaned=true
+    }
     if p.server{
-        for _,session:=range p.serverSessions{
+        for p.serverEpochsReleased<len(p.serverSessions){
+            session:=p.serverSessions[p.serverEpochsReleased]
             cold,e:=session.ColdSnapshot()
             if e!=nil{return e}
             if err:=p.cfg.Epochs.ReleaseLaneInstance(
                 cold.principal,cold.tunnelID[:],cold.laneID,cold.epoch,cold.incarnation,
             );err!=nil{return err}
+            p.serverEpochsReleased++
         }
     }
     p.connected=false;p.stopped=true
