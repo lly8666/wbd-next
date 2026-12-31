@@ -1,0 +1,116 @@
+name: H3366 Linux default fixed mmap threshold release
+on:
+  push:
+    branches: [experiment/m0-h3317-linux-fec-audit]
+    paths: [.github/workflows/qa-m0-h3366-linux-mmap-policy.yml]
+permissions: {contents: read, actions: read}
+env:
+  PRODUCT_SOURCE: 0f93ed23a9476a05f0237d728b208908bf0800fc
+jobs:
+  linux-peer:
+    if: contains(github.event.head_commit.message, '[h3366-linux-release]')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: x86_64, short: x64}
+          - {runner: ubuntu-24.04-arm, arch: aarch64, short: arm64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: ${{ matrix.arch }}
+      WBD_RUST_TOOLCHAIN: 1.85.1
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false, check-latest: false}
+      - name: Exact RACK and cold-association lifetime regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          test "$(uname -m)" = "$WBD_PLAN029_LINUX_EXPECTED_ARCH"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl
+          rustup toolchain install 1.85.1 --profile minimal
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record v4_allocator_reclaim::tests | tee h3360-memory-unit.log
+          grep -F 'h3360_low_work_ping_all_fresh_and_no_heavy_sibling ... ok' h3360-memory-unit.log
+          grep -F 'h3360_flat_rss_retirement_and_bounded_no_gain_retries ... ok' h3360-memory-unit.log
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record scoreboard::tests | tee h3361-rack-unit.log
+          grep -F 'h3361_ambiguous_retransmit_acks_cannot_accumulate_retired_rack_records ... ok' h3361-rack-unit.log
+          cargo +1.85.1 test --locked -p wbd-platform --lib h3361_dead_ring_registry_keys_prune_without_live_ring_loss | tee h3361-xsk-unit.log
+          grep -F 'h3361_dead_ring_registry_keys_prune_without_live_ring_loss ... ok' h3361-xsk-unit.log
+          export GITHUB_SHA="$PRODUCT_SOURCE"
+          WBD_PRODUCT_RELEASE=1 bash tools/m0_plan029_linux_dual_native_build.sh >linux-build.log 2>&1 || { tail -n 150 linux-build.log; exit 1; }
+          (cd legacy && go test -count=1 -v ./internal/faketcp -run '^TestH3361PreDetachFaultOncePerAssociation$') | tee h3361-cold-unit.log
+          grep -F -- '--- PASS: TestH3361PreDetachFaultOncePerAssociation' h3361-cold-unit.log
+          export CGO_ENABLED=1 CGO_LDFLAGS="-L$GITHUB_WORKSPACE/target/release -lwbd_engine" LD_LIBRARY_PATH="$GITHUB_WORKSPACE/target/release:${LD_LIBRARY_PATH:-}"
+          (cd legacy && go test -count=1 -v -tags wbd_v4_embedded_go,wbd_v4_fec2_product ./internal/v4productcli -run '^TestH3361ColdScopeCleanupErrorRetainedOnce$') | tee h3361-cold-scope-unit.log
+          grep -F -- '--- PASS: TestH3361ColdScopeCleanupErrorRetainedOnce' h3361-cold-scope-unit.log
+          (cd legacy && go test -count=1 -v -tags wbd_v4_embedded_go,wbd_v4_fec2_product ./internal/v4productcli -run '^TestH3366LinuxGlibcMmapPolicySelection$') | tee h3366-policy-unit.log
+          grep -F -- '--- PASS: TestH3366LinuxGlibcMmapPolicySelection' h3366-policy-unit.log
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          jq -e --arg sha "$PRODUCT_SOURCE" --arg arch "$WBD_PLAN029_LINUX_EXPECTED_ARCH" '.source_sha==$sha and .architecture==$arch and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' linux-plan029-public-bundle/manifest.json
+          tar -cf linux-bundle.tar -C linux-plan029-public-bundle .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3366-native-linux-${{ matrix.short }}-peer
+          path: linux-bundle.tar
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3366-native-linux-${{ matrix.short }}-evidence
+          path: |
+            h3360-memory-unit.log
+            h3361-rack-unit.log
+            h3361-cold-unit.log
+            h3361-xsk-unit.log
+            h3361-cold-scope-unit.log
+            h3366-policy-unit.log
+            linux-build.log
+            linux-plan029-public-bundle/manifest.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  actual:
+    needs: linux-peer
+    if: contains(github.event.head_commit.message, '[h3366-linux-release]')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: x86_64, tag: x64}
+          - {runner: ubuntu-24.04-arm, arch: aarch64, tag: arm64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: 'h3366-native-linux-${{ matrix.tag }}-peer', path: frozen}
+      - name: Exact default-on new release and real ARM/x64 traffic
+        run: |
+          set -euo pipefail
+          mkdir -p linux-plan029-public-bundle evidence
+          tar -xf frozen/linux-bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS &&
+            jq -e --arg s "$PRODUCT_SOURCE" --arg a "${{ matrix.arch }}" '.source_sha==$s and .architecture==$a and .production_release==true and .test_probe_exports==false' manifest.json)
+          cp linux-plan029-public-bundle/{manifest.json,SHA256SUMS} evidence/
+          python3 -m py_compile tools/h3364_malloc_tune.py
+          gcc -shared -fPIC -O2 -pthread -o "$RUNNER_TEMP/h3363_malloc.so" tools/h3363_malloc_accounting.c
+          if ! command -v ethtool || ! command -v iptables || ! command -v openssl || ! command -v iperf3; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update -qq
+            sudo apt-get install -y -qq iproute2 iptables ethtool openssl iperf3
+          fi
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          sudo env H3361_BACKEND=xdp H3364_TUNE=baseline H3363_MALLOC_LIB="$RUNNER_TEMP/h3363_malloc.so" GITHUB_ACTIONS=true GITHUB_REF="$GITHUB_REF" GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" python3 -u tools/h3364_malloc_tune.py actual linux-plan029-public-bundle evidence "$PRODUCT_SOURCE" | tee evidence/qualification.log
+          for endpoint in server a b c;do
+            grep -F 'H3366_LINUX_GLIBC_MMAP_POLICY threshold_bytes=131072 applied=1' "evidence/$endpoint.log"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'h3366-${{ matrix.tag }}-actual-default', path: evidence/, retention-days: 14, if-no-files-found: warn}
+
