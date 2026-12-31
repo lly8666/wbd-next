@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "idle-memory-reclaim",
   "name": "原生空闲后内存归还",
-  "summary": "Linux GNU idle return of already-free native allocator pages with strict idle and low-work recovery tiers; shared native FEC >150ms expiry. Android allocator remains explicit-only.",
+  "summary": "Linux GNU idle return of already-free native allocator pages with strict idle and low-work recovery tiers; shared native FEC >150ms expiry. Android allocator remains explicit-only. H3361 corrects cold-association diagnostic references, cumulatively ACKed RACK history, dead XSK weak keys and listener cleanup error chains.",
   "owner": "M0 native runtime / Rust allocator",
   "stage": "experimental",
   "development_branch": "experiment/h3284-memory-reclaim-candidate",
@@ -27,12 +27,17 @@
     "crates/wbd-engine/src/v4_embedded_go.rs",
     "crates/wbd-engine/src/v4_game_public_kernel.rs",
     "crates/wbd-engine/src/v4_fec2_live_rx.rs",
-    "r0/go_overlay/internal/v4productcli/game_linux.go"
+    "r0/go_overlay/internal/v4productcli/game_linux.go",
+    "crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/scoreboard.rs",
+    "crates/wbd-platform/src/linux_raw_carrier.rs",
+    "r0/go_overlay/internal/faketcp/association.go",
+    "r0/go_overlay/internal/v4productcli/server_cold_linux.go"
   ],
   "doc_refs": [
     "docs/devlog/M0/H3284-FINAL-LINUX-WINDOWS-MEMORY-RESULT.md",
     "docs/devlog/M0/H3284-ANDROID-STRONG-PURGE-NOT-SELECTED.md",
-    "docs/devlog/M0/H3360-LINUX-LOW-WORK-MEMORY-RESULT.md"
+    "docs/devlog/M0/H3360-LINUX-LOW-WORK-MEMORY-RESULT.md",
+    "docs/devlog/M0/H3361-LONG-LIVED-SERVER-MEMORY-RESULT.md"
   ],
   "verification": [
     {
@@ -83,6 +88,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "06e93cd48dcad3b988f10cdafeca62bc73331cac",
       "evidence": "docs/evidence/M0/H3360A-HIGH-BDP-ARM-LAST-RETIRE-ACTUAL.json"
+    },
+    {
+      "platform": "Linux GNU x64 AF_XDP / ARM64 RAW",
+      "scope": "H3361 exact final source, 4 real same-PID three-lease mixed-session business cycles then actual zero owner +60s per ISA. 2399/2400 short TCP echoes; stable fd/routes/threads; FEC zero, actual L4 drained. RSS x64 25.4/30.0/54.0/31.4MiB; ARM64 21.4/23.7/26.0/31.7MiB; no observed permanent 184MiB plateau, no proof multi-day absence of all growth. Four focused lifetime regressions pass both native builds.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "f2ef44f7d739c9b2e7e171837278f263024ab4bb",
+      "evidence": "docs/devlog/M0/H3361-LONG-LIVED-SERVER-MEMORY-RESULT.md"
     }
   ],
   "limitations": [
@@ -91,7 +103,8 @@
     "No main/physical device performance claim, no package promotion until explicit qualification.",
     "Old Windows all-flow probe-contaminated memory/traffic tests are limited evidence.",
     "Strict idle still requires all workers quiet; low-work tier can release already-free pages with sparse traffic after120s, no active bulk/queue pressure; no guarantee of return to cold-start RSS.",
-    "API34+ strong-purge separate experiment returned 6.4–7.8MiB per actual idle call but did not attain sustained paired >=8MiB PSS/Anon goal, no default selected."
+    "API34+ strong-purge separate experiment returned 6.4–7.8MiB per actual idle call but did not attain sustained paired >=8MiB PSS/Anon goal, no default selected.",
+    "H3361 four 12-minute real lifecycle runs do not prove a multi-day absence of RSS growth; transient or gradual anonymous residency remained measurable, user 184MB not reproduced. No blanket no-leak claim."
   ],
   "promotion": null
 }
