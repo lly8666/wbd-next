@@ -82,8 +82,15 @@ impl NativeColdPort{
         }
     }
     pub(super) fn offer_rx(&self,port:u16,frame:&[u8]){
-        if self.is_divert()||self.port.load(Ordering::Acquire)!=u32::from(port)||frame.len()>FRAME_CAP||
-            !carrier::candidate_frame(&self.flow,port,frame,false){return}
+        // For WinDivert the original aggregate begins receiving the
+        // candidate's raw IP only after its exact B handle is adopted.
+        // The cold Go reader owned B before that boundary. Both formats
+        // enter the bounded proof mailbox in their original framing.
+        self.offer_rx_checked(port,frame,self.is_divert());
+    }
+    fn offer_rx_checked(&self,port:u16,frame:&[u8],l3:bool){
+        if self.port.load(Ordering::Acquire)!=u32::from(port)||frame.len()>FRAME_CAP||
+            !carrier::candidate_frame_l3(&self.flow,port,frame,false,l3){return}
         if let Ok(mut q)=self.rx.lock(){
             // Recheck after lock: an aborted cold attempt can no longer
             // receive anything from the old port, including queued frames.
@@ -122,7 +129,8 @@ impl NativeColdPort{
         if let Some(d)=self.divert.as_ref(){
             let mut q=d.candidate.lock().map_err(|_|BAD_STAGE)?;
             if q.as_ref().is_some_and(|c|c.rx_taken){return Err(BAD_STAGE)}
-            self.port.store(0,Ordering::Release);q.take();return Ok(())
+            self.port.store(0,Ordering::Release);q.take();
+            self.rx.lock().map_err(|_|BAD_STAGE)?.clear();self.changed.notify_all();return Ok(())
         }
         // No queued TX may run after this point. The original TX worker
         // holds this lock only during one genuine candidate frame send.
@@ -211,5 +219,29 @@ impl NativeColdPort{
             }
         }
         rx.try_recv().unwrap_or(-1)
+    }
+}
+
+#[cfg(test)]
+mod h3357_candidate_mailbox_tests{
+    use super::*;
+    #[test]
+    fn h3357_divert_adopted_raw_ip_reaches_candidate_proof_mailbox(){
+        let flow=GoFlow{client_ip:[10,0,0,2],server_ip:[10,0,0,1],
+            client_ip6:[0;16],server_ip6:[0;16],client_port:41001,server_port:443};
+        let p=NativeColdPort::new(0,[41001,0,0,0],flow);
+        p.port.store(41002,Ordering::Release);
+        let mut ip=[0u8;40];ip[0]=0x45;ip[2..4].copy_from_slice(&40u16.to_be_bytes());
+        ip[9]=6;ip[12..16].copy_from_slice(&flow.server_ip);
+        ip[16..20].copy_from_slice(&flow.client_ip);
+        ip[20..22].copy_from_slice(&443u16.to_be_bytes());
+        ip[22..24].copy_from_slice(&41002u16.to_be_bytes());ip[32]=0x50;
+        p.offer_rx_checked(41002,&ip,false);
+        p.offer_rx_checked(41001,&ip,true);
+        assert!(p.rx.lock().unwrap().is_empty());
+        p.offer_rx_checked(41002,&ip,true);
+        assert_eq!(p.rx.lock().unwrap().pop_front().unwrap(),ip);
+        ip[19]^=1;p.offer_rx_checked(41002,&ip,true);
+        assert!(p.rx.lock().unwrap().is_empty());
     }
 }
