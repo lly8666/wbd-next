@@ -1,0 +1,100 @@
+name: H3371 ROS isolated business and lifecycle
+on:
+  push:
+    branches: ['experiment/m0-routeros-server']
+    paths: ['.github/workflows/qa-m0-h3371-routeros-owned-stop.yml']
+permissions: {contents: read, actions: read}
+env:
+  PRODUCT_SOURCE: 0af1e173324824fc828619a72651c3af095c7737
+  HISTORICAL_FIXTURE: 34820438a495af7fadba92dcc7e4401278c23850
+jobs:
+  runtime:
+    name: CHR H3371 ${{ matrix.scene }} isolated business and lifecycle
+    runs-on: ubuntu-22.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        scene: [dnat, dnat-fec-fixed, dnat-game4-fec]
+    env:
+      ROS_SCENE: ${{ matrix.scene }}
+      QUICKCHR_ACCEL: kvm
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ env.HISTORICAL_FIXTURE }}', persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3371-ros-exact-linux-x64, path: frozen, run-id: '52999677582', github-token: '${{ github.token }}'}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: {bun-version: '1.4.4'}
+      - name: Install ordinary virtualization prerequisites and verify frozen release
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HISTORICAL_FIXTURE"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils iproute2 iptables tcpdump socat openssl gcc
+          bun install -g @tikoci/quickchr@0.7.0
+          echo "$HOME/.bun/bin" >>"$GITHUB_PATH"
+          mkdir -p linux-plan029-public-bundle
+          tar -xf frozen/ros-product.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          jq -e --arg s "$PRODUCT_SOURCE" '.source_sha==$s and .architecture=="x86_64" and .production_release==true and .test_probe_exports==false' linux-plan029-public-bundle/manifest.json
+          # Standard local KVM group membership on this disposable CI guest.
+          # Refuse if the provider does not expose the device; no world-writable mode,
+          # no host privilege changes, no software emulation performance substitute.
+          test -c /dev/kvm
+          getent group kvm
+          stat -c 'KVM_DEVICE %A %U %G' /dev/kvm
+          sudo usermod -aG kvm "$(id -un)"
+          sg kvm -c 'id; python3 -c "import os; f=os.open(\"/dev/kvm\", os.O_RDWR); os.close(f); print(\"KVM_OPEN_PASS\")"'
+          # Cold capability probe only, no traffic or changes to the RouterOS kernel.
+          sed -i '/^int main(void) {/a\    int xdp_probe=socket(AF_XDP, SOCK_RAW, 0); outcome("AF_XDP_SOCKET", xdp_probe); if(xdp_probe>=0) close(xdp_probe);' tools/routeros-server/cap-probe.c
+          # Use the pre-existing Linux true-RAW test selection on the server only.
+          # This file is a lab-local modification. Production release stays unchanged.
+          printf '\nENV WBD_M0_QOS_FIXTURE_RAW=1\n' >>tools/routeros-server/Dockerfile
+          # The prior lab's exact application completed but wrapper PID did not
+          # stop the native process. Target only the verified owned namespace process.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("tools/routeros-server/chr-lab.sh")
+          s=p.read_text()
+          old='sudo kill -TERM "$client_pid"\nwait "$client_pid"\nclient_pid=\n'
+          new='''client_exe=$(realpath "$bundle/wbd-v4-client")
+          mapfile -t owned_native < <(sudo ip netns pids wbd-ros-client | while read -r pid; do
+            if [[ "$(sudo readlink -f "/proc/$pid/exe" 2>/dev/null || :)" == "$client_exe" ]]; then printf '%s\\n' "$pid"; fi
+          done)
+          test "${#owned_native[@]}" -eq 1
+          native_pid="${owned_native[0]}"
+          printf 'OWNED_CLIENT_STOP pid=%s\\n' "$native_pid"
+          sudo kill -TERM "$native_pid"
+          for i in $(seq 1 30); do
+            if ! sudo kill -0 "$native_pid" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          if sudo kill -0 "$native_pid" 2>/dev/null; then echo OWNED_CLIENT_STOP_TIMEOUT; exit 2; fi
+          for i in $(seq 1 15); do
+            if ! kill -0 "$client_pid" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          if kill -0 "$client_pid" 2>/dev/null; then echo CLIENT_WRAPPER_STOP_TIMEOUT; exit 2; fi
+          wait "$client_pid"
+          client_pid=
+          '''
+          assert s.count(old)==1
+          p.write_text(s.replace(old,new))
+          PY
+          bash -n tools/routeros-server/chr-lab.sh
+      - name: Isolated historical CHR startup and stock H3371 application
+        run: |
+          set -euo pipefail
+          export GITHUB_SHA="$PRODUCT_SOURCE"
+          # Keep the ordinary kvm group throughout the guest's normal reboot lifecycle.
+          sg kvm -c 'bash tools/routeros-server/chr-lab.sh'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3371-ros-owned-stop-${{ matrix.scene }}
+          path: |
+            ros-evidence/
+            linux-plan029-public-bundle/manifest.json
+          if-no-files-found: warn
+          retention-days: 14
