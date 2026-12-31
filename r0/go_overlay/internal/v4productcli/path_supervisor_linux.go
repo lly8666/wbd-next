@@ -522,8 +522,8 @@ func runOriginalLinuxClientPaths(
                         current.seq,nativeColdFailureClass(answer.err))
                 }
             }else{
-                log.Printf("V4_PUBLIC_GAME_SINGLE_LANE_ROTATION_READY role=client generation=%d lane=%d new_client_port=%d unaffected_sibling_lanes=3 original_TLS_Rust_M4=1",
-                    current.seq,answer.lane,answer.clientPort)
+                log.Printf("V4_PUBLIC_GAME_SINGLE_LANE_ROTATION_READY role=client generation=%d lane=%d new_client_port=%d unaffected_sibling_lanes=%d original_TLS_Rust_M4=1",
+                    current.seq,answer.lane,answer.clientPort,c.gameLanes-1)
             }
             armRotation()
         case <-rotationCh:

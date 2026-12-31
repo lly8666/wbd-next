@@ -933,6 +933,12 @@ func (p *V4LinuxGameProduct) NativeM4Alive()(bool,error){
     }
     return p.native.originalM4Alive()
 }
+func (p *V4LinuxGameProduct) NativeM4Status()(V4GameM4Status,error){
+    if p==nil{return V4GameM4Live,ErrAdmissionParams}
+    p.mu.Lock();defer p.mu.Unlock()
+    if !p.connected||p.stopped||p.native==nil{return V4GameM4Live,ErrAdmissionUnsupported}
+    return p.native.originalM4Status()
+}
 func (p *V4LinuxGameProduct) Connected()bool{
     if p==nil{return false}
     p.mu.Lock();defer p.mu.Unlock()

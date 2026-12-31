@@ -2134,7 +2134,7 @@
       "kind": "create",
       "path": "internal/v4productcli/game_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/game_linux.go",
-      "result_blob": "170f2fef99e8eadf9832d1ea628ca887de4946ef"
+      "result_blob": "e2e86b0dc7022e8e008dd8cc0c48015cf0e3b573"
     },
     {
       "kind": "create",
@@ -2398,7 +2398,7 @@
       "kind": "create",
       "path": "internal/v4productcli/h3113_stability_linux_test.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/h3113_stability_linux_test.go",
-      "result_blob": "717a6589f6717ff435e71e085fe095e2437c7736"
+      "result_blob": "be73aee85fa62c2bc76dec9ece50d374def335f5"
     },
     {
       "kind": "create",

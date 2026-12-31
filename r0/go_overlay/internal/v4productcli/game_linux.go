@@ -313,7 +313,7 @@ func runGameClient(
         if rtoErr!=nil{stopErr=rtoErr}
     }
     endRTO(stopErr)
-    if err!=nil{_ = native.Close();return err}
+    if err!=nil{return errors.Join(err,originalNativeStopReceipt(native.Close()))}
     // Never filter Go TLS/bootstrap before the authenticated Rust receiver
     // and ownership transfer have both completed.
     if err=stage.Run("DATA_HANDOFF",func()error{
@@ -365,7 +365,7 @@ func runGameClient(
         log.Printf("V4_PUBLIC_GAME_GROUP_LANE_READY role=client group_generation=%d lane=%d local_port=%d server_port=%d protected_TLS=1 original_Rust_M4=1 grouped_commit=1",
             c.rotationGeneration,i+1,flow.LocalPort,flow.PeerPort)
     }
-    if err:=activateAndroidRootRoute(c,tun,ifindex);err!=nil{return errors.Join(err,native.Close())}
+    if err:=activateAndroidRootRoute(c,tun,ifindex);err!=nil{return errors.Join(err,originalNativeStopReceipt(native.Close()))}
     log.Printf("V4_PUBLIC_GAME_GO_RX_HANDOFF role=client lanes=%d filtered=%d rust_ready=1 original_send_fd_open=1",n,n)
     *connected=true
     log.Printf("V4_ORIGINAL_GO_GAME_NATIVE_READY role=client lanes=%d original_tls=1 rust_m4=1",n)
@@ -509,9 +509,9 @@ func runGameClient(
                 }
                 androidSamples++
             }
-            live,e:=native.NativeM4Alive()
-            if e!=nil{err=e;draining=true}else if !live{
-                err=fmt.Errorf("Game native M4 stopped")
+            status,e:=native.NativeM4Status()
+            if e!=nil{err=e;draining=true}else if terminal:=gameNativeTerminalError(status);terminal!=nil{
+                err=terminal
                 draining=true
             }else{
                 mask,e:=native.StaleGameLanes()
@@ -660,10 +660,20 @@ func stageOriginalAuthenticatedGameLane(
 // Failures from one owned Game group cannot close a healthy sibling.
  // Only a subsequent failure to retire the native owner/shared filter is
  // a listener-wide error.
-func serverGameRetirementReason(alive bool, err error) string{
+func gameNativeTerminalError(status realityfront.V4GameM4Status)error{
+    switch status{
+    case realityfront.V4GameM4AuthenticatedPeerDead:return errPublicNativePeerDead
+    case realityfront.V4GameM4LocalStopped:return errPublicNativeWorkersStopped
+    default:return nil
+    }
+}
+func serverGameRetirementReason(status realityfront.V4GameM4Status, err error) string{
     if err!=nil{return "native-game-session-status"}
-    if !alive{return "authenticated-rust-game-health90"}
-    return ""
+    switch status{
+    case realityfront.V4GameM4AuthenticatedPeerDead:return "authenticated-rust-game-health90"
+    case realityfront.V4GameM4LocalStopped:return "local-rust-game-workers-stopped"
+    default:return ""
+    }
 }
 func runGameMultiServer(
     ctx context.Context,c config,ifindex uint32,tun *ownedTun,
@@ -1598,8 +1608,8 @@ func runGameMultiServer(
             // /32/Go TCP tuples) without a second dead timer or sibling
             // interference. No unauthenticated FIN/RST can do this.
             for key,group:=range active{
-                alive,healthErr:=group.product.NativeM4Alive()
-                reason:=serverGameRetirementReason(alive,healthErr)
+                status,healthErr:=group.product.NativeM4Status()
+                reason:=serverGameRetirementReason(status,healthErr)
                 if reason==""{continue}
                 if healthErr!=nil{log.Printf("V4_PUBLIC_GAME_SESSION_STATUS_UNAVAILABLE lanes=%d error=%v",key.Lanes,healthErr)}
                 if e:=retire(group,reason);e!=nil{return e}

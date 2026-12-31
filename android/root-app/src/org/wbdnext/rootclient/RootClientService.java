@@ -69,21 +69,20 @@ public final class RootClientService extends Service {
     private final AtomicBoolean restoring=new AtomicBoolean(false);
     private final Object ownerLaunchLock=new Object();
     private final Handler networkEvents=new Handler(Looper.getMainLooper());
-    // A single optional cold deadline, never a packet worker or network poll.
-    private static final class RotationSnapshot {
+    // A snapshot only authorizes the existing physical-Network recovery.
+    // Planned native lane turns need neither a Java timer nor saved secrets.
+    private static final class RecoverySnapshot {
         final Intent request;
         final String password,route,ca;
-        final long delayMillis;
         final boolean recoverNetwork;
-        RotationSnapshot(Intent request,String password,String route,String ca,long delay,boolean recover){
+        RecoverySnapshot(Intent request,String password,String route,String ca,boolean recover){
             this.request=new Intent(request);
-            this.password=password;this.route=route;this.ca=ca;this.delayMillis=delay;
+            this.password=password;this.route=route;this.ca=ca;
             this.recoverNetwork=recover;
         }
     }
-    private volatile RotationSnapshot rotationSnapshot;
-    private Runnable rotationDeadline;
-    private boolean rotationRequested,recoveryWaiting,recovering,recoveryTimedOut;
+    private volatile RecoverySnapshot recoverySnapshot;
+    private boolean recoveryWaiting,recovering,recoveryTimedOut;
     private volatile RootNetworkRecoveryPlan recoveryAttempt;
     private RootNetworkRecoveryPlan inFlightRecovery;
     private PhysicalNetwork recoveryCandidate;
@@ -110,7 +109,7 @@ public final class RootClientService extends Service {
         if(snapshot==null)return;
         try{
             snapshot.setEnabled(enabled);
-            if(service.rotationSnapshot!=null)service.rotationSnapshot.request.putExtra("tether_sharing",enabled);
+            if(service.recoverySnapshot!=null)service.recoverySnapshot.request.putExtra("tether_sharing",enabled);
         }catch(Exception failure){
             service.trace(RootDiagnosticReceipt.Event.TETHER_AUTO_UNAVAILABLE);
             tetherStatus="共享设置未应用；原共享状态保持不变";
@@ -121,7 +120,7 @@ public final class RootClientService extends Service {
         if(service==null||service.automaticTether==null)return true; // next session
         try{
             service.automaticTether.setFullCone(enabled);
-            if(service.rotationSnapshot!=null)service.rotationSnapshot.request.putExtra("tether_full_cone",enabled);
+            if(service.recoverySnapshot!=null)service.recoverySnapshot.request.putExtra("tether_full_cone",enabled);
             tetherConeStatus=enabled?"等待共享路径确认…":"正在关闭共享 UDP 映射…";
             return true;
         }catch(Exception failure){
@@ -243,7 +242,7 @@ public final class RootClientService extends Service {
         }
     }
     private void checkAutomaticDefault(long candidate){
-        final RotationSnapshot snapshot=rotationSnapshot;
+        final RecoverySnapshot snapshot=recoverySnapshot;
         final ConnectivityManager cm=watchedManager;
         final NetworkScopeGate gate=watchedGate;
         if(cm==null||gate==null||snapshot==null||!sessionUiReady||stopping.get()||
@@ -453,7 +452,7 @@ public final class RootClientService extends Service {
         sessionOwnerActive=true;
         sessionUiReady=false;activeUiServer="";liveTraffic="";clearOuterQuality();
         ownerStartId=startId;
-        if(attempt==null)cancelRotation();
+        if(attempt==null)cancelRecoveryAuthorization();
         else {clearRecoveryRetry();recoveryWaiting=false;inFlightRecovery=attempt;}
         // The active native owner now supersedes the Activity's short
         // asynchronous START reservation; the new Root is not READY yet.
@@ -642,23 +641,25 @@ public final class RootClientService extends Service {
             if(PhysicalNetwork.exact(this,chosen.handle,chosen.interfaceName,
                 chosen.ifindex,chosen.mtu,chosen.address)==null)
                 throw new PhysicalNetwork.ColdException(PhysicalNetwork.ColdFailure.NETWORK_CHANGED);
-            long rotationDelay=RootColdRotation.delayMillis(
+            final int rotationMinutes=RootColdRotation.validateMinutes(
                 intent.getIntExtra("cold_rotation_minutes",0));
+            if(deviceVpnSession!=null&&rotationMinutes!=0)
+                throw new IllegalArgumentException("Device VPN preview does not support native lane rotation");
             boolean recover=deviceVpnSession==null&&intent.getBooleanExtra("network_recovery",false);
-            if(rotationDelay>0||recover){
+            if(recover){
                 RootPrivateCredentialFiles.verifyAtStart(this,hasCA);
-                rotationSnapshot=new RotationSnapshot(intent,
+                recoverySnapshot=new RecoverySnapshot(intent,
                     RootPrivateCredentialFiles.readForColdRestart(this,RootPrivateCredentialFiles.PASSWORD),
                     RootPrivateCredentialFiles.readForColdRestart(this,RootPrivateCredentialFiles.ROUTE),
                     hasCA?RootPrivateCredentialFiles.readForColdRestart(this,RootPrivateCredentialFiles.CA):null,
-                    rotationDelay,recover);
+                    recover);
             }
             trace(RootDiagnosticReceipt.Event.ROOT_STAGE_REQUESTED);
             status="AUTHORIZING_ROOT — native credentials not yet verified";
             Thread owner=new Thread(()->runRoot(chosen,peer,sni,user,
                 port,requestedOuterMTU,recordCipher,requestedTunQueue,paddingMode,fecMode,fecProfile,targetUids,targetPackages,allApps,excludedAppIDs,
                 managerPackages,bypassPackages,bypassUIDs,rootSystemTun,
-                hasCA,verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,healthMinimum,healthMaximum,appTcpDNS,systemDNS,systemDNS6,ipv6Gateway,ipv6DirectCIDRs,ipv6AutoDirect,tunnelDnsIPv4,game4CopySchedule,cnIPDirect,outerRepair,priority,scheduler,directDns,expectedLease4,automaticUnderlay,attempt),"wbd-native-root-owner");
+                hasCA,verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,healthMinimum,healthMaximum,appTcpDNS,systemDNS,systemDNS6,ipv6Gateway,ipv6DirectCIDRs,ipv6AutoDirect,tunnelDnsIPv4,game4CopySchedule,cnIPDirect,outerRepair,priority,scheduler,directDns,expectedLease4,automaticUnderlay,rotationMinutes,attempt),"wbd-native-root-owner");
             owner.start();
         }catch(Exception e){
             trace(RootDiagnosticReceipt.Event.START_REFUSED);
@@ -685,7 +686,7 @@ public final class RootClientService extends Service {
                                  PhysicalNetwork net,String peer,String sni,
                                  String user,int peerPort,int requestedOuterMTU,String recordCipher,int requestedTunQueue,String paddingMode,String fecMode,int fecProfile,int[] targetUids,
                                  boolean allApps,int[] excludedAppIDs,boolean rootSystemTun,
-                                 boolean hasCA,boolean verifyTLS,boolean tunnelDNS,boolean physicalDNS,boolean cnSplitDNS,String token,String directCIDRs,String physicalDnsIPv4,int nativeHealthSeconds,int healthMinimum,int healthMaximum,boolean appTcpDNS,boolean systemDNS,boolean systemDNS6,String ipv6Gateway,String ipv6DirectCIDRs,boolean ipv6AutoDirect,String tunnelDnsIPv4,String game4CopySchedule,boolean cnIPDirect,boolean outerRepair,String priority,String scheduler,String directDns,String localSource,String localSystemDns,String expectedLease4){
+                                 boolean hasCA,boolean verifyTLS,boolean tunnelDNS,boolean physicalDNS,boolean cnSplitDNS,String token,String directCIDRs,String physicalDnsIPv4,int nativeHealthSeconds,int healthMinimum,int healthMaximum,boolean appTcpDNS,boolean systemDNS,boolean systemDNS6,String ipv6Gateway,String ipv6DirectCIDRs,boolean ipv6AutoDirect,String tunnelDnsIPv4,String game4CopySchedule,boolean cnIPDirect,boolean outerRepair,String priority,String scheduler,String directDns,String localSource,String localSystemDns,String expectedLease4,int rotationMinutes){
         // The host-tested argv is also the exact argv passed to original Go.
         // Secret *values* never appear here, only app-private file paths.
         List<String> args=OriginalGoCommandArgs.build(
@@ -699,6 +700,7 @@ public final class RootClientService extends Service {
             hasCA?new File(getFilesDir(),"wbd-server-ca.pem").getAbsolutePath():null,
             verifyTLS,false,false,false,requestedOuterMTU,recordCipher,requestedTunQueue,paddingMode,fecMode,fecProfile,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,outerRepair);
         args=OriginalGoCommandArgs.withExpectedLease4(args,expectedLease4);
+        args=RootColdRotation.withNativeInterval(args,rotationMinutes);
         if(healthMaximum!=0){
             args=new ArrayList<>(args);
             args.add("--health.keepalive_min_seconds="+healthMinimum);
@@ -802,7 +804,7 @@ public final class RootClientService extends Service {
                          int port,int requestedOuterMTU,String recordCipher,int requestedTunQueue,String paddingMode,String fecMode,int fecProfile,int[] targetUids,String[] targetPackages,
                          boolean allApps,int[] excludedAppIDs,String[] managerPackages,
                          String[] bypassPackages,int[] bypassUIDs,boolean rootSystemTun,
-                         boolean hasCA,boolean verifyTLS,boolean tunnelDNS,boolean physicalDNS,boolean cnSplitDNS,String directCIDRs,String physicalDnsIPv4,int nativeHealthSeconds,int healthMinimum,int healthMaximum,boolean appTcpDNS,boolean systemDNS,boolean systemDNS6,String ipv6Gateway,String ipv6DirectCIDRs,boolean ipv6AutoDirect,String tunnelDnsIPv4,String game4CopySchedule,boolean cnIPDirect,boolean outerRepair,String priority,String scheduler,String directDns,String expectedLease4,boolean automaticUnderlay,RootNetworkRecoveryPlan attempt){
+                         boolean hasCA,boolean verifyTLS,boolean tunnelDNS,boolean physicalDNS,boolean cnSplitDNS,String directCIDRs,String physicalDnsIPv4,int nativeHealthSeconds,int healthMinimum,int healthMaximum,boolean appTcpDNS,boolean systemDNS,boolean systemDNS6,String ipv6Gateway,String ipv6DirectCIDRs,boolean ipv6AutoDirect,String tunnelDnsIPv4,String game4CopySchedule,boolean cnIPDirect,boolean outerRepair,String priority,String scheduler,String directDns,String expectedLease4,boolean automaticUnderlay,int rotationMinutes,RootNetworkRecoveryPlan attempt){
         boolean nativeReady=false,uidReady=false,readyRecorded=false;
         boolean nativeStopSeen=false,routeStopSeen=false,gameStopSeen=false;
         boolean nativePhysicalLossDrained=false,nativeStarted=false,tunAttempted=false,retryableStartup=false;
@@ -897,7 +899,7 @@ public final class RootClientService extends Service {
                 try{
                     String localSystemDns=rootSystemTun||tunnelDNS||physicalDNS||cnSplitDNS?"":
                         PhysicalNetwork.selectedSystemLocalDNS(this,net);
-                    command=launchCommand(code,net,peerForGo,sni,user,port,requestedOuterMTU,recordCipher,requestedTunQueue,paddingMode,fecMode,fecProfile,targetUids,allApps,excludedAppIDs,rootSystemTun,hasCA,verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,ownerToken,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,healthMinimum,healthMaximum,appTcpDNS,systemDNS,systemDNS6,ipv6Gateway,ipv6DirectCIDRs,ipv6AutoDirect,tunnelDnsIPv4,game4CopySchedule,cnIPDirect,outerRepair,priority,scheduler,bootstrapDns,localSource,localSystemDns,expectedLease4);
+                    command=launchCommand(code,net,peerForGo,sni,user,port,requestedOuterMTU,recordCipher,requestedTunQueue,paddingMode,fecMode,fecProfile,targetUids,allApps,excludedAppIDs,rootSystemTun,hasCA,verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,ownerToken,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,healthMinimum,healthMaximum,appTcpDNS,systemDNS,systemDNS6,ipv6Gateway,ipv6DirectCIDRs,ipv6AutoDirect,tunnelDnsIPv4,game4CopySchedule,cnIPDirect,outerRepair,priority,scheduler,bootstrapDns,localSource,localSystemDns,expectedLease4,rotationMinutes);
                 }catch(RuntimeException badArgv){
                     launchFailure="ROOT_ARGV_BUILD_FAILED";
                     trace(RootDiagnosticReceipt.Event.ROOT_ARGV_BUILD_FAILED);
@@ -1671,7 +1673,7 @@ public final class RootClientService extends Service {
                         String gameBrief=deviceVpnSession!=null?"Device VPN connected":RootGameSessionStatus.readyBrief(fecMode);
                         status=gameBrief!=null?gameBrief:
                             "NATIVE_M4_READY + VERIFIED_UID_ROUTE_READBACK; real Android traffic unverified";
-                        networkEvents.post(()->scheduleRotation(generation));
+                        networkEvents.post(()->onOwnerReady(generation));
                     }
                     // Deliberately don't echo username, auth errors, route
                     // key, password, TLS transcript or full native stdout.
@@ -1757,8 +1759,8 @@ public final class RootClientService extends Service {
                 // A native-first loss is only equivalent to a physical
                 // callback when the exact old Network is actually absent
                 // and the full original process exited cleanly.
-                if(nativeLost&&previousOwnerStopConfirmed&&rotationSnapshot!=null&&
-                   rotationSnapshot.recoverNetwork&&
+                if(nativeLost&&previousOwnerStopConfirmed&&recoverySnapshot!=null&&
+                   recoverySnapshot.recoverNetwork&&
                    PhysicalNetwork.exact(this,net.handle,net.interfaceName,net.ifindex,net.mtu,net.address)==null){
                     networkStopRequested=true;
                     recoveryExcludedHandle=net.handle;
@@ -1796,15 +1798,12 @@ public final class RootClientService extends Service {
         recoveryExcludedHandle=0;
         recoveryPreferredHandle=0;
     }
-    private void cancelRotation(){
-        if(rotationDeadline!=null)networkEvents.removeCallbacks(rotationDeadline);
-        rotationDeadline=null;
-        rotationRequested=false;
-        rotationSnapshot=null;
+    private void cancelRecoveryAuthorization(){
+        recoverySnapshot=null;
         clearRecovery();
     }
-    private void scheduleRotation(String generation){
-        final RotationSnapshot snapshot=rotationSnapshot;
+    private void onOwnerReady(String generation){
+        final RecoverySnapshot snapshot=recoverySnapshot;
         if(generation==null||!generation.equals(ownerToken)||
            !running.get()||stopping.get())return;
         updateNotification("原生 M4 / UID 路由就绪");
@@ -1814,22 +1813,11 @@ public final class RootClientService extends Service {
         }
         if(snapshot!=null&&snapshot.recoverNetwork&&snapshot.request.getBooleanExtra("auto_underlay",false))
             watchAutomaticDefaultNetwork();
-        if(snapshot==null||snapshot.delayMillis==0)return;
-        if(rotationDeadline!=null)networkEvents.removeCallbacks(rotationDeadline);
-        rotationDeadline=()->{
-            rotationDeadline=null;
-            if(rotationSnapshot!=snapshot||!generation.equals(ownerToken)||
-               !running.get()||stopping.get())return;
-            rotationRequested=true;
-            requestStop("PERIODIC_ROTATION");
-        };
-        // One deadline per READY generation; no wake lock or Network poll.
-        networkEvents.postDelayed(rotationDeadline,snapshot.delayMillis);
+        // Scheduled generation/lane renewal is entirely native; this
+        // callback only updates the existing Android-owned service state.
     }
     private void finishOwner(PhysicalNetwork oldNet,RootNetworkRecoveryPlan attempt,boolean retry,boolean drained){
-        final RotationSnapshot snapshot=rotationSnapshot;
-        final boolean requested=rotationRequested;
-        final int startId=ownerStartId;
+        final RecoverySnapshot snapshot=recoverySnapshot;
         running.set(false);
         stopping.set(false);
         inFlightRecovery=null;
@@ -1842,17 +1830,10 @@ public final class RootClientService extends Service {
             else if(retry&&retryRecovery(attempt))return;
         }else if(snapshot!=null&&snapshot.recoverNetwork&&networkStopRequested&&
            previousOwnerStopConfirmed&&!restoring.get()){
-            rotationRequested=false;
             networkStopRequested=false;
             recoveryPreferredHandle=snapshot.request.getBooleanExtra("auto_underlay",false)?0:oldNet.handle;
             recovering=true;
             if(beginRecoveryWait())return;
-        }else if(snapshot!=null&&requested&&!restoring.get()){
-            PhysicalNetwork same=PhysicalNetwork.exact(this,oldNet.handle,oldNet.interfaceName,
-                oldNet.ifindex,oldNet.mtu,oldNet.address);
-            if(RootColdRotation.mayRestart(requested,previousOwnerStopConfirmed,same!=null&&oldNet.same(same))){
-                if(restartOn(snapshot,same,startId,null))return;
-            }else status="ROTATION_CANCELLED — old Stop or original physical Network changed";
         }
         releaseStoppedOwner();
     }
@@ -1868,7 +1849,7 @@ public final class RootClientService extends Service {
         return beginRecoveryWait();
     }
     private boolean beginRecoveryWait(){
-        if(!recovering||rotationSnapshot==null||restoring.get())return false;
+        if(!recovering||recoverySnapshot==null||restoring.get())return false;
         try{
             recoveryWaiting=true;
             if(recoveryCallback==null)watchRecoveryNetworks();
@@ -1884,7 +1865,7 @@ public final class RootClientService extends Service {
         }
     }
     private void releaseStoppedOwner(){
-        cancelRotation();
+        cancelRecoveryAuthorization();
         releaseOwnerWakeLock();
         if(!restoring.get()){
             stopForeground(true);
@@ -1944,7 +1925,7 @@ public final class RootClientService extends Service {
         networkEvents.postDelayed(recoveryExpiry,RootNetworkRecoveryPlan.WINDOW_MS);
     }
     private void refreshRecovery(){
-        final RotationSnapshot snapshot=rotationSnapshot;
+        final RecoverySnapshot snapshot=recoverySnapshot;
         if(!recovering||recoveryTimedOut||snapshot==null||restoring.get()||recoveryManager==null)return;
         long now=android.os.SystemClock.elapsedRealtime();
         boolean automatic=snapshot.request.getBooleanExtra("auto_underlay",false);
@@ -1980,7 +1961,7 @@ public final class RootClientService extends Service {
         trace(RootDiagnosticReceipt.Event.NETWORK_RECOVERY_ATTEMPT);
         if(!restartOn(snapshot,next,ownerStartId,window))releaseStoppedOwner();
     }
-    private boolean restartOn(RotationSnapshot snapshot,PhysicalNetwork next,int startId,RootNetworkRecoveryPlan attempt){
+    private boolean restartOn(RecoverySnapshot snapshot,PhysicalNetwork next,int startId,RootNetworkRecoveryPlan attempt){
         try{
             Intent request=new Intent(snapshot.request);
             if(PhysicalNetwork.exact(this,next.handle,next.interfaceName,next.ifindex,next.mtu,next.address)==null)
@@ -2108,29 +2089,17 @@ public final class RootClientService extends Service {
     private void requestStop(String why){
         if(deviceVpnSession!=null)stopService(new Intent(this,RootDeviceVpnService.class));
         final boolean physical=why.startsWith("PHYSICAL_NETWORK_");
-        final boolean periodic="PERIODIC_ROTATION".equals(why);
         boolean windowStop=why.startsWith("RECOVERY_");
-        if(!physical&&!periodic&&!windowStop){cancelRotation();networkStopRequested=false;}
+        if(!physical&&!windowStop){cancelRecoveryAuthorization();networkStopRequested=false;}
         if(!running.get())return;
-        if(!stopping.compareAndSet(false,true)){
-            if(physical&&rotationRequested&&rotationSnapshot!=null&&rotationSnapshot.recoverNetwork){
-                rotationRequested=false;
-                networkStopRequested=true;
-                if(selection!=null&&(why.startsWith("PHYSICAL_NETWORK_LOST")||
-                    why.startsWith("PHYSICAL_NETWORK_BLOCKED")))recoveryExcludedHandle=selection.handle;
-            }
-            return;
-        }
+        if(!stopping.compareAndSet(false,true))return;
         networkStopRequested=physical;
         if(physical){
             if(inFlightRecovery!=null&&inFlightRecovery==recoveryAttempt)clearRecoveryWindow();
-            if(rotationSnapshot!=null&&rotationSnapshot.recoverNetwork){
-                if(rotationDeadline!=null)networkEvents.removeCallbacks(rotationDeadline);
-                rotationDeadline=null;
-                rotationRequested=false;
+            if(recoverySnapshot!=null&&recoverySnapshot.recoverNetwork){
                 if(selection!=null&&(why.startsWith("PHYSICAL_NETWORK_LOST")||
                     why.startsWith("PHYSICAL_NETWORK_BLOCKED")))recoveryExcludedHandle=selection.handle;
-            }else cancelRotation();
+            }else cancelRecoveryAuthorization();
         }
         trace(RootDiagnosticReceipt.Event.STOP_REQUESTED);
         sessionUiReady=false;clearOuterQuality();

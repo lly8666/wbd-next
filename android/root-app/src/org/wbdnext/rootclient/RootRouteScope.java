@@ -33,7 +33,7 @@ enum RootRouteScope {
     static String deviceConfigIssue(boolean verifiedTls,String mode,int rotationMinutes){
         if(!verifiedTls)return "全局系统模式需要开启 TLS 证书验证。";
         if(mode.startsWith("game"))return "全局系统模式请使用 Normal，不支持 Game。";
-        if(rotationMinutes!=0)return "全局系统模式请先关闭定时重连。";
+        if(rotationMinutes!=0)return "全局系统预览模式请先关闭定时链路轮换。";
         return "";
     }
 }

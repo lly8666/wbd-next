@@ -323,7 +323,7 @@ public final class RootClientActivity extends Activity {
     private TextView keepaliveRangeHint;
     private Spinner networks,recordCiphers,startupPaddingModes,fecModes,fecProfiles,nativeHealthIntervals,profileSlots,coldRotationMinutes,game4CopySchedules;
     private TextView networkAddresses;
-    private ConnectivityManager.NetworkCallback defaultNetworkWatcher;
+    private ConnectivityManager.NetworkCallback defaultNetworkWatcher,physicalNetworkWatcher;
     private final Runnable refreshNetworkRows=this::chooseNetworks;
     private RadioButton systemDefaultDNS,tunnelDNS,physicalDNS,cnSplitDNS;
     private RadioGroup dnsModes;
@@ -855,7 +855,7 @@ public final class RootClientActivity extends Activity {
         networks.setAdapter(adapter);
         if(previouslySelected!=null){
             for(int i=0;i<physical.size();i++){
-                if(physical.get(i).same(previouslySelected)){
+                if(physical.get(i).samePickerIdentity(previouslySelected)){
                     networks.setSelection(i+1);
                     break;
                 }
@@ -887,6 +887,27 @@ public final class RootClientActivity extends Activity {
         };
         try{cm.registerDefaultNetworkCallback(defaultNetworkWatcher,ui);}
         catch(RuntimeException unavailable){defaultNetworkWatcher=null;}
+        // The default callback misses address changes on manual/nondefault
+        // physical LANs. Observe those rows as well, without INTERNET-only
+        // admission or any change to the transport owner's actual selection.
+        physicalNetworkWatcher=new ConnectivityManager.NetworkCallback(){
+            private void refresh(){
+                if(physicalNetworkWatcher!=this)return;
+                ui.removeCallbacks(refreshNetworkRows);
+                ui.postDelayed(refreshNetworkRows,200);
+            }
+            @Override public void onAvailable(Network n){refresh();}
+            @Override public void onLost(Network n){refresh();}
+            @Override public void onLinkPropertiesChanged(Network n,android.net.LinkProperties lp){refresh();}
+            @Override public void onCapabilitiesChanged(Network n,android.net.NetworkCapabilities cap){refresh();}
+        };
+        try{
+            cm.registerNetworkCallback(new android.net.NetworkRequest.Builder()
+                .addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+                .addTransportType(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)
+                .addTransportType(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)
+                .build(),physicalNetworkWatcher,ui);
+        }catch(RuntimeException unavailable){physicalNetworkWatcher=null;}
     }
     private int selectedPhysicalIndex(){
         int pos=networks.getSelectedItemPosition();
@@ -1754,12 +1775,14 @@ public final class RootClientActivity extends Activity {
         nativeHealthIntervals.setAdapter(new ArrayAdapter<>(this,
             android.R.layout.simple_spinner_dropdown_item,new String[]{"15","30"}));
         TextView rotationHint=new TextView(this);
-        rotationHint.setText("定时重连（分钟，0 为关闭）");
+        rotationHint.setText("定时链路轮换（分钟，0 为关闭）");
         pane.addView(rotationHint);
         coldRotationMinutes=new Spinner(this);
         coldRotationMinutes.setAdapter(new ArrayAdapter<>(this,
             android.R.layout.simple_spinner_dropdown_item,new String[]{"0","5","15","30"}));
+        coldRotationMinutes.setContentDescription("M0_NATIVE_ROTATION_MINUTES");
         pane.addView(coldRotationMinutes);
+        pane.addView(text("下次连接生效。Normal 先建新链再退旧链；Game 在同一组内逐条轮换，不主动断开整个隧道。",13,MUTED,false));
         keepaliveRange=new EditText(this);
         keepaliveRange.setSingleLine();
         keepaliveRange.setHint("保活间隔（秒），例如 10-20");
@@ -2331,6 +2354,12 @@ public final class RootClientActivity extends Activity {
         if(watcher!=null){
             ConnectivityManager cm=getSystemService(ConnectivityManager.class);
             if(cm!=null)try{cm.unregisterNetworkCallback(watcher);}catch(IllegalArgumentException ignored){}
+        }
+        ConnectivityManager.NetworkCallback physicalWatcher=physicalNetworkWatcher;
+        physicalNetworkWatcher=null;
+        if(physicalWatcher!=null){
+            ConnectivityManager cm=getSystemService(ConnectivityManager.class);
+            if(cm!=null)try{cm.unregisterNetworkCallback(physicalWatcher);}catch(IllegalArgumentException ignored){}
         }
         ui.removeCallbacks(refreshNetworkRows);
         ui.removeCallbacks(refreshStatus);super.onPause();

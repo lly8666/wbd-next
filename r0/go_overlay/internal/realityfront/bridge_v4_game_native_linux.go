@@ -13,6 +13,7 @@ extern int32_t wbd_m0_embedded_go_game_group_server_promote_after_client_health(
 extern int32_t wbd_m0_embedded_go_game_group_peer_authenticated_health(uint64_t,uint32_t *);
 extern int32_t wbd_m0_embedded_go_game_group_state(uint64_t,uint32_t *,uint32_t *);
 extern int32_t wbd_m0_embedded_go_game_group_m4_live(uint64_t,uint32_t *);
+extern int32_t wbd_m0_embedded_go_game_group_terminal_status(uint64_t,uint32_t *);
 extern int32_t wbd_m0_embedded_go_game_group_stale_lanes(uint64_t,uint32_t *);
 extern int32_t wbd_m0_embedded_go_game_group_lane_replace(
     uint64_t,uint32_t,uint64_t,uint64_t);
@@ -153,6 +154,20 @@ func (g *v4NativeGameJoined) originalM4Alive()(bool,error){
     rc:=C.wbd_m0_embedded_go_game_group_m4_live(C.uint64_t(g.handle),&alive)
     if rc!=0{return false,fmt.Errorf("%w: native Game M4 Health90 state=%d",errV4Embedded,int(rc))}
     return alive!=0,nil
+}
+// Native game status is not inferred from packet/Health age in Go.
+type V4GameM4Status uint32
+const (
+    V4GameM4Live V4GameM4Status=iota
+    V4GameM4AuthenticatedPeerDead
+    V4GameM4LocalStopped
+)
+func (g *v4NativeGameJoined) originalM4Status()(V4GameM4Status,error){
+    if g==nil||g.handle==0||g.stopped||g.verified==nil{return V4GameM4Live,ErrAdmissionUnsupported}
+    var status C.uint32_t
+    rc:=C.wbd_m0_embedded_go_game_group_terminal_status(C.uint64_t(g.handle),&status)
+    if rc!=0||status>2{return V4GameM4Live,fmt.Errorf("%w: native Game M4 terminal status=%d value=%d",errV4Embedded,int(rc),uint32(status))}
+    return V4GameM4Status(status),nil
 }
 func (g *v4NativeGameJoined) configureKeepaliveRange(minimum,maximum uint32)error{
     if g==nil||g.handle==0||g.stopped||g.verified==nil||minimum==0||minimum>maximum||maximum>30{
