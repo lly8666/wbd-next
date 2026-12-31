@@ -219,6 +219,9 @@ func (p *V4LinuxGameProduct) ConnectClientGame(
         for j:=0;j<2;j++{_,_=a.RepeatGameColdFinalACK(nil)}
         bridge:=&v4EmbeddedNativeBridge{}
         if e=bridge.prepareAuthenticatedClient(session,handoff,a.Flow());e!=nil{
+            // Retain a real unconfirmed PREPARED handle instead of
+            // treating partial ownership as an empty cold product.
+            if bridge.handle!=0{p.bridges=append(p.bridges,bridge)}
             return errors.Join(fmt.Errorf("Game lane%d client Rust=%w",i+1,e),p.abortLocked())
         }
         p.clientSessions=append(p.clientSessions,session)
@@ -932,6 +935,12 @@ func (p *V4LinuxGameProduct) NativeM4Alive()(bool,error){
         return false,ErrAdmissionUnsupported
     }
     return p.native.originalM4Alive()
+}
+func (p *V4LinuxGameProduct) NativeM4Status()(V4GameM4Status,error){
+    if p==nil{return V4GameM4Live,ErrAdmissionParams}
+    p.mu.Lock();defer p.mu.Unlock()
+    if !p.connected||p.stopped||p.native==nil{return V4GameM4Live,ErrAdmissionUnsupported}
+    return p.native.originalM4Status()
 }
 func (p *V4LinuxGameProduct) Connected()bool{
     if p==nil{return false}

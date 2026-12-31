@@ -639,7 +639,7 @@ fn a4_game_seat_requires_prior_source_actual_copied_id(){
     a.finish();assert_eq!(a.witness_events,[1,0]);assert_eq!(a.ambiguous,1);
 }
 pub(crate) struct GameKernelOwner{
-    stop:Arc<AtomicBool>,threads:Vec<JoinHandle<()>>,
+    stop:Arc<AtomicBool>,authenticated_peer_dead:Arc<AtomicBool>,threads:Vec<JoinHandle<()>>,
     tun:Arc<ScopedTunSink>,
     tx:Arc<Mutex<GameTxPublication<ScopedRawIpv4Tx>>>,rx:Vec<Arc<ScopedRawIpv4Rx>>,
     copied:Arc<AtomicU64>,delivered:Arc<AtomicU64>,rejected:Arc<AtomicU64>,
@@ -669,6 +669,50 @@ pub(crate) struct GameKernelOwner{
     peer_health_evidence:Arc<crate::v4_native_health::AuthenticatedActivity>,
     lane_activity:Arc<GameLaneActivity>,
     reclaim_registration:Option<crate::v4_allocator_reclaim::Registration>,
+}
+// 0 = live; 1 = actual authenticated peer-dead; 2 = local stop/worker exit.
+// A JoinHandle is a real owned-worker observation, not a traffic-age guess.
+fn game_worker_terminal_status(stop:&AtomicBool,authenticated_peer_dead:&AtomicBool,
+    threads:&[JoinHandle<()>])->u32{
+    let stopped=stop.load(Ordering::Acquire)||threads.iter().any(JoinHandle::is_finished);
+    // The Health worker stores authenticated verdict before releasing stop.
+    // Observe that verdict after the terminal observation (not before).
+    if authenticated_peer_dead.load(Ordering::Acquire){return 1}
+    if stopped{return 2}
+    0
+}
+fn join_game_workers(threads:&mut Vec<JoinHandle<()>>)->bool{
+    let mut clean=true;
+    for worker in threads.drain(..){if worker.join().is_err(){clean=false;}}
+    clean
+}
+#[cfg(test)]
+#[test]
+fn h3358_game_actual_worker_exit_and_all_owned_joins(){
+    let stop=AtomicBool::new(false);
+    let peer=AtomicBool::new(false);
+    let (release,held)=std::sync::mpsc::channel::<()>();
+    let mut workers=vec![thread::spawn(move||{let _=held.recv();})];
+    assert_eq!(game_worker_terminal_status(&stop,&peer,&workers),0);
+    workers.push(thread::spawn(||{}));
+    let until=Instant::now()+Duration::from_secs(2);
+    while !workers[1].is_finished()&&Instant::now()<until{thread::yield_now();}
+    assert!(workers[1].is_finished());
+    assert!(!workers[0].is_finished());
+    assert_eq!(game_worker_terminal_status(&stop,&peer,&workers),2);
+    assert!(!peer.load(Ordering::Acquire));
+    peer.store(true,Ordering::Release);
+    assert_eq!(game_worker_terminal_status(&stop,&peer,&workers),1);
+    release.send(()).unwrap();
+    assert!(join_game_workers(&mut workers));
+    assert!(workers.is_empty());
+    // A panicked earlier worker must not detach a later owned sibling.
+    let joined=Arc::new(AtomicBool::new(false));
+    let sibling=Arc::clone(&joined);
+    workers.push(thread::spawn(||panic!("unit-only worker failure")));
+    workers.push(thread::spawn(move||{sibling.store(true,Ordering::Release);}));
+    assert!(!join_game_workers(&mut workers));
+    assert!(joined.load(Ordering::Acquire)&&workers.is_empty());
 }
 // Cold proof must remain on its authenticated replacement lane. Steady
 // Health may try an available sibling, but no candidate is tried twice.
@@ -788,6 +832,8 @@ impl GameKernelOwner{
         let line=format!("WBD_CLIENT_QOS_APPLIED server={} priority={} small={} carrier=game{} backend={}\n",server,qos_priority,qos_small,n,if tx[0].uses_l4(){"l4"}else{"raw"});
         let _=std::io::Write::write_all(&mut std::io::stderr().lock(),line.as_bytes());
         let stop=Arc::new(AtomicBool::new(false));
+        let authenticated_peer_dead=Arc::new(AtomicBool::new(false));
+        let tx_authenticated_peer_dead=Arc::clone(&authenticated_peer_dead);
         let copied=Arc::new(AtomicU64::new(0));
         let padded_copied_records=Arc::new(AtomicU64::new(0));
         let padded_copied_bytes=Arc::new(AtomicU64::new(0));
@@ -1196,6 +1242,7 @@ impl GameKernelOwner{
                                 generation,if server{"server"}else{"client"},
                                 health.last_authenticated_age_ns(health_now),health.local_business_age_ns(health_now));
                             if let Some(a)=a4_seat.as_mut(){a.finish();}
+                            tx_authenticated_peer_dead.store(true,Ordering::Release);
                             tx_stop.store(true,Ordering::Release);
                             break
                         },
@@ -2387,7 +2434,7 @@ impl GameKernelOwner{
                 }
             }
         }
-        Ok(Self{stop,threads,tun,tx:tx_publication,rx,copied,delivered,rejected,
+        Ok(Self{stop,authenticated_peer_dead,threads,tun,tx:tx_publication,rx,copied,delivered,rejected,
             padded_copied_records,padded_copied_bytes,
             raw_received,rx_reject,
             rx_driver_timeout,rx_driver_other,rx_mutex_acquired,
@@ -2409,7 +2456,7 @@ impl GameKernelOwner{
         &mut self,slot:usize,flow:GoFlow,seq:u64,rx_seq:u32,
         prepared:OriginalGameLaneRekey,
     )->Result<(),()>{
-        if self.stop.load(Ordering::Acquire)||slot>=self.rx.len()||
+        if !self.is_live()||slot>=self.rx.len()||
             slot>=self.rx_lane_switch.len()||seq==0||
             prepared.slot!=slot{return Err(())}
         let new_raw=Arc::new(flow.open_rx(&self.physical_ifname,self.physical_ifindex,
@@ -2496,18 +2543,24 @@ impl GameKernelOwner{
         (self.raw_received.load(Ordering::Relaxed),
          self.rx_reject.aead.load(Ordering::Relaxed))
     }
-    // Original Game M4 Health90 (or an authenticated RX fatal) sets the
-    // existing owner stop flag. The Go single-port supervisor observes this
-    // ONE authoritative verdict; it must not invent a second dead timer.
+    // Actual authenticated Health expiration is distinct from a local
+    // stop flag or a worker exit without setting that flag.
     pub(crate) fn stale_lanes(&self)->u32{self.lane_activity.stale_mask()}
-    pub(crate) fn is_live(&self)->bool{
-        !self.stop.load(Ordering::Acquire)
+    pub(crate) fn terminal_status(&self)->u32{
+        game_worker_terminal_status(&self.stop,&self.authenticated_peer_dead,&self.threads)
     }
+    pub(crate) fn is_live(&self)->bool{self.terminal_status()==0}
     pub(crate) fn stop_and_drain(&mut self)->Result<(),()>{
         self.stop.store(true,Ordering::Release);
         // Give in-flight M4 kernel borrows a bounded opportunity to finish
         // before owner release, without tearing down Go-owned TUN early.
-        for w in self.threads.drain(..){if w.join().is_err(){return Err(())}}
+        // A panic is a completed join, not a live worker. Still require
+        // all subsequent real TUN/RAW/adapter drain fences. A poisoned
+        // ownership mutex or missing receipt fails Stop rather than guesses.
+        if !join_game_workers(&mut self.threads){
+            eprintln!("H3358_GAME_WORKER_JOIN_PANICKED role={} generation={} all_workers_joined=1",
+                if self.server{"server"}else{"client"},self.physical_generation);
+        }
         eprintln!("M0_GAME_M4_SHARED_TUN_BURST_READBACK extra_accepted={} max_new_sources_per_turn=8 game4_fec_only=1",
             self.tx_shared_burst_extra.load(Ordering::Relaxed));
         // Why Game4 delayed copies were abandoned is disjoint by source:

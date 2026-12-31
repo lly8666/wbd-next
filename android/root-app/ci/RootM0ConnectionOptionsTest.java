@@ -42,6 +42,15 @@ public final class RootM0ConnectionOptionsTest {
         return RootConnectionSettings.read(new ByteArrayInputStream(output.toByteArray()));
     }
     public static void main(String[] argv) throws Exception {
+        java.util.List<String> rotationBase=java.util.Arrays.asList("--auto-ip","--mode","normal");
+        check(RootColdRotation.withNativeInterval(rotationBase,0)==rotationBase,"default zero adds no native rotation flag");
+        for(int minutes:new int[]{5,15,30}){
+            java.util.List<String> rotated=RootColdRotation.withNativeInterval(rotationBase,minutes);
+            check(rotated.size()==rotationBase.size()+1&&rotated.subList(0,rotationBase.size()).equals(rotationBase)&&
+                rotated.get(rotated.size()-1).equals("--rotation-interval="+minutes+"m"),"existing configured profile minutes pass exact native duration");
+        }
+        expectBad(()->RootColdRotation.withNativeInterval(rotationBase,-1));
+        expectBad(()->RootColdRotation.withNativeInterval(rotationBase,2));
         java.util.List<String> v6=OriginalGoCommandArgs.build("wlan0", 0x1234cafed00dL, "",
             "2001:db8::443",443,44100,"server.example.test","fixture",
             "/data/local/tmp/wbd-test/password","/data/local/tmp/wbd-test/route-key",

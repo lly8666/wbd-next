@@ -1,0 +1,201 @@
+{
+  "schema": "H3358.Game.path.reconnect.actual.v1",
+  "source": "b6cc4fdb56616269a60d8e3add4df2def8a485cf",
+  "run": 52900221592,
+  "cases": [
+    {
+      "job": 163772929954,
+      "mode": "actual (game4)",
+      "receipt": {
+        "source": "b6cc4fdb56616269a60d8e3add4df2def8a485cf",
+        "case": "game4 Fixed6 genuine RAW physical link/address/route outage, persistent UDP socket; no probes",
+        "status": "PASS_REAL_GAME_PATH_RECONNECT_PERSISTENT_SOCKET",
+        "resolver_route": "10.25.1.2 via 10.25.2.1 dev wan0 src 10.25.2.2 uid 0 \n    cache \n",
+        "outage_route": {
+          "rc": 2,
+          "stdout": "",
+          "stderr": "RTNETLINK answers: Network is unreachable\n"
+        },
+        "restored_route": "10.25.1.2 via 10.25.2.1 dev wan0 src 10.25.2.3 uid 0 \n    cache \n",
+        "reconnect_elapsed_s": 3.3710847589999844,
+        "lease": "10.66.0.226",
+        "same_pid_after_recovery": true,
+        "persistent_socket": [
+          "H3358_APP_SOCKET {\"pid\": 2903, \"fd\": 3, \"local\": [\"10.66.0.226\", 43435], \"token\": \"c1bf44d8b93c8fdd631da72f891d4492\"}"
+        ],
+        "business": {
+          "before": {
+            "sent": 25,
+            "exact_echo": 25
+          },
+          "outage": {
+            "sent": 15,
+            "exact_echo": 0
+          },
+          "recovering": {
+            "sent": 97,
+            "exact_echo": 96
+          },
+          "after": {
+            "sent": 25,
+            "exact_echo": 25
+          }
+        },
+        "reconnect_markers": [
+          "2026/12/31 04:23:09 V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=1 old_generation=false source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=10.25.2.2 client_port=44100",
+          "2026/12/31 04:23:14 V4_PUBLIC_PATH_UNAVAILABLE role=client source=rtnetlink_os_readback",
+          "2026/12/31 04:23:17 V4_PUBLIC_PATH_EFFECTIVE_CHANGED role=client source=rtnetlink_os_readback interface=wan0 ifindex=6 mtu=1500 previous_mtu=1500 coalesce_quiet_ms=200 max_ms=500",
+          "2026/12/31 04:23:17 V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=2 old_generation=true source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=10.25.2.3 client_port=59950",
+          "2026/12/31 04:23:36 V4_PUBLIC_GAME_NATIVE_STOP_DRAINED role=client lanes=4",
+          "2026/12/31 04:23:36 V4_PUBLIC_PATH_OLD_EXACT_STOP role=client generation=1 class=other"
+        ],
+        "natural_worker_stopped_observed": false,
+        "stop": {
+          "client": 0,
+          "server": 0
+        },
+        "native_stop": {
+          "client": [
+            "H3319_FEC_ROW_PLANNER_STOP mode=game4 generation=5 role=client fifth_planned=0 fifth_attempted=0 fifth_nonempty=0 fifth_math_rows=0 fifth_flush_copied_delta=0",
+            "WBD_GAME_FEC_PIPELINE_STOP depth=2 lanes=4 peak_flights=1 source_offered=41 repair_copied=52 pressure_turns=0 pressure_reserved_sources=0",
+            "H3284_FEC_IDLE_STOP generation=5 role=client retired_blocks=1 reclaimed_bytes=64 remaining_active=0 remaining_bytes=0",
+            "H3317_GAME_FEC_CLASS_STOP role=client group=21474854733 lanes=4 class=Small accepted=41 source_not_ready=0 closed=41 full=0 partial=41 k_hist=[0, 41, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] r_planned=82 r_sent=52 expired_jobs=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=15 age_max_ns=3069184",
+            "H3317_GAME_FEC_CLASS_STOP role=client group=21474854733 lanes=4 class=Medium accepted=0 source_not_ready=0 closed=0 full=0 partial=0 k_hist=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] r_planned=0 r_sent=0 expired_jobs=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=0 age_max_ns=0",
+            "H3317_GAME_FEC_CLASS_STOP role=client group=21474854733 lanes=4 class=Mtu accepted=0 source_not_ready=0 closed=0 full=0 partial=0 k_hist=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] r_planned=0 r_sent=0 expired_jobs=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=0 age_max_ns=0",
+            "H3317_GAME_FEC_ROWS_STOP role=client group=21474854733 lanes=4 planned=82 generated=82 offered=82 copied=52 sent=52 source_offered=41 expired_flights=15 failed=0 source_arena_refused=0 source_owner_refused=0 source_submit_refused=0 stop_open_bytes=0 stop_charged_bytes=0 stop_queued_jobs=0 stop_outstanding_jobs=0 stop_flight_jobs=0 final_charged_bytes=0 final_outstanding_jobs=0",
+            "2026/12/31 04:23:36 V4_PUBLIC_GAME_NATIVE_STOP_DRAINED role=client lanes=4",
+            "H3319_FEC_ROW_PLANNER_STOP mode=game4 generation=10 role=client fifth_planned=0 fifth_attempted=0 fifth_nonempty=0 fifth_math_rows=0 fifth_flush_copied_delta=0",
+            "WBD_GAME_FEC_PIPELINE_STOP depth=2 lanes=4 peak_flights=1 source_offered=121 repair_copied=242 pressure_turns=0 pressure_reserved_sources=0",
+            "H3284_FEC_IDLE_STOP generation=10 role=client retired_blocks=1 reclaimed_bytes=64 remaining_active=0 remaining_bytes=0",
+            "H3317_GAME_FEC_CLASS_STOP role=client group=42949691213 lanes=4 class=Small accepted=121 source_not_ready=0 closed=121 full=0 partial=121 k_hist=[0, 121, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] r_planned=242 r_sent=242 expired_jobs=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=0 age_max_ns=3069216",
+            "H3317_GAME_FEC_CLASS_STOP role=client group=42949691213 lanes=4 class=Medium accepted=0 source_not_ready=0 closed=0 full=0 partial=0 k_hist=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] r_planned=0 r_sent=0 expired_jobs=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=0 age_max_ns=0",
+            "H3317_GAME_FEC_CLASS_STOP role=client group=42949691213 lanes=4 class=Mtu accepted=0 source_not_ready=0 closed=0 full=0 partial=0 k_hist=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] r_planned=0 r_sent=0 expired_jobs=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=0 age_max_ns=0",
+            "H3317_GAME_FEC_ROWS_STOP role=client group=42949691213 lanes=4 planned=242 generated=242 offered=242 copied=242 sent=242 source_offered=121 expired_flights=0 failed=0 source_arena_refused=0 source_owner_refused=0 source_submit_refused=0 stop_open_bytes=0 stop_charged_bytes=0 stop_queued_jobs=0 stop_outstanding_jobs=0 stop_flight_jobs=0 final_charged_bytes=0 final_outstanding_jobs=0",
+            "WBD_DUAL_RUST_TCP_OWNER_STOP generation=5 flows_and_sockets_dropped=1 carrier=game",
+            "2026/12/31 04:23:42 V4_PUBLIC_GAME_NATIVE_STOP_DRAINED role=client lanes=4",
+            "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=162 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0",
+            "2026/12/31 04:23:42 V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=client"
+          ],
+          "server": [
+            "H3319_FEC_ROW_PLANNER_STOP mode=game4 generation=5 role=server fifth_planned=0 fifth_attempted=0 fifth_nonempty=0 fifth_math_rows=0 fifth_flush_copied_delta=0",
+            "WBD_GAME_FEC_PIPELINE_STOP depth=2 lanes=4 peak_flights=1 source_offered=27 repair_copied=54 pressure_turns=0 pressure_reserved_sources=0",
+            "H3284_FEC_IDLE_STOP generation=5 role=server retired_blocks=2 reclaimed_bytes=128 remaining_active=0 remaining_bytes=0",
+            "H3317_GAME_FEC_CLASS_STOP role=server group=21474854733 lanes=4 class=Small accepted=27 source_not_ready=0 closed=27 full=0 partial=27 k_hist=[0, 27, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] r_planned=54 r_sent=54 expired_jobs=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=0 age_max_ns=3062614",
+            "H3317_GAME_FEC_CLASS_STOP role=server group=21474854733 lanes=4 class=Medium accepted=0 source_not_ready=0 closed=0 full=0 partial=0 k_hist=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] r_planned=0 r_sent=0 expired_jobs=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=0 age_max_ns=0",
+            "H3317_GAME_FEC_CLASS_STOP role=server group=21474854733 lanes=4 class=Mtu accepted=0 source_not_ready=0 closed=0 full=0 partial=0 k_hist=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] r_planned=0 r_sent=0 expired_jobs=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=0 age_max_ns=0",
+            "H3317_GAME_FEC_ROWS_STOP role=server group=21474854733 lanes=4 planned=54 generated=54 offered=54 copied=54 sent=54 source_offered=27 expired_flights=0 failed=0 source_arena_refused=0 source_owner_refused=0 source_submit_refused=0 stop_open_bytes=0 stop_charged_bytes=0 stop_queued_jobs=0 stop_outstanding_jobs=0 stop_flight_jobs=0 final_charged_bytes=0 final_outstanding_jobs=0",
+            "2026/12/31 04:23:30 V4_PUBLIC_GAME_GROUP_STOP_DRAINED reason=same-protected-cohort-grace-expired remaining_flows=4",
+            "H3319_FEC_ROW_PLANNER_STOP mode=game4 generation=10 role=server fifth_planned=0 fifth_attempted=0 fifth_nonempty=0 fifth_math_rows=0 fifth_flush_copied_delta=0",
+            "WBD_GAME_FEC_PIPELINE_STOP depth=2 lanes=4 peak_flights=1 source_offered=121 repair_copied=242 pressure_turns=0 pressure_reserved_sources=0",
+            "H3284_FEC_IDLE_STOP generation=10 role=server retired_blocks=1 reclaimed_bytes=64 remaining_active=0 remaining_bytes=0",
+            "H3317_GAME_FEC_CLASS_STOP role=server group=42949691213 lanes=4 class=Small accepted=121 source_not_ready=0 closed=121 full=0 partial=121 k_hist=[0, 121, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] r_planned=242 r_sent=242 expired_jobs=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=0 age_max_ns=3064158",
+            "H3317_GAME_FEC_CLASS_STOP role=server group=42949691213 lanes=4 class=Medium accepted=0 source_not_ready=0 closed=0 full=0 partial=0 k_hist=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] r_planned=0 r_sent=0 expired_jobs=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=0 age_max_ns=0",
+            "H3317_GAME_FEC_CLASS_STOP role=server group=42949691213 lanes=4 class=Mtu accepted=0 source_not_ready=0 closed=0 full=0 partial=0 k_hist=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] r_planned=0 r_sent=0 expired_jobs=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=0 age_max_ns=0",
+            "H3317_GAME_FEC_ROWS_STOP role=server group=42949691213 lanes=4 planned=242 generated=242 offered=242 copied=242 sent=242 source_offered=121 expired_flights=0 failed=0 source_arena_refused=0 source_owner_refused=0 source_submit_refused=0 stop_open_bytes=0 stop_charged_bytes=0 stop_queued_jobs=0 stop_outstanding_jobs=0 stop_flight_jobs=0 final_charged_bytes=0 final_outstanding_jobs=0",
+            "WBD_DUAL_RUST_TCP_OWNER_STOP generation=5 flows_and_sockets_dropped=1 carrier=game",
+            "2026/12/31 04:23:43 V4_PUBLIC_GAME_GROUP_STOP_DRAINED reason=server-close remaining_flows=0",
+            "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=148 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+          ]
+        },
+        "namespace_cleanup": true
+      }
+    },
+    {
+      "job": 163772930342,
+      "mode": "actual (game2)",
+      "receipt": {
+        "source": "b6cc4fdb56616269a60d8e3add4df2def8a485cf",
+        "case": "game2 Fixed6 genuine RAW physical link/address/route outage, persistent UDP socket; no probes",
+        "status": "PASS_REAL_GAME_PATH_RECONNECT_PERSISTENT_SOCKET",
+        "resolver_route": "10.25.1.2 via 10.25.2.1 dev wan0 src 10.25.2.2 uid 0 \n    cache \n",
+        "outage_route": {
+          "rc": 2,
+          "stdout": "",
+          "stderr": "RTNETLINK answers: Network is unreachable\n"
+        },
+        "restored_route": "10.25.1.2 via 10.25.2.1 dev wan0 src 10.25.2.3 uid 0 \n    cache \n",
+        "reconnect_elapsed_s": 3.2661503260000018,
+        "lease": "10.66.0.222",
+        "same_pid_after_recovery": true,
+        "persistent_socket": [
+          "H3358_APP_SOCKET {\"pid\": 2884, \"fd\": 3, \"local\": [\"10.66.0.222\", 36706], \"token\": \"a45118c76a26a437e7f2fde8e0d15307\"}"
+        ],
+        "business": {
+          "before": {
+            "sent": 25,
+            "exact_echo": 25
+          },
+          "outage": {
+            "sent": 15,
+            "exact_echo": 0
+          },
+          "recovering": {
+            "sent": 56,
+            "exact_echo": 55
+          },
+          "after": {
+            "sent": 25,
+            "exact_echo": 25
+          }
+        },
+        "reconnect_markers": [
+          "2026/12/31 04:23:10 V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=1 old_generation=false source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=10.25.2.2 client_port=44100",
+          "2026/12/31 04:23:15 V4_PUBLIC_PATH_UNAVAILABLE role=client source=rtnetlink_os_readback",
+          "2026/12/31 04:23:18 V4_PUBLIC_PATH_EFFECTIVE_CHANGED role=client source=rtnetlink_os_readback interface=wan0 ifindex=6 mtu=1500 previous_mtu=1500 coalesce_quiet_ms=200 max_ms=500",
+          "2026/12/31 04:23:18 V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=2 old_generation=true source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=10.25.2.3 client_port=59950",
+          "2026/12/31 04:23:29 V4_PUBLIC_GAME_NATIVE_STOP_DRAINED role=client lanes=2",
+          "2026/12/31 04:23:29 V4_PUBLIC_PATH_OLD_EXACT_STOP role=client generation=1 class=other"
+        ],
+        "natural_worker_stopped_observed": false,
+        "stop": {
+          "client": 0,
+          "server": 0
+        },
+        "native_stop": {
+          "client": [
+            "H3319_FEC_ROW_PLANNER_STOP mode=game2 generation=3 role=client fifth_planned=0 fifth_attempted=0 fifth_nonempty=0 fifth_math_rows=0 fifth_flush_copied_delta=0",
+            "WBD_GAME_FEC_PIPELINE_STOP depth=2 lanes=2 peak_flights=1 source_offered=41 repair_copied=52 pressure_turns=0 pressure_reserved_sources=0",
+            "H3284_FEC_IDLE_STOP generation=3 role=client retired_blocks=1 reclaimed_bytes=64 remaining_active=0 remaining_bytes=0",
+            "H3317_GAME_FEC_CLASS_STOP role=client group=12884920141 lanes=2 class=Small accepted=41 source_not_ready=0 closed=41 full=0 partial=41 k_hist=[0, 41, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] r_planned=82 r_sent=52 expired_jobs=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=0 age_max_ns=3074589",
+            "H3317_GAME_FEC_CLASS_STOP role=client group=12884920141 lanes=2 class=Medium accepted=0 source_not_ready=0 closed=0 full=0 partial=0 k_hist=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] r_planned=0 r_sent=0 expired_jobs=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=0 age_max_ns=0",
+            "H3317_GAME_FEC_CLASS_STOP role=client group=12884920141 lanes=2 class=Mtu accepted=0 source_not_ready=0 closed=0 full=0 partial=0 k_hist=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] r_planned=0 r_sent=0 expired_jobs=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=0 age_max_ns=0",
+            "H3317_GAME_FEC_ROWS_STOP role=client group=12884920141 lanes=2 planned=82 generated=82 offered=82 copied=52 sent=52 source_offered=41 expired_flights=0 failed=0 source_arena_refused=0 source_owner_refused=0 source_submit_refused=0 stop_open_bytes=0 stop_charged_bytes=0 stop_queued_jobs=0 stop_outstanding_jobs=0 stop_flight_jobs=0 final_charged_bytes=0 final_outstanding_jobs=0",
+            "2026/12/31 04:23:29 V4_PUBLIC_GAME_NATIVE_STOP_DRAINED role=client lanes=2",
+            "H3319_FEC_ROW_PLANNER_STOP mode=game2 generation=6 role=client fifth_planned=0 fifth_attempted=0 fifth_nonempty=0 fifth_math_rows=0 fifth_flush_copied_delta=0",
+            "WBD_GAME_FEC_PIPELINE_STOP depth=2 lanes=2 peak_flights=1 source_offered=80 repair_copied=160 pressure_turns=0 pressure_reserved_sources=0",
+            "H3284_FEC_IDLE_STOP generation=6 role=client retired_blocks=1 reclaimed_bytes=64 remaining_active=0 remaining_bytes=0",
+            "H3317_GAME_FEC_CLASS_STOP role=client group=25769822029 lanes=2 class=Small accepted=80 source_not_ready=0 closed=80 full=0 partial=80 k_hist=[0, 80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] r_planned=160 r_sent=160 expired_jobs=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=0 age_max_ns=3074305",
+            "H3317_GAME_FEC_CLASS_STOP role=client group=25769822029 lanes=2 class=Medium accepted=0 source_not_ready=0 closed=0 full=0 partial=0 k_hist=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] r_planned=0 r_sent=0 expired_jobs=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=0 age_max_ns=0",
+            "H3317_GAME_FEC_CLASS_STOP role=client group=25769822029 lanes=2 class=Mtu accepted=0 source_not_ready=0 closed=0 full=0 partial=0 k_hist=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] r_planned=0 r_sent=0 expired_jobs=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=0 age_max_ns=0",
+            "H3317_GAME_FEC_ROWS_STOP role=client group=25769822029 lanes=2 planned=160 generated=160 offered=160 copied=160 sent=160 source_offered=80 expired_flights=0 failed=0 source_arena_refused=0 source_owner_refused=0 source_submit_refused=0 stop_open_bytes=0 stop_charged_bytes=0 stop_queued_jobs=0 stop_outstanding_jobs=0 stop_flight_jobs=0 final_charged_bytes=0 final_outstanding_jobs=0",
+            "WBD_DUAL_RUST_TCP_OWNER_STOP generation=3 flows_and_sockets_dropped=1 carrier=game",
+            "2026/12/31 04:23:35 V4_PUBLIC_GAME_NATIVE_STOP_DRAINED role=client lanes=2",
+            "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=121 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0",
+            "2026/12/31 04:23:35 V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=client"
+          ],
+          "server": [
+            "H3319_FEC_ROW_PLANNER_STOP mode=game2 generation=6 role=server fifth_planned=0 fifth_attempted=0 fifth_nonempty=0 fifth_math_rows=0 fifth_flush_copied_delta=0",
+            "WBD_GAME_FEC_PIPELINE_STOP depth=2 lanes=2 peak_flights=1 source_offered=80 repair_copied=160 pressure_turns=0 pressure_reserved_sources=0",
+            "H3284_FEC_IDLE_STOP generation=6 role=server retired_blocks=1 reclaimed_bytes=64 remaining_active=0 remaining_bytes=0",
+            "H3317_GAME_FEC_CLASS_STOP role=server group=25769822029 lanes=2 class=Small accepted=80 source_not_ready=0 closed=80 full=0 partial=80 k_hist=[0, 80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] r_planned=160 r_sent=160 expired_jobs=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=0 age_max_ns=3069521",
+            "H3317_GAME_FEC_CLASS_STOP role=server group=25769822029 lanes=2 class=Medium accepted=0 source_not_ready=0 closed=0 full=0 partial=0 k_hist=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] r_planned=0 r_sent=0 expired_jobs=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=0 age_max_ns=0",
+            "H3317_GAME_FEC_CLASS_STOP role=server group=25769822029 lanes=2 class=Mtu accepted=0 source_not_ready=0 closed=0 full=0 partial=0 k_hist=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] r_planned=0 r_sent=0 expired_jobs=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=0 age_max_ns=0",
+            "H3317_GAME_FEC_ROWS_STOP role=server group=25769822029 lanes=2 planned=160 generated=160 offered=160 copied=160 sent=160 source_offered=80 expired_flights=0 failed=0 source_arena_refused=0 source_owner_refused=0 source_submit_refused=0 stop_open_bytes=0 stop_charged_bytes=0 stop_queued_jobs=0 stop_outstanding_jobs=0 stop_flight_jobs=0 final_charged_bytes=0 final_outstanding_jobs=0",
+            "2026/12/31 04:23:36 V4_PUBLIC_GAME_GROUP_STOP_DRAINED reason=server-close remaining_flows=2",
+            "H3319_FEC_ROW_PLANNER_STOP mode=game2 generation=3 role=server fifth_planned=0 fifth_attempted=0 fifth_nonempty=0 fifth_math_rows=0 fifth_flush_copied_delta=0",
+            "WBD_GAME_FEC_PIPELINE_STOP depth=2 lanes=2 peak_flights=1 source_offered=26 repair_copied=52 pressure_turns=0 pressure_reserved_sources=0",
+            "H3284_FEC_IDLE_STOP generation=3 role=server retired_blocks=2 reclaimed_bytes=128 remaining_active=0 remaining_bytes=0",
+            "H3317_GAME_FEC_CLASS_STOP role=server group=12884920141 lanes=2 class=Small accepted=26 source_not_ready=0 closed=26 full=0 partial=26 k_hist=[0, 26, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] r_planned=52 r_sent=52 expired_jobs=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=0 age_max_ns=3064839",
+            "H3317_GAME_FEC_CLASS_STOP role=server group=12884920141 lanes=2 class=Medium accepted=0 source_not_ready=0 closed=0 full=0 partial=0 k_hist=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] r_planned=0 r_sent=0 expired_jobs=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=0 age_max_ns=0",
+            "H3317_GAME_FEC_CLASS_STOP role=server group=12884920141 lanes=2 class=Mtu accepted=0 source_not_ready=0 closed=0 full=0 partial=0 k_hist=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] r_planned=0 r_sent=0 expired_jobs=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=0 age_max_ns=0",
+            "H3317_GAME_FEC_ROWS_STOP role=server group=12884920141 lanes=2 planned=52 generated=52 offered=52 copied=52 sent=52 source_offered=26 expired_flights=0 failed=0 source_arena_refused=0 source_owner_refused=0 source_submit_refused=0 stop_open_bytes=0 stop_charged_bytes=0 stop_queued_jobs=0 stop_outstanding_jobs=0 stop_flight_jobs=0 final_charged_bytes=0 final_outstanding_jobs=0",
+            "WBD_DUAL_RUST_TCP_OWNER_STOP generation=3 flows_and_sockets_dropped=1 carrier=game",
+            "2026/12/31 04:23:36 V4_PUBLIC_GAME_GROUP_STOP_DRAINED reason=server-close-during-grace remaining_flows=0",
+            "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=106 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+          ]
+        },
+        "namespace_cleanup": true
+      }
+    }
+  ]
+}

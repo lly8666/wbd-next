@@ -3817,6 +3817,21 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_m4_live(
     OK
 }
 
+// Preserve the historical boolean M4-live ABI and expose the actual
+// authenticated-vs-local terminal reason to new Linux/Android callers.
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),
+    any(target_env="gnu",target_env="musl",target_os="android")))]
+#[no_mangle]
+pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_terminal_status(group:u64,out:*mut u32)->i32{
+    if out.is_null(){return INVALID}
+    let Ok(r)=registry().lock()else{return BAD_STAGE};
+    let Some(e)=r.game_groups.get(&group)else{return UNKNOWN};
+    if e.stopped||e.stopping{return BAD_STAGE}
+    let Some(driver)=e.drivers.as_ref()else{return BAD_STAGE};
+    unsafe{out.write(driver.terminal_status())};OK
+}
+
 #[cfg(all(feature="fec2_product_record",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_loop_start(

@@ -33,7 +33,10 @@
     "H3299": "Off; 20ms copy opt-in.",
     "H3354 outer quality": "5/30/60min partial UP/DOWN and RTT; exact authenticated promotion only; bounded rolling history.",
     "H3357 background": "Resident true for new/unset installs; existing explicit false respected. Normal Android WAKE_LOCK permission and non-refcounted scoped PARTIAL_WAKE_LOCK under foreground service during owned native connection/recovery only. User-facing battery optimization status and system settings link; no su power-policy override.",
-    "H3357 native reconnect": "Normal real local worker terminal is independent from authenticated Health failure; exact prior native Stop and existing supervisor retry; shared route watcher recovery. Android explicit switch-network app setting remains as separately configured."
+    "H3357 native reconnect": "Normal real local worker terminal is independent from authenticated Health failure; exact prior native Stop and existing supervisor retry; shared route watcher recovery. Android explicit switch-network app setting remains as separately configured.",
+    "H3358 native timed rotation": "Settings → connection maintenance, 0/5/15/30 minutes retained, default0. Existing Root public Normal modes native MBB; Game2/4 native one slot rotation. Java whole-owner periodic Stop/restart removed; separate authorized physical-network recovery still present.",
+    "H3358 homepage local IPv6": "Show assigned actual selected Android LinkProperties global, ULA, link-local, temporary, deprecated and tentative/conflict labels even if not usable as outer peer source. Physical Wi-Fi/cellular/Ethernet event refresh coalesced; manual NIC identity retained across address changes. Native outer eligibility/NAT64 exclusions unchanged.",
+    "H3358 native Game reconnect": "Actual worker-is-finished terminal readback distinct from authenticated peer-dead; all owned threads joined and exact Stop required before existing auto-IP supervisor reconnect."
   },
   "usage": {
     "cli": "Root via authorized manager, bounded original client lifecycle.",
@@ -55,7 +58,10 @@
     "android/root-app/policy/cn-ipv4-provenance.json",
     "android/root-app/policy/cn-geosite-provenance.json",
     "android/root-app/src/org/wbdnext/rootclient/RootBackgroundSetting.java",
-    "android/root-app/src/org/wbdnext/rootclient/RootNetworkRecoveryPlan.java"
+    "android/root-app/src/org/wbdnext/rootclient/RootNetworkRecoveryPlan.java",
+    "android/root-app/src/org/wbdnext/rootclient/RootColdRotation.java",
+    "android/root-app/src/org/wbdnext/rootclient/PhysicalNetwork.java",
+    "android/root-app/src/org/wbdnext/rootclient/LocalIPv6Display.java"
   ],
   "doc_refs": [
     "docs/devlog/M0/H3357-FEATURE-CARD-HISTORY.json",
@@ -67,7 +73,8 @@
     "docs/devlog/M0/H3299-DELAYED-MIDDLE-RETRANS-QUALIFICATION.md",
     "docs/devlog/M0/H3354-OUTER-QUALITY-RESULT.md",
     "docs/devlog/M0/H3355-HEALTH-PADDING-CIRCULAR-ROTATION-RESULT.md",
-    "docs/devlog/M0/H3357-CLIENT-RECOVERY-WINDIVERT-BACKGROUND-RESULT.md"
+    "docs/devlog/M0/H3357-CLIENT-RECOVERY-WINDIVERT-BACKGROUND-RESULT.md",
+    "docs/devlog/M0/H3358-GAME-RECOVERY-ANDROID-ROTATION-IPV6-RESULT.md"
   ],
   "verification": [
     {
@@ -174,6 +181,27 @@
       "status": "NOT_RUN",
       "source_sha": "04eaff1ad7ac58d2a476998fedb08e24a13a4851",
       "evidence": "docs/evidence/M0/H3357B-ANDROID-BACKGROUND-ACTUAL.json"
+    },
+    {
+      "platform": "Stock API36 Android x64 Wi-Fi actual ordinary application UDP / native RAW direct CLI",
+      "scope": "H3358A Game2/4 Off/Fixed6 four ×6000/6000 echo; 24 real selected-slot rotations, same group/PID/TUN, exact server matching lane. Legacy fixture tail red only final cold tuple count; actual native Stop and TUN removed. No strict old native RX grace.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "b6cc4fdb56616269a60d8e3add4df2def8a485cf",
+      "evidence": "docs/evidence/M0/H3358A-ANDROID-ROTATION-ACTUAL.json"
+    },
+    {
+      "platform": "Stock API36 signed x64 APK actual cold UI",
+      "scope": "H3358 A exact signed APK actual default0, 5/15/30/0 persisted across save/relaunch/profile reload. Actual Wi-Fi wlan0 link-local shown exactly matching LinkProperties+kernel; no real global/ULA/cell sample or Root native start.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "b6cc4fdb56616269a60d8e3add4df2def8a485cf",
+      "evidence": "docs/evidence/M0/H3358-ANDROID-SIGNED-UI-ACTUAL.json"
+    },
+    {
+      "platform": "Stock API36 Android x64 Wi-Fi / native RAW direct CLI",
+      "scope": "H3358B Normal Off/Fixed6/Auto all strict PASS; 18,000/18,000 real ordinary-app echoes, 17 authenticated B promotions, same PID/TUN/socket. Auto candidate denied again, old untouched, later promotions succeeded.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "623411ca5eb66c6e839efdea908094eaec7e2319",
+      "evidence": "docs/evidence/M0/H3358B-ANDROID-NORMAL-ROTATION-ACTUAL.json"
     }
   ],
   "limitations": [
@@ -187,7 +215,8 @@
     "H3285 same-scope RAW recovery ≤3/generation, brief loss possible; physical/long unlimited unproven.",
     "H3354 cold signed AVD UI and actual native quality separate; no connected physical Root UI proof.",
     "Foreground service/wake lock does not override OEM kill, force-stop or Doze/Low Power Standby restrictions. Existing Root app still needs its ordinary manager consent, wake lock needs no extra root. No unattended credential persistence/force-stop auto-resurrection.",
-    "H3357 signed UI settings were observed on stock AVD, but isolated framework Ethernet DHCP failed both split actual jobs before native start; connected screen-off/real handset Root manager and OEM policy still NOT_RUN. Do not label host units or cold UI as real sustained native traffic."
+    "H3357 signed UI settings were observed on stock AVD, but isolated framework Ethernet DHCP failed both split actual jobs before native start; connected screen-off/real handset Root manager and OEM policy still NOT_RUN. Do not label host units or cold UI as real sustained native traffic.",
+    "H3358 actual direct native CLI ordinary app Wi-Fi traffic plus signed cold UI are independent. Native Game same-slot authenticated replacement preserves siblings but does not prove WinDivert-style post-switch two-way B proof/old native grace. Physical device/Root consent for signed connected app not exercised."
   ],
   "promotion": null
 }

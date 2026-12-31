@@ -100,6 +100,9 @@ import (
     "github.com/lly8666/wobuzhidao/internal/faketcp"
 )
 var errV4Embedded=errors.New("embedded V4 Rust control refused")
+// The actual PREPARED native handle was not confirmed released. A caller
+// must fence replacement, even if no steady M4 worker started.
+var ErrV4NativePrepareAbortIncomplete=errors.New("native cold prepare abort incomplete")
 // Numeric Rust refusal is kept behind a typed, credential-free boundary.
 // The parent remains errV4Embedded so old errors.Is semantics are intact.
 type v4EmbeddedNativeStatus struct{
@@ -202,9 +205,17 @@ func (b *v4EmbeddedNativeBridge) prepareAuthenticatedClient(
     // live Rust TUN/driver before exact commit of protected TLS seq limits.
     rc=C.wbd_m0_embedded_go_commit(C.uint64_t(b.handle),0,0,C.uint32_t(handoff.SendNext))
     if rc!=0{
-        _=C.wbd_m0_embedded_go_abort(C.uint64_t(b.handle))
+        // Commit returns OK iff it advances PREPARED to ACTIVE. This
+        // private handle has not been published to any other caller.
+        abortRC:=C.wbd_m0_embedded_go_abort(C.uint64_t(b.handle))
+        commitErr:=fmt.Errorf("%w: client commit=%d",errV4Embedded,int(rc))
+        if abortRC!=0{
+            // Preserve the real handle and failed receipt; never pretend
+            // this owner was absent. No M4 attach occurred yet.
+            return errors.Join(commitErr,fmt.Errorf("%w: abort=%d",ErrV4NativePrepareAbortIncomplete,int(abortRC)))
+        }
         b.handle=0
-        return fmt.Errorf("%w: client commit=%d",errV4Embedded,int(rc))
+        return commitErr
     }
     b.originalFlow=peer.flow
     b.serverSide=false

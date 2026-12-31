@@ -21,7 +21,8 @@
     "outer-repair": "on（默认），GUI可显式on/off选择；仅外层密文机会发送，不负责业务可靠性",
     "H3354 network quality": "Authenticated Health physical UP/DOWN loss and RTT; 5/30/60min partial/age, 720-entry rings, monotonic per-native session; no old generation overwrite.",
     "H3356 reconnect": "Native CLI uses existing reconnect-min/max. Physical DNS unavailability and authorized reconnect transient cold transport no longer exit child; planned Divert DNS preflight preserves current owner on failure.",
-    "H3357 Android background": "Visible battery-optimization status/settings entry, default background resident on for new/unset, existing explicit off retained. STOP releases owner wake lock; user force-stop controlled by OS."
+    "H3357 Android background": "Visible battery-optimization status/settings entry, default background resident on for new/unset, existing explicit off retained. STOP releases owner wake lock; user force-stop controlled by OS.",
+    "H3358 Android rotation and IPv6": "Actual persisted native rotation minutes 0/5/15/30 default0, no full Java periodic owner teardown. Home local IPv6 labels by scope and actual selected physical network update; no transport source eligibility change."
   },
   "usage": {
     "cli": "Windows wbd-client 默认原生V4，GUI同一正式 CLI 可带 --check-config（仅本地配置校验，非OS Applied）",
@@ -45,7 +46,9 @@
     "tools/m0_winxdp_driver_setup.cs",
     "tools/m0_winxdp_release_package.ps1",
     ".github/workflows/qa-m0-winxdp-all-modes.yml",
-    "android/root-app/src/org/wbdnext/rootclient/RootClientActivity.java"
+    "android/root-app/src/org/wbdnext/rootclient/RootClientActivity.java",
+    "android/root-app/src/org/wbdnext/rootclient/RootColdRotation.java",
+    "android/root-app/src/org/wbdnext/rootclient/LocalIPv6Display.java"
   ],
   "doc_refs": [
     "docs/devlog/M0/20261216-H2960-CORE-FEATURE-CARDS-ARCHIVE.json",
@@ -67,7 +70,8 @@
     "docs/devlog/M0/H3354-OUTER-QUALITY-RESULT.md",
     "docs/devlog/M0/H3355-HEALTH-PADDING-CIRCULAR-ROTATION-RESULT.md",
     "docs/devlog/M0/H3356-WINDOWS-PHYSICAL-DNS-RECONNECT-RESULT.md",
-    "docs/devlog/M0/H3357-CLIENT-RECOVERY-WINDIVERT-BACKGROUND-RESULT.md"
+    "docs/devlog/M0/H3357-CLIENT-RECOVERY-WINDIVERT-BACKGROUND-RESULT.md",
+    "docs/devlog/M0/H3358-GAME-RECOVERY-ANDROID-ROTATION-IPV6-RESULT.md"
   ],
   "verification": [
     {
@@ -160,6 +164,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "04eaff1ad7ac58d2a476998fedb08e24a13a4851",
       "evidence": "docs/evidence/M0/H3357B-ANDROID-BACKGROUND-ACTUAL.json"
+    },
+    {
+      "platform": "Stock API36 signed x64 APK actual cold UI",
+      "scope": "H3358 A exact signed APK actual default0, 5/15/30/0 persisted across save/relaunch/profile reload. Actual Wi-Fi wlan0 link-local shown exactly matching LinkProperties+kernel; no real global/ULA/cell sample or Root native start.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "b6cc4fdb56616269a60d8e3add4df2def8a485cf",
+      "evidence": "docs/evidence/M0/H3358-ANDROID-SIGNED-UI-ACTUAL.json"
     }
   ],
   "limitations": [

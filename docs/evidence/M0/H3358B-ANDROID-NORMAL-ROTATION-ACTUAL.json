@@ -1,0 +1,3357 @@
+{
+  "schema": "H3358B.android-normal-rotation.v1",
+  "source": "623411ca5eb66c6e839efdea908094eaec7e2319",
+  "scope": "Stock Android API36 x86_64 actual WiFi, ordinary unbound Android app UDP socket, exact native direct CLI, no imposed loss, diagnostic rotation20s, 120s@50pps. Three strict completed arms; UI signed-app separate.",
+  "runs": [
+    52901920941,
+    52903021858
+  ],
+  "artifacts": [
+    {
+      "id": 18304975012,
+      "name": "h3358b-android-normal-rotation-normal-auto4-rotation",
+      "digest": "sha256:4f51f300fc4adc196909b25aaaa9866d2e716f0f9c4c69a96761fe3a51a8303b"
+    },
+    {
+      "id": 18304680885,
+      "name": "h3358b-android-normal-rotation-normal-fixed4-rotation",
+      "digest": "sha256:c8fe19e0b84d3319a907ebfff5f4a90f66732b8b21c6b16b992b0c03c626f129"
+    },
+    {
+      "id": 18303204775,
+      "name": "h3358b-android-normal-rotation-normal4-rotation",
+      "digest": "sha256:93b903b4212e9bad7e25a9a2a18a3f06a3c8c1673c65ead5d78412ae0ee6849c"
+    },
+    {
+      "id": 18304477923,
+      "name": "h3358b-android-normal-off-once",
+      "digest": "sha256:2e3afd9eb6f9e2cec3466cbf291fcbbb21411c70c78f59629bc666ecdfd66ef9"
+    }
+  ],
+  "first_off_attempt": "job 163778489789 exited pre-product WiFi-control app foreground qualification; not a product failure or evidence",
+  "actual": {
+    "fixed6": {
+      "profile": "normal-fixed4",
+      "mode": "normal",
+      "source": "623411ca5eb66c6e839efdea908094eaec7e2319",
+      "strict": true,
+      "client_markers": [
+        "2026/12/31 04:38:46 V4_PUBLIC_PATH_CANDIDATE role=client generation=1 ifindex=16 physical_mtu=1500 outer_intent=1350 mss=1310 record_cap=1310 source=kernel_route_get",
+        "2026/12/31 04:38:46 V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=1 old_generation=false source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=10.248.79.3 client_port=44100",
+        "2026/12/31 04:39:06 V4_PUBLIC_TIMER_ROTATION_DUE role=client current_generation=1 same_physical_interface_ipv4=true unchanged_path=true interval_ms=20000 actual_delay_ms=20000 jitter_max_ms=0 unix_ms=1798691946421",
+        "2026/12/31 04:39:06 V4_PUBLIC_PATH_CANDIDATE role=client generation=2 ifindex=16 physical_mtu=1500 outer_intent=1350 mss=1310 record_cap=1310 source=kernel_route_get",
+        "2026/12/31 04:39:06 V4_PUBLIC_NORMAL_REMOTE_M4_PROVEN role=client generation=2 client_port=59941 native_authenticated_control_or_ipv4=1 tun_route_promoted=1",
+        "2026/12/31 04:39:06 V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=2 old_generation=true source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=10.248.79.3 client_port=59941",
+        "2026/12/31 04:39:06 V4_PUBLIC_PATH_OLD_RETIRE_SCHEDULED role=client new_generation=2 old_generation=1 delay_ms=12792 old_rx_alive=1 new_route_active=1",
+        "2026/12/31 04:39:19 V4_PUBLIC_PATH_OLD_GRACE_ELAPSED role=client generation=1 exact_stop_requested=1",
+        "2026/12/31 04:39:19 V4_PUBLIC_PATH_OLD_EXACT_STOP role=client generation=1 class=other",
+        "2026/12/31 04:39:26 V4_PUBLIC_TIMER_ROTATION_DUE role=client current_generation=2 same_physical_interface_ipv4=true unchanged_path=true interval_ms=20000 actual_delay_ms=20000 jitter_max_ms=0 unix_ms=1798691966506",
+        "2026/12/31 04:39:26 V4_PUBLIC_PATH_CANDIDATE role=client generation=3 ifindex=16 physical_mtu=1500 outer_intent=1350 mss=1310 record_cap=1310 source=kernel_route_get",
+        "2026/12/31 04:39:26 V4_PUBLIC_NORMAL_REMOTE_M4_PROVEN role=client generation=3 client_port=51477 native_authenticated_control_or_ipv4=1 tun_route_promoted=1",
+        "2026/12/31 04:39:26 V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=3 old_generation=true source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=10.248.79.3 client_port=51477",
+        "2026/12/31 04:39:26 V4_PUBLIC_PATH_OLD_RETIRE_SCHEDULED role=client new_generation=3 old_generation=2 delay_ms=11419 old_rx_alive=1 new_route_active=1",
+        "2026/12/31 04:39:38 V4_PUBLIC_PATH_OLD_GRACE_ELAPSED role=client generation=2 exact_stop_requested=1",
+        "2026/12/31 04:39:38 V4_PUBLIC_PATH_OLD_EXACT_STOP role=client generation=2 class=other",
+        "2026/12/31 04:39:46 V4_PUBLIC_TIMER_ROTATION_DUE role=client current_generation=3 same_physical_interface_ipv4=true unchanged_path=true interval_ms=20000 actual_delay_ms=20000 jitter_max_ms=0 unix_ms=1798691986587",
+        "2026/12/31 04:39:46 V4_PUBLIC_PATH_CANDIDATE role=client generation=4 ifindex=16 physical_mtu=1500 outer_intent=1350 mss=1310 record_cap=1310 source=kernel_route_get",
+        "2026/12/31 04:39:46 V4_PUBLIC_NORMAL_REMOTE_M4_PROVEN role=client generation=4 client_port=59396 native_authenticated_control_or_ipv4=1 tun_route_promoted=1",
+        "2026/12/31 04:39:46 V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=4 old_generation=true source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=10.248.79.3 client_port=59396",
+        "2026/12/31 04:39:46 V4_PUBLIC_PATH_OLD_RETIRE_SCHEDULED role=client new_generation=4 old_generation=3 delay_ms=11395 old_rx_alive=1 new_route_active=1",
+        "2026/12/31 04:39:58 V4_PUBLIC_PATH_OLD_GRACE_ELAPSED role=client generation=3 exact_stop_requested=1",
+        "2026/12/31 04:39:58 V4_PUBLIC_PATH_OLD_EXACT_STOP role=client generation=3 class=other",
+        "2026/12/31 04:40:06 V4_PUBLIC_TIMER_ROTATION_DUE role=client current_generation=4 same_physical_interface_ipv4=true unchanged_path=true interval_ms=20000 actual_delay_ms=20000 jitter_max_ms=0 unix_ms=1798692006684",
+        "2026/12/31 04:40:06 V4_PUBLIC_PATH_CANDIDATE role=client generation=5 ifindex=16 physical_mtu=1500 outer_intent=1350 mss=1310 record_cap=1310 source=kernel_route_get",
+        "2026/12/31 04:40:06 V4_PUBLIC_NORMAL_REMOTE_M4_PROVEN role=client generation=5 client_port=50932 native_authenticated_control_or_ipv4=1 tun_route_promoted=1",
+        "2026/12/31 04:40:06 V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=5 old_generation=true source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=10.248.79.3 client_port=50932",
+        "2026/12/31 04:40:06 V4_PUBLIC_PATH_OLD_RETIRE_SCHEDULED role=client new_generation=5 old_generation=4 delay_ms=11072 old_rx_alive=1 new_route_active=1",
+        "2026/12/31 04:40:17 V4_PUBLIC_PATH_OLD_GRACE_ELAPSED role=client generation=4 exact_stop_requested=1",
+        "2026/12/31 04:40:17 V4_PUBLIC_PATH_OLD_EXACT_STOP role=client generation=4 class=other",
+        "2026/12/31 04:40:26 V4_PUBLIC_TIMER_ROTATION_DUE role=client current_generation=5 same_physical_interface_ipv4=true unchanged_path=true interval_ms=20000 actual_delay_ms=20000 jitter_max_ms=0 unix_ms=1798692026783",
+        "2026/12/31 04:40:26 V4_PUBLIC_PATH_CANDIDATE role=client generation=6 ifindex=16 physical_mtu=1500 outer_intent=1350 mss=1310 record_cap=1310 source=kernel_route_get",
+        "2026/12/31 04:40:26 V4_PUBLIC_NORMAL_REMOTE_M4_PROVEN role=client generation=6 client_port=58851 native_authenticated_control_or_ipv4=1 tun_route_promoted=1",
+        "2026/12/31 04:40:26 V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=6 old_generation=true source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=10.248.79.3 client_port=58851",
+        "2026/12/31 04:40:26 V4_PUBLIC_PATH_OLD_RETIRE_SCHEDULED role=client new_generation=6 old_generation=5 delay_ms=15967 old_rx_alive=1 new_route_active=1",
+        "2026/12/31 04:40:42 V4_PUBLIC_PATH_OLD_GRACE_ELAPSED role=client generation=5 exact_stop_requested=1",
+        "2026/12/31 04:40:42 V4_PUBLIC_PATH_OLD_EXACT_STOP role=client generation=5 class=other",
+        "2026/12/31 04:40:46 V4_PUBLIC_TIMER_ROTATION_DUE role=client current_generation=6 same_physical_interface_ipv4=true unchanged_path=true interval_ms=20000 actual_delay_ms=20000 jitter_max_ms=0 unix_ms=1798692046884",
+        "2026/12/31 04:40:46 V4_PUBLIC_PATH_CANDIDATE role=client generation=7 ifindex=16 physical_mtu=1500 outer_intent=1350 mss=1310 record_cap=1310 source=kernel_route_get",
+        "2026/12/31 04:40:46 V4_PUBLIC_NORMAL_REMOTE_M4_PROVEN role=client generation=7 client_port=50387 native_authenticated_control_or_ipv4=1 tun_route_promoted=1",
+        "2026/12/31 04:40:46 V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=7 old_generation=true source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=10.248.79.3 client_port=50387",
+        "2026/12/31 04:40:46 V4_PUBLIC_PATH_OLD_RETIRE_SCHEDULED role=client new_generation=7 old_generation=6 delay_ms=19247 old_rx_alive=1 new_route_active=1",
+        "2026/12/31 04:40:55 V4_PUBLIC_PATH_OLD_EXACT_STOP role=client generation=6 class=client-close grace_interrupted=1 native_joined=1",
+        "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=6006 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0",
+        "2026/12/31 04:40:55 V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=client"
+      ],
+      "server_markers": [
+        "2026/12/31 04:39:07 V4_PUBLIC_NORMAL_OLD_SERVER_RETIRE_SCHEDULED role=server grace_ms=10835 old_m4_rx_preserved=1",
+        "2026/12/31 04:39:07 V4_PUBLIC_MIXED_NORMAL_B_CLIENT_READY role=server client_port=59941 source=authenticated_client_native_Health promoted=1 active_normal=1 old_route_preserved_until_proof=1",
+        "2026/12/31 04:39:18 V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=same-protected-normal-grace-expired remaining_flows=1",
+        "2026/12/31 04:39:27 V4_PUBLIC_NORMAL_OLD_SERVER_RETIRE_SCHEDULED role=server grace_ms=14125 old_m4_rx_preserved=1",
+        "2026/12/31 04:39:27 V4_PUBLIC_MIXED_NORMAL_B_CLIENT_READY role=server client_port=51477 source=authenticated_client_native_Health promoted=1 active_normal=1 old_route_preserved_until_proof=1",
+        "2026/12/31 04:39:41 V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=same-protected-normal-grace-expired remaining_flows=1",
+        "WBD_DUAL_RUST_TCP_OWNER_RELEASE logical_generation=2026/12/31 04:39:47 V4_PUBLIC_NORMAL_OLD_SERVER_RETIRE_SCHEDULED role=server grace_ms=12442 old_m4_rx_preserved=1",
+        "2026/12/31 04:39:47 V4_PUBLIC_MIXED_NORMAL_B_CLIENT_READY role=server client_port=59396 source=authenticated_client_native_Health promoted=1 active_normal=1 old_route_preserved_until_proof=1",
+        "2026/12/31 04:40:00 V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=same-protected-normal-grace-expired remaining_flows=1",
+        "2026/12/31 04:40:07 V4_PUBLIC_NORMAL_OLD_SERVER_RETIRE_SCHEDULED role=server grace_ms=16033 old_m4_rx_preserved=1",
+        "2026/12/31 04:40:07 V4_PUBLIC_MIXED_NORMAL_B_CLIENT_READY role=server client_port=50932 source=authenticated_client_native_Health promoted=1 active_normal=1 old_route_preserved_until_proof=1",
+        "2026/12/31 04:40:24 V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=same-protected-normal-grace-expired remaining_flows=1",
+        "2026/12/31 04:40:27 V4_PUBLIC_NORMAL_OLD_SERVER_RETIRE_SCHEDULED role=server grace_ms=18535 old_m4_rx_preserved=1",
+        "2026/12/31 04:40:27 V4_PUBLIC_MIXED_NORMAL_B_CLIENT_READY role=server client_port=58851 source=authenticated_client_native_Health promoted=1 active_normal=1 old_route_preserved_until_proof=1",
+        "2026/12/31 04:40:46 V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=same-protected-normal-grace-expired remaining_flows=1",
+        "2026/12/31 04:40:48 V4_PUBLIC_NORMAL_OLD_SERVER_RETIRE_SCHEDULED role=server grace_ms=12034 old_m4_rx_preserved=1",
+        "2026/12/31 04:40:48 V4_PUBLIC_MIXED_NORMAL_B_CLIENT_READY role=server client_port=50387 source=authenticated_client_native_Health promoted=1 active_normal=1 old_route_preserved_until_proof=1",
+        "2026/12/31 04:40:56 V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=server-close remaining_flows=1",
+        "2026/12/31 04:40:56 V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=server-close-during-grace remaining_flows=0"
+      ],
+      "fixture": {
+        "bootstrap_dns": null,
+        "connected_system_dns": null,
+        "selected_network_dns_verified": false,
+        "managed_app_dns": null,
+        "same_resolver_non_dns_tcp": null,
+        "owned_dns_rule_lifecycle": null,
+        "profile": "normal-fixed4",
+        "family": 4,
+        "mode": "fec-fixed",
+        "lanes": 1,
+        "outer_mtu": 1350,
+        "live_tun_mtu": {
+          "android": 1265,
+          "linux": 1389
+        },
+        "configured_fec": "fixed6",
+        "observed_fec": {
+          "android": {
+            "mode": "fixed",
+            "requested": 1,
+            "applied": 1,
+            "profile": 6,
+            "pending": false
+          },
+          "linux": {
+            "mode": "fixed",
+            "requested": 1,
+            "applied": 1,
+            "profile": 6,
+            "pending": false
+          },
+          "android_rx": {
+            "source_accepted": 848,
+            "parity_accepted": 4239,
+            "systematic_tun": 843,
+            "recovered_tun": 0
+          }
+        },
+        "android_outer_repair": "off",
+        "linux_server_mode": "shared",
+        "android_lease": "10.66.0.195",
+        "inner_mtu": 1265,
+        "carriers": {
+          "android": "raw",
+          "linux": "l4"
+        },
+        "qos_flags": [
+          "--client-priority",
+          "high",
+          "--packet-scheduler",
+          "flow-fair"
+        ],
+        "origin_fixture_nat": false,
+        "tcp_udp": [
+          {
+            "direction": "up",
+            "seconds": 120,
+            "voice": {
+              "sent": 6000,
+              "received": 6000,
+              "loss": 0,
+              "loss_pct": 0,
+              "offer_qualified": true,
+              "echo_received": 6000,
+              "echo_loss": 0,
+              "echo_rtt_ms": {
+                "50": 0.472474,
+                "95": 0.671026,
+                "99": 2.270584
+              },
+              "echo_rtt_samples": 6000,
+              "echo_deadline_missing": {
+                "450": 0,
+                "500": 0,
+                "600": 0,
+                "1000": 0
+              },
+              "tx_bins": [
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50
+              ],
+              "rx_bins": [
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50
+              ],
+              "late_max_ms": 2.215084,
+              "late_over_10ms": 0,
+              "sender_rcvbuf": 524288,
+              "receiver_rcvbuf": 8388608
+            },
+            "cpu": {
+              "elapsed": 127.528051275,
+              "server_ticks": 369,
+              "client_ticks": 361,
+              "host_hz": 100,
+              "android_hz": "typically100; raw ticks retained"
+            },
+            "formal_wire": {
+              "guest_clk_tck": 100,
+              "begin": {
+                "wire": {
+                  "m0droidtap0": {
+                    "counter": {
+                      "bytes": 0,
+                      "packets": 0,
+                      "drops": 0
+                    },
+                    "rule": {
+                      "protocol": "ip",
+                      "pref": 41828,
+                      "kind": "flower",
+                      "chain": 0,
+                      "options": {
+                        "handle": 1,
+                        "keys": {
+                          "eth_type": "ipv4",
+                          "ip_proto": "tcp",
+                          "dst_ip": "10.248.79.3",
+                          "src_ip": "10.248.79.2",
+                          "src_port": 443
+                        },
+                        "skip_hw": true,
+                        "not_in_hw": true,
+                        "actions": [
+                          {
+                            "order": 1,
+                            "kind": "gact",
+                            "control_action": {
+                              "type": "pass"
+                            },
+                            "prob": {
+                              "random_type": "none",
+                              "control_action": {
+                                "type": "pass"
+                              },
+                              "val": 0
+                            },
+                            "index": 1,
+                            "ref": 1,
+                            "bind": 1,
+                            "installed": 0,
+                            "last_used": 0,
+                            "stats": {
+                              "bytes": 0,
+                              "packets": 0,
+                              "drops": 0,
+                              "overlimits": 0,
+                              "requeues": 0,
+                              "backlog": 0,
+                              "qlen": 0
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "capture_ns": 453684851929
+                  },
+                  "m0droids0": {
+                    "counter": {
+                      "bytes": 0,
+                      "packets": 0,
+                      "drops": 0
+                    },
+                    "rule": {
+                      "protocol": "ip",
+                      "pref": 41828,
+                      "kind": "flower",
+                      "chain": 0,
+                      "options": {
+                        "handle": 1,
+                        "keys": {
+                          "eth_type": "ipv4",
+                          "ip_proto": "tcp",
+                          "dst_ip": "10.248.79.2",
+                          "src_ip": "10.248.79.3",
+                          "dst_port": 443
+                        },
+                        "skip_hw": true,
+                        "not_in_hw": true,
+                        "actions": [
+                          {
+                            "order": 1,
+                            "kind": "gact",
+                            "control_action": {
+                              "type": "pass"
+                            },
+                            "prob": {
+                              "random_type": "none",
+                              "control_action": {
+                                "type": "pass"
+                              },
+                              "val": 0
+                            },
+                            "index": 2,
+                            "ref": 1,
+                            "bind": 1,
+                            "installed": 0,
+                            "last_used": 0,
+                            "stats": {
+                              "bytes": 0,
+                              "packets": 0,
+                              "drops": 0,
+                              "overlimits": 0,
+                              "requeues": 0,
+                              "backlog": 0,
+                              "qlen": 0
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "capture_ns": 453690076935
+                  }
+                },
+                "ns": 453690077848
+              },
+              "gate_ns": 453690079298,
+              "end": {
+                "wire": {
+                  "m0droidtap0": {
+                    "counter": {
+                      "bytes": 9656655,
+                      "packets": 45062,
+                      "drops": 0
+                    },
+                    "rule": {
+                      "protocol": "ip",
+                      "pref": 41828,
+                      "kind": "flower",
+                      "chain": 0,
+                      "options": {
+                        "handle": 1,
+                        "keys": {
+                          "eth_type": "ipv4",
+                          "ip_proto": "tcp",
+                          "dst_ip": "10.248.79.3",
+                          "src_ip": "10.248.79.2",
+                          "src_port": 443
+                        },
+                        "skip_hw": true,
+                        "not_in_hw": true,
+                        "actions": [
+                          {
+                            "order": 1,
+                            "kind": "gact",
+                            "control_action": {
+                              "type": "pass"
+                            },
+                            "prob": {
+                              "random_type": "none",
+                              "control_action": {
+                                "type": "pass"
+                              },
+                              "val": 0
+                            },
+                            "index": 1,
+                            "ref": 1,
+                            "bind": 1,
+                            "installed": 120,
+                            "last_used": 0,
+                            "first_used": 120,
+                            "stats": {
+                              "bytes": 9656655,
+                              "packets": 45062,
+                              "drops": 0,
+                              "overlimits": 0,
+                              "requeues": 0,
+                              "backlog": 0,
+                              "qlen": 0
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "capture_ns": 574496300494
+                  },
+                  "m0droids0": {
+                    "counter": {
+                      "bytes": 9660635,
+                      "packets": 45135,
+                      "drops": 0
+                    },
+                    "rule": {
+                      "protocol": "ip",
+                      "pref": 41828,
+                      "kind": "flower",
+                      "chain": 0,
+                      "options": {
+                        "handle": 1,
+                        "keys": {
+                          "eth_type": "ipv4",
+                          "ip_proto": "tcp",
+                          "dst_ip": "10.248.79.2",
+                          "src_ip": "10.248.79.3",
+                          "dst_port": 443
+                        },
+                        "skip_hw": true,
+                        "not_in_hw": true,
+                        "actions": [
+                          {
+                            "order": 1,
+                            "kind": "gact",
+                            "control_action": {
+                              "type": "pass"
+                            },
+                            "prob": {
+                              "random_type": "none",
+                              "control_action": {
+                                "type": "pass"
+                              },
+                              "val": 0
+                            },
+                            "index": 2,
+                            "ref": 1,
+                            "bind": 1,
+                            "installed": 120,
+                            "last_used": 0,
+                            "first_used": 120,
+                            "stats": {
+                              "bytes": 9660635,
+                              "packets": 45135,
+                              "drops": 0,
+                              "overlimits": 0,
+                              "requeues": 0,
+                              "backlog": 0,
+                              "qlen": 0
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "capture_ns": 574502359069
+                  }
+                },
+                "ns": 574502360992
+              }
+            },
+            "app": {
+              "direction": "up",
+              "seconds": 120,
+              "lease": "10.66.0.195",
+              "app_start_elapsed_ms": 59393,
+              "voice": {
+                "sent": 6000,
+                "received": 6000,
+                "bits": "////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////"
+              }
+            }
+          }
+        ],
+        "direct_wlan_controls": {},
+        "stock_android_network": {
+          "network_cap_internet": "true",
+          "network_cap_validated": "false",
+          "network_handle": "437197393933",
+          "network_ifname": "wlan0",
+          "network_ipv4": "10.248.79.3",
+          "network_is_active": "true",
+          "network_transport": "WIFI",
+          "result": "PASS",
+          "uid": "10150"
+        },
+        "production_selected_app_route": "2026/12/31 04:38:46 V4_PUBLIC_ANDROID_UID_ROUTE_INSTALLED mode=single table=19842 lease=10.66.0.195/32 physical_ifindex=16 network_handle=437197393933",
+        "production_route_stop": "2026/12/31 04:40:55 V4_PUBLIC_ANDROID_UID_ROUTE_REMOVED",
+        "stop": {
+          "android": {
+            "generations": [
+              "1"
+            ],
+            "joined_reader": true
+          },
+          "linux": {
+            "generations": [
+              "1"
+            ],
+            "joined_reader": true
+          },
+          "owned_tuns_removed": true
+        }
+      },
+      "live": {
+        "before": {
+          "pid": "2577",
+          "tun": "19: wbdc0: <POINTOPOINT,MULTICAST,NOARP,UP,LOWER_UP> mtu 1265 qdisc pfifo_fast state UNKNOWN mode DEFAULT group default qlen 2048\\    link/none"
+        },
+        "after": {
+          "pid": "2577",
+          "tun": "19: wbdc0: <POINTOPOINT,MULTICAST,NOARP,UP,LOWER_UP> mtu 1265 qdisc pfifo_fast state UNKNOWN mode DEFAULT group default qlen 2048\\    link/none"
+        }
+      },
+      "business": {
+        "sent": 6000,
+        "received": 6000,
+        "loss": 0,
+        "loss_pct": 0,
+        "offer_qualified": true,
+        "echo_received": 6000,
+        "echo_loss": 0,
+        "echo_rtt_ms": {
+          "50": 0.472474,
+          "95": 0.671026,
+          "99": 2.270584
+        },
+        "echo_rtt_samples": 6000,
+        "echo_deadline_missing": {
+          "450": 0,
+          "500": 0,
+          "600": 0,
+          "1000": 0
+        },
+        "tx_bins": [
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50
+        ],
+        "rx_bins": [
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50
+        ],
+        "late_max_ms": 2.215084,
+        "late_over_10ms": 0,
+        "sender_rcvbuf": 524288,
+        "receiver_rcvbuf": 8388608,
+        "max_consecutive_missing_echo": 0,
+        "same_socket": true
+      },
+      "ready": [
+        [
+          1,
+          44100
+        ],
+        [
+          2,
+          59941
+        ],
+        [
+          3,
+          51477
+        ],
+        [
+          4,
+          59396
+        ],
+        [
+          5,
+          50932
+        ],
+        [
+          6,
+          58851
+        ],
+        [
+          7,
+          50387
+        ]
+      ],
+      "remote_m4_proof": [
+        [
+          2,
+          59941
+        ],
+        [
+          3,
+          51477
+        ],
+        [
+          4,
+          59396
+        ],
+        [
+          5,
+          50932
+        ],
+        [
+          6,
+          58851
+        ],
+        [
+          7,
+          50387
+        ]
+      ],
+      "grace": [
+        [
+          2,
+          1,
+          12792
+        ],
+        [
+          3,
+          2,
+          11419
+        ],
+        [
+          4,
+          3,
+          11395
+        ],
+        [
+          5,
+          4,
+          11072
+        ],
+        [
+          6,
+          5,
+          15967
+        ],
+        [
+          7,
+          6,
+          19247
+        ]
+      ],
+      "grace_elapsed": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "old_exact_stop": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "server_promoted_ports": [
+        59941,
+        51477,
+        59396,
+        50932,
+        58851,
+        50387
+      ],
+      "errors": []
+    },
+    "auto": {
+      "profile": "normal-auto4",
+      "mode": "normal",
+      "source": "623411ca5eb66c6e839efdea908094eaec7e2319",
+      "strict": true,
+      "client_markers": [
+        "2026/12/31 04:38:33 V4_PUBLIC_PATH_CANDIDATE role=client generation=1 ifindex=16 physical_mtu=1500 outer_intent=1350 mss=1310 record_cap=1310 source=kernel_route_get",
+        "2026/12/31 04:38:33 V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=1 old_generation=false source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=10.248.79.3 client_port=44100",
+        "2026/12/31 04:38:53 V4_PUBLIC_TIMER_ROTATION_DUE role=client current_generation=1 same_physical_interface_ipv4=true unchanged_path=true interval_ms=20000 actual_delay_ms=20000 jitter_max_ms=0 unix_ms=1798691933453",
+        "2026/12/31 04:38:53 V4_PUBLIC_PATH_CANDIDATE role=client generation=2 ifindex=16 physical_mtu=1500 outer_intent=1350 mss=1310 record_cap=1310 source=kernel_route_get",
+        "2026/12/31 04:38:53 V4_PUBLIC_NORMAL_REMOTE_M4_PROVEN role=client generation=2 client_port=59941 native_authenticated_control_or_ipv4=1 tun_route_promoted=1",
+        "2026/12/31 04:38:53 V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=2 old_generation=true source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=10.248.79.3 client_port=59941",
+        "2026/12/31 04:38:53 V4_PUBLIC_PATH_OLD_RETIRE_SCHEDULED role=client new_generation=2 old_generation=1 delay_ms=14555 old_rx_alive=1 new_route_active=1",
+        "2026/12/31 04:39:08 V4_PUBLIC_PATH_OLD_GRACE_ELAPSED role=client generation=1 exact_stop_requested=1",
+        "2026/12/31 04:39:08 V4_PUBLIC_PATH_OLD_EXACT_STOP role=client generation=1 class=other",
+        "2026/12/31 04:39:13 V4_PUBLIC_TIMER_ROTATION_DUE role=client current_generation=2 same_physical_interface_ipv4=true unchanged_path=true interval_ms=20000 actual_delay_ms=20000 jitter_max_ms=0 unix_ms=1798691953551",
+        "2026/12/31 04:39:13 V4_PUBLIC_PATH_CANDIDATE role=client generation=3 ifindex=16 physical_mtu=1500 outer_intent=1350 mss=1310 record_cap=1310 source=kernel_route_get",
+        "2026/12/31 04:39:13 V4_PUBLIC_NORMAL_REMOTE_M4_PROVEN role=client generation=3 client_port=51477 native_authenticated_control_or_ipv4=1 tun_route_promoted=1",
+        "2026/12/31 04:39:13 V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=3 old_generation=true source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=10.248.79.3 client_port=51477",
+        "2026/12/31 04:39:13 V4_PUBLIC_PATH_OLD_RETIRE_SCHEDULED role=client new_generation=3 old_generation=2 delay_ms=13892 old_rx_alive=1 new_route_active=1",
+        "2026/12/31 04:39:27 V4_PUBLIC_PATH_OLD_GRACE_ELAPSED role=client generation=2 exact_stop_requested=1",
+        "2026/12/31 04:39:27 V4_PUBLIC_PATH_OLD_EXACT_STOP role=client generation=2 class=other",
+        "2026/12/31 04:39:33 V4_PUBLIC_TIMER_ROTATION_DUE role=client current_generation=3 same_physical_interface_ipv4=true unchanged_path=true interval_ms=20000 actual_delay_ms=20000 jitter_max_ms=0 unix_ms=1798691973638",
+        "2026/12/31 04:39:33 V4_PUBLIC_PATH_CANDIDATE role=client generation=4 ifindex=16 physical_mtu=1500 outer_intent=1350 mss=1310 record_cap=1310 source=kernel_route_get",
+        "2026/12/31 04:39:33 V4_PUBLIC_PATH_CANDIDATE_FAILED role=client generation=4 class=other old_untouched=true superseded_by_new_OS_path=false",
+        "2026/12/31 04:39:53 V4_PUBLIC_TIMER_ROTATION_DUE role=client current_generation=3 same_physical_interface_ipv4=true unchanged_path=true interval_ms=20000 actual_delay_ms=20000 jitter_max_ms=0 unix_ms=1798691993704",
+        "2026/12/31 04:39:53 V4_PUBLIC_PATH_CANDIDATE role=client generation=5 ifindex=16 physical_mtu=1500 outer_intent=1350 mss=1310 record_cap=1310 source=kernel_route_get",
+        "2026/12/31 04:39:53 V4_PUBLIC_NORMAL_REMOTE_M4_PROVEN role=client generation=5 client_port=50932 native_authenticated_control_or_ipv4=1 tun_route_promoted=1",
+        "2026/12/31 04:39:53 V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=5 old_generation=true source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=10.248.79.3 client_port=50932",
+        "2026/12/31 04:39:53 V4_PUBLIC_PATH_OLD_RETIRE_SCHEDULED role=client new_generation=5 old_generation=3 delay_ms=18849 old_rx_alive=1 new_route_active=1",
+        "2026/12/31 04:40:12 V4_PUBLIC_PATH_OLD_GRACE_ELAPSED role=client generation=3 exact_stop_requested=1",
+        "2026/12/31 04:40:12 V4_PUBLIC_PATH_OLD_EXACT_STOP role=client generation=3 class=other",
+        "2026/12/31 04:40:13 V4_PUBLIC_TIMER_ROTATION_DUE role=client current_generation=5 same_physical_interface_ipv4=true unchanged_path=true interval_ms=20000 actual_delay_ms=20000 jitter_max_ms=0 unix_ms=1798692013827",
+        "2026/12/31 04:40:13 V4_PUBLIC_PATH_CANDIDATE role=client generation=6 ifindex=16 physical_mtu=1500 outer_intent=1350 mss=1310 record_cap=1310 source=kernel_route_get",
+        "2026/12/31 04:40:13 V4_PUBLIC_NORMAL_REMOTE_M4_PROVEN role=client generation=6 client_port=58851 native_authenticated_control_or_ipv4=1 tun_route_promoted=1",
+        "2026/12/31 04:40:13 V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=6 old_generation=true source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=10.248.79.3 client_port=58851",
+        "2026/12/31 04:40:13 V4_PUBLIC_PATH_OLD_RETIRE_SCHEDULED role=client new_generation=6 old_generation=5 delay_ms=16440 old_rx_alive=1 new_route_active=1",
+        "2026/12/31 04:40:30 V4_PUBLIC_PATH_OLD_GRACE_ELAPSED role=client generation=5 exact_stop_requested=1",
+        "2026/12/31 04:40:30 V4_PUBLIC_PATH_OLD_EXACT_STOP role=client generation=5 class=other",
+        "2026/12/31 04:40:33 V4_PUBLIC_TIMER_ROTATION_DUE role=client current_generation=6 same_physical_interface_ipv4=true unchanged_path=true interval_ms=20000 actual_delay_ms=20000 jitter_max_ms=0 unix_ms=1798692033950",
+        "2026/12/31 04:40:33 V4_PUBLIC_PATH_CANDIDATE role=client generation=7 ifindex=16 physical_mtu=1500 outer_intent=1350 mss=1310 record_cap=1310 source=kernel_route_get",
+        "2026/12/31 04:40:34 V4_PUBLIC_NORMAL_REMOTE_M4_PROVEN role=client generation=7 client_port=50387 native_authenticated_control_or_ipv4=1 tun_route_promoted=1",
+        "2026/12/31 04:40:34 V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=7 old_generation=true source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=10.248.79.3 client_port=50387",
+        "2026/12/31 04:40:34 V4_PUBLIC_PATH_OLD_RETIRE_SCHEDULED role=client new_generation=7 old_generation=6 delay_ms=12941 old_rx_alive=1 new_route_active=1",
+        "2026/12/31 04:40:43 V4_PUBLIC_PATH_OLD_EXACT_STOP role=client generation=6 class=client-close grace_interrupted=1 native_joined=1",
+        "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=6006 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0",
+        "2026/12/31 04:40:43 V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=client"
+      ],
+      "server_markers": [
+        "2026/12/31 04:38:53 V4_PUBLIC_NORMAL_OLD_SERVER_RETIRE_SCHEDULED role=server grace_ms=17023 old_m4_rx_preserved=1",
+        "2026/12/31 04:38:53 V4_PUBLIC_MIXED_NORMAL_B_CLIENT_READY role=server client_port=59941 source=authenticated_client_native_Health promoted=1 active_normal=1 old_route_preserved_until_proof=1",
+        "2026/12/31 04:39:11 V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=same-protected-normal-grace-expired remaining_flows=1",
+        "2026/12/31 04:39:13 V4_PUBLIC_NORMAL_OLD_SERVER_RETIRE_SCHEDULED role=server grace_ms=19538 old_m4_rx_preserved=1",
+        "WBD_DUAL_RUST_TCP_OWNER_RELEASE logical_generation=12026/12/31 04:39:13 V4_PUBLIC_MIXED_NORMAL_B_CLIENT_READY role=server client_port=51477 source=authenticated_client_native_Health promoted=1 active_normal=1 old_route_preserved_until_proof=1",
+        "2026/12/31 04:39:34 V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=same-protected-normal-grace-expired remaining_flows=1",
+        "2026/12/31 04:39:54 V4_PUBLIC_NORMAL_OLD_SERVER_RETIRE_SCHEDULED role=server grace_ms=12751 old_m4_rx_preserved=1",
+        "2026/12/31 04:39:54 V4_PUBLIC_MIXED_NORMAL_B_CLIENT_READY role=server client_port=50932 source=authenticated_client_native_Health promoted=1 active_normal=1 old_route_preserved_until_proof=1",
+        "2026/12/31 04:40:07 V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=same-protected-normal-grace-expired remaining_flows=1",
+        "2026/12/31 04:40:14 V4_PUBLIC_NORMAL_OLD_SERVER_RETIRE_SCHEDULED role=server grace_ms=12913 old_m4_rx_preserved=1",
+        "2026/12/31 04:40:14 V4_PUBLIC_MIXED_NORMAL_B_CLIENT_READY role=server client_port=58851 source=authenticated_client_native_Health promoted=1 active_normal=1 old_route_preserved_until_proof=1",
+        "2026/12/31 04:40:28 V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=same-protected-normal-grace-expired remaining_flows=1",
+        "2026/12/31 04:40:34 V4_PUBLIC_NORMAL_OLD_SERVER_RETIRE_SCHEDULED role=server grace_ms=13885 old_m4_rx_preserved=1",
+        "2026/12/31 04:40:34 V4_PUBLIC_MIXED_NORMAL_B_CLIENT_READY role=server client_port=50387 source=authenticated_client_native_Health promoted=1 active_normal=1 old_route_preserved_until_proof=1",
+        "2026/12/31 04:40:43 V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=server-close remaining_flows=1",
+        "2026/12/31 04:40:43 V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=server-close-during-grace remaining_flows=0"
+      ],
+      "fixture": {
+        "bootstrap_dns": null,
+        "connected_system_dns": null,
+        "selected_network_dns_verified": false,
+        "managed_app_dns": null,
+        "same_resolver_non_dns_tcp": null,
+        "owned_dns_rule_lifecycle": null,
+        "profile": "normal-auto4",
+        "family": 4,
+        "mode": "fec-auto",
+        "lanes": 1,
+        "outer_mtu": 1350,
+        "live_tun_mtu": {
+          "android": 1265,
+          "linux": 1389
+        },
+        "configured_fec": "auto",
+        "observed_fec": {
+          "android": {
+            "mode": "auto",
+            "requested": 1,
+            "applied": 1,
+            "profile": 5,
+            "pending": false
+          },
+          "linux": {
+            "mode": "auto",
+            "requested": 1,
+            "applied": 1,
+            "profile": 5,
+            "pending": false
+          },
+          "android_rx": {
+            "source_accepted": 816,
+            "parity_accepted": 809,
+            "systematic_tun": 811,
+            "recovered_tun": 0
+          }
+        },
+        "android_outer_repair": "off",
+        "linux_server_mode": "shared",
+        "android_lease": "10.66.0.131",
+        "inner_mtu": 1265,
+        "carriers": {
+          "android": "raw",
+          "linux": "l4"
+        },
+        "qos_flags": [
+          "--client-priority",
+          "high",
+          "--packet-scheduler",
+          "flow-fair"
+        ],
+        "origin_fixture_nat": false,
+        "tcp_udp": [
+          {
+            "direction": "up",
+            "seconds": 120,
+            "voice": {
+              "sent": 6000,
+              "received": 6000,
+              "loss": 0,
+              "loss_pct": 0,
+              "offer_qualified": true,
+              "echo_received": 6000,
+              "echo_loss": 0,
+              "echo_rtt_ms": {
+                "50": 0.677699,
+                "95": 0.90833,
+                "99": 3.289091
+              },
+              "echo_rtt_samples": 6000,
+              "echo_deadline_missing": {
+                "450": 0,
+                "500": 0,
+                "600": 0,
+                "1000": 0
+              },
+              "tx_bins": [
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50
+              ],
+              "rx_bins": [
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50
+              ],
+              "late_max_ms": 3.979774,
+              "late_over_10ms": 0,
+              "sender_rcvbuf": 524288,
+              "receiver_rcvbuf": 2097152
+            },
+            "cpu": {
+              "elapsed": 128.1957359,
+              "server_ticks": 279,
+              "client_ticks": 356,
+              "host_hz": 100,
+              "android_hz": "typically100; raw ticks retained"
+            },
+            "formal_wire": {
+              "guest_clk_tck": 100,
+              "begin": {
+                "wire": {
+                  "m0droidtap0": {
+                    "counter": {
+                      "bytes": 0,
+                      "packets": 0,
+                      "drops": 0
+                    },
+                    "rule": {
+                      "protocol": "ip",
+                      "pref": 41828,
+                      "kind": "flower",
+                      "chain": 0,
+                      "options": {
+                        "handle": 1,
+                        "keys": {
+                          "eth_type": "ipv4",
+                          "ip_proto": "tcp",
+                          "dst_ip": "10.248.79.3",
+                          "src_ip": "10.248.79.2",
+                          "src_port": 443
+                        },
+                        "skip_hw": true,
+                        "not_in_hw": true,
+                        "actions": [
+                          {
+                            "order": 1,
+                            "kind": "gact",
+                            "control_action": {
+                              "type": "pass"
+                            },
+                            "prob": {
+                              "random_type": "none",
+                              "control_action": {
+                                "type": "pass"
+                              },
+                              "val": 0
+                            },
+                            "index": 1,
+                            "ref": 1,
+                            "bind": 1,
+                            "installed": 0,
+                            "last_used": 0,
+                            "stats": {
+                              "bytes": 0,
+                              "packets": 0,
+                              "drops": 0,
+                              "overlimits": 0,
+                              "requeues": 0,
+                              "backlog": 0,
+                              "qlen": 0
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "capture_ns": 457352435384
+                  },
+                  "m0droids0": {
+                    "counter": {
+                      "bytes": 0,
+                      "packets": 0,
+                      "drops": 0
+                    },
+                    "rule": {
+                      "protocol": "ip",
+                      "pref": 41828,
+                      "kind": "flower",
+                      "chain": 0,
+                      "options": {
+                        "handle": 1,
+                        "keys": {
+                          "eth_type": "ipv4",
+                          "ip_proto": "tcp",
+                          "dst_ip": "10.248.79.2",
+                          "src_ip": "10.248.79.3",
+                          "dst_port": 443
+                        },
+                        "skip_hw": true,
+                        "not_in_hw": true,
+                        "actions": [
+                          {
+                            "order": 1,
+                            "kind": "gact",
+                            "control_action": {
+                              "type": "pass"
+                            },
+                            "prob": {
+                              "random_type": "none",
+                              "control_action": {
+                                "type": "pass"
+                              },
+                              "val": 0
+                            },
+                            "index": 2,
+                            "ref": 1,
+                            "bind": 1,
+                            "installed": 0,
+                            "last_used": 0,
+                            "stats": {
+                              "bytes": 0,
+                              "packets": 0,
+                              "drops": 0,
+                              "overlimits": 0,
+                              "requeues": 0,
+                              "backlog": 0,
+                              "qlen": 0
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "capture_ns": 457360214338
+                  }
+                },
+                "ns": 457360215219
+              },
+              "gate_ns": 457360216732,
+              "end": {
+                "wire": {
+                  "m0droidtap0": {
+                    "counter": {
+                      "bytes": 3407565,
+                      "packets": 18202,
+                      "drops": 0
+                    },
+                    "rule": {
+                      "protocol": "ip",
+                      "pref": 41828,
+                      "kind": "flower",
+                      "chain": 0,
+                      "options": {
+                        "handle": 1,
+                        "keys": {
+                          "eth_type": "ipv4",
+                          "ip_proto": "tcp",
+                          "dst_ip": "10.248.79.3",
+                          "src_ip": "10.248.79.2",
+                          "src_port": 443
+                        },
+                        "skip_hw": true,
+                        "not_in_hw": true,
+                        "actions": [
+                          {
+                            "order": 1,
+                            "kind": "gact",
+                            "control_action": {
+                              "type": "pass"
+                            },
+                            "prob": {
+                              "random_type": "none",
+                              "control_action": {
+                                "type": "pass"
+                              },
+                              "val": 0
+                            },
+                            "index": 1,
+                            "ref": 1,
+                            "bind": 1,
+                            "installed": 120,
+                            "first_used": 120,
+                            "stats": {
+                              "bytes": 3407565,
+                              "packets": 18202,
+                              "drops": 0,
+                              "overlimits": 0,
+                              "requeues": 0,
+                              "backlog": 0,
+                              "qlen": 0
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "capture_ns": 577562439075
+                  },
+                  "m0droids0": {
+                    "counter": {
+                      "bytes": 3412511,
+                      "packets": 18311,
+                      "drops": 0
+                    },
+                    "rule": {
+                      "protocol": "ip",
+                      "pref": 41828,
+                      "kind": "flower",
+                      "chain": 0,
+                      "options": {
+                        "handle": 1,
+                        "keys": {
+                          "eth_type": "ipv4",
+                          "ip_proto": "tcp",
+                          "dst_ip": "10.248.79.2",
+                          "src_ip": "10.248.79.3",
+                          "dst_port": 443
+                        },
+                        "skip_hw": true,
+                        "not_in_hw": true,
+                        "actions": [
+                          {
+                            "order": 1,
+                            "kind": "gact",
+                            "control_action": {
+                              "type": "pass"
+                            },
+                            "prob": {
+                              "random_type": "none",
+                              "control_action": {
+                                "type": "pass"
+                              },
+                              "val": 0
+                            },
+                            "index": 2,
+                            "ref": 1,
+                            "bind": 1,
+                            "installed": 120,
+                            "last_used": 0,
+                            "first_used": 120,
+                            "stats": {
+                              "bytes": 3412511,
+                              "packets": 18311,
+                              "drops": 0,
+                              "overlimits": 0,
+                              "requeues": 0,
+                              "backlog": 0,
+                              "qlen": 0
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "capture_ns": 577570810700
+                  }
+                },
+                "ns": 577570812553
+              }
+            },
+            "app": {
+              "direction": "up",
+              "seconds": 120,
+              "lease": "10.66.0.131",
+              "app_start_elapsed_ms": 77952,
+              "voice": {
+                "sent": 6000,
+                "received": 6000,
+                "bits": "////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////"
+              }
+            }
+          }
+        ],
+        "direct_wlan_controls": {},
+        "stock_android_network": {
+          "network_cap_internet": "true",
+          "network_cap_validated": "false",
+          "network_handle": "437197393933",
+          "network_ifname": "wlan0",
+          "network_ipv4": "10.248.79.3",
+          "network_is_active": "true",
+          "network_transport": "WIFI",
+          "result": "PASS",
+          "uid": "10150"
+        },
+        "production_selected_app_route": "2026/12/31 04:38:33 V4_PUBLIC_ANDROID_UID_ROUTE_INSTALLED mode=single table=19842 lease=10.66.0.131/32 physical_ifindex=16 network_handle=437197393933",
+        "production_route_stop": "2026/12/31 04:40:43 V4_PUBLIC_ANDROID_UID_ROUTE_REMOVED",
+        "stop": {
+          "android": {
+            "generations": [
+              "1"
+            ],
+            "joined_reader": true
+          },
+          "linux": {
+            "generations": [
+              "1"
+            ],
+            "joined_reader": true
+          },
+          "owned_tuns_removed": true
+        }
+      },
+      "live": {
+        "before": {
+          "pid": "2630",
+          "tun": "19: wbdc0: <POINTOPOINT,MULTICAST,NOARP,UP,LOWER_UP> mtu 1265 qdisc pfifo_fast state UNKNOWN mode DEFAULT group default qlen 2048\\    link/none"
+        },
+        "after": {
+          "pid": "2630",
+          "tun": "19: wbdc0: <POINTOPOINT,MULTICAST,NOARP,UP,LOWER_UP> mtu 1265 qdisc pfifo_fast state UNKNOWN mode DEFAULT group default qlen 2048\\    link/none"
+        }
+      },
+      "business": {
+        "sent": 6000,
+        "received": 6000,
+        "loss": 0,
+        "loss_pct": 0,
+        "offer_qualified": true,
+        "echo_received": 6000,
+        "echo_loss": 0,
+        "echo_rtt_ms": {
+          "50": 0.677699,
+          "95": 0.90833,
+          "99": 3.289091
+        },
+        "echo_rtt_samples": 6000,
+        "echo_deadline_missing": {
+          "450": 0,
+          "500": 0,
+          "600": 0,
+          "1000": 0
+        },
+        "tx_bins": [
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50
+        ],
+        "rx_bins": [
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50
+        ],
+        "late_max_ms": 3.979774,
+        "late_over_10ms": 0,
+        "sender_rcvbuf": 524288,
+        "receiver_rcvbuf": 2097152,
+        "max_consecutive_missing_echo": 0,
+        "same_socket": true
+      },
+      "ready": [
+        [
+          1,
+          44100
+        ],
+        [
+          2,
+          59941
+        ],
+        [
+          3,
+          51477
+        ],
+        [
+          5,
+          50932
+        ],
+        [
+          6,
+          58851
+        ],
+        [
+          7,
+          50387
+        ]
+      ],
+      "remote_m4_proof": [
+        [
+          2,
+          59941
+        ],
+        [
+          3,
+          51477
+        ],
+        [
+          5,
+          50932
+        ],
+        [
+          6,
+          58851
+        ],
+        [
+          7,
+          50387
+        ]
+      ],
+      "grace": [
+        [
+          2,
+          1,
+          14555
+        ],
+        [
+          3,
+          2,
+          13892
+        ],
+        [
+          5,
+          3,
+          18849
+        ],
+        [
+          6,
+          5,
+          16440
+        ],
+        [
+          7,
+          6,
+          12941
+        ]
+      ],
+      "grace_elapsed": [
+        1,
+        2,
+        3,
+        5
+      ],
+      "old_exact_stop": [
+        1,
+        2,
+        3,
+        5
+      ],
+      "server_promoted_ports": [
+        59941,
+        51477,
+        50932,
+        58851,
+        50387
+      ],
+      "errors": []
+    },
+    "off": {
+      "profile": "normal4",
+      "mode": "normal4",
+      "source": "623411ca5eb66c6e839efdea908094eaec7e2319",
+      "strict": true,
+      "client_markers": [
+        "2026/12/31 04:43:20 V4_PUBLIC_PATH_CANDIDATE role=client generation=1 ifindex=16 physical_mtu=1500 outer_intent=1350 mss=1310 record_cap=1310 source=kernel_route_get",
+        "2026/12/31 04:43:21 V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=1 old_generation=false source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=10.248.79.3 client_port=44100",
+        "2026/12/31 04:43:41 V4_PUBLIC_TIMER_ROTATION_DUE role=client current_generation=1 same_physical_interface_ipv4=true unchanged_path=true interval_ms=20000 actual_delay_ms=20000 jitter_max_ms=0 unix_ms=1798692221075",
+        "2026/12/31 04:43:41 V4_PUBLIC_PATH_CANDIDATE role=client generation=2 ifindex=16 physical_mtu=1500 outer_intent=1350 mss=1310 record_cap=1310 source=kernel_route_get",
+        "2026/12/31 04:43:41 V4_PUBLIC_NORMAL_REMOTE_M4_PROVEN role=client generation=2 client_port=59941 native_authenticated_control_or_ipv4=1 tun_route_promoted=1",
+        "2026/12/31 04:43:41 V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=2 old_generation=true source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=10.248.79.3 client_port=59941",
+        "2026/12/31 04:43:41 V4_PUBLIC_PATH_OLD_RETIRE_SCHEDULED role=client new_generation=2 old_generation=1 delay_ms=17123 old_rx_alive=1 new_route_active=1",
+        "2026/12/31 04:43:58 V4_PUBLIC_PATH_OLD_GRACE_ELAPSED role=client generation=1 exact_stop_requested=1",
+        "2026/12/31 04:43:58 V4_PUBLIC_PATH_OLD_EXACT_STOP role=client generation=1 class=other",
+        "2026/12/31 04:44:01 V4_PUBLIC_TIMER_ROTATION_DUE role=client current_generation=2 same_physical_interface_ipv4=true unchanged_path=true interval_ms=20000 actual_delay_ms=20000 jitter_max_ms=0 unix_ms=1798692241166",
+        "2026/12/31 04:44:01 V4_PUBLIC_PATH_CANDIDATE role=client generation=3 ifindex=16 physical_mtu=1500 outer_intent=1350 mss=1310 record_cap=1310 source=kernel_route_get",
+        "2026/12/31 04:44:01 V4_PUBLIC_NORMAL_REMOTE_M4_PROVEN role=client generation=3 client_port=51477 native_authenticated_control_or_ipv4=1 tun_route_promoted=1",
+        "2026/12/31 04:44:01 V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=3 old_generation=true source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=10.248.79.3 client_port=51477",
+        "2026/12/31 04:44:01 V4_PUBLIC_PATH_OLD_RETIRE_SCHEDULED role=client new_generation=3 old_generation=2 delay_ms=14865 old_rx_alive=1 new_route_active=1",
+        "2026/12/31 04:44:16 V4_PUBLIC_PATH_OLD_GRACE_ELAPSED role=client generation=2 exact_stop_requested=1",
+        "2026/12/31 04:44:16 V4_PUBLIC_PATH_OLD_EXACT_STOP role=client generation=2 class=other",
+        "2026/12/31 04:44:21 V4_PUBLIC_TIMER_ROTATION_DUE role=client current_generation=3 same_physical_interface_ipv4=true unchanged_path=true interval_ms=20000 actual_delay_ms=20000 jitter_max_ms=0 unix_ms=1798692261262",
+        "2026/12/31 04:44:21 V4_PUBLIC_PATH_CANDIDATE role=client generation=4 ifindex=16 physical_mtu=1500 outer_intent=1350 mss=1310 record_cap=1310 source=kernel_route_get",
+        "2026/12/31 04:44:21 V4_PUBLIC_NORMAL_REMOTE_M4_PROVEN role=client generation=4 client_port=59396 native_authenticated_control_or_ipv4=1 tun_route_promoted=1",
+        "2026/12/31 04:44:21 V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=4 old_generation=true source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=10.248.79.3 client_port=59396",
+        "2026/12/31 04:44:21 V4_PUBLIC_PATH_OLD_RETIRE_SCHEDULED role=client new_generation=4 old_generation=3 delay_ms=19892 old_rx_alive=1 new_route_active=1",
+        "2026/12/31 04:44:41 V4_PUBLIC_PATH_OLD_GRACE_ELAPSED role=client generation=3 exact_stop_requested=1",
+        "2026/12/31 04:44:41 V4_PUBLIC_PATH_OLD_EXACT_STOP role=client generation=3 class=other",
+        "2026/12/31 04:44:41 V4_PUBLIC_TIMER_ROTATION_DUE role=client current_generation=4 same_physical_interface_ipv4=true unchanged_path=true interval_ms=20000 actual_delay_ms=20000 jitter_max_ms=0 unix_ms=1798692281383",
+        "2026/12/31 04:44:41 V4_PUBLIC_PATH_CANDIDATE role=client generation=5 ifindex=16 physical_mtu=1500 outer_intent=1350 mss=1310 record_cap=1310 source=kernel_route_get",
+        "2026/12/31 04:44:41 V4_PUBLIC_NORMAL_REMOTE_M4_PROVEN role=client generation=5 client_port=50932 native_authenticated_control_or_ipv4=1 tun_route_promoted=1",
+        "2026/12/31 04:44:41 V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=5 old_generation=true source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=10.248.79.3 client_port=50932",
+        "2026/12/31 04:44:41 V4_PUBLIC_PATH_OLD_RETIRE_SCHEDULED role=client new_generation=5 old_generation=4 delay_ms=16363 old_rx_alive=1 new_route_active=1",
+        "2026/12/31 04:44:57 V4_PUBLIC_PATH_OLD_GRACE_ELAPSED role=client generation=4 exact_stop_requested=1",
+        "2026/12/31 04:44:57 V4_PUBLIC_PATH_OLD_EXACT_STOP role=client generation=4 class=other",
+        "2026/12/31 04:45:01 V4_PUBLIC_TIMER_ROTATION_DUE role=client current_generation=5 same_physical_interface_ipv4=true unchanged_path=true interval_ms=20000 actual_delay_ms=20000 jitter_max_ms=0 unix_ms=1798692301500",
+        "2026/12/31 04:45:01 V4_PUBLIC_PATH_CANDIDATE role=client generation=6 ifindex=16 physical_mtu=1500 outer_intent=1350 mss=1310 record_cap=1310 source=kernel_route_get",
+        "2026/12/31 04:45:01 V4_PUBLIC_NORMAL_REMOTE_M4_PROVEN role=client generation=6 client_port=58851 native_authenticated_control_or_ipv4=1 tun_route_promoted=1",
+        "2026/12/31 04:45:01 V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=6 old_generation=true source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=10.248.79.3 client_port=58851",
+        "2026/12/31 04:45:01 V4_PUBLIC_PATH_OLD_RETIRE_SCHEDULED role=client new_generation=6 old_generation=5 delay_ms=15969 old_rx_alive=1 new_route_active=1",
+        "2026/12/31 04:45:17 V4_PUBLIC_PATH_OLD_GRACE_ELAPSED role=client generation=5 exact_stop_requested=1",
+        "2026/12/31 04:45:17 V4_PUBLIC_PATH_OLD_EXACT_STOP role=client generation=5 class=other",
+        "2026/12/31 04:45:21 V4_PUBLIC_TIMER_ROTATION_DUE role=client current_generation=6 same_physical_interface_ipv4=true unchanged_path=true interval_ms=20000 actual_delay_ms=20000 jitter_max_ms=0 unix_ms=1798692321625",
+        "2026/12/31 04:45:21 V4_PUBLIC_PATH_CANDIDATE role=client generation=7 ifindex=16 physical_mtu=1500 outer_intent=1350 mss=1310 record_cap=1310 source=kernel_route_get",
+        "2026/12/31 04:45:21 V4_PUBLIC_NORMAL_REMOTE_M4_PROVEN role=client generation=7 client_port=50387 native_authenticated_control_or_ipv4=1 tun_route_promoted=1",
+        "2026/12/31 04:45:21 V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=7 old_generation=true source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=10.248.79.3 client_port=50387",
+        "2026/12/31 04:45:21 V4_PUBLIC_PATH_OLD_RETIRE_SCHEDULED role=client new_generation=7 old_generation=6 delay_ms=15947 old_rx_alive=1 new_route_active=1",
+        "2026/12/31 04:45:30 V4_PUBLIC_PATH_OLD_EXACT_STOP role=client generation=6 class=client-close grace_interrupted=1 native_joined=1",
+        "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=6006 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0",
+        "2026/12/31 04:45:30 V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=client"
+      ],
+      "server_markers": [
+        "WBD_DUAL_RUST_TCP_OWNER_RELEASE logical_generation=2026/12/31 04:43:41 V4_PUBLIC_NORMAL_OLD_SERVER_RETIRE_SCHEDULED role=server grace_ms=12981 old_m4_rx_preserved=1",
+        "2026/12/31 04:43:41 V4_PUBLIC_MIXED_NORMAL_B_CLIENT_READY role=server client_port=59941 source=authenticated_client_native_Health promoted=1 active_normal=1 old_route_preserved_until_proof=1",
+        "2026/12/31 04:43:55 V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=same-protected-normal-grace-expired remaining_flows=1",
+        "2026/12/31 04:44:01 V4_PUBLIC_NORMAL_OLD_SERVER_RETIRE_SCHEDULED role=server grace_ms=12341 old_m4_rx_preserved=1",
+        "2026/12/31 04:44:01 V4_PUBLIC_MIXED_NORMAL_B_CLIENT_READY role=server client_port=51477 source=authenticated_client_native_Health promoted=1 active_normal=1 old_route_preserved_until_proof=1",
+        "2026/12/31 04:44:14 V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=same-protected-normal-grace-expired remaining_flows=1",
+        "2026/12/31 04:44:21 V4_PUBLIC_NORMAL_OLD_SERVER_RETIRE_SCHEDULED role=server grace_ms=11871 old_m4_rx_preserved=1",
+        "2026/12/31 04:44:21 V4_PUBLIC_MIXED_NORMAL_B_CLIENT_READY role=server client_port=59396 source=authenticated_client_native_Health promoted=1 active_normal=1 old_route_preserved_until_proof=1",
+        "2026/12/31 04:44:34 V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=same-protected-normal-grace-expired remaining_flows=1",
+        "2026/12/31 04:44:42 V4_PUBLIC_NORMAL_OLD_SERVER_RETIRE_SCHEDULED role=server grace_ms=14150 old_m4_rx_preserved=1",
+        "2026/12/31 04:44:42 V4_PUBLIC_MIXED_NORMAL_B_CLIENT_READY role=server client_port=50932 source=authenticated_client_native_Health promoted=1 active_normal=1 old_route_preserved_until_proof=1",
+        "2026/12/31 04:44:56 V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=same-protected-normal-grace-expired remaining_flows=1",
+        "2026/12/31 04:45:02 V4_PUBLIC_NORMAL_OLD_SERVER_RETIRE_SCHEDULED role=server grace_ms=19275 old_m4_rx_preserved=1",
+        "2026/12/31 04:45:02 V4_PUBLIC_MIXED_NORMAL_B_CLIENT_READY role=server client_port=58851 source=authenticated_client_native_Health promoted=1 active_normal=1 old_route_preserved_until_proof=1",
+        "2026/12/31 04:45:22 V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=same-protected-normal-grace-expired remaining_flows=1",
+        "2026/12/31 04:45:22 V4_PUBLIC_NORMAL_OLD_SERVER_RETIRE_SCHEDULED role=server grace_ms=17133 old_m4_rx_preserved=1",
+        "2026/12/31 04:45:22 V4_PUBLIC_MIXED_NORMAL_B_CLIENT_READY role=server client_port=50387 source=authenticated_client_native_Health promoted=1 active_normal=1 old_route_preserved_until_proof=1",
+        "2026/12/31 04:45:31 V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=server-close remaining_flows=1",
+        "2026/12/31 04:45:31 V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=server-close-during-grace remaining_flows=0"
+      ],
+      "fixture": {
+        "bootstrap_dns": null,
+        "connected_system_dns": null,
+        "selected_network_dns_verified": false,
+        "managed_app_dns": null,
+        "same_resolver_non_dns_tcp": null,
+        "owned_dns_rule_lifecycle": null,
+        "profile": "normal4",
+        "family": 4,
+        "mode": "normal",
+        "lanes": 1,
+        "outer_mtu": 1350,
+        "live_tun_mtu": {
+          "android": 1279,
+          "linux": 1389
+        },
+        "configured_fec": "off",
+        "observed_fec": null,
+        "android_outer_repair": "off",
+        "linux_server_mode": "shared",
+        "android_lease": "10.66.0.163",
+        "inner_mtu": 1279,
+        "carriers": {
+          "android": "raw",
+          "linux": "l4"
+        },
+        "qos_flags": [
+          "--client-priority",
+          "high",
+          "--packet-scheduler",
+          "flow-fair"
+        ],
+        "origin_fixture_nat": false,
+        "tcp_udp": [
+          {
+            "direction": "up",
+            "seconds": 120,
+            "voice": {
+              "sent": 6000,
+              "received": 6000,
+              "loss": 0,
+              "loss_pct": 0,
+              "offer_qualified": true,
+              "echo_received": 6000,
+              "echo_loss": 0,
+              "echo_rtt_ms": {
+                "50": 0.724325,
+                "95": 1.102509,
+                "99": 1.793126
+              },
+              "echo_rtt_samples": 6000,
+              "echo_deadline_missing": {
+                "450": 0,
+                "500": 0,
+                "600": 0,
+                "1000": 0
+              },
+              "tx_bins": [
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50
+              ],
+              "rx_bins": [
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50,
+                50
+              ],
+              "late_max_ms": 3.888312,
+              "late_over_10ms": 0,
+              "sender_rcvbuf": 524288,
+              "receiver_rcvbuf": 8388608
+            },
+            "cpu": {
+              "elapsed": 127.525127359,
+              "server_ticks": 296,
+              "client_ticks": 224,
+              "host_hz": 100,
+              "android_hz": "typically100; raw ticks retained"
+            },
+            "formal_wire": {
+              "guest_clk_tck": 100,
+              "begin": {
+                "wire": {
+                  "m0droidtap0": {
+                    "counter": {
+                      "bytes": 0,
+                      "packets": 0,
+                      "drops": 0
+                    },
+                    "rule": {
+                      "protocol": "ip",
+                      "pref": 41828,
+                      "kind": "flower",
+                      "chain": 0,
+                      "options": {
+                        "handle": 1,
+                        "keys": {
+                          "eth_type": "ipv4",
+                          "ip_proto": "tcp",
+                          "dst_ip": "10.248.79.3",
+                          "src_ip": "10.248.79.2",
+                          "src_port": 443
+                        },
+                        "skip_hw": true,
+                        "not_in_hw": true,
+                        "actions": [
+                          {
+                            "order": 1,
+                            "kind": "gact",
+                            "control_action": {
+                              "type": "pass"
+                            },
+                            "prob": {
+                              "random_type": "none",
+                              "control_action": {
+                                "type": "pass"
+                              },
+                              "val": 0
+                            },
+                            "index": 1,
+                            "ref": 1,
+                            "bind": 1,
+                            "installed": 0,
+                            "last_used": 0,
+                            "stats": {
+                              "bytes": 0,
+                              "packets": 0,
+                              "drops": 0,
+                              "overlimits": 0,
+                              "requeues": 0,
+                              "backlog": 0,
+                              "qlen": 0
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "capture_ns": 799361929303
+                  },
+                  "m0droids0": {
+                    "counter": {
+                      "bytes": 0,
+                      "packets": 0,
+                      "drops": 0
+                    },
+                    "rule": {
+                      "protocol": "ip",
+                      "pref": 41828,
+                      "kind": "flower",
+                      "chain": 0,
+                      "options": {
+                        "handle": 1,
+                        "keys": {
+                          "eth_type": "ipv4",
+                          "ip_proto": "tcp",
+                          "dst_ip": "10.248.79.2",
+                          "src_ip": "10.248.79.3",
+                          "dst_port": 443
+                        },
+                        "skip_hw": true,
+                        "not_in_hw": true,
+                        "actions": [
+                          {
+                            "order": 1,
+                            "kind": "gact",
+                            "control_action": {
+                              "type": "pass"
+                            },
+                            "prob": {
+                              "random_type": "none",
+                              "control_action": {
+                                "type": "pass"
+                              },
+                              "val": 0
+                            },
+                            "index": 2,
+                            "ref": 1,
+                            "bind": 1,
+                            "installed": 0,
+                            "last_used": 0,
+                            "stats": {
+                              "bytes": 0,
+                              "packets": 0,
+                              "drops": 0,
+                              "overlimits": 0,
+                              "requeues": 0,
+                              "backlog": 0,
+                              "qlen": 0
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "capture_ns": 799367193517
+                  }
+                },
+                "ns": 799367194404
+              },
+              "gate_ns": 799367196083,
+              "end": {
+                "wire": {
+                  "m0droidtap0": {
+                    "counter": {
+                      "bytes": 1794418,
+                      "packets": 12090,
+                      "drops": 0
+                    },
+                    "rule": {
+                      "protocol": "ip",
+                      "pref": 41828,
+                      "kind": "flower",
+                      "chain": 0,
+                      "options": {
+                        "handle": 1,
+                        "keys": {
+                          "eth_type": "ipv4",
+                          "ip_proto": "tcp",
+                          "dst_ip": "10.248.79.3",
+                          "src_ip": "10.248.79.2",
+                          "src_port": 443
+                        },
+                        "skip_hw": true,
+                        "not_in_hw": true,
+                        "actions": [
+                          {
+                            "order": 1,
+                            "kind": "gact",
+                            "control_action": {
+                              "type": "pass"
+                            },
+                            "prob": {
+                              "random_type": "none",
+                              "control_action": {
+                                "type": "pass"
+                              },
+                              "val": 0
+                            },
+                            "index": 1,
+                            "ref": 1,
+                            "bind": 1,
+                            "installed": 120,
+                            "last_used": 0,
+                            "first_used": 120,
+                            "stats": {
+                              "bytes": 1794418,
+                              "packets": 12090,
+                              "drops": 0,
+                              "overlimits": 0,
+                              "requeues": 0,
+                              "backlog": 0,
+                              "qlen": 0
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "capture_ns": 920196301631
+                  },
+                  "m0droids0": {
+                    "counter": {
+                      "bytes": 1796625,
+                      "packets": 12151,
+                      "drops": 0
+                    },
+                    "rule": {
+                      "protocol": "ip",
+                      "pref": 41828,
+                      "kind": "flower",
+                      "chain": 0,
+                      "options": {
+                        "handle": 1,
+                        "keys": {
+                          "eth_type": "ipv4",
+                          "ip_proto": "tcp",
+                          "dst_ip": "10.248.79.2",
+                          "src_ip": "10.248.79.3",
+                          "dst_port": 443
+                        },
+                        "skip_hw": true,
+                        "not_in_hw": true,
+                        "actions": [
+                          {
+                            "order": 1,
+                            "kind": "gact",
+                            "control_action": {
+                              "type": "pass"
+                            },
+                            "prob": {
+                              "random_type": "none",
+                              "control_action": {
+                                "type": "pass"
+                              },
+                              "val": 0
+                            },
+                            "index": 2,
+                            "ref": 1,
+                            "bind": 1,
+                            "installed": 120,
+                            "last_used": 0,
+                            "first_used": 120,
+                            "stats": {
+                              "bytes": 1796625,
+                              "packets": 12151,
+                              "drops": 0,
+                              "overlimits": 0,
+                              "requeues": 0,
+                              "backlog": 0,
+                              "qlen": 0
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "capture_ns": 920202877179
+                  }
+                },
+                "ns": 920202879546
+              }
+            },
+            "app": {
+              "direction": "up",
+              "seconds": 120,
+              "lease": "10.66.0.163",
+              "app_start_elapsed_ms": 61881,
+              "voice": {
+                "sent": 6000,
+                "received": 6000,
+                "bits": "////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////"
+              }
+            }
+          }
+        ],
+        "direct_wlan_controls": {
+          "before": {
+            "ordinary_android_uid": 10150,
+            "android": {
+              "app_foreground_requested": "true",
+              "app_importance": "100",
+              "app_window_focused": "true",
+              "app_window_focused_after": "true",
+              "result": "PASS",
+              "socket_path": "default-unbound",
+              "tcp_down": "fb195cd6387a8c49c5e9e17a6f57b23326e840a1ac8d10301fce5843d606b042",
+              "tcp_eof": "true",
+              "tcp_local_port": "35704",
+              "tcp_source": "10.248.79.3",
+              "tcp_up": "b88e0d1e24ecafa61c297feb6e0e2aa7dc3bc70f29a57718c14776ff0ffb73ab",
+              "traffic_phase": "wifi-control",
+              "udp_datagrams": "4",
+              "udp_down": "3b1c5d58e54c1ec6012e877129003f8432be5291c4d9cf2679254c2c1ff9c260",
+              "udp_echoes_completed": "4",
+              "udp_local_port": "57029",
+              "udp_source": "10.248.79.3",
+              "udp_up": "b3cf12e005ecd40c5c54f0596797a9ce31556d6d70b64eef03c959ce521cf13b",
+              "uid": "10150"
+            },
+            "origin": {
+              "udp_up": "b3cf12e005ecd40c5c54f0596797a9ce31556d6d70b64eef03c959ce521cf13b",
+              "udp_down": "3b1c5d58e54c1ec6012e877129003f8432be5291c4d9cf2679254c2c1ff9c260",
+              "udp_datagrams": "4",
+              "udp_peer": [
+                [
+                  "10.248.79.3",
+                  57029
+                ],
+                [
+                  "10.248.79.3",
+                  57029
+                ],
+                [
+                  "10.248.79.3",
+                  57029
+                ],
+                [
+                  "10.248.79.3",
+                  57029
+                ]
+              ],
+              "udp_bytes_each": 2774,
+              "tcp_up": "b88e0d1e24ecafa61c297feb6e0e2aa7dc3bc70f29a57718c14776ff0ffb73ab",
+              "tcp_down": "fb195cd6387a8c49c5e9e17a6f57b23326e840a1ac8d10301fce5843d606b042",
+              "tcp_eof": "true",
+              "tcp_bytes": [
+                65573,
+                131101
+              ],
+              "tcp_peer": [
+                "10.248.79.3",
+                35704
+              ]
+            }
+          },
+          "after": {
+            "ordinary_android_uid": 10150,
+            "android": {
+              "app_foreground_requested": "true",
+              "app_importance": "100",
+              "app_window_focused": "true",
+              "app_window_focused_after": "true",
+              "result": "PASS",
+              "socket_path": "default-unbound",
+              "tcp_down": "5c3acfc70f34d8dfc4b90b5334bbd04d03b39c5b9382ec520e7050d85368977c",
+              "tcp_eof": "true",
+              "tcp_local_port": "52476",
+              "tcp_source": "10.248.79.3",
+              "tcp_up": "1ad7622b120b21493845e3240232269df607c68d89e66528bb4806a292adbb2d",
+              "traffic_phase": "wifi-control",
+              "udp_datagrams": "4",
+              "udp_down": "5a20a1c8ea46674a847d6257656d951aaa53853e86569f355d79fd8aca06ae2a",
+              "udp_echoes_completed": "4",
+              "udp_local_port": "48011",
+              "udp_source": "10.248.79.3",
+              "udp_up": "1598180fd05e9d83a2dad8c03a7ef2d9147ea83523feaaacbf8eefe31b36c5a2",
+              "uid": "10150"
+            },
+            "origin": {
+              "udp_up": "1598180fd05e9d83a2dad8c03a7ef2d9147ea83523feaaacbf8eefe31b36c5a2",
+              "udp_down": "5a20a1c8ea46674a847d6257656d951aaa53853e86569f355d79fd8aca06ae2a",
+              "udp_datagrams": "4",
+              "udp_peer": [
+                [
+                  "10.248.79.3",
+                  48011
+                ],
+                [
+                  "10.248.79.3",
+                  48011
+                ],
+                [
+                  "10.248.79.3",
+                  48011
+                ],
+                [
+                  "10.248.79.3",
+                  48011
+                ]
+              ],
+              "udp_bytes_each": 2774,
+              "tcp_up": "1ad7622b120b21493845e3240232269df607c68d89e66528bb4806a292adbb2d",
+              "tcp_down": "5c3acfc70f34d8dfc4b90b5334bbd04d03b39c5b9382ec520e7050d85368977c",
+              "tcp_eof": "true",
+              "tcp_bytes": [
+                65573,
+                131101
+              ],
+              "tcp_peer": [
+                "10.248.79.3",
+                52476
+              ]
+            }
+          }
+        },
+        "stock_android_network": {
+          "network_cap_internet": "true",
+          "network_cap_validated": "false",
+          "network_handle": "437197393933",
+          "network_ifname": "wlan0",
+          "network_ipv4": "10.248.79.3",
+          "network_is_active": "true",
+          "network_transport": "WIFI",
+          "result": "PASS",
+          "uid": "10150"
+        },
+        "production_selected_app_route": "2026/12/31 04:43:21 V4_PUBLIC_ANDROID_UID_ROUTE_INSTALLED mode=single table=19842 lease=10.66.0.163/32 physical_ifindex=16 network_handle=437197393933",
+        "production_route_stop": "2026/12/31 04:45:30 V4_PUBLIC_ANDROID_UID_ROUTE_REMOVED",
+        "stop": {
+          "android": {
+            "generations": [
+              "1"
+            ],
+            "joined_reader": true
+          },
+          "linux": {
+            "generations": [
+              "1"
+            ],
+            "joined_reader": true
+          },
+          "owned_tuns_removed": true
+        }
+      },
+      "live": {
+        "before": {
+          "pid": "2640",
+          "tun": "19: wbdc0: <POINTOPOINT,MULTICAST,NOARP,UP,LOWER_UP> mtu 1279 qdisc pfifo_fast state UNKNOWN mode DEFAULT group default qlen 2048\\    link/none"
+        },
+        "after": {
+          "pid": "2640",
+          "tun": "19: wbdc0: <POINTOPOINT,MULTICAST,NOARP,UP,LOWER_UP> mtu 1279 qdisc pfifo_fast state UNKNOWN mode DEFAULT group default qlen 2048\\    link/none"
+        }
+      },
+      "business": {
+        "sent": 6000,
+        "received": 6000,
+        "loss": 0,
+        "loss_pct": 0,
+        "offer_qualified": true,
+        "echo_received": 6000,
+        "echo_loss": 0,
+        "echo_rtt_ms": {
+          "50": 0.724325,
+          "95": 1.102509,
+          "99": 1.793126
+        },
+        "echo_rtt_samples": 6000,
+        "echo_deadline_missing": {
+          "450": 0,
+          "500": 0,
+          "600": 0,
+          "1000": 0
+        },
+        "tx_bins": [
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50
+        ],
+        "rx_bins": [
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50
+        ],
+        "late_max_ms": 3.888312,
+        "late_over_10ms": 0,
+        "sender_rcvbuf": 524288,
+        "receiver_rcvbuf": 8388608,
+        "max_consecutive_missing_echo": 0,
+        "same_socket": true
+      },
+      "ready": [
+        [
+          1,
+          44100
+        ],
+        [
+          2,
+          59941
+        ],
+        [
+          3,
+          51477
+        ],
+        [
+          4,
+          59396
+        ],
+        [
+          5,
+          50932
+        ],
+        [
+          6,
+          58851
+        ],
+        [
+          7,
+          50387
+        ]
+      ],
+      "remote_m4_proof": [
+        [
+          2,
+          59941
+        ],
+        [
+          3,
+          51477
+        ],
+        [
+          4,
+          59396
+        ],
+        [
+          5,
+          50932
+        ],
+        [
+          6,
+          58851
+        ],
+        [
+          7,
+          50387
+        ]
+      ],
+      "grace": [
+        [
+          2,
+          1,
+          17123
+        ],
+        [
+          3,
+          2,
+          14865
+        ],
+        [
+          4,
+          3,
+          19892
+        ],
+        [
+          5,
+          4,
+          16363
+        ],
+        [
+          6,
+          5,
+          15969
+        ],
+        [
+          7,
+          6,
+          15947
+        ]
+      ],
+      "grace_elapsed": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "old_exact_stop": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "server_promoted_ports": [
+        59941,
+        51477,
+        59396,
+        50932,
+        58851,
+        50387
+      ],
+      "errors": []
+    }
+  }
+}

@@ -2053,7 +2053,7 @@
       "kind": "create",
       "path": "internal/v4productcli/linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/linux.go",
-      "result_blob": "b1ab6f9ad400dc959903a7f094d429b9f0ba230f"
+      "result_blob": "139949ae3518f20f10dd2a31dc7d01324f4ea4c1"
     },
     {
       "kind": "replace",
@@ -2134,7 +2134,7 @@
       "kind": "create",
       "path": "internal/v4productcli/game_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/game_linux.go",
-      "result_blob": "170f2fef99e8eadf9832d1ea628ca887de4946ef"
+      "result_blob": "07d5949544313734ba0b61ecf5fdf432fb6553a2"
     },
     {
       "kind": "create",
@@ -2398,7 +2398,7 @@
       "kind": "create",
       "path": "internal/v4productcli/h3113_stability_linux_test.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/h3113_stability_linux_test.go",
-      "result_blob": "717a6589f6717ff435e71e085fe095e2437c7736"
+      "result_blob": "be73aee85fa62c2bc76dec9ece50d374def335f5"
     },
     {
       "kind": "create",

@@ -19,7 +19,8 @@
     "outer_resolution": "Physical dns.direct only. Windows A preferred, AAAA second. UDP up to four attempts, TC or timeout same-resolver TCP; actual TTL/source/ifindex scoped cache, no unbound/system/tunnel fallback. Divert planned selected-lane or necessary full-renewal preflight and persistent bootstrap retry.",
     "windows-dedicated-dns": "H3091 native candidate: optional dns.capture4, at most four exclusive IPv4 resolver host routes to owned Wintun, not gateways/server; no change to NIC DNS, WFP, encrypted DNS, outer IPv6 or default IPv6 policy. Scoped Windows qualification reported independently.",
     "windows-system-split-dns": "H3119, only on the integration experiment: opt-in ordinary IPv4 DNS from pre-Wintun underlay for matching domain rules; off retains the manual resolver. Bootstrap and unmatched tunnel DNS are unchanged.",
-    "Linux/Android H3357 physical bootstrap": "Bound physical UDP up to4 attempts (300/450/700/750ms), valid TC/timeout bound TCP to same resolver, 4s/family. No pre-TUN owner until good resolution; cancellation-aware bounded-backoff retry. Android default uses selected Android Network with its separate cancellable DNS retry."
+    "Linux/Android H3357 physical bootstrap": "Bound physical UDP up to4 attempts (300/450/700/750ms), valid TC/timeout bound TCP to same resolver, 4s/family. No pre-TUN owner until good resolution; cancellation-aware bounded-backoff retry. Android default uses selected Android Network with its separate cancellable DNS retry.",
+    "H3358 Android homepage IPv6 presentation": "Separate assigned address display from native IPv6 candidate authority. Link-local/ULA/global/temporary/deprecated and tentative/conflict shown with labels from exact LinkProperties; selected physical NIC refresh and stable manual picker. NAT64-translated, multicast, loopback, unspecified excluded."
   },
   "usage": {
     "cli": "Linux --peer-ip 裸 IP 或主机名（主机名指定 --dns.direct 数字地址）；Windows --server-ip 裸 IPv4/IPv6 或主机名。服务端 --local-ip 确定外层绑定。",
@@ -49,7 +50,9 @@
     "r0/go_overlay/internal/faketcp/native_dns_bootstrap_windows.go",
     "r0/go_overlay/internal/windowsclient/native_owned_dns_capture_windows.go",
     "r0/go_overlay/internal/windowsclient/native_system_split_dns_windows.go",
-    "android/root-app/src/org/wbdnext/rootclient/RootClientService.java"
+    "android/root-app/src/org/wbdnext/rootclient/RootClientService.java",
+    "android/root-app/src/org/wbdnext/rootclient/PhysicalNetwork.java",
+    "android/root-app/src/org/wbdnext/rootclient/LocalIPv6Display.java"
   ],
   "doc_refs": [
     "docs/devlog/M0/H3071-WINDOWS-IPV6-CAPTURE.md",
@@ -73,7 +76,8 @@
     "docs/devlog/M0/H3091-WINDOWS-DEDICATED-DNS.md",
     "docs/devlog/M0/H3119-WINDOWS-SPLIT-SYSTEM-DNS.md",
     "docs/devlog/M0/H3356-WINDOWS-PHYSICAL-DNS-RECONNECT-RESULT.md",
-    "docs/devlog/M0/H3357-CLIENT-RECOVERY-WINDIVERT-BACKGROUND-RESULT.md"
+    "docs/devlog/M0/H3357-CLIENT-RECOVERY-WINDIVERT-BACKGROUND-RESULT.md",
+    "docs/devlog/M0/H3358-GAME-RECOVERY-ANDROID-ROTATION-IPV6-RESULT.md"
   ],
   "verification": [
     {
@@ -145,13 +149,21 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "0fd6870d943245e4e11e518979693e82e09359bc",
       "evidence": "docs/evidence/M0/H3357-LINUX-DNS-ACTUAL.json"
+    },
+    {
+      "platform": "Stock API36 signed x64 APK actual cold UI",
+      "scope": "H3358 A exact signed APK actual default0, 5/15/30/0 persisted across save/relaunch/profile reload. Actual Wi-Fi wlan0 link-local shown exactly matching LinkProperties+kernel; no real global/ULA/cell sample or Root native start.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "b6cc4fdb56616269a60d8e3add4df2def8a485cf",
+      "evidence": "docs/evidence/M0/H3358-ANDROID-SIGNED-UI-ACTUAL.json"
     }
   ],
   "limitations": [
     "旧记录、精确源及限制完整归档：docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-B.json。",
     "H2960 GUI实际编译及配置自检不等于所有选项真实网络/物理验证。",
     "H3005 仅受控功能 23+1；外层原生 IPv6、内层 IPv4。非物理网卡、在线切换或性能证明。",
-    "H3014 default dual-family on selected Linux NIC only (candidate not qualified); explicit local-IP or managed listen remains single-family, IPv6 inner skip retained."
+    "H3014 default dual-family on selected Linux NIC only (candidate not qualified); explicit local-IP or managed listen remains single-family, IPv6 inner skip retained.",
+    "H3358 actual Wi-Fi displayed only real fe80:: link-local because stock sample did not assign global/ULA and no actual cellular network offered. Labels for other scopes unit tested, no external IPv6 reachability claim."
   ],
   "promotion": null,
   "legacy_branch_reason": "历史分支登记"

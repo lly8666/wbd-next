@@ -17,7 +17,10 @@
     "keepalive": "Windows 15s/90s; Linux per actual CLI/readback. H3285 actual due Health gets true-credit priority only while due; Android Normal bounded RAW recovery before old auth dead90; deadline unchanged.",
     "H3354 passive quality": "Existing Health 52B report + independent random 0..256B, actual MTU/512 budget. Two 720-entry rings, no extra probe/timer/kind or liveness change.",
     "H3356 retry": "Windows configured reconnect-min/max: persistent DNS and authorized cold transport timeout retry; Stop/auth/fatal remain terminal.",
-    "H3357 local terminal": "Linux/Android Normal actual local RX/TX/ingress shutdown/exit distinct from authenticated peer dead. Existing cold supervisor retries only after exact native Stop; route subscription loss keeps healthy owner and resubscribes with bounded retry."
+    "H3357 local terminal": "Linux/Android Normal actual local RX/TX/ingress shutdown/exit distinct from authenticated peer dead. Existing cold supervisor retries only after exact native Stop; route subscription loss keeps healthy owner and resubscribes with bounded retry.",
+    "H3358 Game terminal": "Linux/Android Game true local stop or finished RX/TX/ingress worker distinct from authenticated peer-dead. Old bool ABI retained plus exact terminal status; all owned workers joined even on panic; real incomplete drain still fences replacement.",
+    "H3358 Android timed lane rotation": "Existing 0/5/15/30min persisted setting, default0. Native shared Linux scheduler; Normal Off/Fixed/Auto same TUN authenticated full-generation MBB, Game2/4 same group selected TLS-authenticated slot, siblings active; Go old cold tuple grace only, not strict WinDivert native old RX grace. No Java timed full disconnect.",
+    "H3358 cold candidate failure": "Never-started Normal product (both native owner/session absent) closes idempotently without shared network cleanup; actual incomplete prepared-handle abort and partially owned stop remain errors. Healthy active owner retained on clean rejected scheduled candidate."
   },
   "usage": {
     "cli": "Windows --keepalive-interval=15s --dead-after=90s --idle-dormant=0 --rotate-min=0 --rotate-max=0（默认不自动休眠/轮换）；Linux --rotation-interval=0 及已有 health/idle 选项按真实平台检查。",
@@ -36,7 +39,8 @@
     "crates/wbd-engine/src/v4_windows_normal_rotation.rs",
     "crates/wbd-engine/src/v4_windows_game_native_runtime.rs",
     "crates/wbd-engine/src/v4_windows_cold_port.rs",
-    "r0/go_overlay/internal/v4productcli/path_supervisor_linux.go"
+    "r0/go_overlay/internal/v4productcli/path_supervisor_linux.go",
+    "crates/wbd-engine/src/v4_game_public_kernel.rs"
   ],
   "doc_refs": [
     "docs/devlog/M0/H3357-FEATURE-CARD-HISTORY.json",
@@ -48,7 +52,8 @@
     "docs/devlog/M0/H3354-OUTER-QUALITY-RESULT.md",
     "docs/devlog/M0/H3355-HEALTH-PADDING-CIRCULAR-ROTATION-RESULT.md",
     "docs/devlog/M0/H3356-WINDOWS-PHYSICAL-DNS-RECONNECT-RESULT.md",
-    "docs/devlog/M0/H3357-CLIENT-RECOVERY-WINDIVERT-BACKGROUND-RESULT.md"
+    "docs/devlog/M0/H3357-CLIENT-RECOVERY-WINDIVERT-BACKGROUND-RESULT.md",
+    "docs/devlog/M0/H3358-GAME-RECOVERY-ANDROID-ROTATION-IPV6-RESULT.md"
   ],
   "verification": [
     {
@@ -106,6 +111,27 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "3856dd7a9362ec525fdaca0364308c6732f75641",
       "evidence": "docs/evidence/M0/H3357D-WINDIVERT-GAME-MBB-ACTUAL.json"
+    },
+    {
+      "platform": "Linux x64 RAW Game2/4 Fixed6 real namespaces",
+      "scope": "H3358A actual 3s physical link/route/address outage and changed source IPv4; same PID/TUN lease and ordinary application UDP socket; 25/25 before+after, new READY3.27/3.37s, actual exact old group Stop. Real local worker-exit joins unit; fatal product worker not induced.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "b6cc4fdb56616269a60d8e3add4df2def8a485cf",
+      "evidence": "docs/evidence/M0/H3358-LINUX-GAME-PATH-ACTUAL.json"
+    },
+    {
+      "platform": "Stock API36 Android x64 Wi-Fi actual ordinary application UDP / native RAW direct CLI",
+      "scope": "H3358A Game2/4 Off/Fixed6 four ×6000/6000 echo; 24 real selected-slot rotations, same group/PID/TUN, exact server matching lane. Legacy fixture tail red only final cold tuple count; actual native Stop and TUN removed. No strict old native RX grace.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "b6cc4fdb56616269a60d8e3add4df2def8a485cf",
+      "evidence": "docs/evidence/M0/H3358A-ANDROID-ROTATION-ACTUAL.json"
+    },
+    {
+      "platform": "Stock API36 Android x64 Wi-Fi / native RAW direct CLI",
+      "scope": "H3358B Normal Off/Fixed6/Auto all strict PASS; 18,000/18,000 real ordinary-app echoes, 17 authenticated B promotions, same PID/TUN/socket. Auto candidate denied again, old untouched, later promotions succeeded.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "623411ca5eb66c6e839efdea908094eaec7e2319",
+      "evidence": "docs/evidence/M0/H3358B-ANDROID-NORMAL-ROTATION-ACTUAL.json"
     }
   ],
   "limitations": [
@@ -115,7 +141,8 @@
     "H1623 one signed Wintun/WSL2 idle wake only; no Health count, Windows Auto-IP/path, independent DUT/L3/p99/30percent250ms. User skips nearMTU/two Wintuns.",
     "H3285 combined actual business/package separate; source≠PASS.",
     "H3354 cumulative reports recover gaps; approximate generation-scoped asynchronous TX/RX, not liveness authority.",
-    "H3357 actual WinDivert IPv4 low-rate UDP on hosted Windows/WSL, observed median203ms rather than nominal 400; not physical NIC, IPv6, bulk saturation or every individual FEC grade. WinXDP original retirement scope preserved."
+    "H3357 actual WinDivert IPv4 low-rate UDP on hosted Windows/WSL, observed median203ms rather than nominal 400; not physical NIC, IPv6, bulk saturation or every individual FEC grade. WinXDP original retirement scope preserved.",
+    "Android native Game selected-slot TLS-authenticated rekey/siblings unchanged; Go old cold tuple grace is NOT old native RX grace or independent positive B M4 proof. Do not describe this as the stricter WinDivert MBB."
   ],
   "promotion": null,
   "legacy_branch_reason": "对2026-10-27之前已存在/集成的历史能力首次登记，保留研发/集成分支来源；此历史例外不是新增代码实验的授权。"

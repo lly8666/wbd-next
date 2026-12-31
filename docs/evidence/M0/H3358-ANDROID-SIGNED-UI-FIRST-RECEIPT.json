@@ -1,0 +1,30 @@
+{
+  "source": "b6cc4fdb56616269a60d8e3add4df2def8a485cf",
+  "run": 52900440821,
+  "job_x64": 163773668632,
+  "job_arm64": 163773668209,
+  "artifact_x64": 18303346653,
+  "arm64_signed_package": "PASS",
+  "x64_signed_package": "PASS",
+  "actual_stock_api36": "PASS",
+  "initial_real_navigation": "PASS",
+  "fresh_rotation_default_0": "PASS",
+  "five_minute_spinner_selection": "PASS",
+  "first_save_result": "Two exact matching UI nodes; duplicate readback assertion raised ValueError",
+  "relaunch_saved_interval": "NOT_RUN",
+  "other_intervals": "NOT_RUN",
+  "home_wifi_ipv6": "NOT_RUN",
+  "home_cellular_ipv6": "NOT_RUN",
+  "native_start": "NOT_RUN",
+  "qualification": "INCOMPLETE_FIXTURE_DUPLICATE_SAVE_RECEIPT",
+  "product_fault": "NONE_OBSERVED",
+  "actual_job_log": [
+    "2026-12-31T04:24:26.5353846Z H3358_SIGNED_UI {\"source\":\"b6cc4fdb56616269a60d8e3add4df2def8a485cf\",\"status\":\"INCOMPLETE\",\"actual_native_start\":\"NOT_RUN\",\"scope\":\"stock signed APK cold UI; no su, root consent, address injection or external connectivity claim\",\"stock_system\":{\"ro.build.type\":\"userdebug\",\"ro.debuggable\":\"1\",\"ro.build.fingerprint\":\"Android/sdk_phone64_x86_64/emu64x:16/BE2A.250530.026.D1/13818094:userdebug/test-keys\",\"ro.product.cpu.abi\":\"x86_64\",\"ro.build.version.sdk\":\"36\",\"ro.kernel.qemu\":\"1\",\"ro.boot.qemu\":\"1\",\"ro.boot.verifiedbootstate\":\"\"}}",
+    "2026-12-31T04:24:26.6568345Z     result[\"rotation\"]=rotation_roundtrip(out)",
+    "2026-12-31T04:24:26.6569957Z   File \"/home/runner/work/wbd-next/wbd-next/qualification-harness/tools/h3358_android_rotation_ui.py\", line 39, in rotation_roundtrip",
+    "2026-12-31T04:24:26.6571808Z     assert f.find_view(receipt,scroll=True).get(\"text\")==receipt",
+    "2026-12-31T04:24:26.6573443Z     node,=matches",
+    "2026-12-31T04:24:26.6574022Z ValueError: too many values to unpack (expected 1)",
+    "2026-12-31T04:24:29.1437437Z Artifact h3358-android-ui-amd64.zip successfully finalized. Artifact ID 18303346653"
+  ]
+}

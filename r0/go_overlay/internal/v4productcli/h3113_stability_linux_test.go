@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lly8666/wobuzhidao/internal/realityfront"
 	"golang.org/x/sys/unix"
 )
 
@@ -25,16 +26,26 @@ func TestH3113LocalGameFaultIsOneSession(t *testing.T) {
 		if name == "retiringA" {
 			err = errors.New("local native group status unavailable")
 		}
-		if reason := serverGameRetirementReason(true, err); reason != "" {
+		if reason := serverGameRetirementReason(realityfront.V4GameM4Live, err); reason != "" {
 			if reason != "native-game-session-status" || name != "retiringA" {
 				t.Fatalf("unexpected retirement of %s: %s", name, reason)
 			}
 			delete(groups, name) // the product performs its real owned Stop here
 		}
 	}
-	if len(groups) != 1 || !groups["healthyB"] || serverGameRetirementReason(false, nil) != "authenticated-rust-game-health90" {
+	if len(groups) != 1 || !groups["healthyB"] || serverGameRetirementReason(realityfront.V4GameM4AuthenticatedPeerDead, nil) != "authenticated-rust-game-health90" {
 		t.Fatal("one group may not change an independent sibling or normal health outcome")
 	}
+}
+
+func TestH3358GameLocalWorkerTerminalDistinctFromAuthDeath(t *testing.T) {
+    if !errors.Is(gameNativeTerminalError(realityfront.V4GameM4LocalStopped),errPublicNativeWorkersStopped) ||
+        errors.Is(gameNativeTerminalError(realityfront.V4GameM4LocalStopped),errPublicNativePeerDead) ||
+        !errors.Is(gameNativeTerminalError(realityfront.V4GameM4AuthenticatedPeerDead),errPublicNativePeerDead) ||
+        gameNativeTerminalError(realityfront.V4GameM4Live)!=nil ||
+        serverGameRetirementReason(realityfront.V4GameM4LocalStopped,nil)!="local-rust-game-workers-stopped"{
+        t.Fatal("Game local exit must not fabricate authenticated peer death")
+    }
 }
 
 func TestH3113QueuePressureAndSharedFailureAreDistinct(t *testing.T) {

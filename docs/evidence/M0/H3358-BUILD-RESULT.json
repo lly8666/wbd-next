@@ -1,0 +1,142 @@
+{
+  "schema": "H3358.build.actual.v1",
+  "source_A": "b6cc4fdb56616269a60d8e3add4df2def8a485cf",
+  "source_B": "623411ca5eb66c6e839efdea908094eaec7e2319",
+  "base": "5070b873f8b47f5175af37b8058d21e4176d8d95",
+  "A": {
+    "native_linux_run": 52900136069,
+    "native_android_run": 52900136099,
+    "result": "PASS all four",
+    "ui_packaging_run": 52900440821,
+    "ui_exact_apk_retry": 52901201358,
+    "ui_result": "PASS cold actual; Wi-Fi real link-local only; no cellular offered"
+  },
+  "B": {
+    "linux_run": 52901654889,
+    "android_run": 52901596741,
+    "result": "PASS all four",
+    "named_tests": [
+      "h3358_game_actual_worker_exit_and_all_owned_joins",
+      "TestH3358GameLocalWorkerTerminalDistinctFromAuthDeath",
+      "TestH3358NeverStartedNormalProductCloseIsNoOwner",
+      "RootM0ConnectionOptionsTest",
+      "LocalIPv6DisplayTest"
+    ],
+    "package_ARM64": {
+      "run": 52902428897,
+      "artifact": 18304158010,
+      "apk_bytes": 9762539,
+      "apk_sha256": "7ec157af19e43e8e66f4793b5ad13d22bbc72a37b946f856af735585361a3b48",
+      "source": "623411ca5eb66c6e839efdea908094eaec7e2319",
+      "v3_signing": true,
+      "native_provenance_checked": true
+    }
+  },
+  "artifacts": {
+    "52900136069": [
+      {
+        "name": "h3358-native-linux-x64-evidence",
+        "id": 18303980987,
+        "bytes": 60730
+      },
+      {
+        "name": "h3358-native-linux-arm64-peer",
+        "id": 18303901924,
+        "bytes": 15110642
+      },
+      {
+        "name": "h3358-native-linux-arm64-evidence",
+        "id": 18303656969,
+        "bytes": 59336
+      },
+      {
+        "name": "h3358-native-linux-x64-peer",
+        "id": 18302998107,
+        "bytes": 16259146
+      }
+    ],
+    "52900136099": [
+      {
+        "name": "h3358-native-android-x64",
+        "id": 18303900931,
+        "bytes": 10235904
+      },
+      {
+        "name": "h3358-android-host-unit",
+        "id": 18303536650,
+        "bytes": 3918
+      },
+      {
+        "name": "h3358-native-android-arm64",
+        "id": 18302054762,
+        "bytes": 9661112
+      }
+    ],
+    "52901596741": [
+      {
+        "name": "h3358b-native-android-arm64",
+        "id": 18303773479,
+        "bytes": 9662808
+      },
+      {
+        "name": "h3358b-native-android-x64",
+        "id": 18303038172,
+        "bytes": 10237622
+      },
+      {
+        "name": "h3358b-android-host-unit",
+        "id": 18302404667,
+        "bytes": 3916
+      }
+    ],
+    "52901654889": [
+      {
+        "name": "h3358b-native-linux-arm64-peer",
+        "id": 18304357606,
+        "bytes": 15111966
+      },
+      {
+        "name": "h3358b-native-linux-x64-peer",
+        "id": 18303647494,
+        "bytes": 16262092
+      },
+      {
+        "name": "h3358b-native-linux-x64-evidence",
+        "id": 18303482870,
+        "bytes": 61077
+      },
+      {
+        "name": "h3358b-native-linux-arm64-evidence",
+        "id": 18303414512,
+        "bytes": 59703
+      }
+    ],
+    "52902428897": [
+      {
+        "name": "h3358b-android-package-arm64",
+        "id": 18304158010,
+        "bytes": 9813909
+      }
+    ],
+    "52900440821": [
+      {
+        "name": "h3358-android-ui-amd64",
+        "id": 18303346653,
+        "bytes": 10638942
+      },
+      {
+        "name": "h3358-android-ui-arm64",
+        "id": 18302904127,
+        "bytes": 9812331
+      }
+    ],
+    "52901201358": [
+      {
+        "name": "h3358b-android-ui-amd64",
+        "id": 18303733651,
+        "bytes": 40218
+      }
+    ]
+  },
+  "notes": "Earlier B Linux workflow YAML invalid due fixture string replacement; corrected only workflow, no product changes. Product B Go cold cleanup only A→B; all Java and Rust sources unchanged; A signed UI and Game real successful path evidence scoped exact source A."
+}

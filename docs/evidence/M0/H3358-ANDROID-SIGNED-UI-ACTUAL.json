@@ -1,0 +1,73 @@
+{
+  "schema": "H3358.Android.signed.UI.actual",
+  "source": "b6cc4fdb56616269a60d8e3add4df2def8a485cf",
+  "workflow_run": 52901201358,
+  "exact_original_apk_run": 52900440821,
+  "original_artifact": 18303346653,
+  "artifacts": [
+    [
+      "h3358b-android-ui-amd64",
+      18303733651,
+      40218
+    ]
+  ],
+  "receipt": {
+    "source": "b6cc4fdb56616269a60d8e3add4df2def8a485cf",
+    "status": "PASS_COLD_UI",
+    "actual_native_start": "NOT_RUN",
+    "scope": "stock signed APK cold UI; no su, root consent, address injection or external connectivity claim",
+    "stock_system": {
+      "ro.build.type": "userdebug",
+      "ro.debuggable": "1",
+      "ro.build.fingerprint": "Android/sdk_phone64_x86_64/emu64x:16/BE2A.250530.026.D1/13818094:userdebug/test-keys",
+      "ro.product.cpu.abi": "x86_64",
+      "ro.build.version.sdk": "36",
+      "ro.kernel.qemu": "1",
+      "ro.boot.qemu": "1",
+      "ro.boot.verifiedbootstate": ""
+    },
+    "rotation": {
+      "fresh_default_minutes": 0,
+      "saved_minutes": [
+        5,
+        15,
+        30,
+        0
+      ],
+      "named_profile_reloaded": [
+        5,
+        15,
+        30,
+        0
+      ],
+      "native_start": "NOT_RUN"
+    },
+    "home_wifi": {
+      "status": "PASS",
+      "transport": "Wi-Fi",
+      "interface": "wlan0",
+      "linkproperties": [
+        "fe80::378f:e63:1d70:245f"
+      ],
+      "kernel_ipv6": [
+        "fe80::378f:e63:1d70:245f"
+      ],
+      "homepage_labels": {
+        "fe80::378f:e63:1d70:245f": "仅链路本地"
+      },
+      "observed_classes": [
+        "仅链路本地"
+      ],
+      "nonempty_readback": true,
+      "source": "actual selected Android Network / stable LinkProperties + visible kernel NIC + stock UI",
+      "no_root": true,
+      "no_address_injection": true,
+      "external_reachability": "NOT_TESTED"
+    },
+    "home_cellular": {
+      "status": "NOT_RUN_NO_ACTUAL_NETWORK_OFFERED",
+      "transport": "蜂窝"
+    }
+  },
+  "first_attempt_failure": "duplicate visible saved confirmation nodes caused harness uniqueness assertion; no app crash; fixture corrected only."
+}

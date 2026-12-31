@@ -90,12 +90,20 @@ final class PhysicalNetwork {
         for(LinkAddress a:link.getLinkAddresses()){
             java.net.InetAddress ip=a.getAddress();
             int flags=a.getFlags();
-            if((flags&(OsConstants.IFA_F_TENTATIVE|OsConstants.IFA_F_DADFAILED|
-                       OsConstants.IFA_F_DEPRECATED))!=0)continue;
-            if(ip instanceof Inet4Address&&!ip.isAnyLocalAddress()&&!ip.isLoopbackAddress()&&
-               !ip.isLinkLocalAddress())v4.add(ip.getHostAddress());
-            else if(eligibleNativeIPv6(ip)&&!translatedIPv6(ip,link))
-                v6.add(withoutZone(ip)+((flags&OsConstants.IFA_F_TEMPORARY)!=0?"（临时）":""));
+            if(ip instanceof Inet4Address){
+                if((flags&(OsConstants.IFA_F_TENTATIVE|OsConstants.IFA_F_DADFAILED|
+                           OsConstants.IFA_F_DEPRECATED))==0&&!ip.isAnyLocalAddress()&&
+                   !ip.isLoopbackAddress()&&!ip.isLinkLocalAddress())v4.add(ip.getHostAddress());
+            }else{
+                // Display assigned IPv6 scopes; this does NOT imply a
+                // usable WBD peer source, or global Internet connectivity.
+                String shown=LocalIPv6Display.label(ip,translatedIPv6(ip,link),
+                    (flags&OsConstants.IFA_F_TEMPORARY)!=0,
+                    (flags&OsConstants.IFA_F_DEPRECATED)!=0,
+                    (flags&OsConstants.IFA_F_TENTATIVE)!=0,
+                    (flags&OsConstants.IFA_F_DADFAILED)!=0);
+                if(shown!=null&&!v6.contains(shown))v6.add(shown);
+            }
         }
         if(manual!=null&&manual.clat)v4.add(manual.address+"（IPv4 转换）");
         String label=linkTitle(caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
@@ -103,6 +111,13 @@ final class PhysicalNetwork {
             (selected.equals(active)&&internet?" · 系统默认":internet?"":" · 局域网");
         return label+"\n本机 IPv4："+(v4.isEmpty()?"未分配":String.join("、",v4))+
             "\n本机 IPv6："+(v6.isEmpty()?"未分配":String.join("\n",v6));
+    }
+    // Picker identity only: a real address/MTU update must not switch a
+    // manually selected Wi-Fi/Ethernet to automatic cellular. Native
+    // owner exact(), same() and route checks remain deliberately stricter.
+    boolean samePickerIdentity(PhysicalNetwork other){
+        return other!=null&&handle==other.handle&&ifindex==other.ifindex&&
+            interfaceName.equals(other.interfaceName)&&parentInterface.equals(other.parentInterface);
     }
     boolean same(PhysicalNetwork other){
         return other!=null&&handle==other.handle&&
