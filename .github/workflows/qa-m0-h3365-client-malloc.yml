@@ -1,0 +1,50 @@
+name: H3365 ARM Normal FEC4 native client rotate and reconnect memory
+on:
+  push:
+    branches: [experiment/m0-h3317-linux-fec-audit]
+    paths: [.github/workflows/qa-m0-h3365-client-malloc.yml]
+permissions: {contents: read, actions: read}
+jobs:
+  actual:
+    if: contains(github.event.head_commit.message, '[h3365-client-malloc]')
+    strategy:
+      fail-fast: false
+      matrix:
+        tune: [mmap128, arena4]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    env:
+      PRODUCT_SOURCE: f2ef44f7d739c9b2e7e171837278f263024ab4bb
+      NATIVE_RUN: '52938128579'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3361final-native-linux-arm64-peer, path: frozen, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
+      - name: Exact native release and fixture
+        run: |
+          set -euo pipefail
+          mkdir -p linux-plan029-public-bundle evidence
+          tar -xf frozen/linux-bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS &&
+            jq -e --arg s "$PRODUCT_SOURCE" '.source_sha==$s and .architecture=="aarch64" and .production_release==true and .test_probe_exports==false' manifest.json)
+          cp linux-plan029-public-bundle/{manifest.json,SHA256SUMS} evidence/
+          python3 -m py_compile tools/h3365_client_malloc_tune.py
+          gcc -shared -fPIC -O2 -pthread -o "$RUNNER_TEMP/h3363_malloc.so" tools/h3363_malloc_accounting.c
+          if ! command -v ethtool || ! command -v iptables || ! command -v openssl || ! command -v iperf3; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update -qq
+            sudo apt-get install -y -qq iproute2 iptables ethtool openssl iperf3
+          fi
+      - name: Same runner stock and tuned exact release
+        run: |
+          set -euo pipefail
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          if [ '${{ matrix.tune }}' = arena4 ]; then ORDER="arena4 baseline"; else ORDER="baseline mmap128"; fi
+          for tune in $ORDER; do
+            mkdir -p "evidence/$tune"
+            sudo env H3361_BACKEND=xdp H3364_TUNE="$tune" H3363_MALLOC_LIB="$RUNNER_TEMP/h3363_malloc.so" GITHUB_ACTIONS=true GITHUB_REF="$GITHUB_REF" GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" python3 -u tools/h3365_client_malloc_tune.py actual linux-plan029-public-bundle "evidence/$tune" "$PRODUCT_SOURCE" | tee "evidence/$tune/qualification.log"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'h3365-${{ matrix.tune }}-arm64-client-malloc', path: evidence/, retention-days: 14, if-no-files-found: warn}
+
