@@ -46,3 +46,7 @@ Windows x64 H3359 `0760bf35`, both WinXDP and WinDivert Normal Fixed6 real 15 ol
 - [Android actual](https://github.com/lly8666/wbd-next/actions/runs/52969957692), `docs/evidence/M0/H3363-ANDROID-ROTATION-MEMORY-OBSERVED.json`
 - [Windows actual](https://github.com/lly8666/wbd-next/actions/runs/52970325267), `docs/evidence/M0/H3363-WINDOWS-ROTATION-MEMORY-OBSERVED.json`
 - [Windows diagnostic-only build](https://github.com/lly8666/wbd-next/actions/runs/52972984128); [corrected fixture using the exact same diagnostic binary](https://github.com/lly8666/wbd-next/actions/runs/52973726446)
+
+```feature-impact
+{"kind":"updated","ids":["idle-memory-reclaim"],"reason":"Select verified Linux GNU client/server cold allocation threshold to mitigate retained free arena fragmentation; no protocol change, new packet work or Android/Windows purge. Record exact native default-on dual-ISA qualification and separate cross-platform limitations."}
+```

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "idle-memory-reclaim",
   "name": "原生空闲后内存归还",
-  "summary": "Linux GNU idle return of already-free native allocator pages with strict idle and low-work recovery tiers; shared native FEC >150ms expiry. Android allocator remains explicit-only. H3361 corrects cold-association diagnostic references, cumulatively ACKed RACK history, dead XSK weak keys and listener cleanup error chains. H3363 reproduces glibc arena residency after true rotation/zero-owner cleanup; H3366 fixes the GNU large-allocation mmap threshold to 128KiB after actual same-runner paired server and client tests.",
+  "summary": "Linux GNU idle return of already-free native allocator pages with strict idle and low-work recovery tiers; shared native FEC >150ms expiry. Android allocator remains explicit-only. H3361 corrects cold-association diagnostic references, cumulatively ACKed RACK history, dead XSK weak keys and listener cleanup error chains. H3363 reproduces glibc arena residency after true rotation/zero-owner cleanup; H3366 fixes the GNU large-allocation mmap threshold to 128KiB after actual same-runner paired server and client tests and strict default-on dual-ISA native verification.",
   "owner": "M0 native runtime / Rust allocator",
   "stage": "experimental",
   "development_branch": "experiment/h3284-memory-reclaim-candidate",
