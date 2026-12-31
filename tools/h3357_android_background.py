@@ -11,7 +11,7 @@ from contextlib import ExitStack
 import m0_android_root_fixture as f
 import m0_android_root_business as b
 
-SOURCE="0fd6870d943245e4e11e518979693e82e09359bc"
+SOURCE="04eaff1ad7ac58d2a476998fedb08e24a13a4851"
 PKG="org.wbdnext.rootclient.h3125rxaux"
 
 def power(out,name,need_off=False):
