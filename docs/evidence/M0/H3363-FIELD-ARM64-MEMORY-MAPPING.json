@@ -1,0 +1,118 @@
+{
+  "product_source": "f2ef44f7d739c9b2e7e171837278f263024ab4bb",
+  "scope": "User supplied private sanitized field snapshot; ARM Linux server, same PID, no restart in 2h52m, Normal fixed FEC4/5, AF_XDP.",
+  "site_readback": {
+    "rss_rollup_kib": 173248,
+    "anonymous_kib": 160992,
+    "pss_kib": 171755,
+    "fd_count": 14,
+    "threads": 13,
+    "swap_kib": 0
+  },
+  "mapping_proof": {
+    "count": 137,
+    "glibc_64mib_aligned_heap_regions": [
+      {
+        "rss_kib": 27184,
+        "rw_kib": 65244,
+        "reserved_only_kib": 292
+      },
+      {
+        "rss_kib": 41204,
+        "rw_kib": 49736,
+        "reserved_only_kib": 15800
+      },
+      {
+        "rss_kib": 17232,
+        "rw_kib": 37588,
+        "reserved_only_kib": 27948
+      },
+      {
+        "rss_kib": 48,
+        "rw_kib": 4668,
+        "reserved_only_kib": 60868
+      },
+      {
+        "rss_kib": 22288,
+        "rw_kib": 59432,
+        "reserved_only_kib": 6104
+      },
+      {
+        "rss_kib": 4244,
+        "rw_kib": 9112,
+        "reserved_only_kib": 56424
+      },
+      {
+        "rss_kib": 84,
+        "rw_kib": 4600,
+        "reserved_only_kib": 60936
+      },
+      {
+        "rss_kib": 1548,
+        "rw_kib": 8940,
+        "reserved_only_kib": 56596
+      },
+      {
+        "rss_kib": 284,
+        "rw_kib": 760,
+        "reserved_only_kib": 64776
+      },
+      {
+        "rss_kib": 316,
+        "rw_kib": 792,
+        "reserved_only_kib": 64744
+      },
+      {
+        "rss_kib": 1864,
+        "rw_kib": 59624,
+        "reserved_only_kib": 5912
+      },
+      {
+        "rss_kib": 23936,
+        "rw_kib": 53052,
+        "reserved_only_kib": 12484
+      },
+      {
+        "rss_kib": 488,
+        "rw_kib": 4992,
+        "reserved_only_kib": 60544
+      },
+      {
+        "rss_kib": 244,
+        "rw_kib": 664,
+        "reserved_only_kib": 64872
+      },
+      {
+        "rss_kib": 14348,
+        "rw_kib": 19204,
+        "reserved_only_kib": 46332
+      }
+    ],
+    "glibc_heap_regions_rss_kib": 155312,
+    "typical_go_heap_mapping_rss_kib": 2828,
+    "other_anon_kib": 2852,
+    "virtual_heap_64mib_regions_kib": 983040,
+    "qualification": "15 high-address rw-p anonymous regions paired with adjacent PROT_NONE tail, individually exactly 64MiB aligned and reserved, characteristic glibc multi-thread allocator heap mapping. Not proof of exactly 15 distinct arenas or of live/free bytes."
+  },
+  "reclaim": {
+    "active_owners": 0,
+    "anon_before_kib": 175296,
+    "anon_after_kib": 163616,
+    "result": 1,
+    "minutes_later_anon_kib": 160992
+  },
+  "lifecycle": {
+    "normal_generations": 10,
+    "work_credit_stop": 10,
+    "delayed_retrans_stop": 10,
+    "fec_stop": 10,
+    "fec_active_remaining": 0,
+    "fec_bytes_remaining": 0,
+    "max_observed_fec_rx_peak_bytes": 5435905,
+    "final_xdp_published": 40265218,
+    "final_xdp_completed": 40265218,
+    "final_xdp_pending": 0,
+    "final_detached_flows": 0
+  },
+  "limitation": "No direct live/free malloc_info from user process; all native resource stop evidence rules out ordinary active owners and physical rings, not arbitrary live native allocations. No raw address, accounts, IP, or credentials archived."
+}
