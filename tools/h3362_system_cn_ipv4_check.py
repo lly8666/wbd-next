@@ -272,6 +272,16 @@ def main():
                      help="compare the actual immutable H3045 product checkout before using old artifacts")
     args = cli.parse_args()
     hosted()  # No attached or local device session can enter this fixture.
+    # Stock emulator clock may lag host TLS notBefore by one second.
+    # Wait on the fixture-only generated certificate; production validation unchanged.
+    import time
+    import m0_android_root_business as _business
+    _keys=_business.keys
+    def keys_with_clock_settle(*args,**kwargs):
+        result=_keys(*args,**kwargs)
+        time.sleep(4)
+        return result
+    _business.keys=keys_with_clock_settle
     assert bool(args.apk) == bool(args.apnic_sha256)
     if args.apnic_sha256:
         assert re.fullmatch(r"[0-9a-f]{64}", args.apnic_sha256) and 1 <= args.apnic_prefixes <= 8192

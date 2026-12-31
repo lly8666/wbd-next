@@ -73,3 +73,5 @@ jobs:
         with: {name: 'h3362-android-system-cn-ipv4-actual', path: result/, retention-days: 14, if-no-files-found: warn}
 
 # Scope-correct system owner proof; no UID ranges.
+
+# Fixture-issued certificate clock settle; no product changes.
