@@ -1,0 +1,207 @@
+{
+  "schema": "H3359.build.v1",
+  "base": "451eede9a20c992029bba1e3293b2271d64cf0cc",
+  "sources": {
+    "linux_android": "06e93cd48dcad3b988f10cdafeca62bc73331cac",
+    "windows": "0760bf35094a950e00eaf35b4efb42c98dc2c607",
+    "intermediate_windows": "fa253357679dc1bf3f6e52b0f38c0d553dbc1f9f"
+  },
+  "source_scope": "A→D Windows only GUI and owner-free route watch; Windows-only manifest assembly patch fingerprint and native blob rows. Linux and Android product inputs unchanged.",
+  "builds": {
+    "linux_android": {
+      "run": 52908123035,
+      "linux_x64": "PASS",
+      "linux_arm64": "PASS",
+      "android_x64": "PASS",
+      "android_arm64": "PASS",
+      "windows_initial": "manifest resulting assembled CLI blob mismatch before native compile; corrected C",
+      "unit": [
+        "TestH3359InitialPathBudgetTransfersUntilReady",
+        "TestH3359PendingWatcherTimerUpgradedForDeadOwner",
+        "TestUnlimitedCapAndReadyReset",
+        "TestFiniteAttemptLimitAndResume",
+        "TestSingleAndUsedLimit",
+        "TestCounterAndDurationSaturation",
+        "TestOmittedDurationsKeepNativeDefaults",
+        "H3107_NETWORK_RECOVERY_AND_KEEPALIVE_HOST_CONTRACT_PASS",
+        "ROOT_M0_PROFILE_IPV6_FEC_QOS_ROUNDTRIP_PASS"
+      ],
+      "android_settings_scope": "actual Java compiled profile 0/7/MAX roundtrip and invalid values, shared handoff/ready policy; both exact APKs signed and embedded native verification"
+    },
+    "windows_C": {
+      "run": 52908319335,
+      "result": "PASS",
+      "gui_checks": 508
+    },
+    "windows_D": {
+      "run": 52908540647,
+      "result": "PASS",
+      "gui_checks": 508,
+      "go_budget": "all five PASS",
+      "classifier": "TestH3359ReconnectClassificationAndTerminalPrecedence PASS",
+      "signature_scope": "Official Wintun, WinXDP SYS/CAT, WinDivert SYS Authenticode Valid; official xdpapi.dll Microsoft signer but runner signature UnknownError, official pinned WinDivert user DLL NotSigned; project-generated files unsigned; actual physical NIC not run"
+    }
+  },
+  "deliveries": {
+    "Android": {
+      "name": "WBD-Root-H3359-arm64.apk",
+      "bytes": 9766635,
+      "sha256": "28129d2f2b466123c711563f9a2cb64041ccce1b805c8b92ef9516a65a808250",
+      "source": "06e93cd48dcad3b988f10cdafeca62bc73331cac",
+      "run": 52908123035,
+      "artifact": 18306319312
+    },
+    "Arm": {
+      "name": "WBD-Linux-arm64-server-H3359.tar.gz",
+      "bytes": 8361490,
+      "sha256": "6f9688fc4d53e37a17aae4aa84bb4ce58abf73d7ac2ace2aab328abc265571d9",
+      "source": "06e93cd48dcad3b988f10cdafeca62bc73331cac",
+      "run": 52908123035,
+      "artifact": 18306208861
+    },
+    "Windows": {
+      "name": "WBD-Windows-x64-H3359-WinXDP-WinDivert.zip",
+      "bytes": 14030611,
+      "sha256": "2992538cea9549ba1ded0e38c47c7f53f1c735502a931c6e26e8b5a3b997bddd",
+      "source": "0760bf35094a950e00eaf35b4efb42c98dc2c607",
+      "run": 52908540647,
+      "artifact": 18305654808
+    }
+  },
+  "artifacts": {
+    "52908123035": [
+      {
+        "id": 18307230427,
+        "name": "h3359-native-linux-arm64-peer",
+        "size_in_bytes": 15127518,
+        "digest": "sha256:24f94d3100735f6ab65c8ec5e1763812cc3f022a74f5a83523557a3058188af5"
+      },
+      {
+        "id": 18307055595,
+        "name": "h3359-native-linux-arm64-evidence",
+        "size_in_bytes": 57137,
+        "digest": "sha256:8d5c7b26fb69aefef656b57f11bcad0d6e7f63161341e7fed0084f6f38ec0e39"
+      },
+      {
+        "id": 18306986389,
+        "name": "h3359-native-android-arm64",
+        "size_in_bytes": 9667153,
+        "digest": "sha256:5ed0860a0c5680c01598abf3f642b732273b3794d3347586da6aef746cad12df"
+      },
+      {
+        "id": 18306716549,
+        "name": "h3359-native-linux-x64-evidence",
+        "size_in_bytes": 58709,
+        "digest": "sha256:03e42e3d43400f644f667ec99fae5e7ddae6617b722424409cced74d31071f76"
+      },
+      {
+        "id": 18306319312,
+        "name": "h3359-android-package-arm64",
+        "size_in_bytes": 9820638,
+        "digest": "sha256:2fa1f34796d85563b2c51375984b024ab80372f8c62ef1a1fbed309af3bd0828"
+      },
+      {
+        "id": 18306208861,
+        "name": "h3359-arm64-server-delivery",
+        "size_in_bytes": 8348545,
+        "digest": "sha256:0ee8bdf31182905213d5fbcdea4df5289eaa664e30a78461b66978c879fe9e35"
+      },
+      {
+        "id": 18306132854,
+        "name": "h3359-native-linux-x64-peer",
+        "size_in_bytes": 16273609,
+        "digest": "sha256:e18ebe4a69414cfd562f4a1e6d8d4bd303de0468d645b4dd76585e9116cd8b75"
+      },
+      {
+        "id": 18305773210,
+        "name": "h3359-native-android-x64",
+        "size_in_bytes": 10242317,
+        "digest": "sha256:a6048308a4636bd4d5118bb0127ea9c15968a05d2a4744880cb2f6ca1d5c84de"
+      },
+      {
+        "id": 18305643534,
+        "name": "h3359-android-package-amd64",
+        "size_in_bytes": 10440191,
+        "digest": "sha256:3f0204aef812692ea0048ed081687ae9af605406e5b7e094576ac21c0d7643fc"
+      },
+      {
+        "id": 18305049708,
+        "name": "h3359-android-host-unit",
+        "size_in_bytes": 662,
+        "digest": "sha256:cbb6ff7fa1478af1ea6ac2dc962c088c2bec3d30845bd612990cc715b19d9deb"
+      }
+    ],
+    "52908319335": [
+      {
+        "id": 18306123067,
+        "name": "h3359-windows-build-evidence",
+        "size_in_bytes": 5653,
+        "digest": "sha256:c8b7286ceb560e5d036e88e5f0654068e77fa74e96b4ed2d5c9e21c70c375543"
+      },
+      {
+        "id": 18305354538,
+        "name": "h3359-native-win",
+        "size_in_bytes": 14029486,
+        "digest": "sha256:3e4a0c41293290392f32679f08fa5ca32efc633a2ce0b4f8061d37ff11211a07"
+      }
+    ],
+    "52908540647": [
+      {
+        "id": 18307155807,
+        "name": "h3359-windows-build-evidence",
+        "size_in_bytes": 5650,
+        "digest": "sha256:c031abeb561819c4a33b6257a0c86275adc455925d82fc5bb19c594a540cb015"
+      },
+      {
+        "id": 18305654808,
+        "name": "h3359-native-win",
+        "size_in_bytes": 14024405,
+        "digest": "sha256:79877ecd02154b01bada6b15c604af3e05a8989229a67e1aa395a9b94bfb7ed7"
+      }
+    ],
+    "52908410368": [
+      {
+        "id": 18307255566,
+        "name": "h3359-linux-game4-reconnect-actual",
+        "size_in_bytes": 23637,
+        "digest": "sha256:4e287affdaeec9fbbf58c0194133d3f2f327892fd129933d4514281becd3f4e2"
+      },
+      {
+        "id": 18306901280,
+        "name": "h3359-linux-normal-reconnect-actual",
+        "size_in_bytes": 5102,
+        "digest": "sha256:ee4a21193de33813e9bae5cee549685176f3194b876a01073103578398752d98"
+      }
+    ],
+    "52908468003": [
+      {
+        "id": 18307280491,
+        "name": "h3359-win-reconnect-divert",
+        "size_in_bytes": 3656,
+        "digest": "sha256:8e0a29a7581254e89ba22176455fbcb3cfe01b4baf6ad8abb4d0811a52b406bc"
+      },
+      {
+        "id": 18306807326,
+        "name": "h3359-win-reconnect-xdp",
+        "size_in_bytes": 3759,
+        "digest": "sha256:48f11cf57e8f9874fb65deb2e24b1ec5f9252ff64d6461d520887a87207aaedc"
+      }
+    ],
+    "52908822792": [
+      {
+        "id": 18305763877,
+        "name": "h3359d-win-reconnect-xdp",
+        "size_in_bytes": 3594,
+        "digest": "sha256:25443a2915cc9569b8cd418dee6006f13019b64c82792d21998a5ebd74da4b8a"
+      }
+    ],
+    "52908822592": [
+      {
+        "id": 18307070921,
+        "name": "h3359-android-reconnect-normal-fixed4-reconnect",
+        "size_in_bytes": 26760,
+        "digest": "sha256:876fca4869718845bd7c686642a116c9e67e820aa09939ff492206e8bfecf618"
+      }
+    ]
+  }
+}

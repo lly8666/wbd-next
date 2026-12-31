@@ -318,7 +318,7 @@ public final class RootClientActivity extends Activity {
     // the OS Network handle and any root route are never restored.
     private final Map<String,Integer> restoredSelection=new TreeMap<>();
     private final Map<String,Integer> restoredBypass=new TreeMap<>();
-    private EditText serverAddress,serverName,user,password,routeKey,caPEM,serverPort,outerMTUField,directCIDRsField,physicalDNSUpstreamField,ipv6GatewayField,ipv6DirectCIDRsField,tunnelDNSUpstreamField;
+    private EditText reconnectAttemptsField,serverAddress,serverName,user,password,routeKey,caPEM,serverPort,outerMTUField,directCIDRsField,physicalDNSUpstreamField,ipv6GatewayField,ipv6DirectCIDRsField,tunnelDNSUpstreamField;
     private EditText keepaliveRange;
     private TextView keepaliveRangeHint;
     private Spinner networks,recordCiphers,startupPaddingModes,fecModes,fecProfiles,nativeHealthIntervals,profileSlots,coldRotationMinutes,game4CopySchedules;
@@ -1079,6 +1079,7 @@ public final class RootClientActivity extends Activity {
         java.util.Properties out = new java.util.Properties();
         m0Fields.storeInto(out);
         RootM0ConnectionOptions.writeExpectedLease4(out,expectedLease4Field.getText().toString());
+        out.setProperty(RootReconnectPolicy.PROPERTY,Integer.toString(RootReconnectPolicy.parse(reconnectAttemptsField.getText().toString())));
         return out;
     }
     private void saveConnectionSettings()throws Exception{
@@ -1091,6 +1092,7 @@ public final class RootClientActivity extends Activity {
         serverAddress.setText(s.peer);
         java.util.Properties advanced=s.m0Options();
         m0Fields.load(advanced);
+        reconnectAttemptsField.setText(Integer.toString(RootReconnectPolicy.parse(advanced.getProperty(RootReconnectPolicy.PROPERTY))));
         expectedLease4Field.setText(advanced.getProperty(RootM0ConnectionOptions.EXPECTED_LEASE4,""));
         serverName.setText(s.sni);
         user.setText(s.account);
@@ -1483,6 +1485,7 @@ public final class RootClientActivity extends Activity {
             getPreferences(MODE_PRIVATE).edit().putString("normal_keepalive_range",health).apply();
             request.putExtra("native_health_min_seconds",range[0]);
             request.putExtra("native_health_max_seconds",range[1]);
+            request.putExtra(RootReconnectPolicy.EXTRA,RootReconnectPolicy.parse(m0Options.getProperty(RootReconnectPolicy.PROPERTY)));
             request.putExtra("cold_rotation_minutes",
                 Integer.parseInt(coldRotationMinutes.getSelectedItem().toString()));
             request.putExtra("sni",sni);
@@ -1771,6 +1774,10 @@ public final class RootClientActivity extends Activity {
             else refreshBackgroundPowerStatus();
         }));
         pane=section(pages[3],"连接维持","管理断线后的重连与定时更新连接。");
+        reconnectAttemptsField=input(pane,"自动重连次数（0 为不限）",InputType.TYPE_CLASS_NUMBER);
+        reconnectAttemptsField.setContentDescription("M0_RECONNECT_MAX_ATTEMPTS");
+        reconnectAttemptsField.setText("0");
+        pane.addView(text("首次失败后允许的额外尝试次数。等待 1、2、4、8、16 秒，之后最长 30 秒；连接真正恢复后重新计数。主动断开、认证失败或清理未确认时不重试。下次连接生效。",13,MUTED,false));
         nativeHealthIntervals=new Spinner(this);
         nativeHealthIntervals.setAdapter(new ArrayAdapter<>(this,
             android.R.layout.simple_spinner_dropdown_item,new String[]{"15","30"}));
@@ -2134,7 +2141,7 @@ public final class RootClientActivity extends Activity {
         autoNetworkRecovery.setText("切网自动重连");
         autoNetworkRecovery.setContentDescription("M0_NETWORK_RECOVERY");
         pane.addView(autoNetworkRecovery);
-        pane.addView(text("下次连接生效。新默认网络就绪 5 秒后尝试，含等待共 30 秒，最多 3 次。锁屏或切到其他应用也生效。手选网络仍可用时不切走；手动断开即取消。",13,MUTED,false));
+        pane.addView(text("下次连接生效。等待获授权的实际网络稳定 5 秒，再按上方重连次数和退避策略尝试；无可用网络时不消耗次数。锁屏或切到其他应用也生效。手选网络仍可用时不切走；手动断开即取消。",13,MUTED,false));
         Button restore=new Button(this);
         restore.setText("恢复网络");
         restore.setOnClickListener(v->{

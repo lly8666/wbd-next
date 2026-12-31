@@ -39,6 +39,7 @@ import (
     "github.com/lly8666/wobuzhidao/internal/faketcp"
     "github.com/lly8666/wobuzhidao/internal/logicaltunnel"
     "github.com/lly8666/wobuzhidao/internal/realityfront"
+    "github.com/lly8666/wobuzhidao/internal/reconnect"
     "github.com/lly8666/wobuzhidao/internal/v4routekey"
 )
 
@@ -136,6 +137,9 @@ type config struct{
     game4CopyWideStagger bool
     outerMTU int
     // Cold-only timer rotation. Zero retains the legacy disabled default.
+    reconnectMaxAttempts int
+    reconnectAttemptsUsed int // selected-network bootstrap handoff, not another budget
+    reconnectBudget *reconnect.Budget
     rotationInterval time.Duration
     rotationJitter time.Duration
     rotationGeneration uint64
@@ -280,6 +284,8 @@ func parse(role string,args []string)(config,error){
     outerMTUDefault:=1460
     if role=="client"&&runtime.GOOS=="android"{outerMTUDefault=1350}
     outerMTU:=flags.Int("outer-mtu",outerMTUDefault,"outer complete IP MTU (IPv4 576..1500; IPv6 1280..1500, no L2); inner TUN MTU automatic/read-only")
+    reconnectMax:=flags.Int("reconnect-max-attempts",0,"client: maximum additional attempts after failure (0 unlimited)")
+    reconnectUsed:=flags.Int("reconnect-attempts-used",0,"internal selected-network bootstrap attempts already used")
     rotateInterval:=flags.Duration("rotation-interval",0,"client: cold authenticated lane/group rotation on unchanged physical network (e.g. 5m); 0 disables")
     rotateJitter:=flags.Duration("rotation-jitter",0,"client: bounded random ±jitter for each rotation (e.g. 3s with --rotation-interval 18s); 0 preserves exact interval")
     dualTCP:=flags.Bool("dual-rust-tcp",true,"native Rust TCP (always enabled)")
@@ -437,6 +443,9 @@ func parse(role string,args []string)(config,error){
     default:return c,fmt.Errorf("outer-repair must be on or off")
     }
     c.outerMTU=*outerMTU
+    if *reconnectMax<0||*reconnectUsed<0||(*reconnectMax>0&&*reconnectUsed>*reconnectMax)||(role!="client"&&(*reconnectMax!=0||*reconnectUsed!=0)){return c,fmt.Errorf("invalid client reconnect attempt budget")}
+    c.reconnectMaxAttempts=*reconnectMax
+    c.reconnectAttemptsUsed=*reconnectUsed
     c.rotationInterval=*rotateInterval
     c.rotationJitter=*rotateJitter
     c.autoIP=*autoIP
@@ -1004,6 +1013,38 @@ func driveOriginalClientColdBootstrapRTO(
 func originalColdRetryAllowed(role string,authorized,ready bool,retries int,runErr,closeErr error)bool{
     return role=="client"&&authorized&&!ready&&retries<2&&closeErr==nil&&nativeColdTLSRetryable(runErr)
 }
+// Terminal configuration/authentication/ownership failures must not be hidden by
+// an unlimited connection retry. Generic transport failures (including EOF
+// or a socket disappearing during path changes) remain recoverable.
+func originalReconnectPermanent(err error)bool{
+    if err==nil{return false}
+    if errors.Is(err,errOriginalNativeStopIncomplete)||errors.Is(err,os.ErrPermission)||
+       errors.Is(err,context.Canceled)||errors.Is(err,realityfront.ErrAdmissionAuth)||
+       errors.Is(err,realityfront.ErrAdmissionVersion)||errors.Is(err,realityfront.ErrAdmissionUnsupported)||
+       errors.Is(err,realityfront.ErrAdmissionParams){return true}
+    var unknown x509.UnknownAuthorityError
+    var hostname x509.HostnameError
+    var certificate x509.CertificateInvalidError
+    var verification *tls.CertificateVerificationError
+    return errors.As(err,&unknown)||errors.As(err,&hostname)||errors.As(err,&certificate)||errors.As(err,&verification)
+}
+func originalReconnectBudget(c config)*reconnect.Budget{
+    if c.reconnectBudget!=nil{return c.reconnectBudget}
+    b:=reconnect.New(c.reconnectMaxAttempts,time.Second,30*time.Second)
+    b.Resume(c.reconnectAttemptsUsed)
+    return b
+}
+var errOriginalReconnectExhausted=errors.New("client reconnect attempts exhausted")
+func originalReserveReconnect(c config,budget *reconnect.Budget,reason error)(time.Duration,error){
+    if originalReconnectPermanent(reason){return 0,reason}
+    attempt,delay,ok:=budget.Next()
+    if !ok{
+        log.Printf("WBD_RECONNECT_EXHAUSTED limit=%d attempts=%d",c.reconnectMaxAttempts,budget.Attempt())
+        return 0,errors.Join(errOriginalReconnectExhausted,reason)
+    }
+    log.Printf("WBD_RECONNECT_RETRY attempt=%d limit=%d delay_ms=%d",attempt,c.reconnectMaxAttempts,delay.Milliseconds())
+    return delay,nil
+}
 func nativeColdFailureClass(err error)string{
     if errors.Is(err,errOriginalNativeStopIncomplete){return "native-stop-incomplete"}
     if errors.Is(err,errPublicNativeWorkersStopped){return "local-workers-stopped"}
@@ -1162,6 +1203,10 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
     }
     androidStartupLog(role,"GO_ARGS_ACCEPTED","")
     cfg.management=management
+    if role=="client"{
+        cfg.reconnectBudget=reconnect.New(cfg.reconnectMaxAttempts,time.Second,30*time.Second)
+        cfg.reconnectBudget.Resume(cfg.reconnectAttemptsUsed)
+    }
     // DNS may be waiting before any TUN/native owner exists. The same
     // process Stop context must cover that cold phase as well as runtime.
     ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM)

@@ -90,15 +90,14 @@ spec = {k: manifest[k] for k in ("schema_version", "legacy_source", "rust_source
 writes, _ = plan(legacy, Path.cwd(), dict(spec, operations=wanted))
 for path, data in writes:
     path.write_bytes(data)
-dest = legacy / "internal/v4routekey"
-dest.mkdir(parents=True, exist_ok=True)
-for name in ("short.go", "cache.go"):
-    relative = "internal/v4routekey/" + name
+for relative in ("internal/v4routekey/short.go", "internal/v4routekey/cache.go",
+                 "internal/reconnect/budget.go"):
     [item] = [o for o in manifest["operations"] if o.get("path") == relative]
     assert item["kind"] == "create" and item["overlay_path"] == "r0/go_overlay/" + relative
     data = Path(item["overlay_path"]).read_bytes()
     assert hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest() == item["result_blob"]
-    out = dest / name
+    out = legacy / relative
+    out.parent.mkdir(parents=True, exist_ok=True)
     assert not out.is_symlink()
     if out.exists():
         assert out.read_bytes() == data

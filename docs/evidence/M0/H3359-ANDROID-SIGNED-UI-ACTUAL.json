@@ -1,0 +1,25 @@
+{
+  "source": "06e93cd48dcad3b988f10cdafeca62bc73331cac",
+  "run_id": 52909531389,
+  "job_id": 163803362315,
+  "artifacts": [
+    {
+      "id": 18306612833,
+      "name": "h3359-android-reconnect-ui-amd64",
+      "digest": "sha256:164ec29057a14091a7ad087038baff404bec44e8145e72982e27d01d6c710bc2"
+    }
+  ],
+  "markers": [
+    "2026-12-31T05:36:55.1149071Z H3359_RECONNECT_UI fresh-default 0",
+    "2026-12-31T05:37:45.7843788Z H3359_RECONNECT_UI edited-7 7",
+    "2026-12-31T05:38:09.8571490Z H3359_RECONNECT_UI force-stop-readback-7 7",
+    "2026-12-31T05:38:31.4860699Z H3359_RECONNECT_UI unsaved-edit-7 3",
+    "2026-12-31T05:38:51.4821843Z H3359_RECONNECT_UI named-profile-readback-7 7",
+    "2026-12-31T05:39:13.3190656Z H3359_RECONNECT_UI edited-0 0",
+    "2026-12-31T05:39:37.3640449Z H3359_RECONNECT_UI force-stop-readback-0 0",
+    "2026-12-31T05:39:59.4534863Z H3359_RECONNECT_UI unsaved-edit-0 3",
+    "2026-12-31T05:40:19.3726125Z H3359_RECONNECT_UI named-profile-readback-0 0",
+    "2026-12-31T05:40:21.1463254Z H3359_SIGNED_UI {\"source\":\"06e93cd48dcad3b988f10cdafeca62bc73331cac\",\"status\":\"PASS_COLD_UI\",\"actual_native_start\":\"NOT_RUN\",\"scope\":\"stock signed APK cold UI; no su, root consent, address injection or external connectivity claim\",\"stock_system\":{\"ro.build.type\":\"userdebug\",\"ro.debuggable\":\"1\",\"ro.build.fingerprint\":\"Android/sdk_phone64_x86_64/emu64x:16/BE2A.250530.026.D1/13818094:userdebug/test-keys\",\"ro.product.cpu.abi\":\"x86_64\",\"ro.build.version.sdk\":\"36\",\"ro.kernel.qemu\":\"1\",\"ro.boot.qemu\":\"1\",\"ro.boot.verifiedbootstate\":\"\"},\"reconnect\":{\"fresh_default\":0,\"saved\":[7,0],\"reloaded\":[7,0]}}"
+  ],
+  "scope": "Exact signed stock x64 APK cold configuration UI, no native start/Root consent."
+}

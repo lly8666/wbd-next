@@ -109,7 +109,7 @@ func runM0NativeV4WindowsGame(
   stopColdReaders()
   readers.Wait()
   fmt.Println("M0_GAME_COLD_STAGE DEFER_NPF_JOIN_DONE")
-  if shared!=nil{_ = shared.Close()}
+  if shared!=nil{if e:=shared.Close();e!=nil{result=errors.Join(result,m0WindowsOwnedStopResult(e))}}
   for _,assoc:=range assocs{assoc.Close()}
  }()
  localIP:=netip.AddrFrom4(baseCfg.Flow.LocalIP)
@@ -179,7 +179,7 @@ func runM0NativeV4WindowsGame(
    }
   }()
  }
- for _,assoc:=range assocs{if err=assoc.Start(time.Now());err!=nil{return err}}
+ for _,assoc:=range assocs{if err=assoc.Start(time.Now());err!=nil{return m0WindowsTagOriginalColdTransport(err)}}
  // Start all independent original FakeTCP SYNs before waiting for any
  // particular lane. Under real 15–30% loss, serial 20s lane waits could
  // burn the entire Windows public Ready deadline without ever attempting
@@ -203,7 +203,7 @@ func runM0NativeV4WindowsGame(
    if res.err!=nil{return fmt.Errorf("original Game%d lane%d TCP: %w",count,res.index+1,m0WindowsTagOriginalColdTransport(res.err))}
    remaining--
   case readErr:=<-failed:
-   return fmt.Errorf("original Game%d NPF prehandoff: %w",count,readErr)
+   return fmt.Errorf("original Game%d NPF prehandoff: %w",count,m0WindowsTagOriginalColdTransport(readErr))
   case <-tick.C:
    now:=time.Now()
    for i,a:=range assocs{
@@ -399,6 +399,7 @@ func runM0NativeV4WindowsGame(
  fmt.Println("WBD_WINDOWS_OS_APPLIED")
  fmt.Println("WBD_WINDOWS_CLIENT_READY")
  if applied!=nil{*applied=true}
+ if o.reconnectReady!=nil{o.reconnectReady()}
  // Same diagnostic policy as Normal. Keep the GUI's light status
  // stream, but only emit heavy packet telemetry when explicitly requested.
  diagnostic:=os.Getenv("GITHUB_ACTIONS")=="true"||os.Getenv("WBD_NATIVE_TELEMETRY")=="1"

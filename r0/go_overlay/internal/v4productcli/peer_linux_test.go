@@ -419,8 +419,42 @@ func TestH3357PreTunDNSFailureRetriesWithoutOwnerAndStops(t *testing.T){
  _,e=initialOriginalClientPathWithWait(ctx,config{peerName:"vpn.example.test"},func(context.Context,config,dnsmessage.Type)([]netip.Addr,error){return nil,errors.New("timeout")},route,
   func(ctx context.Context,d time.Duration)error{cancel();return ctx.Err()})
  if !errors.Is(e,context.Canceled){t.Fatalf("Stop before TUN %v",e)}
- _,e=initialOriginalClientPathWithWait(context.Background(),config{peerIP:ip},nil,
-  func(netip.Addr,string)(originalLinuxUnderlay,error){return originalLinuxUnderlay{},errors.New("no route")},
-  func(context.Context,time.Duration)error{t.Fatal("numeric endpoint changed behavior");return nil})
- if e==nil{t.Fatal("numeric route failure hidden")}
+ numericCalls:=0
+ _,e=initialOriginalClientPathWithWait(context.Background(),config{peerIP:ip,reconnectMaxAttempts:1},nil,
+  func(netip.Addr,string)(originalLinuxUnderlay,error){numericCalls++;return originalLinuxUnderlay{},errors.New("no route")},
+  func(_ context.Context,d time.Duration)error{if d!=time.Second{t.Fatalf("numeric delay %v",d)};return nil})
+ if !errors.Is(e,errOriginalReconnectExhausted)||numericCalls!=2{t.Fatalf("numeric retry budget calls=%d error=%v",numericCalls,e)}
+}
+
+func TestH3359InitialPathBudgetTransfersUntilReady(t *testing.T){
+ ip:=netip.MustParseAddr("192.0.2.8")
+ c:=config{peerIP:ip,reconnectMaxAttempts:2,reconnectAttemptsUsed:1}
+ c.reconnectBudget=originalReconnectBudget(c)
+ calls:=0
+ path,e:=initialOriginalClientPathWithWait(context.Background(),c,nil,
+  func(peer netip.Addr,_ string)(originalLinuxUnderlay,error){
+   calls++;if calls==1{return originalLinuxUnderlay{},errors.New("temporary route loss")}
+   return originalLinuxUnderlay{ifindex:3,iface:"eth0",peer:peer,src:netip.MustParseAddr("192.0.2.2"),mtu:1500},nil
+  },
+  func(_ context.Context,d time.Duration)error{if d!=2*time.Second{t.Fatalf("resumed delay %v",d)};return nil})
+ if e!=nil||!path.valid()||calls!=2||c.reconnectBudget.Attempt()!=2{t.Fatalf("bootstrap budget %v %v calls=%d",path,e,calls)}
+ if _,e=originalReserveReconnect(c,c.reconnectBudget,errors.New("TLS timed out"));!errors.Is(e,errOriginalReconnectExhausted){t.Fatalf("path READY incorrectly reset budget: %v",e)}
+ c.reconnectBudget.Reset()
+ if d,e:=originalReserveReconnect(c,c.reconnectBudget,errors.New("native stopped"));e!=nil||d!=time.Second{t.Fatalf("actual READY reset %v %v",d,e)}
+ for i,want:=range []time.Duration{time.Second,2*time.Second,4*time.Second,8*time.Second,16*time.Second,30*time.Second,30*time.Second}{
+  if d:=originalPathRetry(i+1);d!=want{t.Fatalf("watch backoff attempt=%d actual=%v expected=%v",i+1,d,want)}
+ }
+}
+
+func TestH3359PendingWatcherTimerUpgradedForDeadOwner(t *testing.T){
+ for _,tc:=range []struct{ownerFree,charged,want bool}{
+  {true,false,true}, // candidate failed while watcher retry pending
+  {true,true,false}, // existing real reservation is already counted
+  {false,false,false}, // healthy/watch only
+  {false,true,false}, // retain an already reserved retry without double-counting
+ }{
+  if got:=originalRetryNeedsUpgrade(tc.ownerFree,tc.charged);got!=tc.want{
+   t.Fatalf("ownerFree=%t charged=%t upgrade=%t want=%t",tc.ownerFree,tc.charged,got,tc.want)
+  }
+ }
 }

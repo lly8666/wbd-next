@@ -17,7 +17,7 @@
     "outer_mtu": 1350,
     "qos_priority": "normal",
     "packet_scheduler": "flow-fair",
-    "bootstrap_dns": "Selected Android Network unless explicit dns.direct; H3357 cancellable temporary default DNS retry, native explicit resolver same-bound UDP×4 and TCP on TC/timeout, no owner before valid path.",
+    "bootstrap_dns": "Selected Network default unless explicit dns.direct; temporary launcher lookup shares reconnect episode ledger, explicit native resolver same-bound UDP×4 then TCP. No owner before path ready.",
     "application_dns": "Follow Android or use the chosen IPv4 policy for device-local UDP/TCP 53 after Root Ready. IPv6 DNS requests end at loopback. Encrypted DNS stays intact.",
     "underlay": "compatible validated Android default first (including cellular IPv6 for a hostname); manual choice available",
     "destination_routing": "tunnel by default; optional local, manual CIDR, and bundled China IPv4 direct destinations",
@@ -26,7 +26,7 @@
     "protected_ipv6_egress": "selected app UIDs: block direct IPv6 while connected; IPv6 server unaffected",
     "system_vpn": "Android VPN preview hidden; Root system TUN is a separate Settings scope",
     "sharing": "OFF; Android 9–16 when verified, IPv4 software sharing",
-    "network_recovery": "off; 5s/3/30s",
+    "network_recovery": "physical network switching separately opt-in; 5s path stability; shared native reconnect max-attempts=0 unlimited, or selected positive limit; Java cold/native handoff preserves used count. Backoff 1/2/4/8/16/30s.",
     "small-strict sparse source": "native shared D on only for authenticated small-strict",
     "Game native RX batching": "H3295 Game2/4 Off/Fixed default on, both schedulers, explicit0/1.",
     "ordinary source": "H3298 A all modes; B off.",
@@ -74,7 +74,8 @@
     "docs/devlog/M0/H3354-OUTER-QUALITY-RESULT.md",
     "docs/devlog/M0/H3355-HEALTH-PADDING-CIRCULAR-ROTATION-RESULT.md",
     "docs/devlog/M0/H3357-CLIENT-RECOVERY-WINDIVERT-BACKGROUND-RESULT.md",
-    "docs/devlog/M0/H3358-GAME-RECOVERY-ANDROID-ROTATION-IPV6-RESULT.md"
+    "docs/devlog/M0/H3358-GAME-RECOVERY-ANDROID-ROTATION-IPV6-RESULT.md",
+    "docs/devlog/M0/H3359-UNIFIED-CLIENT-RECONNECT-RESULT.md"
   ],
   "verification": [
     {
@@ -202,6 +203,20 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "623411ca5eb66c6e839efdea908094eaec7e2319",
       "evidence": "docs/evidence/M0/H3358B-ANDROID-NORMAL-ROTATION-ACTUAL.json"
+    },
+    {
+      "platform": "Android x64/ARM64 native and signed package",
+      "scope": "H3359 exact builds and Java profile 0/7/MAX validation and recovery budget handoff/reset host tests passed; actual signed ARM package exact source and internal native hashes. Actual API36 Wi-Fi native Fixed6: retries1/2, exact exhausted and exit1, TUN removed; fixture server cleanup tail timeout (job red).",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "06e93cd48dcad3b988f10cdafeca62bc73331cac",
+      "evidence": "docs/evidence/M0/H3359-BUILD-RESULT.json"
+    },
+    {
+      "platform": "Stock API36 signed Android x64 actual cold UI",
+      "scope": "H3359 exact A signed app default0, save7/0, force-stop/relaunch and named profile reload both actual values; no native Start or Root consent in UI test.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "06e93cd48dcad3b988f10cdafeca62bc73331cac",
+      "evidence": "docs/evidence/M0/H3359-ANDROID-SIGNED-UI-ACTUAL.json"
     }
   ],
   "limitations": [

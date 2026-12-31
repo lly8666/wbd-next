@@ -57,6 +57,8 @@ type m0NativeV4Options struct {
  // Windows native owner currently renews the whole generation.
  RotateMin,RotateMax time.Duration
  ReconnectMin,ReconnectMax time.Duration // existing validated CLI cold retry bounds
+ ReconnectMaxAttempts,ReconnectAttemptsUsed int // 0 limit=infinite; resume only for exact launcher recovery
+ reconnectReady func() // one actual native generation READY; no hot candidate consumes this budget
  DisableOuterRepair bool
  Mode m0WindowsV4Mode
  FEC2Mode,FEC2Profile,FEC2AutoPolicy,FEC2AutoStartProfile string

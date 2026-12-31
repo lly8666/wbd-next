@@ -127,8 +127,8 @@ func originalClientPath(ctx context.Context, c config,
 
 // Before TUN/native ownership exists, a hostname's resolver or physical path
 // may be temporarily unavailable. Keep the same CLI process alive and wait
-// on its real Stop context. Literal endpoints retain their former fail-fast
-// behavior; input/permission failures are not hidden by retry.
+// on its real Stop context. Literal endpoints also use the same budget;
+// the counter survives path selection until actual authenticated M4 READY.
 func initialOriginalClientPath(ctx context.Context,c config,
  lookup func(context.Context,config,dnsmessage.Type)([]netip.Addr,error),
  route func(netip.Addr,string)(originalLinuxUnderlay,error)) (originalLinuxUnderlay,error){
@@ -141,15 +141,15 @@ func initialOriginalClientPathWithWait(ctx context.Context,c config,
  lookup func(context.Context,config,dnsmessage.Type)([]netip.Addr,error),
  route func(netip.Addr,string)(originalLinuxUnderlay,error),
  wait func(context.Context,time.Duration)error) (originalLinuxUnderlay,error){
- for attempts:=0;;{
+ budget:=originalReconnectBudget(c)
+ for {
   if e:=ctx.Err();e!=nil{return originalLinuxUnderlay{},e}
   path,e:=originalClientPath(ctx,c,lookup,route)
   if e==nil{return path,nil}
   if ctx.Err()!=nil{return originalLinuxUnderlay{},ctx.Err()}
-  if c.peerName==""||errors.Is(e,unix.EACCES)||errors.Is(e,unix.EPERM){return originalLinuxUnderlay{},e}
-  attempts++
-  delay:=originalPathRetry(attempts)
-  log.Printf("V4_PUBLIC_BOOTSTRAP_DNS_RETRY role=client attempt=%d bounded_backoff_ms=%d no_native_owner=1",attempts,delay.Milliseconds())
+  delay,retryErr:=originalReserveReconnect(c,budget,e)
+  if retryErr!=nil{return originalLinuxUnderlay{},retryErr}
+  log.Printf("V4_PUBLIC_BOOTSTRAP_DNS_RETRY role=client attempt=%d bounded_backoff_ms=%d no_native_owner=1",budget.Attempt(),delay.Milliseconds())
   androidStartupLog("client","GO_BOOTSTRAP_DNS_RETRY","")
   if e=wait(ctx,delay);e!=nil{return originalLinuxUnderlay{},e}
  }

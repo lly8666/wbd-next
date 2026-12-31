@@ -1,0 +1,1 @@
+2026-12-31T05:32:34.7795044Z H3359_RECONNECT_ACTUAL {"limit": 2, "retries": [1, 2], "exhausted": [{"limit": "2", "attempts": "2"}], "native_exit": 1, "peer_pid": "392", "real_transport_unavailable": true}

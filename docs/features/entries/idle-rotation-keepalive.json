@@ -20,10 +20,11 @@
     "H3357 local terminal": "Linux/Android Normal actual local RX/TX/ingress shutdown/exit distinct from authenticated peer dead. Existing cold supervisor retries only after exact native Stop; route subscription loss keeps healthy owner and resubscribes with bounded retry.",
     "H3358 Game terminal": "Linux/Android Game true local stop or finished RX/TX/ingress worker distinct from authenticated peer-dead. Old bool ABI retained plus exact terminal status; all owned workers joined even on panic; real incomplete drain still fences replacement.",
     "H3358 Android timed lane rotation": "Existing 0/5/15/30min persisted setting, default0. Native shared Linux scheduler; Normal Off/Fixed/Auto same TUN authenticated full-generation MBB, Game2/4 same group selected TLS-authenticated slot, siblings active; Go old cold tuple grace only, not strict WinDivert native old RX grace. No Java timed full disconnect.",
-    "H3358 cold candidate failure": "Never-started Normal product (both native owner/session absent) closes idempotently without shared network cleanup; actual incomplete prepared-handle abort and partially owned stop remain errors. Healthy active owner retained on clean rejected scheduled candidate."
+    "H3358 cold candidate failure": "Never-started Normal product (both native owner/session absent) closes idempotently without shared network cleanup; actual incomplete prepared-handle abort and partially owned stop remain errors. Healthy active owner retained on clean rejected scheduled candidate.",
+    "H3359 reconnect": "All original native Windows/Linux/Android clients use one cold episode budget; max-attempts=0 default unlimited, positive N additional attempts after initial failure, reset on authenticated READY. Healthy candidate failure not charged. Explicit user Stop, permanent admission/config and unproven resource cleanup terminate."
   },
   "usage": {
-    "cli": "Windows --keepalive-interval=15s --dead-after=90s --idle-dormant=0 --rotate-min=0 --rotate-max=0（默认不自动休眠/轮换）；Linux --rotation-interval=0 及已有 health/idle 选项按真实平台检查。",
+    "cli": "Windows --keepalive-interval=15s --dead-after=90s --idle-dormant=0 --rotate-min=0 --rotate-max=0（默认不自动休眠/轮换）；Linux --rotation-interval=0 及已有 health/idle 选项按真实平台检查。 --reconnect-max-attempts=N (0无限); --reconnect-attempts-used=M internal launcher handoff.",
     "config": "冷路径维持已验配置默认值，Health不刷新payload idle，切网需原生路由/源IP/MTU变化检测和200/500ms合并，旧代A可用则A→A+B→B；失败候选留A。",
     "gui": "GUI已有Windows Health/idle/rotate输入和检验，具体网络效果读Rust Health 与owned Stop；不把本地配置有效等同实际轮换/唤醒PASS。"
   },
@@ -40,7 +41,8 @@
     "crates/wbd-engine/src/v4_windows_game_native_runtime.rs",
     "crates/wbd-engine/src/v4_windows_cold_port.rs",
     "r0/go_overlay/internal/v4productcli/path_supervisor_linux.go",
-    "crates/wbd-engine/src/v4_game_public_kernel.rs"
+    "crates/wbd-engine/src/v4_game_public_kernel.rs",
+    "r0/go_overlay/internal/reconnect/budget.go"
   ],
   "doc_refs": [
     "docs/devlog/M0/H3357-FEATURE-CARD-HISTORY.json",
@@ -53,7 +55,8 @@
     "docs/devlog/M0/H3355-HEALTH-PADDING-CIRCULAR-ROTATION-RESULT.md",
     "docs/devlog/M0/H3356-WINDOWS-PHYSICAL-DNS-RECONNECT-RESULT.md",
     "docs/devlog/M0/H3357-CLIENT-RECOVERY-WINDIVERT-BACKGROUND-RESULT.md",
-    "docs/devlog/M0/H3358-GAME-RECOVERY-ANDROID-ROTATION-IPV6-RESULT.md"
+    "docs/devlog/M0/H3358-GAME-RECOVERY-ANDROID-ROTATION-IPV6-RESULT.md",
+    "docs/devlog/M0/H3359-UNIFIED-CLIENT-RECONNECT-RESULT.md"
   ],
   "verification": [
     {
@@ -132,6 +135,27 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "623411ca5eb66c6e839efdea908094eaec7e2319",
       "evidence": "docs/evidence/M0/H3358B-ANDROID-NORMAL-ROTATION-ACTUAL.json"
+    },
+    {
+      "platform": "Linux RAW x64 actual namespace Normal/Game4",
+      "scope": "H3359 real finite2 outage initial exact 1/2/exhaust; Game4 initial retry1 then actual READY and 25 UDP echoes same PID; second outage retries1/2/exhaust, actual Stop/TUN drained.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "06e93cd48dcad3b988f10cdafeca62bc73331cac",
+      "evidence": "docs/evidence/M0/H3359-LINUX-GAME4-RECONNECT-ACTUAL.json"
+    },
+    {
+      "platform": "Windows x64 real WSL peer WinXDP",
+      "scope": "H3359D actual original WinXDP Normal finite2 retries1/2 then exhausted, native exit1 after real peer suspension. Shared budget and Go terminal units PASS.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "0760bf35094a950e00eaf35b4efb42c98dc2c607",
+      "evidence": "docs/evidence/M0/H3359D-WINXDP-RECONNECT-ACTUAL.json"
+    },
+    {
+      "platform": "Windows x64 stock WinDivert Game2 / actual WSL peer",
+      "scope": "H3359D limit0 actual three cold retries 1/2/4s, verified server listener suspension/resume, then same native PID READY and real application UDP duplex; strict whole job PASS.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "0760bf35094a950e00eaf35b4efb42c98dc2c607",
+      "evidence": "docs/evidence/M0/H3359D-WINDIVERT-RECONNECT-ACTUAL.json"
     }
   ],
   "limitations": [

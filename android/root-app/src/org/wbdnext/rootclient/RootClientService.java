@@ -82,11 +82,12 @@ public final class RootClientService extends Service {
         }
     }
     private volatile RecoverySnapshot recoverySnapshot;
-    private boolean recoveryWaiting,recovering,recoveryTimedOut;
+    private boolean recoveryWaiting,recovering;
+    private volatile RootReconnectPolicy.Budget reconnectBudget;
     private volatile RootNetworkRecoveryPlan recoveryAttempt;
     private RootNetworkRecoveryPlan inFlightRecovery;
     private PhysicalNetwork recoveryCandidate;
-    private Runnable recoveryRetry,recoveryExpiry;
+    private Runnable recoveryRetry;
     private long recoveryPreferredHandle;
     private long recoveryExcludedHandle;
     private ConnectivityManager recoveryManager;
@@ -339,8 +340,7 @@ public final class RootClientService extends Service {
     // same authorized Network. A recovery-window attempt already has its
     // own bounded policy, and never acquires another Java retry loop.
     private String coldPeerWithStartupDnsRetry(PhysicalNetwork net,String peer,
-            boolean ipv4Only,boolean automatic,RootNetworkRecoveryPlan attempt)throws Exception{
-        int failures=0;
+            boolean ipv4Only,boolean automatic,RootNetworkRecoveryPlan attempt,RootReconnectPolicy.Budget budget)throws Exception{
         while(true){
             if(stopping.get())throw new java.io.InterruptedIOException("startup DNS withdrawn");
             if(PhysicalNetwork.exact(this,net.handle,net.interfaceName,net.ifindex,net.mtu,net.address)==null||
@@ -348,9 +348,8 @@ public final class RootClientService extends Service {
                 throw new PhysicalNetwork.ColdException(PhysicalNetwork.ColdFailure.NETWORK_CHANGED);
             try{return PhysicalNetwork.coldPeer(this,net,peer,ipv4Only);}
             catch(PhysicalNetwork.ColdException failure){
-                if(!RootNetworkRecoveryPlan.startupDnsRetry(failure.reason.name(),attempt!=null,stopping.get()))throw failure;
-                long delay=RootNetworkRecoveryPlan.startupDnsBackoffMillis(failures);
-                if(failures<30)failures++;
+                if(!RootNetworkRecoveryPlan.startupDnsRetry(failure.reason.name(),attempt!=null,stopping.get())||!budget.canReserve())throw failure;
+                long delay=budget.retryDelay();
                 status="所选物理网络 DNS 暂未就绪 · 正在重试（STOP 可取消）";
                 updateNotification("等待物理 DNS · STOP 可取消");
                 long deadline=android.os.SystemClock.elapsedRealtime()+delay;
@@ -358,6 +357,12 @@ public final class RootClientService extends Service {
                     long left=deadline-android.os.SystemClock.elapsedRealtime();
                     if(left>0)Thread.sleep(Math.min(250L,left));
                 }
+                if(stopping.get())throw new java.io.InterruptedIOException("startup DNS withdrawn");
+                if(PhysicalNetwork.exact(this,net.handle,net.interfaceName,net.ifindex,net.mtu,net.address)==null||
+                    (automatic&&net.handle!=PhysicalNetwork.defaultHandle(this)))
+                    throw new PhysicalNetwork.ColdException(PhysicalNetwork.ColdFailure.NETWORK_CHANGED);
+                // The same consumed count is handed to native Go.
+                if(budget.reserve()<0)throw failure;
             }
         }
     }
@@ -464,6 +469,10 @@ public final class RootClientService extends Service {
         trace(RootDiagnosticReceipt.Event.START_REQUESTED);
         trace(RootDiagnosticReceipt.Event.START_DIAGNOSTIC_STAGES_V2);
         try{
+            final int reconnectLimit=RootReconnectPolicy.validate(intent.getIntExtra(RootReconnectPolicy.EXTRA,0));
+            if(attempt==null)reconnectBudget=new RootReconnectPolicy.Budget(reconnectLimit);
+            final RootReconnectPolicy.Budget budget=reconnectBudget;
+            if(budget==null||budget.limit!=reconnectLimit)throw new IllegalStateException("invalid reconnect episode");
             notification();
             acquireOwnerWakeLock();
             deviceVpnSession=intent.getStringExtra(RootDeviceVpnService.SESSION);
@@ -477,6 +486,18 @@ public final class RootClientService extends Service {
             String local=intent.getStringExtra("local");
             if(iface==null||local==null)throw new IllegalStateException("Missing actual Network");
             final boolean automaticUnderlay=intent.getBooleanExtra("auto_underlay",false);
+            // The explicit switch-reconnect authorization covers the initial
+            // START race too. Retain the original request and its private
+            // credentials before touching a possibly disappearing Network.
+            // restartOn still performs all actual Network/UID/config checks.
+            if(attempt==null&&deviceVpnSession==null&&intent.getBooleanExtra("network_recovery",false)){
+                boolean hasCA=intent.getBooleanExtra("has_ca",false);
+                RootPrivateCredentialFiles.verifyAtStart(this,hasCA);
+                recoverySnapshot=new RecoverySnapshot(intent,
+                    RootPrivateCredentialFiles.readForColdRestart(this,RootPrivateCredentialFiles.PASSWORD),
+                    RootPrivateCredentialFiles.readForColdRestart(this,RootPrivateCredentialFiles.ROUTE),
+                    hasCA?RootPrivateCredentialFiles.readForColdRestart(this,RootPrivateCredentialFiles.CA):null,true);
+            }
             PhysicalNetwork chosen=PhysicalNetwork.exact(this,handle,iface,index,mtu,local);
             if(chosen==null||(automaticUnderlay&&
                (handle!=PhysicalNetwork.defaultHandle(this)||!chosen.hasInternetCapability))){
@@ -659,7 +680,7 @@ public final class RootClientService extends Service {
             Thread owner=new Thread(()->runRoot(chosen,peer,sni,user,
                 port,requestedOuterMTU,recordCipher,requestedTunQueue,paddingMode,fecMode,fecProfile,targetUids,targetPackages,allApps,excludedAppIDs,
                 managerPackages,bypassPackages,bypassUIDs,rootSystemTun,
-                hasCA,verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,healthMinimum,healthMaximum,appTcpDNS,systemDNS,systemDNS6,ipv6Gateway,ipv6DirectCIDRs,ipv6AutoDirect,tunnelDnsIPv4,game4CopySchedule,cnIPDirect,outerRepair,priority,scheduler,directDns,expectedLease4,automaticUnderlay,rotationMinutes,attempt),"wbd-native-root-owner");
+                hasCA,verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,healthMinimum,healthMaximum,appTcpDNS,systemDNS,systemDNS6,ipv6Gateway,ipv6DirectCIDRs,ipv6AutoDirect,tunnelDnsIPv4,game4CopySchedule,cnIPDirect,outerRepair,priority,scheduler,directDns,expectedLease4,automaticUnderlay,rotationMinutes,attempt,budget),"wbd-native-root-owner");
             owner.start();
         }catch(Exception e){
             trace(RootDiagnosticReceipt.Event.START_REFUSED);
@@ -672,7 +693,10 @@ public final class RootClientService extends Service {
             new File(getFilesDir(),"wbd-pass.secret").delete();
             new File(getFilesDir(),"wbd-route.secret").delete();
             inFlightRecovery=null;
-            if(attempt!=null&&e instanceof PhysicalNetwork.ColdException&&retryRecovery(attempt))return START_NOT_STICKY;
+            if(e instanceof PhysicalNetwork.ColdException&&RootNetworkRecoveryPlan.platformColdRetry(((PhysicalNetwork.ColdException)e).reason.name())){
+                if(attempt!=null&&retryRecovery(attempt))return START_NOT_STICKY;
+                if(attempt==null&&beginInitialRecovery())return START_NOT_STICKY;
+            }
             releaseStoppedOwner();
         }
         return START_NOT_STICKY;
@@ -686,7 +710,7 @@ public final class RootClientService extends Service {
                                  PhysicalNetwork net,String peer,String sni,
                                  String user,int peerPort,int requestedOuterMTU,String recordCipher,int requestedTunQueue,String paddingMode,String fecMode,int fecProfile,int[] targetUids,
                                  boolean allApps,int[] excludedAppIDs,boolean rootSystemTun,
-                                 boolean hasCA,boolean verifyTLS,boolean tunnelDNS,boolean physicalDNS,boolean cnSplitDNS,String token,String directCIDRs,String physicalDnsIPv4,int nativeHealthSeconds,int healthMinimum,int healthMaximum,boolean appTcpDNS,boolean systemDNS,boolean systemDNS6,String ipv6Gateway,String ipv6DirectCIDRs,boolean ipv6AutoDirect,String tunnelDnsIPv4,String game4CopySchedule,boolean cnIPDirect,boolean outerRepair,String priority,String scheduler,String directDns,String localSource,String localSystemDns,String expectedLease4,int rotationMinutes){
+                                 boolean hasCA,boolean verifyTLS,boolean tunnelDNS,boolean physicalDNS,boolean cnSplitDNS,String token,String directCIDRs,String physicalDnsIPv4,int nativeHealthSeconds,int healthMinimum,int healthMaximum,boolean appTcpDNS,boolean systemDNS,boolean systemDNS6,String ipv6Gateway,String ipv6DirectCIDRs,boolean ipv6AutoDirect,String tunnelDnsIPv4,String game4CopySchedule,boolean cnIPDirect,boolean outerRepair,String priority,String scheduler,String directDns,String localSource,String localSystemDns,String expectedLease4,int rotationMinutes,RootReconnectPolicy.Budget budget){
         // The host-tested argv is also the exact argv passed to original Go.
         // Secret *values* never appear here, only app-private file paths.
         List<String> args=OriginalGoCommandArgs.build(
@@ -701,6 +725,7 @@ public final class RootClientService extends Service {
             verifyTLS,false,false,false,requestedOuterMTU,recordCipher,requestedTunQueue,paddingMode,fecMode,fecProfile,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,outerRepair);
         args=OriginalGoCommandArgs.withExpectedLease4(args,expectedLease4);
         args=RootColdRotation.withNativeInterval(args,rotationMinutes);
+        args=RootReconnectPolicy.argv(args,budget.limit,budget.used());
         if(healthMaximum!=0){
             args=new ArrayList<>(args);
             args.add("--health.keepalive_min_seconds="+healthMinimum);
@@ -804,10 +829,10 @@ public final class RootClientService extends Service {
                          int port,int requestedOuterMTU,String recordCipher,int requestedTunQueue,String paddingMode,String fecMode,int fecProfile,int[] targetUids,String[] targetPackages,
                          boolean allApps,int[] excludedAppIDs,String[] managerPackages,
                          String[] bypassPackages,int[] bypassUIDs,boolean rootSystemTun,
-                         boolean hasCA,boolean verifyTLS,boolean tunnelDNS,boolean physicalDNS,boolean cnSplitDNS,String directCIDRs,String physicalDnsIPv4,int nativeHealthSeconds,int healthMinimum,int healthMaximum,boolean appTcpDNS,boolean systemDNS,boolean systemDNS6,String ipv6Gateway,String ipv6DirectCIDRs,boolean ipv6AutoDirect,String tunnelDnsIPv4,String game4CopySchedule,boolean cnIPDirect,boolean outerRepair,String priority,String scheduler,String directDns,String expectedLease4,boolean automaticUnderlay,int rotationMinutes,RootNetworkRecoveryPlan attempt){
+                         boolean hasCA,boolean verifyTLS,boolean tunnelDNS,boolean physicalDNS,boolean cnSplitDNS,String directCIDRs,String physicalDnsIPv4,int nativeHealthSeconds,int healthMinimum,int healthMaximum,boolean appTcpDNS,boolean systemDNS,boolean systemDNS6,String ipv6Gateway,String ipv6DirectCIDRs,boolean ipv6AutoDirect,String tunnelDnsIPv4,String game4CopySchedule,boolean cnIPDirect,boolean outerRepair,String priority,String scheduler,String directDns,String expectedLease4,boolean automaticUnderlay,int rotationMinutes,RootNetworkRecoveryPlan attempt,RootReconnectPolicy.Budget budget){
         boolean nativeReady=false,uidReady=false,readyRecorded=false;
         boolean nativeStopSeen=false,routeStopSeen=false,gameStopSeen=false;
-        boolean nativePhysicalLossDrained=false,nativeStarted=false,tunAttempted=false,retryableStartup=false;
+        boolean nativePhysicalLossDrained=false,nativeStarted=false,tunAttempted=false,retryableStartup=false,nativeRetryExhausted=false;
         boolean startupDrained=false;
         boolean tunConfigured=false,rawReady=false,synackSeen=false,leaseReadback=false;
         String tetherFailure=null;
@@ -873,7 +898,7 @@ public final class RootClientService extends Service {
             // names, but an AAAA-only name can use an eligible native source.
             final boolean ipv4Only=automaticUnderlay&&net.cellular&&!net.wifi&&net.nativeIPv4&&!net.nativeIPv6;
             final String peerForGo=hostname&&!bootstrapDns.isEmpty()?peer:
-                coldPeerWithStartupDnsRetry(net,peer,ipv4Only,automaticUnderlay,attempt);
+                coldPeerWithStartupDnsRetry(net,peer,ipv4Only,automaticUnderlay,attempt,budget);
             final String preflight=hostname&&ipv4Only?net.address:PhysicalNetwork.selectedSource(this,net,peerForGo);
             final String localSource=PhysicalNetwork.nativeLocalSource(preflight,peerForGo);
             trace(ServerAddress.isIPv6Literal(peerForGo)
@@ -899,7 +924,7 @@ public final class RootClientService extends Service {
                 try{
                     String localSystemDns=rootSystemTun||tunnelDNS||physicalDNS||cnSplitDNS?"":
                         PhysicalNetwork.selectedSystemLocalDNS(this,net);
-                    command=launchCommand(code,net,peerForGo,sni,user,port,requestedOuterMTU,recordCipher,requestedTunQueue,paddingMode,fecMode,fecProfile,targetUids,allApps,excludedAppIDs,rootSystemTun,hasCA,verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,ownerToken,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,healthMinimum,healthMaximum,appTcpDNS,systemDNS,systemDNS6,ipv6Gateway,ipv6DirectCIDRs,ipv6AutoDirect,tunnelDnsIPv4,game4CopySchedule,cnIPDirect,outerRepair,priority,scheduler,bootstrapDns,localSource,localSystemDns,expectedLease4,rotationMinutes);
+                    command=launchCommand(code,net,peerForGo,sni,user,port,requestedOuterMTU,recordCipher,requestedTunQueue,paddingMode,fecMode,fecProfile,targetUids,allApps,excludedAppIDs,rootSystemTun,hasCA,verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,ownerToken,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,healthMinimum,healthMaximum,appTcpDNS,systemDNS,systemDNS6,ipv6Gateway,ipv6DirectCIDRs,ipv6AutoDirect,tunnelDnsIPv4,game4CopySchedule,cnIPDirect,outerRepair,priority,scheduler,bootstrapDns,localSource,localSystemDns,expectedLease4,rotationMinutes,budget);
                 }catch(RuntimeException badArgv){
                     launchFailure="ROOT_ARGV_BUILD_FAILED";
                     trace(RootDiagnosticReceipt.Event.ROOT_ARGV_BUILD_FAILED);
@@ -1110,6 +1135,14 @@ public final class RootClientService extends Service {
                     else if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_LOCAL_DNS_ROUTE_UNAVAILABLE"))
                         trace(RootDiagnosticReceipt.Event.LOCAL_DNS_ROUTE_UNAVAILABLE);
                     if(line.length()>4096)line=line.substring(0,4096);
+                    // Go owns all native repeats; Java only observes this
+                    // exact child's typed retry/ready receipts.
+                    if(OriginalGoMilestones.matches(line,"WBD_RECONNECT_RETRY"))budget.observeNativeRetry(line);
+                    if(OriginalGoMilestones.matches(line,"WBD_RECONNECT_READY")){
+                        budget.reset();
+                        nativeRetryExhausted=false;
+                    }
+                    if(OriginalGoMilestones.matches(line,"WBD_RECONNECT_EXHAUSTED")&&budget.observeNativeExhausted(line))nativeRetryExhausted=true;
                     // B20: native FEC revision is read from the same
                     // original Go session, not the user's UI selection.
                     if(OriginalGoMilestones.matches(line,"V4_PUBLIC_BOOTSTRAP_DNS_RETRY role=client")&&!readyRecorded&&!stopping.get()){
@@ -1682,8 +1715,9 @@ public final class RootClientService extends Service {
             int exit=p.waitFor();
             startupDrained=!tunAttempted||exit==0&&((!leaseReadback&&!uidReady)||
                 RootGameSessionStatus.confirmedPreviousOwnerStop(fecMode,gameStopSeen,nativeStopSeen,routeStopSeen,true,uidReady));
-            retryableStartup=!expectedLeaseRejected&&attempt!=null&&!stopping.get()&&RootNetworkRecoveryPlan.nativeColdRetry(
-                coldFailure,tunAttempted,coldSynTxRecorded||synackSeen||readyRecorded);
+            // Native already owns repeated transient cold attempts.
+            // A native exit must never acquire a second Java retry loop.
+            retryableStartup=false;
             sessionUiReady=false;clearOuterQuality();
             trace(exit==0?RootDiagnosticReceipt.Event.ROOT_PROCESS_EXIT_ZERO:
                 RootDiagnosticReceipt.Event.ROOT_PROCESS_EXIT_NONZERO);
@@ -1725,9 +1759,10 @@ public final class RootClientService extends Service {
             trace(RootDiagnosticReceipt.Event.ROOT_LAUNCH_FAILED);
             if(e instanceof PhysicalNetwork.ColdException){
                 PhysicalNetwork.ColdFailure failure=((PhysicalNetwork.ColdException)e).reason;
-                retryableStartup=attempt!=null&&!nativeStarted&&RootNetworkRecoveryPlan.platformColdRetry(failure.name());
+                retryableStartup=!nativeStarted&&RootNetworkRecoveryPlan.platformColdRetry(failure.name());
                 trace(RootDiagnosticReceipt.Event.valueOf("SERVER_COLD_"+failure.name()));
-                status="SERVER_COLD_"+failure.name()+"|"+failure.notice;
+                status=budget.limit!=0&&!budget.canReserve()&&RootNetworkRecoveryPlan.platformColdRetry(failure.name())
+                    ?"RECOVERY_EXHAUSTED":"SERVER_COLD_"+failure.name()+"|"+failure.notice;
             }else if(launchFailure!=null){
                 status=launchFailure.equals("ROOT_ARGV_BUILD_FAILED")
                     ?"原Go启动参数构造失败（未执行su）"
@@ -1754,8 +1789,15 @@ public final class RootClientService extends Service {
             stopWatchingPhysicalNetwork();
             stopWatchingSelectedPackage();
             trace(RootDiagnosticReceipt.Event.OWNER_CLEANUP_FINISHED);
-            final boolean nativeLost=nativePhysicalLossDrained, retry=retryableStartup, drained=!nativeStarted||startupDrained;
+            final boolean nativeLost=nativePhysicalLossDrained,
+                retry=retryableStartup||(!nativeStarted&&networkStopRequested),
+                drained=!nativeStarted||startupDrained, exhausted=nativeRetryExhausted;
             networkEvents.post(()->{
+                if(exhausted){
+                    if(drained)status="RECOVERY_EXHAUSTED";
+                    running.set(false);stopping.set(false);inFlightRecovery=null;
+                    releaseStoppedOwner();return;
+                }
                 // A native-first loss is only equivalent to a physical
                 // callback when the exact old Network is actually absent
                 // and the full original process exited cleanly.
@@ -1771,7 +1813,7 @@ public final class RootClientService extends Service {
         }
     }
     private boolean validRecovery(RootNetworkRecoveryPlan plan){
-        return recoveryAttempt==plan&&!plan.expired(android.os.SystemClock.elapsedRealtime());
+        return recoveryAttempt==plan;
     }
     private void clearRecoveryRetry(){
         if(recoveryRetry!=null)networkEvents.removeCallbacks(recoveryRetry);
@@ -1779,14 +1821,12 @@ public final class RootClientService extends Service {
     }
     private void clearRecoveryWindow(){
         clearRecoveryRetry();
-        if(recoveryExpiry!=null)networkEvents.removeCallbacks(recoveryExpiry);
-        recoveryExpiry=null;
         recoveryAttempt=null;
         recoveryCandidate=null;
     }
     private void clearRecovery(){
         clearRecoveryWindow();
-        recoveryWaiting=false;recovering=false;recoveryTimedOut=false;inFlightRecovery=null;
+        recoveryWaiting=false;recovering=false;inFlightRecovery=null;
         if(recoveryManager!=null){
             if(recoveryCallback!=null)try{recoveryManager.unregisterNetworkCallback(recoveryCallback);}
                 catch(IllegalArgumentException ignored){}
@@ -1800,6 +1840,7 @@ public final class RootClientService extends Service {
     }
     private void cancelRecoveryAuthorization(){
         recoverySnapshot=null;
+        reconnectBudget=null;
         clearRecovery();
     }
     private void onOwnerReady(String generation){
@@ -1821,21 +1862,33 @@ public final class RootClientService extends Service {
         running.set(false);
         stopping.set(false);
         inFlightRecovery=null;
-        if(recoveryTimedOut){
-            status="RECOVERY_TIMEOUT";
-        }else if(attempt!=null&&recovering&&!restoring.get()){
+        if(attempt!=null&&recovering&&!restoring.get()){
             // A displaced attempt can start a new window only after its
             // exact native owner and any installed routing have withdrawn.
-            if(attempt!=recoveryAttempt){if(drained&&beginRecoveryWait())return;}
-            else if(retry&&retryRecovery(attempt))return;
+            if(attempt!=recoveryAttempt){
+                if(drained&&reconnectBudget!=null){reconnectBudget.deferAfterFailure(android.os.SystemClock.elapsedRealtime());if(beginRecoveryWait())return;}
+            }
+            else if(retry&&drained&&retryRecovery(attempt))return;
+        }else if(attempt==null&&retry&&drained&&beginInitialRecovery()){
+            return;
         }else if(snapshot!=null&&snapshot.recoverNetwork&&networkStopRequested&&
            previousOwnerStopConfirmed&&!restoring.get()){
             networkStopRequested=false;
             recoveryPreferredHandle=snapshot.request.getBooleanExtra("auto_underlay",false)?0:oldNet.handle;
             recovering=true;
+            if(reconnectBudget!=null)reconnectBudget.deferAfterFailure(android.os.SystemClock.elapsedRealtime());
             if(beginRecoveryWait())return;
         }
         releaseStoppedOwner();
+    }
+    private boolean beginInitialRecovery(){
+        RecoverySnapshot snapshot=recoverySnapshot;
+        if(snapshot==null||!snapshot.recoverNetwork||restoring.get()||reconnectBudget==null)return false;
+        networkStopRequested=false;
+        recoveryPreferredHandle=snapshot.request.getBooleanExtra("auto_underlay",false)?0:snapshot.request.getLongExtra("handle",0);
+        recovering=true;
+        reconnectBudget.deferAfterFailure(android.os.SystemClock.elapsedRealtime());
+        return beginRecoveryWait();
     }
     private boolean retryRecovery(RootNetworkRecoveryPlan attempt){
         if(!recovering||recoveryAttempt!=attempt||restoring.get())return false;
@@ -1843,13 +1896,14 @@ public final class RootClientService extends Service {
         attempt.backoff(now);
         if(attempt.next(now)<0){
             trace(RootDiagnosticReceipt.Event.NETWORK_RECOVERY_EXHAUSTED);
-            status=attempt.expired(now)?"RECOVERY_TIMEOUT":"RECOVERY_EXHAUSTED";
+            status="RECOVERY_EXHAUSTED";
             return false;
         }
         return beginRecoveryWait();
     }
     private boolean beginRecoveryWait(){
-        if(!recovering||recoverySnapshot==null||restoring.get())return false;
+        if(!recovering||recoverySnapshot==null||restoring.get()||reconnectBudget==null)return false;
+        if(!reconnectBudget.canReserve()){status="RECOVERY_EXHAUSTED";trace(RootDiagnosticReceipt.Event.NETWORK_RECOVERY_EXHAUSTED);return false;}
         try{
             recoveryWaiting=true;
             if(recoveryCallback==null)watchRecoveryNetworks();
@@ -1913,20 +1967,13 @@ public final class RootClientService extends Service {
         if(recoveryAttempt!=null&&recoveryAttempt.same(key))return;
         clearRecoveryWindow();
         recoveryCandidate=next;
-        final RootNetworkRecoveryPlan window=new RootNetworkRecoveryPlan(key,now);
-        recoveryAttempt=window;
-        recoveryExpiry=()->{
-            if(!recovering||recoveryAttempt!=window)return;
-            recoveryTimedOut=true;
-            trace(RootDiagnosticReceipt.Event.NETWORK_RECOVERY_TIMEOUT);
-            if(running.get())requestStop("RECOVERY_WINDOW_TIMEOUT");
-            else {status="RECOVERY_TIMEOUT";releaseStoppedOwner();}
-        };
-        networkEvents.postDelayed(recoveryExpiry,RootNetworkRecoveryPlan.WINDOW_MS);
+        RootReconnectPolicy.Budget budget=reconnectBudget;
+        if(budget==null)return;
+        recoveryAttempt=new RootNetworkRecoveryPlan(key,now,budget);
     }
     private void refreshRecovery(){
         final RecoverySnapshot snapshot=recoverySnapshot;
-        if(!recovering||recoveryTimedOut||snapshot==null||restoring.get()||recoveryManager==null)return;
+        if(!recovering||snapshot==null||restoring.get()||recoveryManager==null)return;
         long now=android.os.SystemClock.elapsedRealtime();
         boolean automatic=snapshot.request.getBooleanExtra("auto_underlay",false);
         Network active=automatic?recoveryManager.getActiveNetwork():null;
@@ -1943,9 +1990,10 @@ public final class RootClientService extends Service {
         if(next==null){clearRecoveryRetry();return;}
         if(!recoveryWaiting||running.get())return;
         final RootNetworkRecoveryPlan window=recoveryAttempt;
+        if(window==null)return;
         long earliest=window.next(now);
         if(earliest<0){
-            status=window.expired(now)?"RECOVERY_TIMEOUT":"RECOVERY_EXHAUSTED";
+            status="RECOVERY_EXHAUSTED";
             releaseStoppedOwner();
             return;
         }
@@ -2000,7 +2048,7 @@ public final class RootClientService extends Service {
             new File(getFilesDir(),RootPrivateCredentialFiles.PASSWORD).delete();
             new File(getFilesDir(),RootPrivateCredentialFiles.ROUTE).delete();
             status="COLD_RESTART_REFUSED";
-            return attempt!=null&&failure instanceof PhysicalNetwork.ColdException&&retryRecovery(attempt);
+            return attempt!=null&&failure instanceof PhysicalNetwork.ColdException&&RootNetworkRecoveryPlan.platformColdRetry(((PhysicalNetwork.ColdException)failure).reason.name())&&retryRecovery(attempt);
         }
     }
     // The Restore button never changes the firewall in Java. It stops

@@ -22,7 +22,8 @@
     "H3354 network quality": "Authenticated Health physical UP/DOWN loss and RTT; 5/30/60min partial/age, 720-entry rings, monotonic per-native session; no old generation overwrite.",
     "H3356 reconnect": "Native CLI uses existing reconnect-min/max. Physical DNS unavailability and authorized reconnect transient cold transport no longer exit child; planned Divert DNS preflight preserves current owner on failure.",
     "H3357 Android background": "Visible battery-optimization status/settings entry, default background resident on for new/unset, existing explicit off retained. STOP releases owner wake lock; user force-stop controlled by OS.",
-    "H3358 Android rotation and IPv6": "Actual persisted native rotation minutes 0/5/15/30 default0, no full Java periodic owner teardown. Home local IPv6 labels by scope and actual selected physical network update; no transport source eligibility change."
+    "H3358 Android rotation and IPv6": "Actual persisted native rotation minutes 0/5/15/30 default0, no full Java periodic owner teardown. Home local IPv6 labels by scope and actual selected physical network update; no transport source eligibility change.",
+    "H3359 reconnect": "GUI saves same configurable nonnegative native recovery max-attempts (0 unlimited default). Native connection retry runs in one process. Genuine child crash only with exact ownership cleanup; no GUI retry of native terminal exhaustion/permanent/uncertain Stop."
   },
   "usage": {
     "cli": "Windows wbd-client 默认原生V4，GUI同一正式 CLI 可带 --check-config（仅本地配置校验，非OS Applied）",
@@ -71,7 +72,8 @@
     "docs/devlog/M0/H3355-HEALTH-PADDING-CIRCULAR-ROTATION-RESULT.md",
     "docs/devlog/M0/H3356-WINDOWS-PHYSICAL-DNS-RECONNECT-RESULT.md",
     "docs/devlog/M0/H3357-CLIENT-RECOVERY-WINDIVERT-BACKGROUND-RESULT.md",
-    "docs/devlog/M0/H3358-GAME-RECOVERY-ANDROID-ROTATION-IPV6-RESULT.md"
+    "docs/devlog/M0/H3358-GAME-RECOVERY-ANDROID-ROTATION-IPV6-RESULT.md",
+    "docs/devlog/M0/H3359-UNIFIED-CLIENT-RECONNECT-RESULT.md"
   ],
   "verification": [
     {
@@ -171,6 +173,20 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "b6cc4fdb56616269a60d8e3add4df2def8a485cf",
       "evidence": "docs/evidence/M0/H3358-ANDROID-SIGNED-UI-ACTUAL.json"
+    },
+    {
+      "platform": "Windows x64 exact complete packaged GUI",
+      "scope": "H3359D 508 checks incl actual Go check-config cap, finite exhaustion/READY/new episode, old lease no duplicate child, explicit manual start with cap only.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "0760bf35094a950e00eaf35b4efb42c98dc2c607",
+      "evidence": "docs/evidence/M0/H3359-BUILD-RESULT.json"
+    },
+    {
+      "platform": "Stock API36 signed Android x64 actual cold UI",
+      "scope": "H3359 exact A signed app default0, save7/0, force-stop/relaunch and named profile reload both actual values; no native Start or Root consent in UI test.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "06e93cd48dcad3b988f10cdafeca62bc73331cac",
+      "evidence": "docs/evidence/M0/H3359-ANDROID-SIGNED-UI-ACTUAL.json"
     }
   ],
   "limitations": [

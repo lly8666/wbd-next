@@ -1,0 +1,29 @@
+server.log
+2026/12/31 05:30:42 WBD_DUAL_RUST_TCP_SELECTED role=server paired=1
+2026/12/31 05:30:42 V4_PUBLIC_MTU_PREPARE role=server mtu_budget_version=3 outer_config=1460 interface=1500 advertised_mss=1420 record_offer=1420 tun_planned=1373
+2026/12/31 05:30:43 V4_PUBLIC_SERVER_NAT_WARNING ip_forward=0 owner_rule_applied=1 external_forwarding_not_ready=1
+2026/12/31 05:30:43 V4_PUBLIC_SERVER_MASQUERADE_APPLIED tun_subnet=10.66.0.0/24 underlay=eth0 tag=wbd-v4-1a86035c5ba7cfe4 kernel_readback=1
+2026/12/31 05:31:05 V4_PUBLIC_SERVER_MASQUERADE_STOP_DRAINED owned_rule_deleted=1
+2026/12/31 05:31:05 Full Cone UDP is enabled: nf_tables Netlink probe could not verify its owned state: nf_tables batch acknowledgement incomplete, outcome indeterminate: connection timed out; enable kernel nfnetlink_queue with nf_tables support (nft CLI is optional) or iptables NFQUEUE plus raw/security tables, or use --full-cone=false (server.json: full-cone=false)
+client.log
+WBD_WINDOWS_COLD_TLS_CLIENT_PORT generation=1 configured_port=41031 source_port=41031 original_peer_port=443 same_ip_reauth_safe_tuple=false lanes=2
+WBD_DIVERT_RX_STOP received=0 batches=0 borrowed=0 released=0 received_bytes=0 waits=115
+WBD_DIVERT_TX_STOP copied=12 copied_bytes=624 calls=12 uncertain=0 uncertain_calls=0
+WBD_RECONNECT_RETRY attempt=1 limit=0 delay_ms=1000
+WBD_WINDOWS_COLD_TLS_CLIENT_PORT generation=1 configured_port=41031 source_port=41037 original_peer_port=443 same_ip_reauth_safe_tuple=true lanes=2
+WBD_DIVERT_RX_STOP received=0 batches=0 borrowed=0 released=0 received_bytes=0 waits=114
+WBD_DIVERT_TX_STOP copied=12 copied_bytes=624 calls=12 uncertain=0 uncertain_calls=0
+WBD_RECONNECT_RETRY attempt=2 limit=0 delay_ms=2000
+WBD_WINDOWS_COLD_TLS_CLIENT_PORT generation=1 configured_port=41031 source_port=41043 original_peer_port=443 same_ip_reauth_safe_tuple=true lanes=2
+WBD_DIVERT_RX_STOP received=0 batches=0 borrowed=0 released=0 received_bytes=0 waits=121
+WBD_DIVERT_TX_STOP copied=12 copied_bytes=624 calls=12 uncertain=0 uncertain_calls=0
+WBD_RECONNECT_RETRY attempt=3 limit=0 delay_ms=4000
+WBD_WINDOWS_COLD_TLS_CLIENT_PORT generation=1 configured_port=41031 source_port=41049 original_peer_port=443 same_ip_reauth_safe_tuple=true lanes=2
+WBD_DIVERT_RX_STOP received=0 batches=0 borrowed=0 released=0 received_bytes=0 waits=119
+WBD_DIVERT_TX_STOP copied=12 copied_bytes=624 calls=12 uncertain=0 uncertain_calls=0
+WBD_RECONNECT_RETRY attempt=4 limit=0 delay_ms=8000
+WBD_WINDOWS_COLD_TLS_CLIENT_PORT generation=1 configured_port=41031 source_port=41055 original_peer_port=443 same_ip_reauth_safe_tuple=true lanes=2
+WBD_DIVERT_RX_STOP received=0 batches=0 borrowed=0 released=0 received_bytes=0 waits=114
+WBD_DIVERT_TX_STOP copied=12 copied_bytes=624 calls=12 uncertain=0 uncertain_calls=0
+WBD_RECONNECT_RETRY attempt=5 limit=0 delay_ms=16000
+WBD_RECONNECT_TERMINAL reason=stopped

@@ -20,7 +20,8 @@
     "windows-dedicated-dns": "H3091 native candidate: optional dns.capture4, at most four exclusive IPv4 resolver host routes to owned Wintun, not gateways/server; no change to NIC DNS, WFP, encrypted DNS, outer IPv6 or default IPv6 policy. Scoped Windows qualification reported independently.",
     "windows-system-split-dns": "H3119, only on the integration experiment: opt-in ordinary IPv4 DNS from pre-Wintun underlay for matching domain rules; off retains the manual resolver. Bootstrap and unmatched tunnel DNS are unchanged.",
     "Linux/Android H3357 physical bootstrap": "Bound physical UDP up to4 attempts (300/450/700/750ms), valid TC/timeout bound TCP to same resolver, 4s/family. No pre-TUN owner until good resolution; cancellation-aware bounded-backoff retry. Android default uses selected Android Network with its separate cancellable DNS retry.",
-    "H3358 Android homepage IPv6 presentation": "Separate assigned address display from native IPv6 candidate authority. Link-local/ULA/global/temporary/deprecated and tentative/conflict shown with labels from exact LinkProperties; selected physical NIC refresh and stable manual picker. NAT64-translated, multicast, loopback, unspecified excluded."
+    "H3358 Android homepage IPv6 presentation": "Separate assigned address display from native IPv6 candidate authority. Link-local/ULA/global/temporary/deprecated and tentative/conflict shown with labels from exact LinkProperties; selected physical NIC refresh and stable manual picker. NAT64-translated, multicast, loopback, unspecified excluded.",
+    "H3359 bootstrap retry": "Per-client native cold recovery counts DNS/route/transport failure under one configured attempt ledger; selected Android pre-native DNS passes used attempt count to native. Success of DNS does not reset, only actual authenticated READY."
   },
   "usage": {
     "cli": "Linux --peer-ip 裸 IP 或主机名（主机名指定 --dns.direct 数字地址）；Windows --server-ip 裸 IPv4/IPv6 或主机名。服务端 --local-ip 确定外层绑定。",
@@ -77,7 +78,8 @@
     "docs/devlog/M0/H3119-WINDOWS-SPLIT-SYSTEM-DNS.md",
     "docs/devlog/M0/H3356-WINDOWS-PHYSICAL-DNS-RECONNECT-RESULT.md",
     "docs/devlog/M0/H3357-CLIENT-RECOVERY-WINDIVERT-BACKGROUND-RESULT.md",
-    "docs/devlog/M0/H3358-GAME-RECOVERY-ANDROID-ROTATION-IPV6-RESULT.md"
+    "docs/devlog/M0/H3358-GAME-RECOVERY-ANDROID-ROTATION-IPV6-RESULT.md",
+    "docs/devlog/M0/H3359-UNIFIED-CLIENT-RECONNECT-RESULT.md"
   ],
   "verification": [
     {
@@ -156,6 +158,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "b6cc4fdb56616269a60d8e3add4df2def8a485cf",
       "evidence": "docs/evidence/M0/H3358-ANDROID-SIGNED-UI-ACTUAL.json"
+    },
+    {
+      "platform": "Linux x64/ARM64 and Windows x64 native",
+      "scope": "H3359 Go shared cold budget, Linux physical DNS handoff until auth ready and prior H3357 DNS regressions; Windows bootstrap classifiers passed; actual finite test uses literal peer.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "0760bf35094a950e00eaf35b4efb42c98dc2c607",
+      "evidence": "docs/evidence/M0/H3359-BUILD-RESULT.json"
     }
   ],
   "limitations": [

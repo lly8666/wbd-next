@@ -83,7 +83,7 @@ func openOriginalClientColdEndpoint(c config,port uint16)(faketcp.ColdRawEndpoin
         if runtime.GOOS=="android"&&nativeOuterIPv6(c.localIP){
             log.Printf("V4_PUBLIC_ANDROID_COLD_IPV6_OPEN_FAILED role=client class=TX_NETWORK")
         }
-        return nil,errors.Join(err,raw.Close())
+        return nil,errors.Join(err,originalNativeStopReceipt(raw.Close()))
     }
     if runtime.GOOS=="android"&&nativeOuterIPv6(c.localIP){
         log.Printf("V4_PUBLIC_ANDROID_COLD_IPV6_OPEN_READY role=client")
@@ -217,10 +217,12 @@ func originalGenerationNeedsReplacement(current *originalClientGeneration,
 
 func originalPathRetry(attempt int)time.Duration{
     if attempt<1{return time.Second}
-    seconds:=1<<uint(min(attempt-1,4))
+    seconds:=1<<uint(min(attempt-1,5))
     if seconds>30{seconds=30}
     return time.Duration(seconds)*time.Second
 }
+// An owner-free recovery cannot inherit an uncharged watcher retry.
+func originalRetryNeedsUpgrade(ownerFree,charged bool)bool{return ownerFree&&!charged}
 func waitOriginalGenerationStop(a *originalClientGeneration)error{
     if a==nil{return nil}
     a.cancel()
@@ -259,9 +261,12 @@ func runOriginalLinuxClientPaths(
     var current,candidate,retiring *originalClientGeneration
     desired:=initial
     var seq uint64
-    var retry int
+    var retry int // independent watcher/healthy-A backoff
+    budget:=originalReconnectBudget(c)
+    var terminalRetry error
     var retryTimer *time.Timer
     var retryCh <-chan time.Time
+    var retryCharged bool // this pending timer already reserved a dead-owner attempt
     var rotationTimer *time.Timer
     var rotationCh <-chan time.Time
     var retireTimer *time.Timer
@@ -303,6 +308,7 @@ func runOriginalLinuxClientPaths(
             retryTimer=nil
         }
         retryCh=nil
+        retryCharged=false
     }
     defer stopTimer()
     defer func(){
@@ -326,21 +332,37 @@ func runOriginalLinuxClientPaths(
             retErr=errors.Join(retErr,stopErr)
         }
     }()
-    scheduleRetry:=func(stage string){
-        stopTimer()
-        retry++
-        delay:=originalPathRetry(retry)
+    scheduleRetry:=func(stage string,cause error){
+        if errors.Is(cause,errOriginalNativeStopIncomplete){terminalRetry=cause;return}
+        if current==nil&&candidate==nil&&originalReconnectPermanent(cause){terminalRetry=cause;return}
+        if ctx.Err()!=nil{return}
+        ownerFree:=current==nil&&candidate==nil&&retiring==nil
+        if retryCh!=nil{
+            if !originalRetryNeedsUpgrade(ownerFree,retryCharged){return}
+            // A candidate can fail while a watcher-only retry is pending.
+            // Replace that uncharged timer with a real budget reservation.
+            stopTimer()
+        }
+        var delay time.Duration
+        if ownerFree{
+            var e error
+            delay,e=originalReserveReconnect(c,budget,cause)
+            if e!=nil{terminalRetry=e;return}
+        }else{
+            // A still-owned generation, or a watcher reopening during a
+            // candidate/grace, is not an additional dead reconnect attempt.
+            retry++
+            delay=originalPathRetry(retry)
+        }
         retryTimer=time.NewTimer(delay)
         retryCh=retryTimer.C
+        retryCharged=ownerFree
         log.Printf("V4_PUBLIC_PATH_RECONNECT_RETRY role=client reason=%s bounded_backoff_ms=%d current_owner_untouched=%t",
             stage,delay.Milliseconds(),current!=nil)
     }
-    var launchPathRetry bool
     launch:=func()error{
-        launchPathRetry=false
         if candidate!=nil||retiring!=nil{return nil}
         if !originalGenerationNeedsReplacement(current,desired,timerDue){return nil}
-        launchPathRetry=true
         // Never retry a stale numeric source/MTU after the last exact Stop.
         // Hostnames are freshly resolved only when no old owner is live.
         if current==nil{
@@ -352,7 +374,6 @@ func runOriginalLinuxClientPaths(
             desired=next
         }
         if events==nil{if e:=attachWatch(desired);e!=nil{return e}}
-        launchPathRetry=false
         // Game and Normal now share one process-owned Rust TUN reader.
         // Do NOT retire healthy A yet: start the new original-TLS/M4
         // candidate, and retire A only in NEW_GENERATION_READY below.
@@ -366,16 +387,14 @@ func runOriginalLinuxClientPaths(
         return nil
     }
     if err=launch();err!=nil{
-        // Preserve the original fail-fast policy for synchronous generation
-        // setup errors and permission failures. Only newly added actual
-        // path/notifier readback can defer the initial launch.
-        if !launchPathRetry||errors.Is(err,os.ErrPermission){return err}
-        scheduleRetry("initial_path_or_watcher_open")
+        scheduleRetry("initial_path_or_watcher_open",err)
     }
     for {
+        if terminalRetry!=nil{return terminalRetry}
         // Any branch can cancel the shared retry timer. A missing notifier
         // must retain a bounded retry even during candidate/retiring work.
-        if events==nil&&retryCh==nil&&ctx.Err()==nil{scheduleRetry("route_notifier_reopen")}
+        if events==nil&&retryCh==nil&&ctx.Err()==nil{scheduleRetry("route_notifier_reopen",nil)}
+        if terminalRetry!=nil{return terminalRetry}
         select{
         case <-ctx.Done():
             return nil
@@ -385,7 +404,7 @@ func runOriginalLinuxClientPaths(
                 joinWatch()
                 // A dead subscription is not a dead authenticated tunnel.
                 // Retry the watcher independently; live A keeps routing.
-                scheduleRetry("route_notifier_closed")
+                scheduleRetry("route_notifier_closed",nil)
                 continue
             }
             if !next.valid()||next==desired{continue}
@@ -393,8 +412,9 @@ func runOriginalLinuxClientPaths(
             timerDue=false // a real path change supersedes the timed intent
             scheduledTurn=false
             stopRotation()
-            retry=0
-            stopTimer()
+            // Do not reset the owner-free attempt ledger or cancel a
+            // reserved dead reconnect retry just because the route changed.
+            if current!=nil{retry=0;stopTimer()}
             if candidate!=nil{
                 // A superseded candidate cannot commit READY after a newer
                 // OS route snapshot. Keep A alive while it releases loans.
@@ -406,7 +426,7 @@ func runOriginalLinuxClientPaths(
                 // stall the NEXT authenticated path behind a retired one.
                 stopRetireTimer()
                 retiring.cancel()
-            }else if err=launch();err!=nil{scheduleRetry("new_path_open")}
+            }else if retryCh==nil{if err=launch();err!=nil{scheduleRetry("new_path_open",err)}}
         case <-originalGenerationPreDead(current):
             if current==nil||c.gameLanes!=0||ctx.Err()!=nil||
                candidate!=nil||retiring!=nil||timerDue{continue}
@@ -418,7 +438,7 @@ func runOriginalLinuxClientPaths(
             scheduledTurn=false
             stopRotation()
             log.Printf("V4_PUBLIC_PATH_PREDEAD_AUTH_REFRESH role=client old_generation=%d authenticated_health_stale=1 old_route_preserved=1 terminal_native_dead=0",current.seq)
-            if err=launch();err!=nil{scheduleRetry("preterminal_auth_refresh")}
+            if err=launch();err!=nil{scheduleRetry("preterminal_auth_refresh",err)}
         case <-originalGenerationReady(candidate):
             if candidate==nil{continue}
             a:=candidate
@@ -434,7 +454,7 @@ func runOriginalLinuxClientPaths(
                     a.seq,nativeColdFailureClass(e))
                 candidate=nil
                 if errors.Is(e,errOriginalNativeStopIncomplete){return e}
-                if scheduledTurn&&current!=nil{scheduledTurn=false;timerDue=false;armRotation()}else{scheduleRetry("ready_then_terminal")}
+                if scheduledTurn&&current!=nil{scheduledTurn=false;timerDue=false;armRotation()}else{scheduleRetry("ready_then_terminal",e)}
                 continue
             default:
             }
@@ -444,6 +464,8 @@ func runOriginalLinuxClientPaths(
             timerDue=false
             scheduledTurn=false
             retry=0
+            budget.Reset()
+            log.Printf("WBD_RECONNECT_READY")
             stopTimer()
             armRotation()
             log.Printf("V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=%d old_generation=%t source=real_original_TLS_Rust_M4 os_path_authority=1 %s client_port=%d",
@@ -480,13 +502,15 @@ func runOriginalLinuxClientPaths(
                 // A new effective physical path is new information; do not
                 // impose an unrelated failed old candidate's 1-30s backoff.
                 if retiring==nil{
-                    if err=launch();err!=nil{scheduleRetry("superseding_path_open")}
+                    if current==nil{scheduleRetry("superseding_path_open",nil)}else{
+                        if err=launch();err!=nil{scheduleRetry("superseding_path_open",err)}
+                    }
                 }
             }else if scheduledTurn&&current!=nil{
                 scheduledTurn=false;timerDue=false
                 armRotation()
             }else{
-                scheduleRetry("TLS_or_Rust_M4")
+                scheduleRetry("TLS_or_Rust_M4",e)
             }
         case e:=<-originalGenerationDone(current):
             if current==nil{continue}
@@ -495,7 +519,10 @@ func runOriginalLinuxClientPaths(
             current=nil
             if errors.Is(e,errOriginalNativeStopIncomplete){return e}
             stopRotation()
-            if candidate==nil&&retiring==nil{scheduleRetry("Rust_dead_or_native_closed")}
+            if candidate==nil&&retiring==nil{
+                stopTimer() // a pending healthy watcher retry is not a charged dead attempt
+                scheduleRetry("Rust_dead_or_native_closed",e)
+            }
         case e:=<-originalGenerationDone(retiring):
             if retiring==nil{continue}
             stopRetireTimer()
@@ -505,7 +532,10 @@ func runOriginalLinuxClientPaths(
             retiring=nil
             if errors.Is(e,errOriginalNativeStopIncomplete){return e}
             if candidate==nil&&originalGenerationNeedsReplacement(current,desired,timerDue){
-                if err=launch();err!=nil{scheduleRetry("after_old_stop")}
+                if current==nil{
+                    // Existing healthy-overlap timer may predate A's death.
+                    stopTimer();scheduleRetry("after_old_stop",nil)
+                }else if err=launch();err!=nil{scheduleRetry("after_old_stop",err)}
             }
         case answer:=<-laneTurnCh:
             laneTurnCh=nil
@@ -566,7 +596,7 @@ func runOriginalLinuxClientPaths(
                 c.rotationInterval.Milliseconds(),armedRotationDelay.Milliseconds(),c.rotationJitter.Milliseconds(),time.Now().UnixMilli())
             if candidate==nil&&retiring==nil{
                 if err=launch();err!=nil{
-                    if scheduledTurn{scheduledTurn=false;timerDue=false;armRotation()}else{scheduleRetry("timer_cold_open")}
+                    if scheduledTurn{scheduledTurn=false;timerDue=false;armRotation()}else{scheduleRetry("timer_cold_open",err)}
                 }
             }
         case <-retryCh:
@@ -575,8 +605,8 @@ func runOriginalLinuxClientPaths(
                 // Reconcile once on the actual selected route before
                 // resubscribing; a healthy unchanged owner remains intact.
                 next,e:=c.readOriginalUnderlay(c.peerIP,c.tunName)
-                if e!=nil||!next.valid(){scheduleRetry("route_notifier_path_unavailable");continue}
-                if e=attachWatch(next);e!=nil{scheduleRetry("route_notifier_reopen");continue}
+                if e!=nil||!next.valid(){scheduleRetry("route_notifier_path_unavailable",e);continue}
+                if e=attachWatch(next);e!=nil{scheduleRetry("route_notifier_reopen",e);continue}
                 if next!=desired{
                     desired=next;timerDue=false;scheduledTurn=false;stopRotation()
                     if candidate!=nil&&candidate.path!=desired{candidate.cancel()}
@@ -584,7 +614,7 @@ func runOriginalLinuxClientPaths(
                 }
             }
             if candidate==nil&&retiring==nil&&originalGenerationNeedsReplacement(current,desired,timerDue){
-                if err=launch();err!=nil{scheduleRetry("path_still_unavailable")}
+                if err=launch();err!=nil{scheduleRetry("path_still_unavailable",err)}
             }
         }
     }
