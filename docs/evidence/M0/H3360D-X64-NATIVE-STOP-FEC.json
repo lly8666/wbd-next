@@ -1,0 +1,12 @@
+H3284_MEMORY_RECLAIM_POLICY scope=process enabled=1 quiet_ms=25000 floor_anon_kib=32768 delta_anon_kib=16384 tick_ms=5000
+H3284_MEMORY_RECLAIM scope=process reason=connected_idle active_owners=3 busy_owners=0 anon_before_kib=51744 anon_after_kib=51316 elapsed_us=192 result=1
+H3284_MEMORY_RECLAIM scope=process reason=connected_low_work active_owners=3 busy_owners=1 anon_before_kib=130480 anon_after_kib=111528 elapsed_us=1329 result=1
+H3284_MEMORY_RECLAIM scope=process reason=connected_low_work active_owners=3 busy_owners=0 anon_before_kib=109816 anon_after_kib=109808 elapsed_us=301 result=1
+H3284_FEC_IDLE_STOP generation=1 role=server retired_blocks=317 reclaimed_bytes=1423193 remaining_active=0 remaining_bytes=0
+H3284_FEC_IDLE_STOP generation=2 role=server retired_blocks=286 reclaimed_bytes=4431256 remaining_active=0 remaining_bytes=0
+H3284_FEC_IDLE_STOP generation=7 role=server retired_blocks=116 reclaimed_bytes=1024512 remaining_active=0 remaining_bytes=0
+H3317_GAME_FEC_ROWS_STOP role=server group=30064789325 lanes=4 planned=397514 generated=394364 offered=394364 copied=394364 sent=394364 source_offered=313047 expired_flights=543 failed=0 source_arena_refused=0 source_owner_refused=0 source_submit_refused=0 stop_open_bytes=0 stop_charged_bytes=0 stop_queued_jobs=0 stop_outstanding_jobs=0 stop_flight_jobs=0 final_charged_bytes=0 final_outstanding_jobs=0
+2026/12/31 09:03:27 V4_PUBLIC_GAME_GROUP_STOP_DRAINED reason=authenticated-rust-game-health90 remaining_flows=2
+2026/12/31 09:03:27 V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=authenticated-rust-normal-health90 remaining_flows=1
+2026/12/31 09:03:27 V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=authenticated-rust-normal-health90 remaining_flows=0
+H3284_MEMORY_RECLAIM scope=process reason=last_retire active_owners=0 busy_owners=0 anon_before_kib=75872 anon_after_kib=18732 elapsed_us=2100 result=1
