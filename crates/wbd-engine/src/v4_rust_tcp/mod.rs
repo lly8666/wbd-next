@@ -135,7 +135,7 @@ pub(crate) fn transfer(
  ){
      let capacity=map.capacity();
      let live=map.len();
-     if capacity>=4096&&live<=capacity/4{
+     if (capacity>=4096&&live<=capacity/4)||(capacity>=1024&&live<=64){
          map.shrink_to(live.saturating_mul(2).max(256));
          let after=map.capacity();
          if after<capacity{eprintln!("H3370_TCP_FLOW_MAP_RECLAIM live={} capacity_before={} capacity_after={} value_bytes={}",live,capacity,after,std::mem::size_of::<V>());}
@@ -170,6 +170,15 @@ mod tests {
         // reuses a deleted bucket; do not treat that as a reallocation.
         assert!(map.capacity()<peak/2);
         assert_eq!(map.len(),400);
+        // An almost-empty formerly large map must not pin the last
+        // multi-megabyte tier just below the ordinary large-map trigger.
+        for i in 7900..8258u32{
+            assert!(map.remove(&i).is_some());
+            shrink_retired_flow_map(&mut map);
+        }
+        assert_eq!(map.len(),42);
+        assert!(map.capacity()<=512);
+        for i in 8258..8300u32{assert_eq!(map.get(&i),Some(&[i;256]));}
     }
 
     fn endpoint(local: u16, remote: u16) -> Conn {
