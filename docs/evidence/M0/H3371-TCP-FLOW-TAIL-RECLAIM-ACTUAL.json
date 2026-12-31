@@ -1,0 +1,414 @@
+{
+  "status": "BOTH_JOBS_SUCCESS",
+  "exact_final_rust_source": "fd55949398400cbfc78897b12b891d83e7c2b35d",
+  "unchanged_go_source": "cd3e2c663459ffb566651e602800066ac9836217",
+  "run_id": 52978099765,
+  "linux_actual_artifact": 18334193944,
+  "linux_actual_artifact_sha256": "0968e5d1ec4bf947b2475977b63a4a54f587115c1455334b18fccabc4ab6a50b",
+  "windows_native_artifact": 18335117106,
+  "windows_native_artifact_sha256": "477dafef4b3be722e8dda23291081d271896e0037b62744a9cc064c3a60be163",
+  "scope": "Linux x64 actual AF_XDP Normal Off 4608 concurrent true TCP application connections exact echo and close; all native closed while tunnel remains online +125 seconds; Windows x64 exact production-feature build no probes. Android common client code not newly built or physical run. Intermediate H3370 same-runner A/B baseline is separate from this independently hosted final qualification.",
+  "exact_opened_closed": 4608,
+  "actual_native_closed_before_group_stop": {
+    "client": 4608,
+    "server": 4608
+  },
+  "actual_tail_map_reclaim_markers": {
+    "client": [
+      "H3370_TCP_FLOW_MAP_RECLAIM live=1737 capacity_before=6951 capacity_after=3584 value_bytes=6448",
+      "H3370_TCP_FLOW_MAP_RECLAIM live=1718 capacity_before=6873 capacity_after=3584 value_bytes=8",
+      "H3370_TCP_FLOW_MAP_RECLAIM live=64 capacity_before=3584 capacity_after=448 value_bytes=8",
+      "H3370_TCP_FLOW_MAP_RECLAIM live=64 capacity_before=3558 capacity_after=448 value_bytes=6448"
+    ],
+    "server": [
+      "H3370_TCP_FLOW_MAP_RECLAIM live=1749 capacity_before=6999 capacity_after=3584 value_bytes=3264",
+      "H3370_TCP_FLOW_MAP_RECLAIM live=1709 capacity_before=6837 capacity_after=3584 value_bytes=8",
+      "H3370_TCP_FLOW_MAP_RECLAIM live=64 capacity_before=3561 capacity_after=448 value_bytes=8",
+      "H3370_TCP_FLOW_MAP_RECLAIM live=64 capacity_before=3565 capacity_after=448 value_bytes=3264"
+    ]
+  },
+  "actual_post_cool_echo": true,
+  "actual_stop": {
+    "client": 0,
+    "server": 0
+  },
+  "namespace_cleanup": true,
+  "memory_samples": [
+    {
+      "phase": "cold-connected",
+      "time_mono": 379.628305228,
+      "client": {
+        "Rss": 21952,
+        "Pss": 18357,
+        "Private_Dirty": 16804,
+        "Anonymous": 8548,
+        "pid": 15941,
+        "fd_count": 16,
+        "threads": 15
+      },
+      "server": {
+        "Rss": 21668,
+        "Pss": 18073,
+        "Private_Dirty": 16512,
+        "Anonymous": 8000,
+        "pid": 15923,
+        "fd_count": 15,
+        "threads": 15
+      }
+    },
+    {
+      "phase": "all-live",
+      "time_mono": 381.294040906,
+      "client": {
+        "Rss": 71372,
+        "Pss": 67623,
+        "Private_Dirty": 65972,
+        "Anonymous": 57520,
+        "pid": 15941,
+        "fd_count": 16,
+        "threads": 15
+      },
+      "server": {
+        "Rss": 50260,
+        "Pss": 46511,
+        "Private_Dirty": 44860,
+        "Anonymous": 36336,
+        "pid": 15923,
+        "fd_count": 4623,
+        "threads": 15
+      }
+    },
+    {
+      "phase": "all-app-closed",
+      "time_mono": 381.97174302,
+      "client": {
+        "Rss": 71696,
+        "Pss": 67949,
+        "Private_Dirty": 66296,
+        "Anonymous": 57844,
+        "pid": 15941,
+        "fd_count": 16,
+        "threads": 15
+      },
+      "server": {
+        "Rss": 30360,
+        "Pss": 26613,
+        "Private_Dirty": 24960,
+        "Anonymous": 16436,
+        "pid": 15923,
+        "fd_count": 15,
+        "threads": 15
+      }
+    },
+    {
+      "phase": "connected-idle",
+      "time_mono": 381.974825111,
+      "client": {
+        "Rss": 71696,
+        "Pss": 67949,
+        "Private_Dirty": 66296,
+        "Anonymous": 57844,
+        "pid": 15941,
+        "fd_count": 16,
+        "threads": 15
+      },
+      "server": {
+        "Rss": 30360,
+        "Pss": 26613,
+        "Private_Dirty": 24960,
+        "Anonymous": 16436,
+        "pid": 15923,
+        "fd_count": 15,
+        "threads": 15
+      }
+    },
+    {
+      "phase": "connected-idle",
+      "time_mono": 391.977827387,
+      "client": {
+        "Rss": 71708,
+        "Pss": 67966,
+        "Private_Dirty": 66308,
+        "Anonymous": 57860,
+        "pid": 15941,
+        "fd_count": 16,
+        "threads": 15
+      },
+      "server": {
+        "Rss": 30376,
+        "Pss": 26634,
+        "Private_Dirty": 24976,
+        "Anonymous": 16452,
+        "pid": 15923,
+        "fd_count": 15,
+        "threads": 15
+      }
+    },
+    {
+      "phase": "connected-idle",
+      "time_mono": 401.981226219,
+      "client": {
+        "Rss": 71772,
+        "Pss": 68030,
+        "Private_Dirty": 66372,
+        "Anonymous": 57860,
+        "pid": 15941,
+        "fd_count": 16,
+        "threads": 15
+      },
+      "server": {
+        "Rss": 30380,
+        "Pss": 26638,
+        "Private_Dirty": 24980,
+        "Anonymous": 16460,
+        "pid": 15923,
+        "fd_count": 15,
+        "threads": 15
+      }
+    },
+    {
+      "phase": "connected-idle",
+      "time_mono": 411.984754056,
+      "client": {
+        "Rss": 71452,
+        "Pss": 67710,
+        "Private_Dirty": 57552,
+        "Anonymous": 57540,
+        "pid": 15941,
+        "fd_count": 16,
+        "threads": 15
+      },
+      "server": {
+        "Rss": 30384,
+        "Pss": 26642,
+        "Private_Dirty": 16476,
+        "Anonymous": 16464,
+        "pid": 15923,
+        "fd_count": 15,
+        "threads": 15
+      }
+    },
+    {
+      "phase": "connected-idle",
+      "time_mono": 421.988108596,
+      "client": {
+        "Rss": 71452,
+        "Pss": 67710,
+        "Private_Dirty": 57552,
+        "Anonymous": 57540,
+        "pid": 15941,
+        "fd_count": 16,
+        "threads": 15
+      },
+      "server": {
+        "Rss": 30384,
+        "Pss": 26642,
+        "Private_Dirty": 16476,
+        "Anonymous": 16464,
+        "pid": 15923,
+        "fd_count": 15,
+        "threads": 15
+      }
+    },
+    {
+      "phase": "connected-idle",
+      "time_mono": 431.991613988,
+      "client": {
+        "Rss": 71456,
+        "Pss": 67714,
+        "Private_Dirty": 57556,
+        "Anonymous": 57544,
+        "pid": 15941,
+        "fd_count": 16,
+        "threads": 15
+      },
+      "server": {
+        "Rss": 30384,
+        "Pss": 26642,
+        "Private_Dirty": 16476,
+        "Anonymous": 16464,
+        "pid": 15923,
+        "fd_count": 15,
+        "threads": 15
+      }
+    },
+    {
+      "phase": "connected-idle",
+      "time_mono": 441.995123167,
+      "client": {
+        "Rss": 36856,
+        "Pss": 33114,
+        "Private_Dirty": 22956,
+        "Anonymous": 22944,
+        "pid": 15941,
+        "fd_count": 16,
+        "threads": 15
+      },
+      "server": {
+        "Rss": 30388,
+        "Pss": 26646,
+        "Private_Dirty": 16480,
+        "Anonymous": 16468,
+        "pid": 15923,
+        "fd_count": 15,
+        "threads": 15
+      }
+    },
+    {
+      "phase": "connected-idle",
+      "time_mono": 451.997679772,
+      "client": {
+        "Rss": 36856,
+        "Pss": 33114,
+        "Private_Dirty": 22956,
+        "Anonymous": 22944,
+        "pid": 15941,
+        "fd_count": 16,
+        "threads": 15
+      },
+      "server": {
+        "Rss": 30392,
+        "Pss": 26650,
+        "Private_Dirty": 16484,
+        "Anonymous": 16472,
+        "pid": 15923,
+        "fd_count": 15,
+        "threads": 15
+      }
+    },
+    {
+      "phase": "connected-idle",
+      "time_mono": 462.000489255,
+      "client": {
+        "Rss": 36856,
+        "Pss": 33114,
+        "Private_Dirty": 22956,
+        "Anonymous": 22944,
+        "pid": 15941,
+        "fd_count": 16,
+        "threads": 15
+      },
+      "server": {
+        "Rss": 30392,
+        "Pss": 26650,
+        "Private_Dirty": 16484,
+        "Anonymous": 16472,
+        "pid": 15923,
+        "fd_count": 15,
+        "threads": 15
+      }
+    },
+    {
+      "phase": "connected-idle",
+      "time_mono": 472.003233873,
+      "client": {
+        "Rss": 36856,
+        "Pss": 33114,
+        "Private_Dirty": 22956,
+        "Anonymous": 22944,
+        "pid": 15941,
+        "fd_count": 16,
+        "threads": 15
+      },
+      "server": {
+        "Rss": 30392,
+        "Pss": 26650,
+        "Private_Dirty": 16484,
+        "Anonymous": 16472,
+        "pid": 15923,
+        "fd_count": 15,
+        "threads": 15
+      }
+    },
+    {
+      "phase": "connected-idle",
+      "time_mono": 482.005891086,
+      "client": {
+        "Rss": 36856,
+        "Pss": 33114,
+        "Private_Dirty": 22956,
+        "Anonymous": 22944,
+        "pid": 15941,
+        "fd_count": 16,
+        "threads": 15
+      },
+      "server": {
+        "Rss": 30392,
+        "Pss": 26650,
+        "Private_Dirty": 16484,
+        "Anonymous": 16472,
+        "pid": 15923,
+        "fd_count": 15,
+        "threads": 15
+      }
+    },
+    {
+      "phase": "connected-idle",
+      "time_mono": 492.008643588,
+      "client": {
+        "Rss": 36856,
+        "Pss": 33114,
+        "Private_Dirty": 22956,
+        "Anonymous": 22944,
+        "pid": 15941,
+        "fd_count": 16,
+        "threads": 15
+      },
+      "server": {
+        "Rss": 30392,
+        "Pss": 26650,
+        "Private_Dirty": 16484,
+        "Anonymous": 16472,
+        "pid": 15923,
+        "fd_count": 15,
+        "threads": 15
+      }
+    },
+    {
+      "phase": "connected-idle",
+      "time_mono": 502.011258708,
+      "client": {
+        "Rss": 36856,
+        "Pss": 33114,
+        "Private_Dirty": 22956,
+        "Anonymous": 22944,
+        "pid": 15941,
+        "fd_count": 16,
+        "threads": 15
+      },
+      "server": {
+        "Rss": 30392,
+        "Pss": 26650,
+        "Private_Dirty": 16484,
+        "Anonymous": 16472,
+        "pid": 15923,
+        "fd_count": 15,
+        "threads": 15
+      }
+    },
+    {
+      "phase": "connected-idle-plus125",
+      "time_mono": 506.974903113,
+      "client": {
+        "Rss": 36856,
+        "Pss": 33114,
+        "Private_Dirty": 22956,
+        "Anonymous": 22944,
+        "pid": 15941,
+        "fd_count": 16,
+        "threads": 15
+      },
+      "server": {
+        "Rss": 30396,
+        "Pss": 26654,
+        "Private_Dirty": 16488,
+        "Anonymous": 16476,
+        "pid": 15923,
+        "fd_count": 15,
+        "threads": 15
+      }
+    }
+  ],
+  "wall_open_seconds": 1.6657356780000327,
+  "wall_close_seconds": 0.6777021139999988
+}
