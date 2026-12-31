@@ -141,3 +141,5 @@ jobs:
 
 
 # H3338 preserve original invalid cleanup run, restore both owned qdisc directions with dev names before next arm.
+
+# H3359 final bounded fixture retry: fix local time shadow, exact native unchanged.

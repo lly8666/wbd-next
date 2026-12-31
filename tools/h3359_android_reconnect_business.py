@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import time
 import zipfile
 
 from m0_android_root_fixture import CLIENT4, CLIENT6, ORIGIN, ORIGIN4, SERVER, SERVER4, SERVER6
@@ -580,7 +581,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             if (os.environ.get("WBD_H3216_FEC_SETTLE_SECONDS")=="35" and
                 failure is None and not game and fec.startswith("fixed") and outer_mtu is not None):
                 phase("H3216_FEC_STILL_LIVE_SETTLE_35S")
-                import time
+
                 deadline=time.monotonic()+35
                 while time.monotonic()<deadline:
                     assert client.poll() is None and server.poll() is None,"native endpoint exited before FEC settle"
