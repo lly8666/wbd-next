@@ -25,82 +25,8 @@ jobs:
           cp qualification-harness/tools/h3363_win_rotation_memory.py tools/
           cp qualification-harness/tools/h3363_win_memory_modes.py tools/m0_wl_public_modes_e2e.py
           python3 -m py_compile tools/m0_winxdp_windows_rotation.py tools/m0_wl_public_normal_e2e.py tools/h3363_win_rotation_memory.py tools/m0_wl_public_modes_e2e.py
-  diagnostic-build:
-    if: contains(github.event.head_commit.message, '[h3367-win-alloc]')
-    runs-on: windows-2025
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with: {ref: '${{ env.DIAG_SOURCE }}', persist-credentials: false, fetch-depth: 1}
-      - name: Verify exact diagnostic tree
-        shell: pwsh
-        run: |
-          if((git rev-parse HEAD).Trim() -cne $env:DIAG_SOURCE){throw 'diagnostic source mismatch'}
-      - name: H1394 pin official ISA-L Win64 static prerequisite
-        shell: pwsh
-        run: |
-          $ErrorActionPreference='Stop'
-          choco install nasm -y --no-progress
-          if($LASTEXITCODE -ne 0){throw 'native ISA-L NASM prerequisite failed'}
-          $nasm=@('C:\Program Files\NASM','C:\ProgramData\chocolatey\bin') |
-            Where-Object {Test-Path (Join-Path $_ 'nasm.exe')} | Select-Object -First 1
-          if(-not $nasm){throw 'ISA-L NASM missing after install'}
-          Add-Content -Path $env:GITHUB_PATH -Value $nasm
-          git clone --quiet https://github.com/intel/isa-l.git isa-l
-          if($LASTEXITCODE -ne 0){throw 'official ISA-L clone failed'}
-          git -C isa-l checkout --quiet c387163fcbca62701d646149564c550c78a4f985
-          if((git -C isa-l rev-parse HEAD).Trim() -ne 'c387163fcbca62701d646149564c550c78a4f985'){throw 'official pinned ISA-L source mismatch'}
-      - name: H1394 build official static ISA-L for real MSVC release DLL
-        shell: pwsh
-        run: |
-          $ErrorActionPreference='Stop'
-          # The actual Windows native runner can have a different VS edition/year.
-          # Require the installed x64 MSVC tools, not a hard-coded Enterprise path.
-          $vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-          if(-not (Test-Path -LiteralPath $vswhere)){throw 'VS installer vswhere missing: cannot build pinned native ISA-L'}
-          $vsroot=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath |
-            Select-Object -First 1
-          if([string]::IsNullOrWhiteSpace($vsroot)){throw 'No installed native MSVC x64 toolchain'}
-          $vcvars=Join-Path $vsroot 'VC\Auxiliary\Build\vcvars64.bat'
-          if(-not (Test-Path -LiteralPath $vcvars)){throw 'Installed MSVC lacks vcvars64.bat'}
-          $nativeBuild='call "'+$vcvars+'" && where nmake && cd isa-l && nmake /f Makefile.nmake'
-          & cmd.exe /d /s /c $nativeBuild
-          if($LASTEXITCODE -ne 0){throw 'Native ISA-L MSVC static build failed'}
-          Write-Output 'H1396_WIN_NATIVE_ISAL_VSWHERE_MSVC_BUILD_PASS'
-      - name: Build current release WinXDP DLL with native ISA-L
-        shell: pwsh
-        run: |
-          $ErrorActionPreference='Stop'
-          rustup toolchain install 1.85.1 --profile minimal --no-self-update
-          if($LASTEXITCODE -ne 0){throw 'Rust toolchain'}
-          nuget install Microsoft.XDP-for-Windows.Sdk -Version 1.4.0 -OutputDirectory xdp-packages -NonInteractive
-          if($LASTEXITCODE -ne 0){throw 'official XDP SDK unavailable'}
-          $env:WBD_XDP_SDK_INCLUDE=(Get-ChildItem xdp-packages -Recurse -Filter xdpapi.h | Where-Object {$_.Directory.Name -eq 'include'} | Select-Object -First 1).Directory.FullName
-          $archive=Get-ChildItem isa-l -Recurse -Filter isa-l_static.lib -File | Select-Object -First 1
-          if(-not $archive){throw 'ISA-L archive missing'}
-          $env:WBD_ISAL_PREFIX=$archive.Directory.FullName
-          $env:WBD_ISAL_SOURCE_SHA='c387163fcbca62701d646149564c550c78a4f985'
-          $releaseFeatures='m0_v4_embedded_go,fec2_product_record,native_fec_acceleration,winxdp_native_trial,h3367_win_alloc_diag'
-          $vs=& "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          New-Item -ItemType Directory -Force xdp-build | Out-Null
-          $env:WBD_XDP_PRESSURE_LAB='0'
-          $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 build --locked -p wbd-engine --release --features '+$releaseFeatures+' && dumpbin /exports target\release\wbd_engine.dll > xdp-build\dll-exports.txt && copy /Y target\release\wbd_engine.dll xdp-build\wbd_engine.dll'
-          cmd.exe /d /s /c $cmd
-          if($LASTEXITCODE -ne 0){throw 'native Windows release build failed'}
-          if(Select-String -Path xdp-build/dll-exports.txt -Pattern 'wbd_m0_test_probe_|wbd_m0_embedded_go_fec2_probe_|wbd_m0_embedded_go_bind_fec2_probe_|wbd_m0_embedded_go_loop_debug_pause_jumbo|wbd_m0_win_plan029_owned_udp_trial_v1' -Quiet){throw 'probe export in release DLL'}
-          [ordered]@{source_sha=(git rev-parse HEAD).Trim();lab=$false;features=$releaseFeatures;probe_features=$false;dll=(Get-FileHash xdp-build/wbd_engine.dll).Hash.ToLowerInvariant()} | ConvertTo-Json | Set-Content xdp-build/current-dll-manifest.json
-
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: h3367-win-diagnostic-dll
-          path: |
-            xdp-build/wbd_engine.dll
-            xdp-build/current-dll-manifest.json
-            xdp-build/dll-exports.txt
-          if-no-files-found: error
-          retention-days: 14
   actual:
-    needs: [exact-fixture, diagnostic-build]
+    needs: exact-fixture
     runs-on: windows-2025
     timeout-minutes: 40
     strategy:
@@ -224,7 +150,7 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with: {name: h3359-native-linux-x64-peer, path: linux-build, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with: {name: h3367-win-diagnostic-dll, path: diagnostic-build, github-token: '${{ github.token }}'}
+        with: {name: h3367-win-diagnostic-dll, path: diagnostic-build, run-id: '52972984128', github-token: '${{ github.token }}'}
       - name: Exact no-probe Linux artifact
         shell: bash
         run: |
@@ -270,7 +196,7 @@ jobs:
           }
           $dir=Prepare-Arm 'B' 'xdp-build-new' $owned
           $diag=Get-Content diagnostic-build/current-dll-manifest.json -Raw | ConvertFrom-Json
-          if($diag.source_sha -cne $env:DIAG_SOURCE -or $diag.lab -ne $false -or $diag.probe_features -ne $false -or $diag.features -cne 'm0_v4_embedded_go,fec2_product_record,native_fec_acceleration,winxdp_native_trial,h3367_win_alloc_diag'){throw 'exact diagnostic feature/source mismatch'}
+          if($diag.dll -cne 'faaab2bd234cff04c31a6c880cd1522c9ff7c4e0165993974242f3b46e819b5f' -or $diag.source_sha -cne $env:DIAG_SOURCE -or $diag.lab -ne $false -or $diag.probe_features -ne $false -or $diag.features -cne 'm0_v4_embedded_go,fec2_product_record,native_fec_acceleration,winxdp_native_trial,h3367_win_alloc_diag'){throw 'exact diagnostic feature/source mismatch'}
           if((Get-FileHash diagnostic-build/wbd_engine.dll).Hash.ToLowerInvariant() -cne $diag.dll){throw 'diagnostic DLL checksum mismatch'}
           Copy-Item diagnostic-build/wbd_engine.dll "$dir/wbd_engine.dll" -Force
           if((Get-FileHash "$dir/wbd_engine.dll").Hash.ToLowerInvariant() -cne $diag.dll){throw 'diagnostic DLL installed bytes mismatch'}
