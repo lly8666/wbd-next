@@ -205,6 +205,8 @@ impl ClientOwner{
             }
             if let Some(d)=e.deadline.take(){self.deadlines.remove(&(d,id));}
             self.keys.remove(&e.tuple);self.flows.remove(&id);
+            super::shrink_retired_flow_map(&mut self.keys);
+            super::shrink_retired_flow_map(&mut self.flows);
             if self.uplink_observe.is_some(){self.observe_uplink(Instant::now(),false);}
             return Ok(())
         }
