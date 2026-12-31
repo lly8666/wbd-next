@@ -190,11 +190,9 @@ class CountryCase:
         return guest("ip","-4","route","get",dest,"mark",hex(mark),"uid","0")
     def exchange(self, out, lease, mtu):
         live = capture_state(out, "live")
-        uid = int(self.net["uid"])
-        ranges = [(9600, uid, uid)]
-        if self.owner is not None:
-            ranges=exact_ranges("all",uid,self.owner[1],self.owner[0])
-        assert owned_ranges("\n".join(live["rules"])) == ranges
+        # System-default owner is intentionally NOT a UID-range owner.
+        # Filter its distinct 21990 table rule before the UID helper.
+        assert not owned_ranges("\n".join(r for r in live["rules"] if not r.startswith("21990:")))
         table = owned_table("\n".join(live["routes"]))
         assert [r[:3] for r in table if r[0] == "default"] == [["default", "dev", TUN]], table[:5]
         expected = {str(IPv4Network(x)) for x in self.prefixes} | {SERVER4+"/32"}

@@ -71,3 +71,5 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: {name: 'h3362-android-system-cn-ipv4-actual', path: result/, retention-days: 14, if-no-files-found: warn}
+
+# Scope-correct system owner proof; no UID ranges.
