@@ -1,0 +1,50 @@
+name: H3368 Game old-lane retirement exact unit and Go build
+on:
+  push:
+    branches: [experiment/m0-h3317-linux-fec-audit]
+    paths: [.github/workflows/qa-m0-h3368-game-old-lane.yml]
+permissions: {contents: read, actions: read}
+env:
+  PRODUCT_SOURCE: 006c9ec8980cd25a142d930e424c96ec9be7fd84
+  RUST_SOURCE: cd3e2c663459ffb566651e602800066ac9836217
+jobs:
+  exact-go:
+    if: contains(github.event.head_commit.message, '[h3368-game-old-lane]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', persist-credentials: false, fetch-depth: 0}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {repository: lly8666/wobuzhidao, ref: a7a82db31fe736ffedee330795a3234d358f1984, path: legacy, persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3366-native-linux-x64-peer, path: frozen, run-id: '52971565873', github-token: '${{ github.token }}'}
+      - name: Assemble exact Go source against unchanged qualified native library
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          test "$(git -C legacy rev-parse HEAD)" = a7a82db31fe736ffedee330795a3234d358f1984
+          git diff --exit-code "$RUST_SOURCE" "$PRODUCT_SOURCE" -- crates Cargo.lock Cargo.toml
+          mkdir -p native evidence
+          tar -xf frozen/linux-bundle.tar -C native
+          (cd native && sha256sum -c SHA256SUMS && jq -e --arg s "$RUST_SOURCE" '.source_sha==$s and .architecture=="x86_64" and .production_release==true and .test_probe_exports==false' manifest.json)
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path("tools/m0_plan029_linux_dual_native_build.sh").read_text()
+          a=s.index("GO_SOURCE=a7a82db")
+          b=s.index("# Original native Go 64/65 transition boundary",a)
+          Path("original-go-assembly.sh").write_text(s[a:b])
+          PY
+          bash original-go-assembly.sh
+          export CGO_ENABLED=1 CGO_LDFLAGS="-L$GITHUB_WORKSPACE/native -lwbd_engine" LD_LIBRARY_PATH="$GITHUB_WORKSPACE/native:${LD_LIBRARY_PATH:-}"
+          (cd legacy && go test -count=1 -v -tags wbd_v4_embedded_go,wbd_v4_fec2_product ./internal/realityfront -run '^TestH3363OldGameLane') | tee evidence/h3368-unit.log
+          grep -F -- '--- PASS: TestH3363OldGameLaneRetirementRetriesExactPhases' evidence/h3368-unit.log
+          grep -F -- '--- PASS: TestH3363OldGameLaneEpochRetirementPreservesSuccessor' evidence/h3368-unit.log
+          (cd legacy && go build -trimpath -tags wbd_v4_embedded_go,wbd_v4_fec2_product -o "$GITHUB_WORKSPACE/evidence/wbd-v4-client" ./cmd/wbd-v4-client)
+          (cd legacy && go build -trimpath -tags wbd_v4_embedded_go,wbd_v4_fec2_product -o "$GITHUB_WORKSPACE/evidence/wbd-v4-server" ./cmd/wbd-v4-server)
+          (cd evidence && sha256sum wbd-v4-client wbd-v4-server > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: h3368-go-retirement-unit-build, path: evidence/, if-no-files-found: warn, retention-days: 14}
