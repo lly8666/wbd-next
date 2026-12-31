@@ -35,7 +35,8 @@ type originalServerColdMux struct {
 	readyOnce   sync.Once
 	retry       bool
 	closeOnce   sync.Once
-	closeErr    error
+	closeErr    error // first concrete cleanup error; never an accumulating Join chain
+	closeFailures uint64
 }
 
 type originalServerColdScope struct {
@@ -55,6 +56,29 @@ type originalServerColdPacket struct {
 }
 
 var errOriginalColdAddressGone = errors.New("original server cold address unavailable")
+
+// Caller holds m.mu. A failed cleanup remains a final Stop error, but later
+// successful retries must not wrap it again, nor may repeated failures retain
+// an unbounded chain. The current failure is logged at each call site.
+func (m *originalServerColdMux) noteCloseErrorLocked(err error) {
+	if err == nil {
+		return
+	}
+	if m.closeErr == nil {
+		m.closeErr = err
+	}
+	if m.closeFailures != ^uint64(0) {
+		m.closeFailures++
+	}
+}
+
+func (m *originalServerColdMux) closeErrorLocked() error {
+	if m.closeFailures > 1 {
+		return fmt.Errorf("original server cold scope cleanup: %d failures, first: %w", m.closeFailures, m.closeErr)
+	}
+	return m.closeErr
+}
+
 
 func originalServerLocalFromFlow(f faketcp.ServerFlow) netip.Addr {
 	if f.ServerIP6 != ([16]byte{}) {
@@ -224,7 +248,8 @@ func (m *originalServerColdMux) reconcile() {
 			cleanup := undo()
 			m.mu.Lock()
 			m.retry = true
-			m.closeErr = errors.Join(m.closeErr, cleanup)
+			m.noteCloseErrorLocked(cleanup)
+			if cleanup != nil { log.Printf("V4_PUBLIC_SERVER_OUTER_LISTENER_CLEANUP_FAILED family=%d local_ip=%s error=%v", originalServerFamily(winner), winner, cleanup) }
 			log.Printf("V4_PUBLIC_SERVER_OUTER_LISTENER_PENDING family=%d interface=%s local_ip=%s reason=cold_socket error=%v",
 				originalServerFamily(winner), m.cfg.rawInterface, winner, e)
 			continue
@@ -257,8 +282,9 @@ func (m *originalServerColdMux) closeScope(s *originalServerColdScope) {
 	err := errors.Join(s.raw.Close(), s.undo())
 	if err != nil {
 		m.mu.Lock()
-		m.closeErr = errors.Join(m.closeErr, err)
+		m.noteCloseErrorLocked(err)
 		m.mu.Unlock()
+		log.Printf("V4_PUBLIC_SERVER_OUTER_LISTENER_CLEANUP_FAILED family=%d local_ip=%s error=%v", originalServerFamily(s.addr), s.addr, err)
 	}
 	log.Printf("V4_PUBLIC_SERVER_OUTER_LISTENER_STOP family=%d interface=%s local_ip=%s port=%d result=%s",
 		originalServerFamily(s.addr), m.cfg.rawInterface, s.addr, m.cfg.localPort,
@@ -489,7 +515,7 @@ func (m *originalServerColdMux) Close() error {
 	})
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	return m.closeErr
+	return m.closeErrorLocked()
 }
 
 func originalServerFlowOwned(c config, raw faketcp.ColdRawEndpoint, f faketcp.ServerFlow) bool {

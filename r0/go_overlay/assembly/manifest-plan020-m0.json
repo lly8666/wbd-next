@@ -2492,7 +2492,13 @@
       "kind": "create",
       "path": "internal/v4productcli/server_cold_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/server_cold_linux.go",
-      "result_blob": "9cd7cc34435c21ecac0164c38bdcdddc9adc126e"
+      "result_blob": "8c8bb0bb85bb8a3f695cba8369cdbbd8b3b1cd0b"
+    },
+    {
+      "kind": "create",
+      "path": "internal/v4productcli/server_cold_memory_linux_test.go",
+      "overlay_path": "r0/go_overlay/internal/v4productcli/server_cold_memory_linux_test.go",
+      "result_blob": "7f5a4e8722a8ab2ab483f77d740069f7a145a6dd"
     },
     {
       "kind": "create",
