@@ -1715,7 +1715,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_windows.go",
-      "result_blob": "03c144c5270be5cd9ab1f7aef3a5497e890528ec"
+      "result_blob": "aaca94c18dccf99fcaf1703382e1e0e3f08dfc8c"
     },
     {
       "kind": "create",

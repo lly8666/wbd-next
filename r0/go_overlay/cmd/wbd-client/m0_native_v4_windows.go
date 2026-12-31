@@ -817,7 +817,11 @@ func runM0NativeV4Windows(o m0NativeV4Options)(result error){
  // after the previous WAL Stop has joined, before each NEW cold TLS epoch.
  var pathChanged <-chan struct{}
  var stopPathWatch func()
- defer func(){if stopPathWatch!=nil{stopPathWatch()}}()
+ joinPathWatch:=func(){
+  if stopPathWatch!=nil{stopPathWatch();stopPathWatch=nil}
+  pathChanged=nil
+ }
+ defer joinPathWatch()
  reauthAuthorized:=false
  pathRecoveryAuthorized:=false
  rotationAuthorized:=false
@@ -835,6 +839,11 @@ func runM0NativeV4Windows(o m0NativeV4Options)(result error){
    return 0,0,errors.Join(errM0WindowsReconnectExhausted,cause)
   }
   attemptsUsed=attempt
+  // The old generation is completely stopped. Discard its watcher and
+  // any queued obsolete path notice before owner-free backoff. The next
+  // attempt will subscribe from its freshly selected current OS path,
+  // rather than spending a retry on a notification predating that owner.
+  joinPathWatch()
   fmt.Printf("WBD_RECONNECT_RETRY attempt=%d limit=%d delay_ms=%d\n",attempt,o.ReconnectMaxAttempts,delay.Milliseconds())
   return attempt,delay,nil
  }
@@ -842,7 +851,7 @@ func runM0NativeV4Windows(o m0NativeV4Options)(result error){
  for generation:=uint64(1);;{
   if ctx.Err()!=nil{return nil}
   if stopPathWatch==nil||o.ServerHost!=""||m0WindowsDivertSelected(){
-   if stopPathWatch!=nil{stopPathWatch();stopPathWatch=nil}
+   joinPathWatch()
    if o.ServerHost!=""{
     resolved,prepared:=m0WindowsPreparedPeer(o,preparedDNS,time.Now())
     preparedDNS=m0WindowsPreparedDNS{} // one attempted cold generation only
@@ -896,6 +905,9 @@ func runM0NativeV4Windows(o m0NativeV4Options)(result error){
    pathRecoveryAuthorized=false
    rotationAuthorized=true
    preparedDNS=nextDNS
+   // Full-generation renewal already joined the old native owner. A
+   // fresh watcher must baseline the newly selected physical path.
+   joinPathWatch()
    generation++
    fmt.Printf("WBD_WINDOWS_TIMER_ROTATION_REAUTHORIZE generation=%d previous_native_joined=1 scope=full_generation unix_ms=%d\n",generation,time.Now().UnixMilli())
    continue
