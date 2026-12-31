@@ -7,7 +7,8 @@ not a successful tunnel and is reported separately.
 """
 import json,os,sys,time,re,tempfile,subprocess,zipfile
 from pathlib import Path
-from contextlib import ExitStack
+from contextlib import ExitStack,contextmanager
+import xml.etree.ElementTree as ET
 import m0_android_root_fixture as f
 import m0_android_root_business as b
 
@@ -40,6 +41,67 @@ def enter(label,value):
     if "mInputShown=true" in f.guest("dumpsys","input_method",timeout=12):
         f.guest("input","keyevent","KEYCODE_BACK")
 
+def capture_failure(out):
+    # Runs before the AVD context destroys its owned guest. Capture actual
+    # foreground window/crash/readiness identity, never manufacture a nav.
+    for name,args in (
+        ("activity",("dumpsys","activity","activities")),
+        ("services",("dumpsys","activity","services",PKG)),
+        ("window",("dumpsys","window","windows")),
+        ("crash",("logcat","-b","crash","-d","-t","150")),
+        ("launch-log",("logcat","-d","-t","500","-s","AndroidRuntime:E","ActivityTaskManager:I","WBD_ROOT_POWER:I","WBD_ROOT_DIAG:I","*:S")),
+        ("package",("dumpsys","package",PKG)),
+        ("power",("dumpsys","power")),
+    ):
+        try:(out/("failure-"+name+".txt")).write_text(f.guest(*args,timeout=12))
+        except Exception as exc:(out/("failure-"+name+".txt")).write_text(type(exc).__name__)
+    try:(out/"failure-window.xml").write_bytes(ET.tostring(f.window(),encoding="utf-8"))
+    except Exception as exc:(out/"failure-window-error.txt").write_text(type(exc).__name__)
+    try:(out/"failure-screen.png").write_bytes(subprocess.check_output(
+        ["adb","-s",f.SERIAL,"exec-out","screencap","-p"],timeout=12))
+    except Exception:pass
+
+@contextmanager
+def capture_live_failure(out):
+    try:yield
+    except Exception:
+        capture_failure(out)
+        raise
+
+def await_nav(out,label="nav"):
+    # A real Android runtime notification permission prompt is allowed only
+    # if its visible text identifies notifications. All other permission,
+    # fatal or root dialogs are reported without synthetic consent.
+    until=time.monotonic()+45
+    while time.monotonic()<until:
+        try:
+            win=f.window()
+            (out/(label+"-window.xml")).write_bytes(ET.tostring(win,encoding="utf-8"))
+            nodes=list(win.iter("node"))
+            nav=[n for n in nodes if n.get("package")==PKG and n.get("content-desc")=="M0_NAV_CONNECT"]
+            if nav:
+                f.bounds(nav[0]);return
+            prompt=" ".join(n.get("text","") for n in nodes
+                if "permissioncontroller" in n.get("package","")).lower()
+            allow=[n for n in nodes if "permissioncontroller" in n.get("package","") and
+                n.get("resource-id","").endswith(":id/permission_allow_button")]
+            if allow and ("notification" in prompt or "通知" in prompt):
+                f.click(allow[0])
+            elif any("keeps stopping" in n.get("text","").lower() or
+                     "has stopped" in n.get("text","").lower() for n in nodes):
+                raise RuntimeError("actual signed APK crash dialog")
+        except (AssertionError,subprocess.TimeoutExpired):
+            pass
+        except RuntimeError as exc:
+            if str(exc)=="actual signed APK crash dialog":raise
+        time.sleep(.5)
+    raise TimeoutError("actual signed WBD navigation never appeared")
+
+def launch_signed(out,label):
+    wake()
+    f.launch_menu()
+    await_nav(out,label)
+
 def signed_ui(apk,out):
     out.mkdir(parents=True)
     with zipfile.ZipFile(apk) as z:
@@ -48,11 +110,11 @@ def signed_ui(apk,out):
     result={"source":SOURCE,"status":"INCOMPLETE","signed_app_authenticated_screenoff":"NOT_RUN",
             "app_root_consent":"NOT_RUN","scope":"stock app UID, Enforcing; no privilege provisioning"}
     try:
-        with f.wire("ethernet"),f.owned_dhcp(out) as dhcp,f.emulator(out,api=36):
+        with f.wire("ethernet"),f.owned_dhcp(out) as dhcp,f.emulator(out,api=36),capture_live_failure(out):
             result["stock_system"]=f.build_identity(api=36)
             assert f.guest("id","-u")=="2000" and f.guest("getenforce")=="Enforcing"
             f.adb("install",apk,timeout=80)
-            wake();f.launch_menu();f.find_view("M0_NAV_CONNECT")
+            launch_signed(out,"initial-launch")
             perms=f.guest("dumpsys","package",PKG)
             assert "android.permission.WAKE_LOCK: granted=true" in perms, "installed APK has no actual normal WAKE_LOCK permission"
             f.click_tab("设置")
@@ -62,17 +124,17 @@ def signed_ui(apk,out):
             assert "电池优化" in battery.get("text","") or "省电" in battery.get("text",""),battery.attrib
             f.click(resident)
             assert f.find_view("M0_BACKGROUND_RESIDENT",scroll=True).get("checked")=="false"
-            f.guest("am","force-stop",PKG);f.launch_menu();f.click_tab("设置")
+            f.guest("am","force-stop",PKG);launch_signed(out,"relaunch-explicit-off");f.click_tab("设置")
             assert f.find_view("M0_BACKGROUND_RESIDENT",scroll=True).get("checked")=="false","saved explicit false lost"
             f.click(f.find_view("M0_BACKGROUND_RESIDENT",scroll=True))
             # An explicit selection may request notification permission.
             # Back dismisses only if there is a real Android permission dialog.
             time.sleep(.5)
             for n in f.window().iter("node"):
-                if n.get("package")=="com.android.permissioncontroller" and n.get("resource-id","").endswith("permission_allow_button"):
+                if "permissioncontroller" in n.get("package","") and n.get("resource-id","").endswith(":id/permission_allow_button"):
                     f.click(n);break
             f.wait_for(lambda:f.find_view("M0_BACKGROUND_RESIDENT",scroll=True).get("checked")=="true",8,"background toggle not saved")
-            f.guest("am","force-stop",PKG);f.launch_menu();f.click_tab("设置")
+            f.guest("am","force-stop",PKG);launch_signed(out,"relaunch-explicit-on");f.click_tab("设置")
             assert f.find_view("M0_BACKGROUND_RESIDENT",scroll=True).get("checked")=="true"
             result["default_true_explicit_false_persisted"]=True
             result["battery_ui"]=battery.get("text")
@@ -109,7 +171,7 @@ def signed_ui(apk,out):
             result["screenoff"]=sleep_screen(out,"signed-screenoff")
             time.sleep(5)
             result["screenoff_after"]=power(out,"signed-off-five-seconds",True)
-            wake();f.launch_menu()
+            launch_signed(out,"after-screenoff")
             # If the platform accepted a real su invocation, cancel it
             # through the app's own STOP (not force-stop or a root signal).
             try:
@@ -183,16 +245,18 @@ def rooted_cli(android,linux,out):
 def main():
     f.hosted()
     assert os.environ["PRODUCT_SOURCE"]==SOURCE==os.environ["WBD_ANDROID_ARTIFACT_SOURCE"]
-    out=Path(sys.argv[4]).resolve();out.mkdir(parents=True,exist_ok=True)
-    apk,android,linux=map(lambda x:Path(x).resolve(),sys.argv[1:4])
+    assert len(sys.argv)==6 and sys.argv[1] in ("signed","cli")
+    mode=sys.argv[1]
+    apk,android,linux,out=map(lambda x:Path(x).resolve(),sys.argv[2:6])
+    out.mkdir(parents=True,exist_ok=True)
     errors={}
-    for name,fn in (("signed",lambda:signed_ui(apk,out/"signed")),
-                    ("cli",lambda:rooted_cli(android,linux,out/"cli"))):
-        try:fn()
-        except Exception as exc:
-            import traceback
-            errors[name]={"type":type(exc).__name__,"trace":traceback.format_exc()}
-    (out/"summary.json").write_text(json.dumps({"source":SOURCE,"errors":errors},indent=2)+"\n")
+    try:
+        if mode=="signed":signed_ui(apk,out/"signed")
+        else:rooted_cli(android,linux,out/"cli")
+    except Exception as exc:
+        import traceback
+        errors[mode]={"type":type(exc).__name__,"trace":traceback.format_exc()}
+    (out/"summary.json").write_text(json.dumps({"source":SOURCE,"mode":mode,"errors":errors},indent=2)+"\n")
     if errors:raise AssertionError(errors)
 
 if __name__=="__main__":main()
