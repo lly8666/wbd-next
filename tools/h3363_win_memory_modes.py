@@ -77,7 +77,7 @@ for mode in modes:
  if env.get("WBD_XDP_WINDOWS_ROTATION")=="1":mode_seconds=330 if mode.startswith("game") else 225
  if env.get("WBD_XDP_CANDIDATE_FAILURE")=="1":mode_seconds=420
  if env.get("WBD_H3363_WIN_MEMORY")=="1":
-  assert env.get("GITHUB_ACTIONS")=="true" and (env.get("GITHUB_WORKFLOW")=="H3363 Windows Normal rotation memory" or (env.get("GITHUB_WORKFLOW")=="H3367 Windows native allocation attribution (diagnostic only)" and env.get("DIAG_SOURCE")=="aabe01aac30e1ebc460825b0b039239e885c3345"))
+  assert env.get("GITHUB_ACTIONS")=="true" and (env.get("GITHUB_WORKFLOW")=="H3363 Windows Normal rotation memory" or (env.get("GITHUB_WORKFLOW") in ("H3367 Windows native allocation attribution (diagnostic only)","H3369 Windows isolated origin rotation memory") and env.get("DIAG_SOURCE")=="aabe01aac30e1ebc460825b0b039239e885c3345"))
   assert mode=="fixed" and env.get("WIN_PRODUCT_SOURCE")=="0760bf35094a950e00eaf35b4efb42c98dc2c607" and env.get("LINUX_BINARY_SRC")=="06e93cd48dcad3b988f10cdafeca62bc73331cac"
   assert env.get("WBD_XDP_WINDOWS_ROTATION")=="1"
   mode_seconds=1050

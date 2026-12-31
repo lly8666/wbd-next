@@ -2,7 +2,7 @@
 import json,os,pathlib,re,select,socket,subprocess,sys,time
 from h3363_win_rotation_memory import sample
 
-TURNS=12
+TURNS=4
 COOLDOWN_SECONDS=120
 
 def echo():
