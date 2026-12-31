@@ -228,7 +228,7 @@ jobs:
               & wsl.exe -d Ubuntu -u root -- iptables -A $egress -d $dest -j RETURN
               if($LASTEXITCODE -ne 0){throw 'owned egress chain exception'}
             }
-            & wsl.exe -d Ubuntu -u root -- iptables -A $egress -j REJECT --reject-with tcp-reset
+            & wsl.exe -d Ubuntu -u root -- iptables -A $egress -p tcp -j REJECT --reject-with tcp-reset
             if($LASTEXITCODE -ne 0){throw 'owned external TCP reject'}
             & wsl.exe -d Ubuntu -u root -- iptables -I OUTPUT 1 -p tcp -j $egress
             if($LASTEXITCODE -ne 0){throw 'owned external TCP chain attach'}
