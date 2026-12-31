@@ -394,7 +394,10 @@ impl Owner{
                 }
                 if e.interest!=0{change(self.ep.as_raw_fd(),2,f.socket().as_raw_fd(),id,0)?;}
             }
-            self.keys.remove(&e.tuple);self.flows.remove(&id);return Ok(())
+            self.keys.remove(&e.tuple);self.flows.remove(&id);
+            super::shrink_retired_flow_map(&mut self.keys);
+            super::shrink_retired_flow_map(&mut self.flows);
+            return Ok(())
         }
         let next=e.deadline();if next!=e.deadline{
             if let Some(d)=e.deadline.take(){self.deadlines.remove(&(d,id));}

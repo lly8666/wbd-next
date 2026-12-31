@@ -57,6 +57,10 @@ impl DirectOwner{
                 }
             }
             self.retired+=1;
+            // Service temporarily borrows/reinserts an Entry. Only this
+            // terminal remove path releases a live flow and may shrink.
+            drop(e);
+            super::shrink_retired_flow_map(&mut self.flows);
         }
     }
     pub(crate) fn wake(&mut self,shard:usize)->io::Result<()>{

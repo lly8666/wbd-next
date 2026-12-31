@@ -127,10 +127,50 @@ pub(crate) fn transfer(
     (n, Segments::from_conn(from, from_packets), Segments::from_conn(to, to_packets))
 }
 
+ // Actual owner retirement only. Keeping 2x the live elements (and a
+ // small floor) makes each O(n) rehash amortized over many removals;
+ // the normal small/persistent-flow path never reallocates here.
+ pub(super) fn shrink_retired_flow_map<K: Eq + std::hash::Hash,V,S: std::hash::BuildHasher>(
+     map:&mut std::collections::HashMap<K,V,S>
+ ){
+     let capacity=map.capacity();
+     let live=map.len();
+     if capacity>=4096&&live<=capacity/4{
+         map.shrink_to(live.saturating_mul(2).max(256));
+         let after=map.capacity();
+         if after<capacity{eprintln!("H3370_TCP_FLOW_MAP_RECLAIM live={} capacity_before={} capacity_after={} value_bytes={}",live,capacity,after,std::mem::size_of::<V>());}
+     }
+ }
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use super::pktkit::vtcp::{ConnConfig, Segment};
+
+    #[test]
+    fn h3367_retired_flow_map_shrinks_only_at_low_water_and_preserves_live_values(){
+        let mut map=std::collections::HashMap::new();
+        for i in 0..8192u32{map.insert(i,[i;256]);}
+        let peak=map.capacity();
+        assert!(peak>=4096);
+        // An ordinary removal above low water must not rehash.
+        map.remove(&0);
+        let before=map.capacity();
+        shrink_retired_flow_map(&mut map);
+        assert_eq!(map.capacity(),before);
+        for i in 1..7900u32{
+            assert!(map.remove(&i).is_some());
+            shrink_retired_flow_map(&mut map);
+        }
+        assert!(map.capacity()<peak/2);
+        assert_eq!(map.len(),292);
+        for i in 7900..8192u32{assert_eq!(map.get(&i),Some(&[i;256]));}
+        for i in 8192..8300u32{map.insert(i,[i;256]);}
+        // HashMap's reported spare capacity can change when an insert
+        // reuses a deleted bucket; do not treat that as a reallocation.
+        assert!(map.capacity()<peak/2);
+        assert_eq!(map.len(),400);
+    }
 
     fn endpoint(local: u16, remote: u16) -> Conn {
         Conn::new(ConnConfig {
