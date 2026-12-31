@@ -64,6 +64,7 @@ extern int32_t wbd_m0_embedded_go_public_fec2_mature_quality(uint64_t,uint64_t *
 extern int32_t wbd_m0_embedded_go_public_fec2_tx_failures(uint64_t,uint64_t *,size_t);
 extern int32_t wbd_m0_embedded_go_loop_stats(uint64_t,uint64_t *,uint64_t *,uint64_t *,uint64_t *);
 extern int32_t wbd_m0_embedded_go_loop_authenticated_dead(uint64_t,uint32_t *);
+extern int32_t wbd_m0_embedded_go_loop_native_stopped(uint64_t,uint32_t *);
 extern int32_t wbd_m0_embedded_go_loop_authenticated_peer_predead(uint64_t,uint32_t *);
 extern int32_t wbd_m0_embedded_go_loop_authenticated_peer_health(uint64_t,uint32_t *);
 extern int32_t wbd_m0_embedded_go_loop_firstsend_m2(uint64_t,uint64_t *,uint64_t *,uint64_t *,uint64_t *,uint64_t *,uint32_t *);
@@ -762,6 +763,7 @@ type V4PublicLoopPulse struct{
     RxRecords,TxRecords,RxErrors,TxErrors uint64
     RxThreadCPUns,TxThreadCPUns uint64
     AuthenticatedPeerDead bool
+    NativeWorkersStopped bool // actual local owner terminal, not authenticated peer death
     // Before Native Health terminal: trigger ORIGINAL Go cold B while A
     // still owns the route; this never grants readiness or stops A.
     AuthenticatedPeerPreDead bool
@@ -783,6 +785,13 @@ func (b *v4EmbeddedNativeBridge) originalPublicLoopPulse()(V4PublicLoopPulse,err
     if rc!=0{return V4PublicLoopPulse{},fmt.Errorf(
         "%w: native authenticated Health terminal readback=%d",
         errV4Embedded,int(rc))}
+    var stopped C.uint32_t
+    rc=C.wbd_m0_embedded_go_loop_native_stopped(C.uint64_t(b.handle),&stopped)
+    if rc!=0{return V4PublicLoopPulse{},fmt.Errorf("%w: native local worker terminal readback=%d",errV4Embedded,int(rc))}
+    // Terminal state has priority over optional live predead/control reads.
+    if stopped!=0||nativeDead!=0{return V4PublicLoopPulse{RxRecords:stats.RxOK,TxRecords:stats.TxOK,
+        RxErrors:stats.RxErr,TxErrors:stats.TxErr,RxThreadCPUns:rx,TxThreadCPUns:tx,
+        AuthenticatedPeerDead:nativeDead!=0,NativeWorkersStopped:stopped!=0},nil}
     var predead C.uint32_t
     rc=C.wbd_m0_embedded_go_loop_authenticated_peer_predead(
         C.uint64_t(b.handle),&predead)

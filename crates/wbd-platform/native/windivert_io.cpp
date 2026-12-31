@@ -122,7 +122,7 @@ static size_t packet_length(const uint8_t* p,size_t cap){
     }
     return 0;
 }
-static bool valid_tx(const Scope& s,const uint8_t* p,size_t len){
+static bool valid_tx(const Scope& s,const std::array<UINT16,PortMax>& ports,size_t portCount,const uint8_t* p,size_t len){
     if(packet_length(p,len)!=len||len>Chunk||int(p[0]>>4)!=s.family)return false;
     size_t off=0;
     if(s.family==4){
@@ -134,7 +134,7 @@ static bool valid_tx(const Scope& s,const uint8_t* p,size_t len){
     }
     if(len<off+20||size_t(p[off+12]>>4)*4<20||off+size_t(p[off+12]>>4)*4>len)return false;
     UINT16 sport=UINT16((UINT16(p[off])<<8)|p[off+1]),dport=UINT16((UINT16(p[off+2])<<8)|p[off+3]);
-    return s.has(sport)&&dport==s.peerPort;
+    return sport&&dport==s.peerPort&&std::find(ports.begin(),ports.begin()+portCount,sport)!=ports.begin()+portCount;
 }
 struct Frame { const uint8_t* data; size_t len; };
 struct Rx {
@@ -238,6 +238,74 @@ struct Rx {
         return 1;
     }
 };
+// H3357: one opaque Go-owned RX group, one true exact immutable
+// kernel capture per local port. The native worker exclusively borrows one
+// naturally ready subhandle batch at a time, round-robin. No frame copy.
+struct RxGroup {
+    std::shared_ptr<Scope> scope; // immutable physical path identity
+    std::array<std::unique_ptr<Rx>,PortMax> lanes{};
+    size_t count{},cursor{},borrowedSlot{PortMax};
+    uint64_t retiredReceived{},retiredBytes{},retiredBatches{},retiredBorrowed{},retiredReleased{},waits{};
+    explicit RxGroup(std::shared_ptr<Scope> s):scope(std::move(s)){}
+    bool same_path(const RxGroup& other)const{
+        const auto& a=*scope;const auto& b=*other.scope;
+        return a.index==b.index&&a.family==b.family&&a.local==b.local&&a.peer==b.peer&&a.peerPort==b.peerPort;
+    }
+    bool has(UINT16 p)const{
+        for(size_t i=0;i<count;++i)if(lanes[i]->scope->has(p))return true;
+        return false;
+    }
+    bool adopt(RxGroup& candidate){
+        // Worker boundary only: moving unique ownership leaves the cold
+        // candidate group empty; no competing readers/filter re-open.
+        if(&candidate==this||borrowedSlot!=PortMax||candidate.borrowedSlot!=PortMax||
+            count==PortMax||candidate.count!=1||!same_path(candidate))return false;
+        auto& lane=candidate.lanes[0];
+        if(!lane||lane->scope->portCount!=1||has(lane->scope->ports[0])||lane->scope->fatal)return false;
+        const auto port=lane->scope->ports[0];
+        lanes[count++]=std::move(lane);candidate.count=0;
+        fprintf(stderr,"WBD_H3357_DIVERT_RX_PORT_ADOPTED port=%u\n",unsigned(port));
+        waits+=candidate.waits;candidate.waits=0;
+        return true;
+    }
+    bool remove(UINT16 p){
+        if(!p||borrowedSlot!=PortMax||count<=1)return false;
+        for(size_t i=0;i<count;++i){
+            auto& lane=lanes[i];
+            if(lane->scope->portCount==1&&lane->scope->ports[0]==p){
+                if(lane->borrowed)return false;
+                retiredReceived+=lane->scope->rxReceived;retiredBytes+=lane->scope->rxBytes;
+                retiredBatches+=lane->scope->rxBatches;retiredBorrowed+=lane->borrowedTotal;
+                retiredReleased+=lane->releasedTotal;
+                lane.reset(); // destructor cancels/joins pending OVERLAPPED first
+                if(i!=count-1)lane=std::move(lanes[count-1]);
+                --count;cursor%=count;
+                fprintf(stderr,"WBD_H3357_DIVERT_RX_PORT_RETIRED port=%u\n",unsigned(p));
+                return true;
+            }
+        }
+        return false;
+    }
+    int borrow(Frame* out,size_t max){
+        if(borrowedSlot!=PortMax||!out||!max||max>RxMax||!count)return -1;
+        for(size_t k=0;k<count;++k){
+            size_t i=(cursor+k)%count;
+            int n=lanes[i]->borrow(out,max);
+            if(n<0)return -1;
+            if(n>0){borrowedSlot=i;cursor=(i+1)%count;return n;}
+        }
+        return 0;
+    }
+    bool release(){
+        if(borrowedSlot==PortMax||borrowedSlot>=count)return false;
+        size_t i=borrowedSlot;borrowedSlot=PortMax;return lanes[i]->release();
+    }
+    int events(uintptr_t* out,size_t capacity){
+        if(borrowedSlot!=PortMax||!out||capacity<count||!count)return -1;
+        for(size_t i=0;i<count;++i)if(lanes[i]->events(out+i,1)!=1)return -1;
+        return int(count);
+    }
+};
 struct Tx {
     std::shared_ptr<Scope> scope;
     HANDLE h{INVALID_HANDLE_VALUE};
@@ -245,7 +313,20 @@ struct Tx {
     std::array<uint8_t,TxMax*Chunk> packed{};
     std::array<Address,TxMax> addresses{};
     uint64_t copiedTotal{},copiedBytes{},calls{},uncertain{},uncertainCalls{};
-    explicit Tx(std::shared_ptr<Scope> s):scope(std::move(s)){}
+    // Same single SendEx worker/handle. Only this TX owner changes the
+    // exact allowed source-port membership at a settled promotion boundary.
+    std::array<UINT16,PortMax> ports{};
+    size_t portCount{};
+    explicit Tx(std::shared_ptr<Scope> s):scope(std::move(s)),ports(scope->ports),portCount(scope->portCount){}
+    bool replace_port(UINT16 oldPort,UINT16 newPort){
+        if(scope->fatal||!oldPort||!newPort||oldPort==newPort||!scope->route_matches())return false;
+        auto end=ports.begin()+portCount;
+        auto old=std::find(ports.begin(),end,oldPort);
+        if(old==end||std::find(ports.begin(),end,newPort)!=end)return false;
+        *old=newPort;
+        fprintf(stderr,"WBD_H3357_DIVERT_TX_PORT_PROMOTED old=%u new=%u\n",unsigned(oldPort),unsigned(newPort));
+        return true;
+    }
     ~Tx(){if(h!=INVALID_HANDLE_VALUE)scope->api.close(h);}
     bool open(){
         h=scope->api.open("false",0,0,SendOnly);
@@ -272,7 +353,7 @@ struct Tx {
         a.network.ifindex=scope->index;return a;
     }
     int cold_write(const uint8_t* p,size_t n){
-        if(scope->fatal||!p||!n||!valid_tx(*scope,p,n))return 0;
+        if(scope->fatal||!p||!n||!valid_tx(*scope,ports,portCount,p,n))return 0;
         auto a=address();return submit(p,n,&a,1);
     }
     bool prepare(const size_t* lengths,size_t count,uint8_t** frames){
@@ -294,7 +375,7 @@ struct Tx {
             size_t len=lengths[i];
             if(!len||len>Chunk||len>packed.size()-used)return 0;
             const uint8_t* p=Direct?packed.data()+used:slots[i].data();
-            if(!valid_tx(*scope,p,len))return 0;
+            if(!valid_tx(*scope,ports,portCount,p,len))return 0;
             if constexpr(!Direct)memcpy(packed.data()+used,p,len);
             used+=len;addresses[i]=address();
         }
@@ -303,8 +384,8 @@ struct Tx {
 };
 }
 extern "C" int wbd_divert_open(uint32_t index,int family,const uint8_t* local,const uint8_t* peer,
-    uint16_t peer_port,const uint16_t* ports,size_t count,const char* filter,void** handles){
-    if(!index||(family!=4&&family!=6)||!local||!peer||!peer_port||!ports||!count||count>PortMax||!filter||!handles)return 0;
+    uint16_t peer_port,const uint16_t* ports,size_t count,const char* const* filters,void** handles){
+    if(!index||(family!=4&&family!=6)||!local||!peer||!peer_port||!ports||!count||count>PortMax||!filters||!handles)return 0;
     handles[0]=handles[1]=nullptr;
     try{
         auto s=std::make_shared<Scope>();s->index=index;s->family=family;s->peerPort=peer_port;
@@ -318,39 +399,71 @@ extern "C" int wbd_divert_open(uint32_t index,int family,const uint8_t* local,co
             fprintf(stderr,"WBD_DIVERT_OPEN_ROUTE_MISMATCH ifindex=%u family=%d\n",index,family);return 0;
         }
         if(!s->api.load()){fprintf(stderr,"WBD_DIVERT_DLL_OPEN_ERROR error=%lu\n",(unsigned long)GetLastError());return 0;}
-        auto rx=std::make_unique<Rx>(s);auto tx=std::make_unique<Tx>(s);
-        if(!tx->open()||!rx->open(filter))return 0;
+        auto rx=std::make_unique<RxGroup>(s);auto tx=std::make_unique<Tx>(s);
+        if(!tx->open())return 0;
+        for(size_t i=0;i<count;++i){
+            if(!filters[i])return 0;
+            // Single-port endpoint retains the original shared Scope fast
+            // path; Game gets exact per-port captures from the first SYN.
+            auto lane_scope=s;
+            if(count>1){
+                lane_scope=std::make_shared<Scope>();
+                lane_scope->index=index;lane_scope->family=family;lane_scope->local=s->local;
+                lane_scope->peer=s->peer;lane_scope->peerPort=peer_port;
+                lane_scope->ports[0]=ports[i];lane_scope->portCount=1;
+                if(!lane_scope->api.load())return 0;
+            }
+            auto lane=std::make_unique<Rx>(lane_scope);
+            if(!lane->open(filters[i]))return 0;
+            rx->lanes[rx->count++]=std::move(lane);
+        }
         handles[0]=rx.release();handles[1]=tx.release();
-        fprintf(stderr,"WBD_DIVERT_OPEN ifindex=%u family=%d lanes=%zu rx_handles=1\n",index,family,count);return 1;
+        fprintf(stderr,"WBD_DIVERT_OPEN ifindex=%u family=%d lanes=%zu rx_handles=%zu\n",index,family,count,count);return 1;
     }catch(...){return 0;}
 }
-// The shared filter has immutable port membership. Existing callers must
-// retire and reopen the whole generation (no in-place MBB on this carrier).
+// Filters stay immutable: H3357 adoption/retirement moves or closes a
+// separate exact-port subhandle at the RX-owner loan boundary.
 extern "C" int wbd_divert_rx_change_port(void*,uint16_t,int){return 0;}
 extern "C" int wbd_divert_rx_borrow(void* raw,Frame* out,size_t max){
-    auto* r=static_cast<Rx*>(raw);return r?r->borrow(out,max):-1;
+    auto* r=static_cast<RxGroup*>(raw);return r?r->borrow(out,max):-1;
 }
 extern "C" int wbd_divert_rx_release(void* raw){
-    auto* r=static_cast<Rx*>(raw);return r&&r->release();
+    auto* r=static_cast<RxGroup*>(raw);return r&&r->release();
 }
 extern "C" int wbd_divert_rx_events(void* raw,uintptr_t* out,size_t cap){
-    auto* r=static_cast<Rx*>(raw);return r?r->events(out,cap):-1;
+    auto* r=static_cast<RxGroup*>(raw);return r?r->events(out,cap):-1;
 }
 extern "C" int wbd_divert_rx_cold_read(void* raw,uint8_t* dst,size_t cap){
-    auto* r=static_cast<Rx*>(raw);if(!r||!dst)return -1;
+    auto* r=static_cast<RxGroup*>(raw);if(!r||!dst)return -1;
     Frame f{};int n=r->borrow(&f,1);
     if(n==0){
-        uintptr_t id{};
-        if(r->events(&id,1)!=1)return -1;
-        ++r->waits;DWORD result=WaitForSingleObject(reinterpret_cast<HANDLE>(id),50);
+        uintptr_t ids[PortMax]{};
+        int count=r->events(ids,PortMax);if(count<1)return -1;
+        HANDLE events[PortMax]{};for(int i=0;i<count;++i)events[i]=reinterpret_cast<HANDLE>(ids[i]);
+        ++r->waits;DWORD result=WaitForMultipleObjects(DWORD(count),events,FALSE,50);
         if(result==WAIT_TIMEOUT)return 0;
-        if(result!=WAIT_OBJECT_0)return -1;
+        if(result>=WAIT_OBJECT_0+DWORD(count))return -1;
         n=r->borrow(&f,1);
     }
     if(n<=0)return n;
     int len=f.len<=cap?int(f.len):-1;
     if(len>0)memcpy(dst,f.data,f.len);
     return r->release()?len:-1;
+}
+extern "C" int wbd_divert_rx_scope(void* raw,uint32_t* index,int* family,uint8_t* local,uint8_t* peer,uint16_t* peer_port){
+    auto* r=static_cast<RxGroup*>(raw);if(!r||!index||!family||!local||!peer||!peer_port)return 0;
+    const auto& s=*r->scope;*index=s.index;*family=s.family;*peer_port=s.peerPort;
+    memcpy(local,s.local.data(),16);memcpy(peer,s.peer.data(),16);return 1;
+}
+extern "C" int wbd_divert_rx_adopt(void* raw,void* fresh){
+    auto* r=static_cast<RxGroup*>(raw);auto* b=static_cast<RxGroup*>(fresh);
+    return r&&b&&r->adopt(*b);
+}
+extern "C" int wbd_divert_rx_remove_port(void* raw,uint16_t port){
+    auto* r=static_cast<RxGroup*>(raw);return r&&r->remove(port);
+}
+extern "C" int wbd_divert_tx_replace_port(void* raw,uint16_t old_port,uint16_t new_port){
+    auto* t=static_cast<Tx*>(raw);return t&&t->replace_port(old_port,new_port);
 }
 extern "C" int wbd_divert_tx_credit(void* raw,size_t wanted){
     auto* t=static_cast<Tx*>(raw);
@@ -380,11 +493,17 @@ extern "C" int wbd_divert_tx_cold_write(void* raw,const uint8_t* bytes,size_t le
     auto* t=static_cast<Tx*>(raw);return t&&t->cold_write(bytes,len)==1;
 }
 extern "C" void wbd_divert_rx_close(void* raw){
-    auto* r=static_cast<Rx*>(raw);if(!r)return;
+    auto* r=static_cast<RxGroup*>(raw);if(!r)return;
+    if(!r->count){delete r;return;} // adopted temporary shell, not a live RX Stop
+    uint64_t received=r->retiredReceived,batches=r->retiredBatches,bytes=r->retiredBytes,
+        borrowed=r->retiredBorrowed,released=r->retiredReleased,waits=r->waits;
+    for(auto& lane:r->lanes)if(lane){
+        received+=lane->scope->rxReceived;batches+=lane->scope->rxBatches;bytes+=lane->scope->rxBytes;
+        borrowed+=lane->borrowedTotal;released+=lane->releasedTotal;waits+=lane->waits;
+    }
     fprintf(stderr,"WBD_DIVERT_RX_STOP received=%llu batches=%llu borrowed=%llu released=%llu received_bytes=%llu waits=%llu\n",
-        (unsigned long long)r->scope->rxReceived,(unsigned long long)r->scope->rxBatches,
-        (unsigned long long)r->borrowedTotal,(unsigned long long)r->releasedTotal,
-        (unsigned long long)r->scope->rxBytes,(unsigned long long)r->waits);
+        (unsigned long long)received,(unsigned long long)batches,(unsigned long long)borrowed,
+        (unsigned long long)released,(unsigned long long)bytes,(unsigned long long)waits);
     delete r;
 }
 extern "C" void wbd_divert_tx_close(void* raw){

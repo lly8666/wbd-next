@@ -928,6 +928,10 @@ func originalRandomISN()(uint32,error){
     return n,nil
 }
 var errPublicNativePeerDead=errors.New("original Rust authenticated peer dead; Go cold TLS reauthorization required")
+var errPublicNativeWorkersStopped=errors.New("original Rust local native workers stopped; exact Stop required")
+var errOriginalNativeStopIncomplete=errors.New("original native Stop incomplete; no replacement allowed")
+func originalNativeStopReceipt(e error)error{if e==nil{return nil};return errors.Join(errOriginalNativeStopIncomplete,e)}
+func originalNativeTerminal(e error)bool{return errors.Is(e,errPublicNativePeerDead)||errors.Is(e,errPublicNativeWorkersStopped)}
 
 // Only after authenticated Rust HealthClock dead AND a real TUN wake may the
 // original Go cold client retry a transient TLS/FakeTCP timeout. This never
@@ -1001,6 +1005,8 @@ func originalColdRetryAllowed(role string,authorized,ready bool,retries int,runE
     return role=="client"&&authorized&&!ready&&retries<2&&closeErr==nil&&nativeColdTLSRetryable(runErr)
 }
 func nativeColdFailureClass(err error)string{
+    if errors.Is(err,errOriginalNativeStopIncomplete){return "native-stop-incomplete"}
+    if errors.Is(err,errPublicNativeWorkersStopped){return "local-workers-stopped"}
     if nativeColdTLSRetryable(err){return "timeout"}
     if errors.Is(err,context.Canceled){return "cancelled"}
     if errors.Is(err,io.EOF){return "eof"}
@@ -1014,6 +1020,11 @@ func nativeColdFailureClass(err error)string{
 func publicNativeHealthDead(p realityfront.V4PublicLoopPulse)bool{
  return p.AuthenticatedPeerDead
 }
+func publicNativeTerminalError(p realityfront.V4PublicLoopPulse)error{
+ if publicNativeHealthDead(p){return errPublicNativePeerDead}
+ if p.NativeWorkersStopped{return errPublicNativeWorkersStopped}
+ return nil
+}
 func monitorPublicNativePeer(ctx context.Context,errs <-chan error,
  live func()bool,pulse func()(realityfront.V4PublicLoopPulse,error),
  predead ...chan<- struct{})error{
@@ -1026,7 +1037,7 @@ func monitorPublicNativePeer(ctx context.Context,errs <-chan error,
   if !live(){continue}
   stats,e:=pulse()
   if e!=nil{continue}
-  if publicNativeHealthDead(stats){return errPublicNativePeerDead}
+  if terminal:=publicNativeTerminalError(stats);terminal!=nil{return terminal}
   // Only original *client* preterminal Health evidence can request
   // cold B. One notification per exact generation; it does not
   // alter Rust Health dead90, local TLS, TUN route or native Stop.
@@ -1151,12 +1162,10 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
     }
     androidStartupLog(role,"GO_ARGS_ACCEPTED","")
     cfg.management=management
-    var ctx context.Context
-    if role=="server"{
-        var stop context.CancelFunc
-        ctx,stop=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM)
-        defer stop()
-    }
+    // DNS may be waiting before any TUN/native owner exists. The same
+    // process Stop context must cover that cold phase as well as runtime.
+    ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM)
+    defer stop()
     if runtime.GOOS=="android"&&role=="client"&&os.Geteuid()!=0{
         androidStartupLog(role,"PRE_TUN_FAILED","ROOT_UID")
         return fmt.Errorf("Android root client needs an already authorized root session")
@@ -1189,13 +1198,15 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
             }
         }
     }else{
-        initial,err=originalClientPath(context.Background(),cfg,lookupOriginalPeer,cfg.readOriginalUnderlay)
+        initial,err=initialOriginalClientPath(ctx,cfg,lookupOriginalPeer,cfg.readOriginalUnderlay)
         if err!=nil{
+            if ctx.Err()!=nil{return nil} // stopped before any TUN ownership
             stage:="NETWORK"
             if cfg.peerName!=""{stage="BOOTSTRAP_DNS"}
             androidStartupLog(role,"PRE_TUN_FAILED",startupClass(err,stage))
             return err
         }
+        if ctx.Err()!=nil{return nil}
         if cfg.androidRoot.handle!=0{androidStartupLog(role,"GO_MARKED_ROUTE_VERIFIED","")}
         cfg.peerIP=initial.peer
         deviceMTU=initial.mtu
@@ -1328,11 +1339,6 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
         }()
         log.Printf("V4_PUBLIC_SHARED_TUN_READER_READY role=client auto_lease=1 owner=rust_single_kernel_reader game_lanes=%d",cfg.gameLanes)
     }
-    if ctx==nil{
-        var stop context.CancelFunc
-        ctx,stop=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM)
-        defer stop()
-    }
     if cfg.gameLanes!=0||(role=="server"&&cfg.mixedModes){
         if role=="client"&&cfg.autoIP{
             // Shared native reader atomically promotes B after authenticated
@@ -1391,7 +1397,7 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
         }
         closeErr:=raw.Close()
         if reauthAuthorized&&ctx.Err()==nil&&runErr!=nil&&
-           !errors.Is(runErr,errPublicNativePeerDead){
+           !originalNativeTerminal(runErr){
             retry:=originalColdRetryAllowed(role,reauthAuthorized,connected,coldRetries,runErr,closeErr)
             log.Printf("V4_PUBLIC_NATIVE_COLD_TLS_RESULT role=%s attempt=%d class=%s retry=%t",
                 role,attempt,nativeColdFailureClass(runErr),retry)
@@ -1409,7 +1415,9 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
         reauthAuthorized=true
         coldRetries=0
         log.Printf("V4_PUBLIC_COLD_STAGE role=%s stage=dead_drained unix_ms=%d",role,time.Now().UnixMilli())
-        log.Printf("V4_PUBLIC_NATIVE_DEAD_RECONNECT_ARMED role=%s generation=%d old_owner_drained=1",role,attempt)
+        if errors.Is(runErr,errPublicNativeWorkersStopped){
+            log.Printf("V4_PUBLIC_NATIVE_LOCAL_STOP_RECONNECT_ARMED role=%s generation=%d old_owner_drained=1",role,attempt)
+        }else{log.Printf("V4_PUBLIC_NATIVE_DEAD_RECONNECT_ARMED role=%s generation=%d old_owner_drained=1",role,attempt)}
         if role=="client"{
             if e:=waitForNativeReconnectTraffic(ctx,tun);e!=nil{
                 if ctx.Err()!=nil{return nil}
@@ -1998,7 +2006,7 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
     if err!=nil||retryErr!=nil{
         // Failed cold admission still owns a constructed native product.
         // It must release its loans/socket/generation before a new attempt.
-        return errors.Join(err,retryErr,native.Close())
+        return errors.Join(err,retryErr,originalNativeStopReceipt(native.Close()))
     }
     // Existing client product returns only after authenticated TLS detach,
     // exact Rust M4 RX attachment and native loop start.
@@ -2012,7 +2020,7 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
         handoffCommitted.Store(true)
         repeatOriginalDetachedTLSFinalACK(ctx,assoc)
         return nil
-    });err!=nil{_=native.Close();return err}
+    });err!=nil{return errors.Join(err,originalNativeStopReceipt(native.Close()))}
     if c.rotationGeneration>1&&c.sharedTun!=nil{
         // The Rust candidate is ready to receive real M4 data but does
         // NOT own the default TUN route yet. The currently working A keeps
@@ -2025,7 +2033,7 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
         if err!=nil{
             log.Printf("V4_PUBLIC_NORMAL_REMOTE_M4_UNPROVEN role=client generation=%d client_port=%d old_tun_route_preserved=1",
                 c.rotationGeneration,c.localPort)
-            return errors.Join(err,native.Close())
+            return errors.Join(err,originalNativeStopReceipt(native.Close()))
         }
         log.Printf("V4_PUBLIC_NORMAL_REMOTE_M4_PROVEN role=client generation=%d client_port=%d native_authenticated_control_or_ipv4=1 tun_route_promoted=1",
             c.rotationGeneration,c.localPort)
@@ -2119,7 +2127,7 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
                     proof.PositiveConfirmationMeanUs,proof.PositiveConfirmationMeanKnown)
             }
     }
-    closeErr:=native.Close()
+    closeErr:=originalNativeStopReceipt(native.Close())
     if closeErr==nil{log.Printf("V4_PUBLIC_NATIVE_STOP_DRAINED role=client")}
     if err!=nil{return errors.Join(err,closeErr)}
     return closeErr
@@ -2346,7 +2354,7 @@ func runServer(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
                     proof.PositiveConfirmationMeanUs,proof.PositiveConfirmationMeanKnown)
             }
         }
-        closeErr:=product.Close()
+        closeErr:=originalNativeStopReceipt(product.Close())
         if closeErr==nil{log.Printf("V4_PUBLIC_NATIVE_STOP_DRAINED role=server")}
         if err!=nil{return errors.Join(err,closeErr)}
         return closeErr

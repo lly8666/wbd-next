@@ -15,8 +15,12 @@ const MAX_PORTS:usize=16;
 struct Frame{data:*const u8,len:usize}
 extern "C"{
     fn wbd_divert_open(index:u32,family:i32,local:*const u8,peer:*const u8,peer_port:u16,
-        ports:*const u16,count:usize,filter:*const c_char,handles:*mut *mut c_void)->i32;
+        ports:*const u16,count:usize,filters:*const *const c_char,handles:*mut *mut c_void)->i32;
     fn wbd_divert_rx_change_port(raw:*mut c_void,port:u16,add:i32)->i32;
+    fn wbd_divert_rx_scope(raw:*mut c_void,index:*mut u32,family:*mut i32,local:*mut u8,peer:*mut u8,peer_port:*mut u16)->i32;
+    fn wbd_divert_rx_adopt(raw:*mut c_void,fresh:*mut c_void)->i32;
+    fn wbd_divert_rx_remove_port(raw:*mut c_void,port:u16)->i32;
+    fn wbd_divert_tx_replace_port(raw:*mut c_void,old_port:u16,new_port:u16)->i32;
     fn wbd_divert_rx_borrow(raw:*mut c_void,out:*mut Frame,max:usize)->i32;
     fn wbd_divert_rx_release(raw:*mut c_void)->i32;
     fn wbd_divert_rx_events(raw:*mut c_void,out:*mut usize,cap:usize)->i32;
@@ -74,9 +78,13 @@ fn exact_filter(index:u32,local:IpAddr,peer:IpAddr,peer_port:u16,ports:&[u16])->
 }
 pub fn cold_open(index:u32,local:IpAddr,peer:IpAddr,peer_port:u16,ports:&[u16])->Result<(usize,usize),TxError>{
     let (family,a,b)=scope_bytes(index,local,peer,peer_port,ports)?;
-    let filter=CString::new(exact_filter(index,local,peer,peer_port,ports)).map_err(|_|TxError::IoFailed)?;
+    // Each initial Game lane has an independent immutable exact-port
+    // receive filter; only the original TX injection owner is shared.
+    let filters:Vec<CString>=ports.iter().map(|p|CString::new(exact_filter(index,local,peer,peer_port,&[*p])))
+        .collect::<Result<_,_>>().map_err(|_|TxError::IoFailed)?;
+    let filter_ptrs:Vec<_>=filters.iter().map(|f|f.as_ptr()).collect();
     let mut handles=[std::ptr::null_mut();2];
-    if unsafe{wbd_divert_open(index,family,a.as_ptr(),b.as_ptr(),peer_port,ports.as_ptr(),ports.len(),filter.as_ptr(),handles.as_mut_ptr())}==0{
+    if unsafe{wbd_divert_open(index,family,a.as_ptr(),b.as_ptr(),peer_port,ports.as_ptr(),ports.len(),filter_ptrs.as_ptr(),handles.as_mut_ptr())}==0{
         return Err(TxError::IoFailed)
     }
     Ok((handles[0] as usize,handles[1] as usize))
@@ -99,12 +107,63 @@ pub unsafe fn close_after_join(rx:usize,tx:usize){
     unsafe{wbd_divert_rx_close(rx as *mut c_void);wbd_divert_tx_close(tx as *mut c_void)}
 }
 
-pub struct DivertRx{owner:NonNull<c_void>,failed:bool}
+/// Immutable real physical endpoint read once, while original owned RX
+/// group exists; independent of subsequent endpoint retirement or port choice.
+#[derive(Clone,Copy)]
+pub struct DivertScope{
+    index:u32,local:IpAddr,peer:IpAddr,peer_port:u16,
+}
+impl DivertScope{
+    /// Caller has a live original WinDivert RX handle, not an XDP/NPF handle.
+    pub unsafe fn from_rx(raw:usize)->Result<Self,TxError>{
+        let(mut index,mut family,mut peer_port)=(0,0,0);
+        let(mut local,mut peer)=([0u8;16],[0u8;16]);
+        if raw==0||unsafe{wbd_divert_rx_scope(raw as *mut c_void,&mut index,&mut family,
+            local.as_mut_ptr(),peer.as_mut_ptr(),&mut peer_port)}==0{return Err(TxError::IoFailed)}
+        let(local,peer)=match family{
+            4=>(IpAddr::from(<[u8;4]>::try_from(&local[..4]).unwrap()),
+                IpAddr::from(<[u8;4]>::try_from(&peer[..4]).unwrap())),
+            6=>(IpAddr::from(local),IpAddr::from(peer)),_=>return Err(TxError::IoFailed),
+        };
+        scope_bytes(index,local,peer,peer_port,&[1])?;
+        Ok(Self{index,local,peer,peer_port})
+    }
+    /// New exact cold candidate owned in Rust. No borrowed original handles
+    /// can be closed by dropping these independent owners.
+    pub fn open_port(self,port:u16)->Result<(DivertRx,DivertTx),TxError>{
+        let(r,t)=cold_open(self.index,self.local,self.peer,self.peer_port,&[port])?;
+        // Successful native open publishes two nonnull owned objects.
+        let(rx,tx)=match(NonNull::new(r as *mut c_void),NonNull::new(t as *mut c_void)){
+            (Some(rx),Some(tx))=>(rx,tx),
+            _=>{unsafe{close_after_join(r,t)};return Err(TxError::IoFailed)}
+        };
+        Ok((DivertRx{owner:rx,failed:false,owned:true},DivertTx{owner:tx,failed:false,owned:true}))
+    }
+}
+/// Only original RX worker may retire at its settled batch boundary; the
+/// opaque aggregate remains owned by the original Go endpoint until join.
+pub unsafe fn remove_live_port(raw:usize,port:u16)->Result<(),TxError>{
+    if raw==0||unsafe{wbd_divert_rx_remove_port(raw as *mut c_void,port)}==0{Err(TxError::IoFailed)}else{Ok(())}
+}
+
+pub struct DivertRx{owner:NonNull<c_void>,failed:bool,owned:bool}
+impl Drop for DivertRx{
+    fn drop(&mut self){if self.owned{unsafe{wbd_divert_rx_close(self.owner.as_ptr())}}}
+}
 unsafe impl Send for DivertRx{}
 impl DivertRx{
     /// Cold endpoint retains the native allocation through worker join.
     pub unsafe fn from_cold(raw:usize)->Result<Self,TxError>{
-        Ok(Self{owner:NonNull::new(raw as *mut c_void).ok_or(TxError::IoFailed)?,failed:false})
+        Ok(Self{owner:NonNull::new(raw as *mut c_void).ok_or(TxError::IoFailed)?,failed:false,owned:false})
+    }
+    pub fn cold_read(&mut self,out:&mut[u8])->i32{
+        if !self.owned||self.failed{return -1}
+        unsafe{wbd_divert_rx_cold_read(self.owner.as_ptr(),out.as_mut_ptr(),out.len())}
+    }
+    pub fn adopt(&mut self,fresh:&mut Self)->Result<(),TxError>{
+        if self.failed||fresh.failed||!fresh.owned||
+            unsafe{wbd_divert_rx_adopt(self.owner.as_ptr(),fresh.owner.as_ptr())}==0{return Err(TxError::IoFailed)}
+        Ok(())
     }
     pub fn try_ready(&mut self)->Result<Option<DivertRxBatch<'_>>,TxError>{
         if self.failed{return Err(TxError::IoFailed)}
@@ -128,9 +187,11 @@ impl DivertRx{
         let mut count=unsafe{wbd_divert_rx_borrow(self.owner.as_ptr(),frames.as_mut_ptr(),RX_BATCH)};
         if count<0{self.failed=true;return Err(TxError::IoFailed)}
         if count==0{
-            let mut handles=[stop,0,early];
-            if self.arm_events(&mut handles[1..2])?!=1{return Err(TxError::IoFailed)}
-            match wait_ready(&handles,wait_ms){
+            let mut handles=[0usize;MAX_PORTS+2];handles[0]=stop;
+            let n=self.arm_events(&mut handles[1..=MAX_PORTS])?;
+            if n>MAX_PORTS{return Err(TxError::IoFailed)}
+            handles[n+1]=early;
+            match wait_ready(&handles[..n+2],wait_ms){
                 Ok(WaitResult::Ready(0))=>return Ok(DivertRxTurn::Stop),
                 Ok(WaitResult::Timeout)=>return Ok(DivertRxTurn::Idle),
                 Ok(WaitResult::Ready(_))=>{},
@@ -171,12 +232,23 @@ fn send_outcome(rc:i32,count:usize)->DivertSendOutcome{
         _=>DivertSendOutcome::UncertainAll(count),
     }
 }
-pub struct DivertTx{owner:NonNull<c_void>,failed:bool}
+pub struct DivertTx{owner:NonNull<c_void>,failed:bool,owned:bool}
+impl Drop for DivertTx{
+    fn drop(&mut self){if self.owned{unsafe{wbd_divert_tx_close(self.owner.as_ptr())}}}
+}
 unsafe impl Send for DivertTx{}
 impl DivertTx{
     /// Cold endpoint retains ownership; one TX worker may exclusively borrow.
     pub unsafe fn from_cold(raw:usize)->Result<Self,TxError>{
-        Ok(Self{owner:NonNull::new(raw as *mut c_void).ok_or(TxError::IoFailed)?,failed:false})
+        Ok(Self{owner:NonNull::new(raw as *mut c_void).ok_or(TxError::IoFailed)?,failed:false,owned:false})
+    }
+    pub fn cold_write(&mut self,bytes:&[u8])->i32{
+        if !self.owned||self.failed{return -1}
+        unsafe{wbd_divert_tx_cold_write(self.owner.as_ptr(),bytes.as_ptr(),bytes.len())}
+    }
+    /// Sole TX worker, after previous real batch settlement only.
+    pub fn replace_port(&mut self,old:u16,new:u16)->Result<(),TxError>{
+        if self.failed||unsafe{wbd_divert_tx_replace_port(self.owner.as_ptr(),old,new)}==0{Err(TxError::IoFailed)}else{Ok(())}
     }
     pub fn failed(&self)->bool{
         self.failed||unsafe{wbd_divert_tx_failed(self.owner.as_ptr())}!=0
@@ -278,6 +350,26 @@ mod tests{
             "inbound and !loopback and ifIdx == 11 and ipv6 and tcp and ipv6.SrcAddr == 2001:db8:1:0:0:0:0:2 and ipv6.DstAddr == 2001:db8:0:0:0:0:0:1 and tcp.SrcPort == 8443 and tcp.DstPort == 50500");
         assert_eq!(exact_filter(11,a,b,8443,&[50500,50501]),
             "inbound and !loopback and ifIdx == 11 and ipv6 and tcp and ipv6.SrcAddr == 2001:db8:1:0:0:0:0:2 and ipv6.DstAddr == 2001:db8:0:0:0:0:0:1 and tcp.SrcPort == 8443 and (tcp.DstPort == 50500 or tcp.DstPort == 50501)");
+    }
+    #[test] fn h3357_divert_exact_per_lane_filter_scope(){
+        let local:IpAddr="192.0.2.1".parse().unwrap();
+        let peer:IpAddr="198.51.100.2".parse().unwrap();
+        let ports=[41001,41002,41003,41004,41005];
+        assert!(scope_bytes(7,local,peer,443,&ports).is_ok());
+        for (i,p) in ports.iter().enumerate(){
+            let f=exact_filter(7,local,peer,443,&[*p]);
+            assert!(f.ends_with(&format!("tcp.DstPort == {p}")));
+            assert!(!f.contains(" or "));
+            for other in ports.iter().skip(i+1){
+                assert!(!f.contains(&format!("tcp.DstPort == {other}")));
+            }
+        }
+        assert!(scope_bytes(7,local,peer,443,&[41001,41001]).is_err());
+        let local:IpAddr="2001:db8::1".parse().unwrap();
+        let peer:IpAddr="2001:db8::2".parse().unwrap();
+        let f=exact_filter(11,local,peer,8443,&[51001]);
+        assert!(f.contains("ifIdx == 11 and ipv6"));
+        assert!(f.ends_with("tcp.DstPort == 51001"));
     }
     #[test] fn h3310_divert_no_invented_prefix(){
         assert_eq!(send_outcome(1,16),DivertSendOutcome::CopiedAll(16));

@@ -328,7 +328,7 @@ func runGameClient(
         handoffCommitted.Store(true)
         repeatOriginalDetachedTLSFinalACK(ctx,assocs...)
         return nil
-    });err!=nil{_=native.Close();return err}
+    });err!=nil{return errors.Join(err,originalNativeStopReceipt(native.Close()))}
     if c.rotationGeneration>1&&c.sharedTun!=nil{
         // This new authenticated Game2/4 group may be READY locally while
         // the remote 443 server has only committed ONE of its independent
@@ -352,7 +352,7 @@ func runGameClient(
         if err!=nil{
             log.Printf("V4_PUBLIC_GAME_REMOTE_M4_UNPROVEN role=client generation=%d lanes=%d old_tun_route_preserved=1",
                 c.rotationGeneration,n)
-            return errors.Join(err,native.Close())
+            return errors.Join(err,originalNativeStopReceipt(native.Close()))
         }
         log.Printf("V4_PUBLIC_GAME_REMOTE_M4_PROVEN role=client generation=%d lanes=%d native_authenticated_control_or_ipv4=1 tun_route_promoted=1",
             c.rotationGeneration,n)
@@ -564,7 +564,7 @@ func runGameClient(
         }
     }
     // Even a failed cold readback must not skip exact M4 native Stop.
-    closeErr:=native.Close()
+    closeErr:=originalNativeStopReceipt(native.Close())
     if closeErr==nil{log.Printf("V4_PUBLIC_GAME_NATIVE_STOP_DRAINED role=client lanes=%d",n)}
     return errors.Join(err,closeErr)
 }
@@ -1607,8 +1607,10 @@ func runGameMultiServer(
             }
             for key,rec:=range activeNormal{
                 pulse,e:=rec.product.OriginalLoopPulse()
-                if e!=nil||!publicNativeHealthDead(pulse){continue}
-                if e=retireNormal(rec,"authenticated-rust-normal-health90");e!=nil{return e}
+                if e!=nil||(!publicNativeHealthDead(pulse)&&!pulse.NativeWorkersStopped){continue}
+                reason:="authenticated-rust-normal-health90"
+                if !publicNativeHealthDead(pulse){reason="local-rust-normal-workers-stopped"}
+                if e=retireNormal(rec,reason);e!=nil{return e}
                 if activeNormal[key]==rec{delete(activeNormal,key)}
             }
         }

@@ -1,0 +1,123 @@
+{
+  "source": "0fd6870d943245e4e11e518979693e82e09359bc",
+  "case": "NormalOff genuine RAW, no GE/netem",
+  "status": "PASS_REAL_DNS_RETRY_BUSINESS_CANCEL_STOP",
+  "resolver_route": "10.25.1.2 via 10.25.2.1 dev wan0 src 10.25.2.2 uid 0 \n    cache \n",
+  "cancel": {
+    "rc": 0,
+    "elapsed_s": 0.003191990999994232,
+    "no_tun": true,
+    "native_owner_marker": false
+  },
+  "retry_pre_tun": {
+    "pid": 2597,
+    "native_owner_absent": true,
+    "marker": "2026/12/31 03:26:03 V4_PUBLIC_BOOTSTRAP_DNS_RETRY role=client attempt=1 bounded_backoff_ms=1000 no_native_owner=1"
+  },
+  "business": {
+    "sent": 40,
+    "exact_echo": 40
+  },
+  "lease": "10.66.0.250",
+  "same_pid_after_recovery": true,
+  "stop": {
+    "client": 0,
+    "server": 0
+  },
+  "native_stop": {
+    "client": [
+      "WBD_DUAL_RUST_TCP_OWNER_STOP generation=1 flows_and_sockets_dropped=1 carrier=normal",
+      "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=40 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0",
+      "2026/12/31 03:26:05 V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=client"
+    ],
+    "server": [
+      "WBD_DUAL_RUST_TCP_OWNER_STOP generation=1 flows_and_sockets_dropped=1 carrier=normal",
+      "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=40 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0",
+      "2026/12/31 03:26:05 V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=server"
+    ]
+  },
+  "dns_packets": [
+    {
+      "phase": "cancel",
+      "transport": "udp",
+      "source": "10.25.2.2",
+      "port": 39399,
+      "id": "b08d",
+      "typ": 1,
+      "action": "drop"
+    },
+    {
+      "phase": "fail",
+      "transport": "udp",
+      "source": "10.25.2.2",
+      "port": 44679,
+      "id": "be0d",
+      "typ": 1,
+      "action": "drop"
+    },
+    {
+      "phase": "fail",
+      "transport": "udp",
+      "source": "10.25.2.2",
+      "port": 44679,
+      "id": "be0d",
+      "typ": 1,
+      "action": "drop"
+    },
+    {
+      "phase": "fail",
+      "transport": "udp",
+      "source": "10.25.2.2",
+      "port": 44679,
+      "id": "be0d",
+      "typ": 1,
+      "action": "drop"
+    },
+    {
+      "phase": "fail",
+      "transport": "udp",
+      "source": "10.25.2.2",
+      "port": 44679,
+      "id": "be0d",
+      "typ": 1,
+      "action": "drop"
+    },
+    {
+      "phase": "fail",
+      "transport": "tcp",
+      "source": "10.25.2.2",
+      "port": 53076,
+      "id": "be0d",
+      "typ": 1,
+      "action": "drop"
+    },
+    {
+      "phase": "restore",
+      "transport": "udp",
+      "source": "10.25.2.2",
+      "port": 45530,
+      "id": "4c26",
+      "typ": 1,
+      "action": "drop"
+    },
+    {
+      "phase": "restore",
+      "transport": "udp",
+      "source": "10.25.2.2",
+      "port": 45530,
+      "id": "4c26",
+      "typ": 1,
+      "action": "tc"
+    },
+    {
+      "phase": "restore",
+      "transport": "tcp",
+      "source": "10.25.2.2",
+      "port": 53080,
+      "id": "4c26",
+      "typ": 1,
+      "action": "A"
+    }
+  ],
+  "namespace_cleanup": true
+}

@@ -1715,7 +1715,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_windows.go",
-      "result_blob": "008621ac854e7104af2be16a3bb81a232c952503"
+      "result_blob": "8052826823f9dd79b1014d12d8fe14c8a87c2aee"
     },
     {
       "kind": "create",
@@ -1793,7 +1793,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_game_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_game_windows.go",
-      "result_blob": "451b24ef4dfe36ddf9499e1e050680cfd33335b0"
+      "result_blob": "88302a826ec97b78eb32d6f644ef9d61028f8a67"
     },
     {
       "kind": "create",
@@ -1859,7 +1859,7 @@
       "kind": "create",
       "path": "internal/faketcp/npcap_native_handoff_windows_test.go",
       "overlay_path": "r0/go_overlay/internal/faketcp/npcap_native_handoff_windows_test.go",
-      "result_blob": "8c851b395aede86f3fca218c20503b094d6ccfda"
+      "result_blob": "ecd3539296d02c297006e988b00dd39987164004"
     },
     {
       "kind": "create",
@@ -1901,7 +1901,7 @@
       "kind": "create",
       "path": "internal/realityfront/bridge_v4_windows_game_native_io.go",
       "overlay_path": "r0/go_overlay/internal/realityfront/bridge_v4_windows_game_native_io.go",
-      "result_blob": "2f6e5657c33401d04a36dd2f19ca2c43b57dca19"
+      "result_blob": "e56bec91107bb6792e02ab0bb2a8d5ba25309572"
     },
     {
       "kind": "create",
@@ -2053,7 +2053,7 @@
       "kind": "create",
       "path": "internal/v4productcli/linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/linux.go",
-      "result_blob": "70ce16dd0dfb65607c0eaca658147b98b9e465e8"
+      "result_blob": "b1ab6f9ad400dc959903a7f094d429b9f0ba230f"
     },
     {
       "kind": "replace",
@@ -2134,7 +2134,7 @@
       "kind": "create",
       "path": "internal/v4productcli/game_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/game_linux.go",
-      "result_blob": "23a02db4ef8205917a92531a4d6b2d62a6c10e40"
+      "result_blob": "170f2fef99e8eadf9832d1ea628ca887de4946ef"
     },
     {
       "kind": "create",
@@ -2456,7 +2456,7 @@
       "kind": "create",
       "path": "internal/faketcp/xdp_native_windows.go",
       "overlay_path": "r0/go_overlay/internal/faketcp/xdp_native_windows.go",
-      "result_blob": "9d41383678b55842da40b051ab37500beaf8fa84"
+      "result_blob": "2e3b6f96c7754b960e931238ed8153d8151d9c53"
     },
     {
       "kind": "create",
@@ -2480,13 +2480,13 @@
       "kind": "create",
       "path": "internal/v4productcli/peer_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/peer_linux.go",
-      "result_blob": "4e321bdde42c1321e6512cb8bfcdecb907123564"
+      "result_blob": "580b2c893f504b1c4e18061ccd14683c7857c1be"
     },
     {
       "kind": "create",
       "path": "internal/v4productcli/peer_linux_test.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/peer_linux_test.go",
-      "result_blob": "2547779236ff3e4a2e0d05c961397292d3bee4fb"
+      "result_blob": "cc3455f87bb439a52aeefcf2170ba590a279d4e2"
     },
     {
       "kind": "create",

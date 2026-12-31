@@ -80,7 +80,10 @@ pub(super) fn destination_port(ip:&[u8])->Option<u16>{
 
 #[cfg(any(test,feature="winxdp_native_trial"))]
 pub(super) fn candidate_frame(flow:&GoFlow,port:u16,frame:&[u8],outbound:bool)->bool{
-    let Some(ip)=ethernet(flow,frame)else{return false};
+    candidate_frame_l3(flow,port,frame,outbound,false)
+}
+pub(super) fn candidate_frame_l3(flow:&GoFlow,port:u16,frame:&[u8],outbound:bool,l3:bool)->bool{
+    let Some(ip)=ip_packet(flow,frame,l3)else{return false};
     let Some(off)=tcp_offset(ip)else{return false};
     let src=u16::from_be_bytes([ip[off],ip[off+1]]);
     let dst=u16::from_be_bytes([ip[off+2],ip[off+3]]);
@@ -224,6 +227,9 @@ mod tests{
         assert_eq!(staging_offset(&flow,true),60);
         assert_eq!(ip_packet(&flow,l3,true),Some(l3));
         assert!(candidate_frame(&flow,41001,frame,true));
+        assert!(candidate_frame_l3(&flow,41001,l3,true,true));
+        assert!(!candidate_frame_l3(&flow,41002,l3,true,true));
+        assert!(!candidate_frame_l3(&flow,41001,frame,true,true));
         assert!(!candidate_frame(&flow,41002,frame,true));
         assert!(candidate_frame(&reverse,443,frame,false));
         let ip=ethernet(&flow,frame).unwrap();

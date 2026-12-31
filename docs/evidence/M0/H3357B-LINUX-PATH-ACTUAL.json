@@ -1,0 +1,63 @@
+{
+  "source": "04eaff1ad7ac58d2a476998fedb08e24a13a4851",
+  "case": "NormalOff genuine RAW physical link/address/route outage, persistent UDP socket; no probes",
+  "status": "PASS_REAL_PATH_RECONNECT_PERSISTENT_SOCKET",
+  "resolver_route": "10.25.1.2 via 10.25.2.1 dev wan0 src 10.25.2.2 uid 0 \n    cache \n",
+  "outage_route": {
+    "rc": 2,
+    "stdout": "",
+    "stderr": "RTNETLINK answers: Network is unreachable\n"
+  },
+  "restored_route": "10.25.1.2 via 10.25.2.1 dev wan0 src 10.25.2.3 uid 0 \n    cache \n",
+  "reconnect_elapsed_s": 3.3709845889999883,
+  "lease": "10.66.0.243",
+  "same_pid_after_recovery": true,
+  "persistent_socket": [
+    "H3357B_APP_SOCKET {\"pid\": 3368, \"fd\": 3, \"local\": [\"10.66.0.243\", 58835], \"token\": \"27e0545bc068b286eedb419bcb603dc9\"}"
+  ],
+  "business": {
+    "before": {
+      "sent": 25,
+      "exact_echo": 25
+    },
+    "outage": {
+      "sent": 15,
+      "exact_echo": 0
+    },
+    "recovering": {
+      "sent": 2,
+      "exact_echo": 1
+    },
+    "after": {
+      "sent": 25,
+      "exact_echo": 25
+    }
+  },
+  "reconnect_markers": [
+    "2026/12/31 03:39:23 V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=1 old_generation=false source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=10.25.2.2 client_port=44100",
+    "2026/12/31 03:39:28 V4_PUBLIC_NATIVE_STOP_DRAINED role=client",
+    "2026/12/31 03:39:28 V4_PUBLIC_PATH_OLD_TERMINATED role=client generation=1 class=other",
+    "2026/12/31 03:39:28 V4_PUBLIC_PATH_UNAVAILABLE role=client source=rtnetlink_os_readback",
+    "2026/12/31 03:39:31 V4_PUBLIC_PATH_EFFECTIVE_CHANGED role=client source=rtnetlink_os_readback interface=wan0 ifindex=6 mtu=1500 previous_mtu=1500 coalesce_quiet_ms=200 max_ms=500",
+    "2026/12/31 03:39:31 V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=2 old_generation=false source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=10.25.2.3 client_port=59941"
+  ],
+  "natural_worker_stopped_observed": false,
+  "stop": {
+    "client": 0,
+    "server": 0
+  },
+  "native_stop": {
+    "client": [
+      "WBD_DUAL_RUST_TCP_OWNER_STOP generation=1 flows_and_sockets_dropped=1 carrier=normal",
+      "WBD_DUAL_RUST_TCP_OWNER_STOP generation=2 flows_and_sockets_dropped=1 carrier=normal",
+      "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=67 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0",
+      "2026/12/31 03:39:36 V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=client"
+    ],
+    "server": [
+      "WBD_DUAL_RUST_TCP_OWNER_STOP generation=1 flows_and_sockets_dropped=1 carrier=normal",
+      "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=67 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0",
+      "2026/12/31 03:39:36 V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=server"
+    ]
+  },
+  "namespace_cleanup": true
+}

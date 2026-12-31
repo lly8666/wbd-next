@@ -54,6 +54,7 @@ public final class RootClientActivity extends Activity {
     private Button homeConnect,homeStop,homeServer,routeFullButton,routeSplitButton,updateCNButton;
     private int currentPage=0;
     private String lastServiceStatus="";
+    private TextView batteryRestrictionStatus;
     private boolean cnUpdateRunning=false;
     private static final int BG=0xfff2f5f1, SURFACE=0xfffdfefa, INK=0xff19382f,
         MUTED=0xff536861, ACCENT=0xff206450, LINE=0xffdbe5dd, SAGE=0xffe6eee7,
@@ -1719,7 +1720,7 @@ public final class RootClientActivity extends Activity {
         fecProfiles.setSelection(1);
         fecProfiles.setVisibility(View.GONE);
         pane.addView(fecProfiles);
-        pane=section(pages[3],"后台常驻","连接时滑掉最近任务也不主动断开。用通知中的 STOP 断开；系统强行停止后不会自动重连。");
+        pane=section(pages[3],"后台常驻","默认滑掉最近任务仍保留已授权的隧道；可以关闭此选项。用应用或通知中的 STOP 断开；系统强行停止后不会自动重连。");
         CheckBox backgroundResident=new CheckBox(this);
         backgroundResident.setText("允许隧道在后台常驻");
         backgroundResident.setContentDescription("M0_BACKGROUND_RESIDENT");
@@ -1731,10 +1732,22 @@ public final class RootClientActivity extends Activity {
                 requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},6120);
         });
         pane.addView(backgroundResident);
-        pane.addView(action("系统电池设置",false,()->{
-            try{startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                android.net.Uri.parse("package:"+getPackageName())));}
-            catch(android.content.ActivityNotFoundException unavailable){status.setText("请在系统设置的应用详情里检查 WBD 的电池限制。");}
+        batteryRestrictionStatus=text("",13,MUTED,false);
+        batteryRestrictionStatus.setContentDescription("M0_BACKGROUND_POWER_STATUS");
+        pane.addView(batteryRestrictionStatus);
+        refreshBackgroundPowerStatus();
+        pane.addView(action("系统电池优化设置",false,()->{
+            try{startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));}
+            catch(android.content.ActivityNotFoundException unavailable){
+                try{startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:"+getPackageName())));}
+                catch(android.content.ActivityNotFoundException absent){status.setText("请在系统设置的应用详情里检查 WBD 的电池限制。");}
+            }
+        }));
+        if(android.os.Build.VERSION.SDK_INT>=33)pane.addView(action("允许连接通知",false,()->{
+            if(checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},6120);
+            else refreshBackgroundPowerStatus();
         }));
         pane=section(pages[3],"连接维持","管理断线后的重连与定时更新连接。");
         nativeHealthIntervals=new Spinner(this);
@@ -2290,8 +2303,21 @@ public final class RootClientActivity extends Activity {
         if(currentPage!=0){showPage(0);return;}
         super.onBackPressed();
     }
+    private void refreshBackgroundPowerStatus(){
+        if(batteryRestrictionStatus==null)return;
+        android.os.PowerManager pm=getSystemService(android.os.PowerManager.class);
+        String text=pm==null?"电池优化状态未知":
+            pm.isIgnoringBatteryOptimizations(getPackageName())?
+                "已允许不受普通电池优化限制；系统省电/厂商后台限制仍可能影响连接。":
+                "仍受系统电池优化限制。若希望熄屏持续在线，可在系统电池优化设置中自行允许 WBD 不受限制。";
+        if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(
+            android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+            text+="\n连接通知权限未允许；仍可从应用内 STOP。";
+        batteryRestrictionStatus.setText(text);
+    }
     @Override protected void onResume(){
         super.onResume();
+        refreshBackgroundPowerStatus();
         chooseNetworks();
         watchDefaultNetwork();
         chooseInstalledApplications();

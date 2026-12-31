@@ -1,0 +1,201 @@
+{
+  "artifact_id": 18300812058,
+  "data": {
+    "client": [
+      "WBD_DIVERT_OPEN ifindex=22 family=4 lanes=2 rx_handles=2",
+      "WBD_WINDOWS_GAME_NATIVE_APPLIED lanes=2 fec=0 tls=1 rust=1 native_os_wal=1",
+      "WBD_WINDOWS_TIMER_ROTATION_DUE scope=game_slot unix_ms=1798687783127",
+      "WBD_DIVERT_OPEN ifindex=22 family=4 lanes=1 rx_handles=1",
+      "WBD_H3357_DIVERT_RX_PORT_ADOPTED port=41037",
+      "WBD_WINDOWS_GAME_SINGLE_LANE_PROOF_TIMEOUT lane=1 local_old_slot_preserved=1 remote_slot_unconfirmed=1",
+      "WBD_H3357_DIVERT_RX_PORT_RETIRED port=41037",
+      "WBD_WINDOWS_GAME_SINGLE_LANE_RETRY lane=1 error=context deadline exceeded",
+      "WBD_WINDOWS_TIMER_ROTATION_DUE scope=game_slot unix_ms=1798687848207",
+      "WBD_DIVERT_OPEN ifindex=22 family=4 lanes=1 rx_handles=1",
+      "WBD_H3357_DIVERT_RX_PORT_ADOPTED port=41038",
+      "WBD_WINDOWS_GAME_SINGLE_LANE_PROOF_TIMEOUT lane=1 local_old_slot_preserved=1 remote_slot_unconfirmed=1",
+      "WBD_H3357_DIVERT_RX_PORT_RETIRED port=41038",
+      "WBD_WINDOWS_GAME_SINGLE_LANE_RETRY lane=1 error=context deadline exceeded",
+      "WBD_WINDOWS_TIMER_ROTATION_DUE scope=game_slot unix_ms=1798687912144",
+      "WBD_DIVERT_OPEN ifindex=22 family=4 lanes=1 rx_handles=1",
+      "WBD_H3357_DIVERT_RX_PORT_ADOPTED port=41039",
+      "WBD_H3357_DIVERT_RX_PORT_RETIRED port=41039",
+      "WBD_WINDOWS_GAME_SINGLE_LANE_RETRY lane=1 error=context deadline exceeded",
+      "WBD_DIVERT_OPEN ifindex=22 family=4 lanes=1 rx_handles=1",
+      "WBD_H3357_DIVERT_RX_PORT_ADOPTED port=41040",
+      "WBD_WINDOWS_GAME_SINGLE_LANE_PROOF_TIMEOUT lane=1 local_old_slot_preserved=1 remote_slot_unconfirmed=1",
+      "WBD_H3357_DIVERT_RX_PORT_RETIRED port=41040",
+      "WBD_WINDOWS_GAME_SINGLE_LANE_RETRY lane=1 error=context deadline exceeded",
+      "WBD_WINDOWS_GAME_NATIVE_DISCONNECTED lanes=2 wal_restored=1 rust_stopped=1"
+    ],
+    "server": [
+      "2026/12/31 03:29:45 V4_PUBLIC_GAME_SINGLE_LANE_READY role=server lane=1 rotation=1 client_port=41037 server_port=443 same_game_adapter=1 sibling_lane_restarts=0 original_TLS=1 Rust_M4=1",
+      "2026/12/31 03:30:50 V4_PUBLIC_GAME_SINGLE_LANE_READY role=server lane=1 rotation=2 client_port=41038 server_port=443 same_game_adapter=1 sibling_lane_restarts=0 original_TLS=1 Rust_M4=1",
+      "2026/12/31 03:31:54 V4_PUBLIC_GAME_SINGLE_LANE_READY role=server lane=1 rotation=3 client_port=41039 server_port=443 same_game_adapter=1 sibling_lane_restarts=0 original_TLS=1 Rust_M4=1",
+      "2026/12/31 03:32:47 V4_PUBLIC_GAME_SINGLE_LANE_READY role=server lane=1 rotation=4 client_port=41040 server_port=443 same_game_adapter=1 sibling_lane_restarts=0 original_TLS=1 Rust_M4=1"
+    ],
+    "business": {
+      "scope": "WINDOWS_GAME_SHARED_SLOT",
+      "sent": 16056,
+      "socket_accepted": 16056,
+      "received": 16056,
+      "missing": 0,
+      "generation_receipts": {
+        "1": 16056
+      },
+      "socket_errors": [],
+      "same_socket": true,
+      "send_interval_ms": 10,
+      "rtt_p50_ms": 203,
+      "rtt_p99_ms": 204,
+      "max_successful_receive_gap_ms": 62,
+      "worst_receipt_gaps": [
+        {
+          "gap_ms": 62,
+          "before": {
+            "seq": 15826,
+            "elapsed_ms": 256469,
+            "rtt_ms": 188,
+            "ready_generation": 1
+          },
+          "after": {
+            "seq": 15827,
+            "elapsed_ms": 256531,
+            "rtt_ms": 234,
+            "ready_generation": 1
+          },
+          "send_delta_ms": 16
+        },
+        {
+          "gap_ms": 47,
+          "before": {
+            "seq": 197,
+            "elapsed_ms": 3312,
+            "rtt_ms": 187,
+            "ready_generation": 1
+          },
+          "after": {
+            "seq": 198,
+            "elapsed_ms": 3359,
+            "rtt_ms": 203,
+            "ready_generation": 1
+          },
+          "send_delta_ms": 31
+        },
+        {
+          "gap_ms": 47,
+          "before": {
+            "seq": 208,
+            "elapsed_ms": 3500,
+            "rtt_ms": 188,
+            "ready_generation": 1
+          },
+          "after": {
+            "seq": 209,
+            "elapsed_ms": 3547,
+            "rtt_ms": 203,
+            "ready_generation": 1
+          },
+          "send_delta_ms": 32
+        },
+        {
+          "gap_ms": 47,
+          "before": {
+            "seq": 389,
+            "elapsed_ms": 6453,
+            "rtt_ms": 188,
+            "ready_generation": 1
+          },
+          "after": {
+            "seq": 390,
+            "elapsed_ms": 6500,
+            "rtt_ms": 203,
+            "ready_generation": 1
+          },
+          "send_delta_ms": 32
+        },
+        {
+          "gap_ms": 47,
+          "before": {
+            "seq": 540,
+            "elapsed_ms": 8906,
+            "rtt_ms": 187,
+            "ready_generation": 1
+          },
+          "after": {
+            "seq": 541,
+            "elapsed_ms": 8953,
+            "rtt_ms": 203,
+            "ready_generation": 1
+          },
+          "send_delta_ms": 31
+        },
+        {
+          "gap_ms": 47,
+          "before": {
+            "seq": 1327,
+            "elapsed_ms": 21359,
+            "rtt_ms": 187,
+            "ready_generation": 1
+          },
+          "after": {
+            "seq": 1328,
+            "elapsed_ms": 21406,
+            "rtt_ms": 203,
+            "ready_generation": 1
+          },
+          "send_delta_ms": 31
+        },
+        {
+          "gap_ms": 47,
+          "before": {
+            "seq": 1533,
+            "elapsed_ms": 24625,
+            "rtt_ms": 188,
+            "ready_generation": 1
+          },
+          "after": {
+            "seq": 1534,
+            "elapsed_ms": 24672,
+            "rtt_ms": 203,
+            "ready_generation": 1
+          },
+          "send_delta_ms": 32
+        },
+        {
+          "gap_ms": 47,
+          "before": {
+            "seq": 1901,
+            "elapsed_ms": 30500,
+            "rtt_ms": 188,
+            "ready_generation": 1
+          },
+          "after": {
+            "seq": 1902,
+            "elapsed_ms": 30547,
+            "rtt_ms": 203,
+            "ready_generation": 1
+          },
+          "send_delta_ms": 32
+        }
+      ]
+    },
+    "audit": {},
+    "files": [
+      "driver-install-result.txt",
+      "client.log",
+      "game2-report.json",
+      "mode-results/game2/artifact-manifest.json",
+      "mode-results/game2/client.log",
+      "mode-results/game2/linux-app.log",
+      "mode-results/game2/report.json",
+      "mode-results/game2/server.log",
+      "mode-results/game2/windows-app.log",
+      "mode-results/game2/windows-original-go-rust-process-1hz.jsonl",
+      "server.log",
+      "windows-timer-business.json",
+      "windows-timer-echo.log",
+      "wl-n0-netem-before.json"
+    ]
+  }
+}

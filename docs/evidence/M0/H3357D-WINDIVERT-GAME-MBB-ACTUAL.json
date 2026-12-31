@@ -1,0 +1,1780 @@
+{
+  "schema": "H3357D.WinDivert.Game.actual.v1",
+  "source": "3856dd7a9362ec525fdaca0364308c6732f75641",
+  "linux_peer_source": "0fd6870d943245e4e11e518979693e82e09359bc",
+  "build_run": 52894743748,
+  "workflow_run": 52894844981,
+  "artifacts": [
+    {
+      "name": "h3357d-win-game-rotation-game4-fec",
+      "id": 18301846059,
+      "size_in_bytes": 131515
+    },
+    {
+      "name": "h3357d-win-game-rotation-game2",
+      "id": 18301832644,
+      "size_in_bytes": 124543
+    },
+    {
+      "name": "h3357d-win-game-rotation-game4",
+      "id": 18301552101,
+      "size_in_bytes": 130650
+    },
+    {
+      "name": "h3357d-win-game-rotation-game2-fec",
+      "id": 18301009176,
+      "size_in_bytes": 129242
+    }
+  ],
+  "cases": [
+    {
+      "job_id": 163755568225,
+      "mode": "game2",
+      "receipt": {
+        "scope": "H3357_WINDIVERT_GAME_SELECTED_SLOT",
+        "mode": "game2",
+        "lanes": 2,
+        "ready": [
+          [
+            1,
+            1,
+            41031,
+            41037,
+            1,
+            10450,
+            1798688545025
+          ],
+          [
+            2,
+            2,
+            41032,
+            41038,
+            1,
+            17840,
+            1798688577307
+          ],
+          [
+            1,
+            3,
+            41037,
+            41039,
+            1,
+            19904,
+            1798688614386
+          ],
+          [
+            2,
+            4,
+            41038,
+            41040,
+            1,
+            16446,
+            1798688650520
+          ]
+        ],
+        "retired": [
+          [
+            1,
+            41031,
+            1798688555476
+          ],
+          [
+            2,
+            41032,
+            1798688595149
+          ],
+          [
+            1,
+            41037,
+            1798688634292
+          ],
+          [
+            2,
+            41038,
+            1798688666968
+          ]
+        ],
+        "native_promotions": [
+          [
+            1,
+            4294989646,
+            17179891534,
+            41031,
+            41037
+          ],
+          [
+            2,
+            8589956942,
+            21474858830,
+            41032,
+            41038
+          ],
+          [
+            1,
+            17179891534,
+            25769826126,
+            41037,
+            41039
+          ],
+          [
+            2,
+            21474858830,
+            30064793422,
+            41038,
+            41040
+          ]
+        ],
+        "native_retired_proof": [
+          [
+            1,
+            4294989646,
+            41031,
+            1,
+            1,
+            10451
+          ],
+          [
+            2,
+            8589956942,
+            41032,
+            1,
+            1,
+            17849
+          ],
+          [
+            1,
+            17179891534,
+            41037,
+            1,
+            1,
+            19910
+          ],
+          [
+            2,
+            21474858830,
+            41038,
+            1,
+            1,
+            16447
+          ]
+        ],
+        "server": [
+          [
+            1,
+            1,
+            41037,
+            443
+          ],
+          [
+            2,
+            1,
+            41038,
+            443
+          ],
+          [
+            1,
+            2,
+            41039,
+            443
+          ],
+          [
+            2,
+            2,
+            41040,
+            443
+          ]
+        ],
+        "initial_server_lanes": [
+          [
+            1,
+            41031,
+            443
+          ],
+          [
+            2,
+            41032,
+            443
+          ]
+        ],
+        "adopted_exact_ports": [
+          41037,
+          41038,
+          41039,
+          41040
+        ],
+        "removed_exact_ports": [
+          41031,
+          41032,
+          41037,
+          41038
+        ],
+        "shared_tx_switches": [
+          [
+            41031,
+            41037
+          ],
+          [
+            41032,
+            41038
+          ],
+          [
+            41037,
+            41039
+          ],
+          [
+            41038,
+            41040
+          ]
+        ],
+        "divert_opens": [
+          [
+            22,
+            4,
+            2,
+            2
+          ],
+          [
+            22,
+            4,
+            1,
+            1
+          ],
+          [
+            22,
+            4,
+            1,
+            1
+          ],
+          [
+            22,
+            4,
+            1,
+            1
+          ],
+          [
+            22,
+            4,
+            1,
+            1
+          ]
+        ],
+        "armed": [
+          [
+            30000,
+            35000,
+            30566,
+            1798688512445
+          ],
+          [
+            30000,
+            35000,
+            30123,
+            1798688545025
+          ],
+          [
+            30000,
+            35000,
+            34777,
+            1798688577307
+          ],
+          [
+            30000,
+            35000,
+            34103,
+            1798688614386
+          ],
+          [
+            30000,
+            35000,
+            33911,
+            1798688650520
+          ]
+        ],
+        "due_unix_ms": [
+          1798688543012,
+          1798688575150,
+          1798688612086,
+          1798688648491
+        ],
+        "os_applies": 1,
+        "os_stops": 1,
+        "group_ready": 1,
+        "initial_ready": 1,
+        "physical_path_events": 0,
+        "business": {
+          "scope": "WINDOWS_GAME_SHARED_SLOT",
+          "sent": 9291,
+          "socket_accepted": 9291,
+          "received": 9291,
+          "missing": 0,
+          "generation_receipts": {
+            "1": 1783,
+            "2": 2014,
+            "3": 2280,
+            "4": 2216,
+            "5": 998
+          },
+          "socket_errors": [],
+          "same_socket": true,
+          "send_interval_ms": 10,
+          "rtt_p50_ms": 203,
+          "rtt_p99_ms": 204,
+          "max_successful_receive_gap_ms": 47,
+          "worst_receipt_gaps": [
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 218,
+                "elapsed_ms": 3671,
+                "rtt_ms": 187,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 219,
+                "elapsed_ms": 3718,
+                "rtt_ms": 203,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 31
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 664,
+                "elapsed_ms": 10828,
+                "rtt_ms": 188,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 665,
+                "elapsed_ms": 10875,
+                "rtt_ms": 204,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 31
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 879,
+                "elapsed_ms": 14265,
+                "rtt_ms": 187,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 880,
+                "elapsed_ms": 14312,
+                "rtt_ms": 203,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 31
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 1359,
+                "elapsed_ms": 21906,
+                "rtt_ms": 188,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 1360,
+                "elapsed_ms": 21953,
+                "rtt_ms": 203,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 32
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 1931,
+                "elapsed_ms": 31171,
+                "rtt_ms": 187,
+                "ready_generation": 2
+              },
+              "after": {
+                "seq": 1932,
+                "elapsed_ms": 31218,
+                "rtt_ms": 203,
+                "ready_generation": 2
+              },
+              "send_delta_ms": 31
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 2244,
+                "elapsed_ms": 36171,
+                "rtt_ms": 187,
+                "ready_generation": 2
+              },
+              "after": {
+                "seq": 2245,
+                "elapsed_ms": 36218,
+                "rtt_ms": 203,
+                "ready_generation": 2
+              },
+              "send_delta_ms": 31
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 3883,
+                "elapsed_ms": 62562,
+                "rtt_ms": 187,
+                "ready_generation": 3
+              },
+              "after": {
+                "seq": 3884,
+                "elapsed_ms": 62609,
+                "rtt_ms": 203,
+                "ready_generation": 3
+              },
+              "send_delta_ms": 31
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 4017,
+                "elapsed_ms": 64687,
+                "rtt_ms": 187,
+                "ready_generation": 3
+              },
+              "after": {
+                "seq": 4018,
+                "elapsed_ms": 64734,
+                "rtt_ms": 203,
+                "ready_generation": 3
+              },
+              "send_delta_ms": 31
+            }
+          ]
+        },
+        "continuity": "PASS_ZERO_MISSING_SAME_SOCKET",
+        "actual_rtt_p50_ms": 203,
+        "actual_rtt_p99_ms": 204,
+        "configured_netem_one_leg_ms": 200,
+        "business_sent": 9291,
+        "business_received": 9291
+      }
+    },
+    {
+      "job_id": 163755568266,
+      "mode": "game2-fec",
+      "receipt": {
+        "scope": "H3357_WINDIVERT_GAME_SELECTED_SLOT",
+        "mode": "game2-fec",
+        "lanes": 2,
+        "ready": [
+          [
+            1,
+            1,
+            41031,
+            41037,
+            1,
+            16195,
+            1798688550536
+          ],
+          [
+            2,
+            2,
+            41032,
+            41038,
+            1,
+            14882,
+            1798688583807
+          ],
+          [
+            1,
+            3,
+            41037,
+            41039,
+            1,
+            13736,
+            1798688619428
+          ],
+          [
+            2,
+            4,
+            41038,
+            41040,
+            1,
+            17835,
+            1798688655221
+          ]
+        ],
+        "retired": [
+          [
+            1,
+            41031,
+            1798688566732
+          ],
+          [
+            2,
+            41032,
+            1798688598691
+          ],
+          [
+            1,
+            41037,
+            1798688633165
+          ],
+          [
+            2,
+            41038,
+            1798688673058
+          ]
+        ],
+        "native_promotions": [
+          [
+            1,
+            4294989646,
+            17179891534,
+            41031,
+            41037
+          ],
+          [
+            2,
+            8589956942,
+            21474858830,
+            41032,
+            41038
+          ],
+          [
+            1,
+            17179891534,
+            25769826126,
+            41037,
+            41039
+          ],
+          [
+            2,
+            21474858830,
+            30064793422,
+            41038,
+            41040
+          ]
+        ],
+        "native_retired_proof": [
+          [
+            1,
+            4294989646,
+            41031,
+            1,
+            1,
+            16197
+          ],
+          [
+            2,
+            8589956942,
+            41032,
+            1,
+            1,
+            14885
+          ],
+          [
+            1,
+            17179891534,
+            41037,
+            1,
+            1,
+            13738
+          ],
+          [
+            2,
+            21474858830,
+            41038,
+            1,
+            1,
+            17836
+          ]
+        ],
+        "server": [
+          [
+            1,
+            1,
+            41037,
+            443
+          ],
+          [
+            2,
+            1,
+            41038,
+            443
+          ],
+          [
+            1,
+            2,
+            41039,
+            443
+          ],
+          [
+            2,
+            2,
+            41040,
+            443
+          ]
+        ],
+        "initial_server_lanes": [
+          [
+            1,
+            41031,
+            443
+          ],
+          [
+            2,
+            41032,
+            443
+          ]
+        ],
+        "adopted_exact_ports": [
+          41037,
+          41038,
+          41039,
+          41040
+        ],
+        "removed_exact_ports": [
+          41031,
+          41032,
+          41037,
+          41038
+        ],
+        "shared_tx_switches": [
+          [
+            41031,
+            41037
+          ],
+          [
+            41032,
+            41038
+          ],
+          [
+            41037,
+            41039
+          ],
+          [
+            41038,
+            41040
+          ]
+        ],
+        "divert_opens": [
+          [
+            22,
+            4,
+            2,
+            2
+          ],
+          [
+            22,
+            4,
+            1,
+            1
+          ],
+          [
+            22,
+            4,
+            1,
+            1
+          ],
+          [
+            22,
+            4,
+            1,
+            1
+          ],
+          [
+            22,
+            4,
+            1,
+            1
+          ]
+        ],
+        "armed": [
+          [
+            30000,
+            35000,
+            32140,
+            1798688516369
+          ],
+          [
+            30000,
+            35000,
+            31013,
+            1798688550536
+          ],
+          [
+            30000,
+            35000,
+            33599,
+            1798688583807
+          ],
+          [
+            30000,
+            35000,
+            33463,
+            1798688619428
+          ],
+          [
+            30000,
+            35000,
+            33231,
+            1798688655221
+          ]
+        ],
+        "due_unix_ms": [
+          1798688548509,
+          1798688581549,
+          1798688617407,
+          1798688652892
+        ],
+        "os_applies": 1,
+        "os_stops": 1,
+        "group_ready": 1,
+        "initial_ready": 1,
+        "physical_path_events": 0,
+        "business": {
+          "scope": "WINDOWS_GAME_SHARED_SLOT",
+          "sent": 9235,
+          "socket_accepted": 9235,
+          "received": 9235,
+          "missing": 0,
+          "generation_receipts": {
+            "1": 1849,
+            "2": 2031,
+            "3": 2165,
+            "4": 2152,
+            "5": 1038
+          },
+          "socket_errors": [],
+          "same_socket": true,
+          "send_interval_ms": 10,
+          "rtt_p50_ms": 203,
+          "rtt_p99_ms": 204,
+          "max_successful_receive_gap_ms": 94,
+          "worst_receipt_gaps": [
+            {
+              "gap_ms": 94,
+              "before": {
+                "seq": 304,
+                "elapsed_ms": 5172,
+                "rtt_ms": 187,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 305,
+                "elapsed_ms": 5266,
+                "rtt_ms": 266,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 15
+            },
+            {
+              "gap_ms": 94,
+              "before": {
+                "seq": 315,
+                "elapsed_ms": 5375,
+                "rtt_ms": 203,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 316,
+                "elapsed_ms": 5469,
+                "rtt_ms": 281,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 16
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 65,
+                "elapsed_ms": 1235,
+                "rtt_ms": 188,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 66,
+                "elapsed_ms": 1282,
+                "rtt_ms": 204,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 31
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 324,
+                "elapsed_ms": 5563,
+                "rtt_ms": 188,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 325,
+                "elapsed_ms": 5610,
+                "rtt_ms": 203,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 32
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 536,
+                "elapsed_ms": 9047,
+                "rtt_ms": 187,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 537,
+                "elapsed_ms": 9094,
+                "rtt_ms": 203,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 31
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 883,
+                "elapsed_ms": 14797,
+                "rtt_ms": 187,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 884,
+                "elapsed_ms": 14844,
+                "rtt_ms": 203,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 31
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 1053,
+                "elapsed_ms": 17547,
+                "rtt_ms": 187,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 1054,
+                "elapsed_ms": 17594,
+                "rtt_ms": 203,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 31
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 1132,
+                "elapsed_ms": 18860,
+                "rtt_ms": 188,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 1133,
+                "elapsed_ms": 18907,
+                "rtt_ms": 204,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 31
+            }
+          ]
+        },
+        "continuity": "PASS_ZERO_MISSING_SAME_SOCKET",
+        "actual_rtt_p50_ms": 203,
+        "actual_rtt_p99_ms": 204,
+        "configured_netem_one_leg_ms": 200,
+        "business_sent": 9235,
+        "business_received": 9235
+      }
+    },
+    {
+      "job_id": 163755568269,
+      "mode": "game4",
+      "receipt": {
+        "scope": "H3357_WINDIVERT_GAME_SELECTED_SLOT",
+        "mode": "game4",
+        "lanes": 4,
+        "ready": [
+          [
+            1,
+            1,
+            41031,
+            41039,
+            3,
+            13081,
+            1798688551798
+          ],
+          [
+            2,
+            2,
+            41032,
+            41040,
+            3,
+            11111,
+            1798688585986
+          ],
+          [
+            3,
+            3,
+            41033,
+            41041,
+            3,
+            17035,
+            1798688621788
+          ],
+          [
+            4,
+            4,
+            41034,
+            41042,
+            3,
+            18294,
+            1798688655379
+          ]
+        ],
+        "retired": [
+          [
+            1,
+            41031,
+            1798688564880
+          ],
+          [
+            2,
+            41032,
+            1798688597098
+          ],
+          [
+            3,
+            41033,
+            1798688638824
+          ],
+          [
+            4,
+            41034,
+            1798688673675
+          ]
+        ],
+        "native_promotions": [
+          [
+            1,
+            4294989646,
+            25769826126,
+            41031,
+            41039
+          ],
+          [
+            2,
+            8589956942,
+            30064793422,
+            41032,
+            41040
+          ],
+          [
+            3,
+            12884924238,
+            34359760718,
+            41033,
+            41041
+          ],
+          [
+            4,
+            17179891534,
+            38654728014,
+            41034,
+            41042
+          ]
+        ],
+        "native_retired_proof": [
+          [
+            1,
+            4294989646,
+            41031,
+            1,
+            1,
+            13083
+          ],
+          [
+            2,
+            8589956942,
+            41032,
+            1,
+            1,
+            11115
+          ],
+          [
+            3,
+            12884924238,
+            41033,
+            1,
+            1,
+            17042
+          ],
+          [
+            4,
+            17179891534,
+            41034,
+            1,
+            1,
+            18298
+          ]
+        ],
+        "server": [
+          [
+            1,
+            1,
+            41039,
+            443
+          ],
+          [
+            2,
+            1,
+            41040,
+            443
+          ],
+          [
+            3,
+            1,
+            41041,
+            443
+          ],
+          [
+            4,
+            1,
+            41042,
+            443
+          ]
+        ],
+        "initial_server_lanes": [
+          [
+            1,
+            41031,
+            443
+          ],
+          [
+            2,
+            41032,
+            443
+          ],
+          [
+            3,
+            41033,
+            443
+          ],
+          [
+            4,
+            41034,
+            443
+          ]
+        ],
+        "adopted_exact_ports": [
+          41039,
+          41040,
+          41041,
+          41042
+        ],
+        "removed_exact_ports": [
+          41031,
+          41032,
+          41033,
+          41034
+        ],
+        "shared_tx_switches": [
+          [
+            41031,
+            41039
+          ],
+          [
+            41032,
+            41040
+          ],
+          [
+            41033,
+            41041
+          ],
+          [
+            41034,
+            41042
+          ]
+        ],
+        "divert_opens": [
+          [
+            22,
+            4,
+            4,
+            4
+          ],
+          [
+            22,
+            4,
+            1,
+            1
+          ],
+          [
+            22,
+            4,
+            1,
+            1
+          ],
+          [
+            22,
+            4,
+            1,
+            1
+          ],
+          [
+            22,
+            4,
+            1,
+            1
+          ]
+        ],
+        "armed": [
+          [
+            30000,
+            35000,
+            32269,
+            1798688517515
+          ],
+          [
+            30000,
+            35000,
+            32096,
+            1798688551798
+          ],
+          [
+            30000,
+            35000,
+            33740,
+            1798688585986
+          ],
+          [
+            30000,
+            35000,
+            31576,
+            1798688621788
+          ],
+          [
+            30000,
+            35000,
+            30134,
+            1798688655380
+          ]
+        ],
+        "due_unix_ms": [
+          1798688549786,
+          1798688583896,
+          1798688619728,
+          1798688653365
+        ],
+        "os_applies": 1,
+        "os_stops": 1,
+        "group_ready": 1,
+        "initial_ready": 1,
+        "physical_path_events": 0,
+        "business": {
+          "scope": "WINDOWS_GAME_SHARED_SLOT",
+          "sent": 9063,
+          "socket_accepted": 9063,
+          "received": 9063,
+          "missing": 0,
+          "generation_receipts": {
+            "1": 1845,
+            "2": 2052,
+            "3": 2103,
+            "4": 1966,
+            "5": 1097
+          },
+          "socket_errors": [],
+          "same_socket": true,
+          "send_interval_ms": 10,
+          "rtt_p50_ms": 203,
+          "rtt_p99_ms": 204,
+          "max_successful_receive_gap_ms": 47,
+          "worst_receipt_gaps": [
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 142,
+                "elapsed_ms": 2500,
+                "rtt_ms": 187,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 143,
+                "elapsed_ms": 2547,
+                "rtt_ms": 203,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 31
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 533,
+                "elapsed_ms": 8844,
+                "rtt_ms": 187,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 534,
+                "elapsed_ms": 8891,
+                "rtt_ms": 203,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 31
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 540,
+                "elapsed_ms": 8969,
+                "rtt_ms": 187,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 541,
+                "elapsed_ms": 9016,
+                "rtt_ms": 203,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 31
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 556,
+                "elapsed_ms": 9266,
+                "rtt_ms": 188,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 557,
+                "elapsed_ms": 9313,
+                "rtt_ms": 203,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 32
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 560,
+                "elapsed_ms": 9344,
+                "rtt_ms": 187,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 561,
+                "elapsed_ms": 9391,
+                "rtt_ms": 203,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 31
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 714,
+                "elapsed_ms": 11875,
+                "rtt_ms": 187,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 715,
+                "elapsed_ms": 11922,
+                "rtt_ms": 203,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 31
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 725,
+                "elapsed_ms": 12110,
+                "rtt_ms": 188,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 726,
+                "elapsed_ms": 12157,
+                "rtt_ms": 204,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 31
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 735,
+                "elapsed_ms": 12297,
+                "rtt_ms": 187,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 736,
+                "elapsed_ms": 12344,
+                "rtt_ms": 203,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 31
+            }
+          ]
+        },
+        "continuity": "PASS_ZERO_MISSING_SAME_SOCKET",
+        "actual_rtt_p50_ms": 203,
+        "actual_rtt_p99_ms": 204,
+        "configured_netem_one_leg_ms": 200,
+        "business_sent": 9063,
+        "business_received": 9063
+      }
+    },
+    {
+      "job_id": 163755568302,
+      "mode": "game4-fec",
+      "receipt": {
+        "scope": "H3357_WINDIVERT_GAME_SELECTED_SLOT",
+        "mode": "game4-fec",
+        "lanes": 4,
+        "ready": [
+          [
+            1,
+            1,
+            41031,
+            41039,
+            3,
+            17692,
+            1798688555080
+          ],
+          [
+            2,
+            2,
+            41032,
+            41040,
+            3,
+            19545,
+            1798688587808
+          ],
+          [
+            3,
+            3,
+            41033,
+            41041,
+            3,
+            10295,
+            1798688620593
+          ],
+          [
+            4,
+            4,
+            41034,
+            41042,
+            3,
+            18880,
+            1798688656852
+          ]
+        ],
+        "retired": [
+          [
+            1,
+            41031,
+            1798688572773
+          ],
+          [
+            2,
+            41032,
+            1798688607355
+          ],
+          [
+            3,
+            41033,
+            1798688630890
+          ],
+          [
+            4,
+            41034,
+            1798688675737
+          ]
+        ],
+        "native_promotions": [
+          [
+            1,
+            4294989646,
+            25769826126,
+            41031,
+            41039
+          ],
+          [
+            2,
+            8589956942,
+            30064793422,
+            41032,
+            41040
+          ],
+          [
+            3,
+            12884924238,
+            34359760718,
+            41033,
+            41041
+          ],
+          [
+            4,
+            17179891534,
+            38654728014,
+            41034,
+            41042
+          ]
+        ],
+        "native_retired_proof": [
+          [
+            1,
+            4294989646,
+            41031,
+            1,
+            1,
+            17693
+          ],
+          [
+            2,
+            8589956942,
+            41032,
+            1,
+            1,
+            19547
+          ],
+          [
+            3,
+            12884924238,
+            41033,
+            1,
+            1,
+            10296
+          ],
+          [
+            4,
+            17179891534,
+            41034,
+            1,
+            1,
+            18882
+          ]
+        ],
+        "server": [
+          [
+            1,
+            1,
+            41039,
+            443
+          ],
+          [
+            2,
+            1,
+            41040,
+            443
+          ],
+          [
+            3,
+            1,
+            41041,
+            443
+          ],
+          [
+            4,
+            1,
+            41042,
+            443
+          ]
+        ],
+        "initial_server_lanes": [
+          [
+            1,
+            41031,
+            443
+          ],
+          [
+            2,
+            41032,
+            443
+          ],
+          [
+            3,
+            41033,
+            443
+          ],
+          [
+            4,
+            41034,
+            443
+          ]
+        ],
+        "adopted_exact_ports": [
+          41039,
+          41040,
+          41041,
+          41042
+        ],
+        "removed_exact_ports": [
+          41031,
+          41032,
+          41033,
+          41034
+        ],
+        "shared_tx_switches": [
+          [
+            41031,
+            41039
+          ],
+          [
+            41032,
+            41040
+          ],
+          [
+            41033,
+            41041
+          ],
+          [
+            41034,
+            41042
+          ]
+        ],
+        "divert_opens": [
+          [
+            22,
+            4,
+            4,
+            4
+          ],
+          [
+            22,
+            4,
+            1,
+            1
+          ],
+          [
+            22,
+            4,
+            1,
+            1
+          ],
+          [
+            22,
+            4,
+            1,
+            1
+          ],
+          [
+            22,
+            4,
+            1,
+            1
+          ]
+        ],
+        "armed": [
+          [
+            30000,
+            35000,
+            31994,
+            1798688521025
+          ],
+          [
+            30000,
+            35000,
+            30695,
+            1798688555080
+          ],
+          [
+            30000,
+            35000,
+            30650,
+            1798688587808
+          ],
+          [
+            30000,
+            35000,
+            33659,
+            1798688620593
+          ],
+          [
+            30000,
+            35000,
+            31688,
+            1798688656852
+          ]
+        ],
+        "due_unix_ms": [
+          1798688553020,
+          1798688585776,
+          1798688618460,
+          1798688654253
+        ],
+        "os_applies": 1,
+        "os_stops": 1,
+        "group_ready": 1,
+        "initial_ready": 1,
+        "physical_path_events": 0,
+        "business": {
+          "scope": "WINDOWS_GAME_SHARED_SLOT",
+          "sent": 8826,
+          "socket_accepted": 8826,
+          "received": 8826,
+          "missing": 0,
+          "generation_receipts": {
+            "1": 1772,
+            "2": 1918,
+            "3": 1921,
+            "4": 2120,
+            "5": 1095
+          },
+          "socket_errors": [],
+          "same_socket": true,
+          "send_interval_ms": 10,
+          "rtt_p50_ms": 203,
+          "rtt_p99_ms": 204,
+          "max_successful_receive_gap_ms": 63,
+          "worst_receipt_gaps": [
+            {
+              "gap_ms": 63,
+              "before": {
+                "seq": 6228,
+                "elapsed_ms": 106422,
+                "rtt_ms": 187,
+                "ready_generation": 4
+              },
+              "after": {
+                "seq": 6229,
+                "elapsed_ms": 106485,
+                "rtt_ms": 235,
+                "ready_generation": 4
+              },
+              "send_delta_ms": 15
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 11,
+                "elapsed_ms": 360,
+                "rtt_ms": 188,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 12,
+                "elapsed_ms": 407,
+                "rtt_ms": 203,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 32
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 81,
+                "elapsed_ms": 1485,
+                "rtt_ms": 188,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 82,
+                "elapsed_ms": 1532,
+                "rtt_ms": 203,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 32
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 196,
+                "elapsed_ms": 3469,
+                "rtt_ms": 187,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 197,
+                "elapsed_ms": 3516,
+                "rtt_ms": 203,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 31
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 925,
+                "elapsed_ms": 16032,
+                "rtt_ms": 188,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 926,
+                "elapsed_ms": 16079,
+                "rtt_ms": 204,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 31
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 1003,
+                "elapsed_ms": 17360,
+                "rtt_ms": 188,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 1004,
+                "elapsed_ms": 17407,
+                "rtt_ms": 203,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 32
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 1007,
+                "elapsed_ms": 17438,
+                "rtt_ms": 188,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 1008,
+                "elapsed_ms": 17485,
+                "rtt_ms": 203,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 32
+            },
+            {
+              "gap_ms": 47,
+              "before": {
+                "seq": 1429,
+                "elapsed_ms": 24516,
+                "rtt_ms": 187,
+                "ready_generation": 1
+              },
+              "after": {
+                "seq": 1430,
+                "elapsed_ms": 24563,
+                "rtt_ms": 203,
+                "ready_generation": 1
+              },
+              "send_delta_ms": 31
+            }
+          ]
+        },
+        "continuity": "PASS_ZERO_MISSING_SAME_SOCKET",
+        "actual_rtt_p50_ms": 203,
+        "actual_rtt_p99_ms": 204,
+        "configured_netem_one_leg_ms": 200,
+        "business_sent": 8826,
+        "business_received": 8826
+      }
+    }
+  ],
+  "note": "Configured netem200ms each leg but measured actual end-to-end median ~203ms; no 400ms claim."
+}

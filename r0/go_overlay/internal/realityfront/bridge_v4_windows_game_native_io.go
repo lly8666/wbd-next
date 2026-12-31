@@ -238,7 +238,7 @@ func(g *V4WindowsAuthenticatedGameGroup) Plan029GameEnableNativeTCPAfterDefender
 // remains active and no existing lane is stopped or reconfigured.
 // No caller may publish this as a new M4 lane before native commit.
 func(g *V4WindowsAuthenticatedGameGroup) BeginNativeGameLaneCandidate(
- ctx context.Context,cfg faketcp.NpcapConfig,
+ ctx context.Context,cfg faketcp.NpcapConfig,layer3 ...bool,
 )(*faketcp.XdpGameCandidate,error){
  if g==nil||ctx==nil{return nil,errV4WindowsOwner}
  if err:=ctx.Err();err!=nil{return nil,err}
@@ -248,5 +248,5 @@ func(g *V4WindowsAuthenticatedGameGroup) BeginNativeGameLaneCandidate(
  port,err:=b.fixedProc("wbd_m0_win_game_candidate_port");if err!=nil{return nil,err}
  read,err:=b.fixedProc("wbd_m0_win_game_candidate_read");if err!=nil{return nil,err}
  write,err:=b.fixedProc("wbd_m0_win_game_candidate_write");if err!=nil{return nil,err}
- return faketcp.BeginXdpGameCandidate(g.joined,cfg,port,read,write)
+ return faketcp.BeginXdpGameCandidate(g.joined,cfg,port,read,write,layer3...)
 }

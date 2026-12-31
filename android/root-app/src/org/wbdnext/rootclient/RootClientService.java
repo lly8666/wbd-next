@@ -94,6 +94,7 @@ public final class RootClientService extends Service {
     private ConnectivityManager.NetworkCallback recoveryCallback,recoveryDefaultCallback;
     private int ownerStartId;
     private volatile Process root;
+    private android.os.PowerManager.WakeLock ownerWakeLock;
     private volatile PhysicalNetwork selection;
     private volatile String ownerToken;
     private volatile RootTetherSnapshot automaticTether;
@@ -329,6 +330,66 @@ public final class RootClientService extends Service {
             NotificationManager.IMPORTANCE_LOW));
         startForeground(5402,connectionNotification("正在连接原Go/Rust"));
     }
+    // An FGS keeps the app eligible to run but does not prevent CPU suspend.
+    // The active user-authorized native owner (including a joined recovery
+    // wait) needs CPU for its Health, socket and exact cleanup lifecycle.
+    // This is local to the app; Android/Doze restrictions are not overridden.
+    // Default Android Network DNS happens before su/Go exists; the Go
+    // bootstrap retry handles only the explicit physical DNS route.
+    // Retry this disjoint pre-owner operation only for DNS failure on the
+    // same authorized Network. A recovery-window attempt already has its
+    // own bounded policy, and never acquires another Java retry loop.
+    private String coldPeerWithStartupDnsRetry(PhysicalNetwork net,String peer,
+            boolean ipv4Only,boolean automatic,RootNetworkRecoveryPlan attempt)throws Exception{
+        int failures=0;
+        while(true){
+            if(stopping.get())throw new java.io.InterruptedIOException("startup DNS withdrawn");
+            if(PhysicalNetwork.exact(this,net.handle,net.interfaceName,net.ifindex,net.mtu,net.address)==null||
+                (automatic&&net.handle!=PhysicalNetwork.defaultHandle(this)))
+                throw new PhysicalNetwork.ColdException(PhysicalNetwork.ColdFailure.NETWORK_CHANGED);
+            try{return PhysicalNetwork.coldPeer(this,net,peer,ipv4Only);}
+            catch(PhysicalNetwork.ColdException failure){
+                if(!RootNetworkRecoveryPlan.startupDnsRetry(failure.reason.name(),attempt!=null,stopping.get()))throw failure;
+                long delay=RootNetworkRecoveryPlan.startupDnsBackoffMillis(failures);
+                if(failures<30)failures++;
+                status="所选物理网络 DNS 暂未就绪 · 正在重试（STOP 可取消）";
+                updateNotification("等待物理 DNS · STOP 可取消");
+                long deadline=android.os.SystemClock.elapsedRealtime()+delay;
+                while(!stopping.get()&&android.os.SystemClock.elapsedRealtime()<deadline){
+                    long left=deadline-android.os.SystemClock.elapsedRealtime();
+                    if(left>0)Thread.sleep(Math.min(250L,left));
+                }
+            }
+        }
+    }
+    private synchronized void acquireOwnerWakeLock(){
+        if(ownerWakeLock!=null&&ownerWakeLock.isHeld())return;
+        try{
+            android.os.PowerManager pm=getSystemService(android.os.PowerManager.class);
+            if(pm==null)return;
+            android.os.PowerManager.WakeLock lock=pm.newWakeLock(
+                android.os.PowerManager.PARTIAL_WAKE_LOCK,getPackageName()+":native-owner");
+            lock.setReferenceCounted(false);
+            lock.acquire();
+            ownerWakeLock=lock;
+            Log.i("WBD_ROOT_POWER","OWNER_WAKE_LOCK_ACQUIRED");
+        }catch(RuntimeException denied){
+            ownerWakeLock=null;
+            Log.w("WBD_ROOT_POWER","OWNER_WAKE_LOCK_UNAVAILABLE");
+        }
+    }
+    private synchronized void releaseOwnerWakeLock(){
+        android.os.PowerManager.WakeLock lock=ownerWakeLock;
+        ownerWakeLock=null;
+        if(lock!=null){
+            try{
+                if(lock.isHeld())lock.release();
+                Log.i("WBD_ROOT_POWER","OWNER_WAKE_LOCK_RELEASED");
+            }catch(RuntimeException ignored){
+                Log.w("WBD_ROOT_POWER","OWNER_WAKE_LOCK_RELEASE_UNAVAILABLE");
+            }
+        }
+    }
     private Notification connectionNotification(String description){
         PendingIntent open=PendingIntent.getActivity(this,5401,
             new Intent(this,RootClientActivity.class)
@@ -358,6 +419,7 @@ public final class RootClientService extends Service {
             requestStop("USER_REQUESTED");
             if(!running.get()&&!restoring.get()){
                 sessionOwnerActive=false;
+                releaseOwnerWakeLock();
                 stopForeground(true);
                 stopSelf(startId);
             }
@@ -404,6 +466,7 @@ public final class RootClientService extends Service {
         trace(RootDiagnosticReceipt.Event.START_DIAGNOSTIC_STAGES_V2);
         try{
             notification();
+            acquireOwnerWakeLock();
             deviceVpnSession=intent.getStringExtra(RootDeviceVpnService.SESSION);
             if(deviceVpnSession!=null&&(!RootDeviceVpnService.valid(deviceVpnSession)||
                 android.net.VpnService.prepare(this)!=null))
@@ -808,7 +871,7 @@ public final class RootClientService extends Service {
             // names, but an AAAA-only name can use an eligible native source.
             final boolean ipv4Only=automaticUnderlay&&net.cellular&&!net.wifi&&net.nativeIPv4&&!net.nativeIPv6;
             final String peerForGo=hostname&&!bootstrapDns.isEmpty()?peer:
-                PhysicalNetwork.coldPeer(this,net,peer,ipv4Only);
+                coldPeerWithStartupDnsRetry(net,peer,ipv4Only,automaticUnderlay,attempt);
             final String preflight=hostname&&ipv4Only?net.address:PhysicalNetwork.selectedSource(this,net,peerForGo);
             final String localSource=PhysicalNetwork.nativeLocalSource(preflight,peerForGo);
             trace(ServerAddress.isIPv6Literal(peerForGo)
@@ -1047,6 +1110,10 @@ public final class RootClientService extends Service {
                     if(line.length()>4096)line=line.substring(0,4096);
                     // B20: native FEC revision is read from the same
                     // original Go session, not the user's UI selection.
+                    if(OriginalGoMilestones.matches(line,"V4_PUBLIC_BOOTSTRAP_DNS_RETRY role=client")&&!readyRecorded&&!stopping.get()){
+                        status="物理 DNS 暂时不可用 · 正在重试（STOP 可取消）";
+                        updateNotification("等待物理 DNS · STOP 可取消");
+                    }
                     if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_PHYSICAL_LOSS_DRAINED role=client")){
                         nativePhysicalLossDrained=true;
                         trace(RootDiagnosticReceipt.Event.ORIGINAL_NATIVE_PHYSICAL_LOSS_DRAINED);
@@ -1818,6 +1885,7 @@ public final class RootClientService extends Service {
     }
     private void releaseStoppedOwner(){
         cancelRotation();
+        releaseOwnerWakeLock();
         if(!restoring.get()){
             stopForeground(true);
             stopSelf();
@@ -2086,6 +2154,7 @@ public final class RootClientService extends Service {
     @Override public void onDestroy(){
         if(current==this)current=null;
         requestStop("SERVICE_DESTROYED");
+        releaseOwnerWakeLock();
         if(!running.get())sessionOwnerActive=false;
         stopWatchingPhysicalNetwork();
         stopWatchingSelectedPackage();

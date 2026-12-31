@@ -1,1 +1,158 @@
-{"schema_version":1,"id":"dns-split-ipv6","name":"中国IP＋域名分流、单DNS和IPv6接线","summary":"H3013：支持原生 IPv6 外层和 AAAA 冷解析，内层仍 IPv4；服务端默认只有选定网卡一条 IPv4，不默认双栈。","owner":"M0 takeover/历史M4","stage":"experimental","development_branch":"main","available_on":["integration/w168-freeze-windows-adapter-20261026","experiment/m0-dual-rust-tcp","experiment/m0-win-android-integration-h3085"],"defaults":{"windows-inner-ipv6-capture":"H3071 browser-upload experiment candidate: ordinary default-routed IPv6 is captured on Wintun and not forwarded. External IPv6 transport uses real physical WinXDP, no OS host exception. Scope excludes more-specific existing LAN/static and explicit physical bindings. Exact Windows/WSL Normal IPv6 literal, Auto AAAA and IPv4 Normal validated in H3071 Actions 50314989258.","linux":"内层 IPv4；服务器默认仅绑定选定网卡的具体 IPv4 地址，不是双栈。--local-ip 指定裸 IPv6；管理 listen 为 [IPv6]:port。","windows":"真实IPv4分流；中国域名直连DNS，中国IP直连；其他IPv4走隧道。","plan029_design":"Off/all no business Direct. CN domain selects Direct DNS and CN IPv4 split; real DNS answers, existing AAAA NODATA; IPv6 unchanged. No live FakeIP publication in this branch.","outer_resolution":"Physical dns.direct only. Windows A preferred, AAAA second. UDP up to four attempts, TC or timeout same-resolver TCP; actual TTL/source/ifindex scoped cache, no unbound/system/tunnel fallback. Divert full-renewal preflight and persistent bootstrap retry.","windows-dedicated-dns":"H3091 native candidate: optional dns.capture4, at most four exclusive IPv4 resolver host routes to owned Wintun, not gateways/server; no change to NIC DNS, WFP, encrypted DNS, outer IPv6 or default IPv6 policy. Scoped Windows qualification reported independently.","windows-system-split-dns":"H3119, only on the integration experiment: opt-in ordinary IPv4 DNS from pre-Wintun underlay for matching domain rules; off retains the manual resolver. Bootstrap and unmatched tunnel DNS are unchanged."},"usage":{"cli":"Linux --peer-ip 裸 IP 或主机名（主机名指定 --dns.direct 数字地址）；Windows --server-ip 裸 IPv4/IPv6 或主机名。服务端 --local-ip 确定外层绑定。","config":"H2378 CN内置/手动更新候选待验。","gui":"服务器地址可填不含方括号的 IPv6，TLS 服务器名独立。原 DNS/分流设置只作用于原有内层策略。 dns.capture4 只填写专用 IPv4 DNS，最多四项；原生仍需要一个隧道 DNS。"},"code_refs":["r0/go_overlay/internal/v4productcli/linux.go","r0/go_overlay/internal/windowsclient/native_unified_network_transaction.go","r0/go_overlay/internal/windowsclient/native_orphan_ghost_dns_windows.go","crates/wbd-platform/src/windows_direct_udp.rs","crates/wbd-engine/src/v4_client_dns_answer.rs","crates/wbd-engine/src/v4_client_dns_pending.rs","crates/wbd-engine/src/v4_client_dns_wire.rs","crates/wbd-engine/src/v4_windows_native_split.rs","r0/go_overlay/cmd/wbd-client/m0_plan029_cold_split_windows.go","crates/wbd-engine/src/v4_windows_native_dns_direct.rs","crates/wbd-engine/src/v4_windows_native_dns_tunnel.rs","crates/wbd-engine/src/v4_windows_native_dns_tcp.rs","crates/wbd-engine/src/v4_windows_native_tcp_direct.rs","r0/go_overlay/internal/windowsclient/native_plan029_defender_com_windows.go","r0/go_overlay/internal/windowsclient/native_plan029_defender_lease_windows.go","crates/wbd-engine/src/v4_client_dns_tcp_ingress.rs","crates/wbd-engine/src/v4_windows_native_runtime.rs","r0/go_overlay/internal/v4productcli/peer_linux.go","r0/go_overlay/internal/windowsclient/native_ipv6_underlay_windows.go","r0/go_overlay/internal/faketcp/native_dns_bootstrap_windows.go","r0/go_overlay/internal/windowsclient/native_owned_dns_capture_windows.go","r0/go_overlay/internal/windowsclient/native_system_split_dns_windows.go"],"doc_refs":["docs/devlog/M0/H3071-WINDOWS-IPV6-CAPTURE.md","docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-B.json","docs/devlog/M0/20261206-M0-H2768-FAKEIP-MODULE-RETIREMENT.md","docs/evidence/M0/20261206-H2768-FAKEIP-MODULE-BUILD-RESULT.json","docs/evidence/M0/20261206-H2767-GAME4-FROZEN-RETURN-RESULT.json","docs/devlog/M0/20261206-M0-H2770-REAL-IP-COLD-ABI.md","docs/evidence/M0/20261206-H2770-COLD-ABI-BUILD-RESULT.json","docs/devlog/M0/20261206-M0-H2772-COLD-ABI-GAME-CALLERS.md","docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json","docs/devlog/M0/20261217-M0-H3002-IPV6-NATIVE-INTEGRATION.md","docs/devlog/M0/20261217-M0-H3005-IPV6-ACCEPTANCE.md","docs/devlog/M0/20261217-M0-H3007-IPV6-TYPICAL-APPLICATION-LOAD.md","docs/devlog/M0/20261217-M0-H3013-IPV6-USER-ACCEPTANCE.md","docs/devlog/M0/20261217-M0-H3014-IPV6-DEFAULT-DUAL-OUTER.md","docs/devlog/M0/20261217-M0-H3015-IPV6-DUAL-SMOKE-REBUILD.md","docs/devlog/M0/20261217-M0-H3016-IPV6-EXACT-HANDOFF-LIFECYCLE.md","docs/devlog/M0/20261217-M0-H3017-IPV6-OWNED-STOP-CPU-RECEIPTS.md","docs/devlog/M0/20261217-M0-H3018-IPV6-DUAL-STACK-ACCEPTANCE.md","docs/devlog/M0/H3091-WINDOWS-DEDICATED-DNS.md","docs/devlog/M0/H3119-WINDOWS-SPLIT-SYSTEM-DNS.md","docs/devlog/M0/H3356-WINDOWS-PHYSICAL-DNS-RECONNECT-RESULT.md"],"verification":[{"platform":"Windows native","scope":"H2768 native build and 456 accumulated test executions PASS, exact original binary hashes independently checked; real business NOT_RUN.","status":"BUILD_PASS","source_sha":"7d50d1b89b615993debc15ca0f6931443aa145b5","evidence":"docs/evidence/M0/20261206-H2768-FAKEIP-MODULE-BUILD-RESULT.json"},{"platform":"Windows native","scope":"H2770 exact overlay assembled; Go compile FAIL on remaining Game cold/embedded CN test references, no Rust/business qualification.","status":"FAIL","source_sha":"d098554920a1df91c599d4bc0b67294ccc8b219d","evidence":"docs/evidence/M0/20261206-H2770-COLD-ABI-BUILD-RESULT.json"},{"platform":"Windows native","scope":"H2772 removes remaining Game and CN test references, explicit Rust/Go cold layout test, new native qualification pending.","status":"NOT_RUN","source_sha":null,"evidence":null},{"platform":"Linux x86_64/arm64 and Windows x64","scope":"H3002: all three native builds, six native Linux app cases and Windows IPv6 Game2 Fixed6 passed. Windows IPv6 Normal app/Stop passed but wire capture incomplete; Windows IPv4 Normal rejected pre-existing host route. Batch failed.","status":"FAIL","source_sha":"caf180805ffc198e267d12a8d13740d1a8794dba","evidence":"docs/evidence/M0/20261217-H3002-IPV6-BUSINESS.json"},{"platform":"Linux x86_64/arm64 and Windows x64","scope":"H3003: Linux x86_64 + arm64 16/16 and Windows/WSL 7/8 complete. Windows Auto failed during physical AAAA resolution before TLS. All other applications, OS MTUs, wire and Stop passed.","status":"FAIL","source_sha":"b3c3b3eee003a7d19da0d28352d2bc088e6a0284","evidence":"docs/evidence/M0/20261217-H3003-IPV6-FUNCTIONAL.json"},{"platform":"Linux x86_64/arm64 and Windows x64","scope":"H3005: 24/24 original application scenarios on one native product (23 first run + one fixture-corrected Auto). Three platforms, seven IPv6 modes, IPv4 Normal regression per platform; real OS TUN MTU, TLS first flights, bidirectional TCP hashes/EOF, UDP and Stop. Separate WinForms validation.","status":"FUNCTIONAL_PASS","source_sha":"b3c3b3eee003a7d19da0d28352d2bc088e6a0284","evidence":"docs/evidence/M0/20261217-H3005-IPV6-SCOPED-ACCEPTANCE.json"},{"platform":"Linux native and Windows x64/WSL2","scope":"H3013 current Windows GUI actual AAAA status + routed IPv6 business; original Linux CLI/managed default/explicit address proof separately pinned in H3007.","status":"FUNCTIONAL_PASS","source_sha":"91c030c45963edb0d75ff49143f81e8f51aad8cb","evidence":"docs/evidence/M0/20261217-H3013-IPV6-VERIFY-SUMMARY.json"},{"platform":"Windows x64","scope":"H3119 frozen Windows x64 package; WinForms save/reload and original Connect/Stop, isolated Windows Server 2025 to WSL IPv4; system/manual split DNS and tunnel DNS UDP/TCP, local AAAA, and restore. Physical NIC, encrypted DNS policy, and IPv6 outer path not qualified.","status":"FUNCTIONAL_PASS","source_sha":"00ab999e0cd198904ec4452f04864c7f42d1ae70","evidence":"https://github.com/lly8666/wbd-next/actions/runs/51007694900"},{"platform":"Windows x64 / real WSL peer","scope":"H3356 XDP/Divert real UDP timeout/retry, TC+bound TCP A TTL2; actual old live Divert recovery; six Go units.","status":"FUNCTIONAL_PASS","source_sha":"aa86721bc093ffb0439a58320e423ebf3617c850","evidence":"docs/devlog/M0/H3356-WINDOWS-PHYSICAL-DNS-RECONNECT-RESULT.md"}],"limitations":["旧记录、精确源及限制完整归档：docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-B.json。","H2960 GUI实际编译及配置自检不等于所有选项真实网络/物理验证。","H3005 仅受控功能 23+1；外层原生 IPv6、内层 IPv4。非物理网卡、在线切换或性能证明。","H3014 default dual-family on selected Linux NIC only (candidate not qualified); explicit local-IP or managed listen remains single-family, IPv6 inner skip retained."],"promotion":null,"legacy_branch_reason":"历史分支登记"}
+{
+  "schema_version": 1,
+  "id": "dns-split-ipv6",
+  "name": "中国IP＋域名分流、单DNS和IPv6接线",
+  "summary": "H3013：支持原生 IPv6 外层和 AAAA 冷解析，内层仍 IPv4；服务端默认只有选定网卡一条 IPv4，不默认双栈。",
+  "owner": "M0 takeover/历史M4",
+  "stage": "experimental",
+  "development_branch": "main",
+  "available_on": [
+    "integration/w168-freeze-windows-adapter-20261026",
+    "experiment/m0-dual-rust-tcp",
+    "experiment/m0-win-android-integration-h3085"
+  ],
+  "defaults": {
+    "windows-inner-ipv6-capture": "H3071 browser-upload experiment candidate: ordinary default-routed IPv6 is captured on Wintun and not forwarded. External IPv6 transport uses real physical WinXDP, no OS host exception. Scope excludes more-specific existing LAN/static and explicit physical bindings. Exact Windows/WSL Normal IPv6 literal, Auto AAAA and IPv4 Normal validated in H3071 Actions 50314989258.",
+    "linux": "内层 IPv4；服务器默认仅绑定选定网卡的具体 IPv4 地址，不是双栈。--local-ip 指定裸 IPv6；管理 listen 为 [IPv6]:port。",
+    "windows": "真实IPv4分流；中国域名直连DNS，中国IP直连；其他IPv4走隧道。",
+    "plan029_design": "Off/all no business Direct. CN domain selects Direct DNS and CN IPv4 split; real DNS answers, existing AAAA NODATA; IPv6 unchanged. No live FakeIP publication in this branch.",
+    "outer_resolution": "Physical dns.direct only. Windows A preferred, AAAA second. UDP up to four attempts, TC or timeout same-resolver TCP; actual TTL/source/ifindex scoped cache, no unbound/system/tunnel fallback. Divert planned selected-lane or necessary full-renewal preflight and persistent bootstrap retry.",
+    "windows-dedicated-dns": "H3091 native candidate: optional dns.capture4, at most four exclusive IPv4 resolver host routes to owned Wintun, not gateways/server; no change to NIC DNS, WFP, encrypted DNS, outer IPv6 or default IPv6 policy. Scoped Windows qualification reported independently.",
+    "windows-system-split-dns": "H3119, only on the integration experiment: opt-in ordinary IPv4 DNS from pre-Wintun underlay for matching domain rules; off retains the manual resolver. Bootstrap and unmatched tunnel DNS are unchanged.",
+    "Linux/Android H3357 physical bootstrap": "Bound physical UDP up to4 attempts (300/450/700/750ms), valid TC/timeout bound TCP to same resolver, 4s/family. No pre-TUN owner until good resolution; cancellation-aware bounded-backoff retry. Android default uses selected Android Network with its separate cancellable DNS retry."
+  },
+  "usage": {
+    "cli": "Linux --peer-ip 裸 IP 或主机名（主机名指定 --dns.direct 数字地址）；Windows --server-ip 裸 IPv4/IPv6 或主机名。服务端 --local-ip 确定外层绑定。",
+    "config": "H2378 CN内置/手动更新候选待验。",
+    "gui": "服务器地址可填不含方括号的 IPv6，TLS 服务器名独立。原 DNS/分流设置只作用于原有内层策略。 dns.capture4 只填写专用 IPv4 DNS，最多四项；原生仍需要一个隧道 DNS。"
+  },
+  "code_refs": [
+    "r0/go_overlay/internal/v4productcli/linux.go",
+    "r0/go_overlay/internal/windowsclient/native_unified_network_transaction.go",
+    "r0/go_overlay/internal/windowsclient/native_orphan_ghost_dns_windows.go",
+    "crates/wbd-platform/src/windows_direct_udp.rs",
+    "crates/wbd-engine/src/v4_client_dns_answer.rs",
+    "crates/wbd-engine/src/v4_client_dns_pending.rs",
+    "crates/wbd-engine/src/v4_client_dns_wire.rs",
+    "crates/wbd-engine/src/v4_windows_native_split.rs",
+    "r0/go_overlay/cmd/wbd-client/m0_plan029_cold_split_windows.go",
+    "crates/wbd-engine/src/v4_windows_native_dns_direct.rs",
+    "crates/wbd-engine/src/v4_windows_native_dns_tunnel.rs",
+    "crates/wbd-engine/src/v4_windows_native_dns_tcp.rs",
+    "crates/wbd-engine/src/v4_windows_native_tcp_direct.rs",
+    "r0/go_overlay/internal/windowsclient/native_plan029_defender_com_windows.go",
+    "r0/go_overlay/internal/windowsclient/native_plan029_defender_lease_windows.go",
+    "crates/wbd-engine/src/v4_client_dns_tcp_ingress.rs",
+    "crates/wbd-engine/src/v4_windows_native_runtime.rs",
+    "r0/go_overlay/internal/v4productcli/peer_linux.go",
+    "r0/go_overlay/internal/windowsclient/native_ipv6_underlay_windows.go",
+    "r0/go_overlay/internal/faketcp/native_dns_bootstrap_windows.go",
+    "r0/go_overlay/internal/windowsclient/native_owned_dns_capture_windows.go",
+    "r0/go_overlay/internal/windowsclient/native_system_split_dns_windows.go",
+    "android/root-app/src/org/wbdnext/rootclient/RootClientService.java"
+  ],
+  "doc_refs": [
+    "docs/devlog/M0/H3071-WINDOWS-IPV6-CAPTURE.md",
+    "docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-B.json",
+    "docs/devlog/M0/20261206-M0-H2768-FAKEIP-MODULE-RETIREMENT.md",
+    "docs/evidence/M0/20261206-H2768-FAKEIP-MODULE-BUILD-RESULT.json",
+    "docs/evidence/M0/20261206-H2767-GAME4-FROZEN-RETURN-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2770-REAL-IP-COLD-ABI.md",
+    "docs/evidence/M0/20261206-H2770-COLD-ABI-BUILD-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2772-COLD-ABI-GAME-CALLERS.md",
+    "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
+    "docs/devlog/M0/20261217-M0-H3002-IPV6-NATIVE-INTEGRATION.md",
+    "docs/devlog/M0/20261217-M0-H3005-IPV6-ACCEPTANCE.md",
+    "docs/devlog/M0/20261217-M0-H3007-IPV6-TYPICAL-APPLICATION-LOAD.md",
+    "docs/devlog/M0/20261217-M0-H3013-IPV6-USER-ACCEPTANCE.md",
+    "docs/devlog/M0/20261217-M0-H3014-IPV6-DEFAULT-DUAL-OUTER.md",
+    "docs/devlog/M0/20261217-M0-H3015-IPV6-DUAL-SMOKE-REBUILD.md",
+    "docs/devlog/M0/20261217-M0-H3016-IPV6-EXACT-HANDOFF-LIFECYCLE.md",
+    "docs/devlog/M0/20261217-M0-H3017-IPV6-OWNED-STOP-CPU-RECEIPTS.md",
+    "docs/devlog/M0/20261217-M0-H3018-IPV6-DUAL-STACK-ACCEPTANCE.md",
+    "docs/devlog/M0/H3091-WINDOWS-DEDICATED-DNS.md",
+    "docs/devlog/M0/H3119-WINDOWS-SPLIT-SYSTEM-DNS.md",
+    "docs/devlog/M0/H3356-WINDOWS-PHYSICAL-DNS-RECONNECT-RESULT.md",
+    "docs/devlog/M0/H3357-CLIENT-RECOVERY-WINDIVERT-BACKGROUND-RESULT.md"
+  ],
+  "verification": [
+    {
+      "platform": "Windows native",
+      "scope": "H2768 native build and 456 accumulated test executions PASS, exact original binary hashes independently checked; real business NOT_RUN.",
+      "status": "BUILD_PASS",
+      "source_sha": "7d50d1b89b615993debc15ca0f6931443aa145b5",
+      "evidence": "docs/evidence/M0/20261206-H2768-FAKEIP-MODULE-BUILD-RESULT.json"
+    },
+    {
+      "platform": "Windows native",
+      "scope": "H2770 exact overlay assembled; Go compile FAIL on remaining Game cold/embedded CN test references, no Rust/business qualification.",
+      "status": "FAIL",
+      "source_sha": "d098554920a1df91c599d4bc0b67294ccc8b219d",
+      "evidence": "docs/evidence/M0/20261206-H2770-COLD-ABI-BUILD-RESULT.json"
+    },
+    {
+      "platform": "Windows native",
+      "scope": "H2772 removes remaining Game and CN test references, explicit Rust/Go cold layout test, new native qualification pending.",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": null
+    },
+    {
+      "platform": "Linux x86_64/arm64 and Windows x64",
+      "scope": "H3002: all three native builds, six native Linux app cases and Windows IPv6 Game2 Fixed6 passed. Windows IPv6 Normal app/Stop passed but wire capture incomplete; Windows IPv4 Normal rejected pre-existing host route. Batch failed.",
+      "status": "FAIL",
+      "source_sha": "caf180805ffc198e267d12a8d13740d1a8794dba",
+      "evidence": "docs/evidence/M0/20261217-H3002-IPV6-BUSINESS.json"
+    },
+    {
+      "platform": "Linux x86_64/arm64 and Windows x64",
+      "scope": "H3003: Linux x86_64 + arm64 16/16 and Windows/WSL 7/8 complete. Windows Auto failed during physical AAAA resolution before TLS. All other applications, OS MTUs, wire and Stop passed.",
+      "status": "FAIL",
+      "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "evidence": "docs/evidence/M0/20261217-H3003-IPV6-FUNCTIONAL.json"
+    },
+    {
+      "platform": "Linux x86_64/arm64 and Windows x64",
+      "scope": "H3005: 24/24 original application scenarios on one native product (23 first run + one fixture-corrected Auto). Three platforms, seven IPv6 modes, IPv4 Normal regression per platform; real OS TUN MTU, TLS first flights, bidirectional TCP hashes/EOF, UDP and Stop. Separate WinForms validation.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "evidence": "docs/evidence/M0/20261217-H3005-IPV6-SCOPED-ACCEPTANCE.json"
+    },
+    {
+      "platform": "Linux native and Windows x64/WSL2",
+      "scope": "H3013 current Windows GUI actual AAAA status + routed IPv6 business; original Linux CLI/managed default/explicit address proof separately pinned in H3007.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+      "evidence": "docs/evidence/M0/20261217-H3013-IPV6-VERIFY-SUMMARY.json"
+    },
+    {
+      "platform": "Windows x64",
+      "scope": "H3119 frozen Windows x64 package; WinForms save/reload and original Connect/Stop, isolated Windows Server 2025 to WSL IPv4; system/manual split DNS and tunnel DNS UDP/TCP, local AAAA, and restore. Physical NIC, encrypted DNS policy, and IPv6 outer path not qualified.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "00ab999e0cd198904ec4452f04864c7f42d1ae70",
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/51007694900"
+    },
+    {
+      "platform": "Windows x64 / real WSL peer",
+      "scope": "H3356 XDP/Divert real UDP timeout/retry, TC+bound TCP A TTL2; actual old live Divert recovery; six Go units.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "aa86721bc093ffb0439a58320e423ebf3617c850",
+      "evidence": "docs/devlog/M0/H3356-WINDOWS-PHYSICAL-DNS-RECONNECT-RESULT.md"
+    },
+    {
+      "platform": "Linux x64 genuine RAW physical DNS in 4 network namespaces",
+      "scope": "H3357A blackhole four UDP plus TCP, pre-TUN retry, then dropped UDP and TC→bound TCP answer, same PID tunnel 40/40 UDP; Stop during first DNS ~3ms. Native path shared Android;",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "0fd6870d943245e4e11e518979693e82e09359bc",
+      "evidence": "docs/evidence/M0/H3357-LINUX-DNS-ACTUAL.json"
+    }
+  ],
+  "limitations": [
+    "旧记录、精确源及限制完整归档：docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-B.json。",
+    "H2960 GUI实际编译及配置自检不等于所有选项真实网络/物理验证。",
+    "H3005 仅受控功能 23+1；外层原生 IPv6、内层 IPv4。非物理网卡、在线切换或性能证明。",
+    "H3014 default dual-family on selected Linux NIC only (candidate not qualified); explicit local-IP or managed listen remains single-family, IPv6 inner skip retained."
+  ],
+  "promotion": null,
+  "legacy_branch_reason": "历史分支登记"
+}

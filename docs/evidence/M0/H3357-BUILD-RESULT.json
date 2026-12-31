@@ -1,0 +1,56 @@
+{
+  "schema": "H3357.build.receipts.v1",
+  "base": "4f3667c56c3b9bc1b25fd6be1803f4f4c808e82d",
+  "sources": {
+    "windows": "3856dd7a9362ec525fdaca0364308c6732f75641",
+    "linux_android": "04eaff1ad7ac58d2a476998fedb08e24a13a4851",
+    "normal_actual": "0fd6870d943245e4e11e518979693e82e09359bc"
+  },
+  "scope": "B to D changes Windows-only Normal retirement scope and common WinDivert candidate L3 mailbox; Linux/Android product inputs identical.",
+  "windows": {
+    "run": 52894743748,
+    "result": "PASS",
+    "artifact": 18301920122,
+    "zip_bytes": 14025406,
+    "zip_sha256": "ad79f659882036d6d00b7b081f83e7c184814677254d03a5c4ed116712c3fd7b",
+    "gui_checks": 490,
+    "abi_symbols": 99,
+    "tests": [
+      "TestH3357DivertColdCandidateSyntheticHeaderExactTuple",
+      "h3357_divert_exact_per_lane_filter_scope",
+      "h3357_divert_adopted_raw_ip_reaches_candidate_proof_mailbox",
+      "h3357_divert_game_grace_requires_actual_new_lane_tx_and_rx",
+      "h3357_normal_retirement_requires_positive_tx_and_auth_rx"
+    ]
+  },
+  "linux": {
+    "run": 52894530678,
+    "result": "PASS x64+ARM64",
+    "artifacts": {
+      "x64": 18301521472,
+      "arm64": 18301122969
+    },
+    "tests": [
+      "TestH3357LocalWorkerTerminalDistinctFromAuthenticatedPeerDeath",
+      "TestH3357PhysicalDNSRetryAndValidNegative",
+      "TestH3357PreTunDNSFailureRetriesWithoutOwnerAndStops"
+    ],
+    "prior_failed_run": 52893616509,
+    "prior_failure": "Extra Go test after successful production build lacked CGO link flags; corrected workflow only."
+  },
+  "android": {
+    "native_run": 52893616523,
+    "result": "PASS x64+ARM64",
+    "native_artifacts": {
+      "x64": 18300981125,
+      "arm64": 18299943513
+    },
+    "signed_apk_run": 52893796932,
+    "signed_apk_artifacts": {
+      "x64": 18301335403,
+      "arm64": 18299554828
+    },
+    "signed_packaging": "Both exact APK packaging passed; x64 job later blocked waiting prior Linux artifact; no claim of signed app physical Root consent.",
+    "java_contract": "H3107_NETWORK_RECOVERY_AND_KEEPALIVE_HOST_CONTRACT_PASS"
+  }
+}

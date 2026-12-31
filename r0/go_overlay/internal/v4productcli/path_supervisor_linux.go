@@ -177,7 +177,7 @@ func startOriginalClientGeneration(
     go func(){
         var connected bool
         err:=runClient(runCtx,c,path.ifindex,tun,raw,emit,seq>1,&connected,a.ready,a.predead)
-        err=errors.Join(err,raw.Close())
+        err=errors.Join(err,originalNativeStopReceipt(raw.Close()))
         a.done<-err
     }()
     return a,nil
@@ -243,12 +243,19 @@ func waitOriginalGenerationStop(a *originalClientGeneration)error{
 func runOriginalLinuxClientPaths(
     ctx context.Context,c config,tun *ownedTun,initial originalLinuxUnderlay,
 )(retErr error){
-    watchCtx,stopWatch:=context.WithCancel(ctx)
-    events,err:=watchOriginalLinuxUnderlay(watchCtx,c.peerIP,c.tunName,initial,c.readOriginalUnderlay)
-    if err!=nil{stopWatch();return err}
+    var events <-chan originalLinuxUnderlay
+    var stopWatch context.CancelFunc
+    var err error
     // Join the sole family-specific notifier on exit and before reselection.
     joinWatch:=func(){if events!=nil{stopWatch();for range events{};events=nil}}
     defer joinWatch()
+    attachWatch:=func(path originalLinuxUnderlay)error{
+        nextCtx,cancel:=context.WithCancel(ctx)
+        nextEvents,e:=watchOriginalLinuxUnderlay(nextCtx,path.peer,c.tunName,path,c.readOriginalUnderlay)
+        if e!=nil{cancel();return e}
+        events,stopWatch=nextEvents,cancel
+        return nil
+    }
     var current,candidate,retiring *originalClientGeneration
     desired:=initial
     var seq uint64
@@ -328,24 +335,24 @@ func runOriginalLinuxClientPaths(
         log.Printf("V4_PUBLIC_PATH_RECONNECT_RETRY role=client reason=%s bounded_backoff_ms=%d current_owner_untouched=%t",
             stage,delay.Milliseconds(),current!=nil)
     }
+    var launchPathRetry bool
     launch:=func()error{
+        launchPathRetry=false
         if candidate!=nil||retiring!=nil{return nil}
         if !originalGenerationNeedsReplacement(current,desired,timerDue){return nil}
-        // Re-resolve only after the last owner's exact Stop. A live
-        // overlap or single-lane rotation always keeps the original peer.
-        if c.peerName!=""&&seq!=0&&current==nil{
-            next,e:=originalClientPath(ctx,c,lookupOriginalPeer,c.readOriginalUnderlay)
+        launchPathRetry=true
+        // Never retry a stale numeric source/MTU after the last exact Stop.
+        // Hostnames are freshly resolved only when no old owner is live.
+        if current==nil{
+            next,e:=c.readOriginalUnderlay(c.peerIP,c.tunName)
+            if c.peerName!=""&&seq!=0{next,e=originalClientPath(ctx,c,lookupOriginalPeer,c.readOriginalUnderlay)}
             if e!=nil{return e}
-            if next.peer!=c.peerIP||events==nil{
-                joinWatch()
-                nextCtx,cancel:=context.WithCancel(ctx)
-                nextEvents,e:=watchOriginalLinuxUnderlay(nextCtx,next.peer,c.tunName,next,c.readOriginalUnderlay)
-                if e!=nil{cancel();return e}
-                events,stopWatch=nextEvents,cancel
-                c.peerIP=next.peer
-            }
+            if !next.valid(){return fmt.Errorf("cold retry physical path unavailable")}
+            if next.peer!=c.peerIP{joinWatch();c.peerIP=next.peer}
             desired=next
         }
+        if events==nil{if e:=attachWatch(desired);e!=nil{return e}}
+        launchPathRetry=false
         // Game and Normal now share one process-owned Rust TUN reader.
         // Do NOT retire healthy A yet: start the new original-TLS/M4
         // candidate, and retire A only in NEW_GENERATION_READY below.
@@ -358,15 +365,28 @@ func runOriginalLinuxClientPaths(
         candidate=a
         return nil
     }
-    if err=launch();err!=nil{return err}
+    if err=launch();err!=nil{
+        // Preserve the original fail-fast policy for synchronous generation
+        // setup errors and permission failures. Only newly added actual
+        // path/notifier readback can defer the initial launch.
+        if !launchPathRetry||errors.Is(err,os.ErrPermission){return err}
+        scheduleRetry("initial_path_or_watcher_open")
+    }
     for {
+        // Any branch can cancel the shared retry timer. A missing notifier
+        // must retain a bounded retry even during candidate/retiring work.
+        if events==nil&&retryCh==nil&&ctx.Err()==nil{scheduleRetry("route_notifier_reopen")}
         select{
         case <-ctx.Done():
             return nil
         case next,ok:=<-events:
             if !ok{
                 if ctx.Err()!=nil{return nil}
-                return fmt.Errorf("original Linux native route notifier closed")
+                joinWatch()
+                // A dead subscription is not a dead authenticated tunnel.
+                // Retry the watcher independently; live A keeps routing.
+                scheduleRetry("route_notifier_closed")
+                continue
             }
             if !next.valid()||next==desired{continue}
             desired=next
@@ -413,6 +433,7 @@ func runOriginalLinuxClientPaths(
                 log.Printf("V4_PUBLIC_PATH_CANDIDATE_FAILED role=client generation=%d class=%s",
                     a.seq,nativeColdFailureClass(e))
                 candidate=nil
+                if errors.Is(e,errOriginalNativeStopIncomplete){return e}
                 if scheduledTurn&&current!=nil{scheduledTurn=false;timerDue=false;armRotation()}else{scheduleRetry("ready_then_terminal")}
                 continue
             default:
@@ -454,6 +475,7 @@ func runOriginalLinuxClientPaths(
                 log.Printf("H2216_NAT_CLIENT_COLD_DIAGNOSTIC generation=%d type=%T error=%v",candidate.seq,e,e)
             }
             candidate=nil
+            if errors.Is(e,errOriginalNativeStopIncomplete){return e}
             if superseded{
                 // A new effective physical path is new information; do not
                 // impose an unrelated failed old candidate's 1-30s backoff.
@@ -471,14 +493,17 @@ func runOriginalLinuxClientPaths(
             log.Printf("V4_PUBLIC_PATH_OLD_TERMINATED role=client generation=%d class=%s",
                 current.seq,nativeColdFailureClass(e))
             current=nil
+            if errors.Is(e,errOriginalNativeStopIncomplete){return e}
             stopRotation()
             if candidate==nil&&retiring==nil{scheduleRetry("Rust_dead_or_native_closed")}
         case e:=<-originalGenerationDone(retiring):
             if retiring==nil{continue}
             stopRetireTimer()
-            log.Printf("V4_PUBLIC_PATH_OLD_EXACT_STOP role=client generation=%d class=%s",
-                retiring.seq,nativeColdFailureClass(e))
+            if !errors.Is(e,errOriginalNativeStopIncomplete){
+                log.Printf("V4_PUBLIC_PATH_OLD_EXACT_STOP role=client generation=%d class=%s",retiring.seq,nativeColdFailureClass(e))
+            }else{log.Printf("V4_PUBLIC_PATH_OLD_STOP_INCOMPLETE role=client generation=%d",retiring.seq)}
             retiring=nil
+            if errors.Is(e,errOriginalNativeStopIncomplete){return e}
             if candidate==nil&&originalGenerationNeedsReplacement(current,desired,timerDue){
                 if err=launch();err!=nil{scheduleRetry("after_old_stop")}
             }
@@ -546,6 +571,18 @@ func runOriginalLinuxClientPaths(
             }
         case <-retryCh:
             stopTimer()
+            if events==nil&&(current!=nil||candidate!=nil){
+                // Reconcile once on the actual selected route before
+                // resubscribing; a healthy unchanged owner remains intact.
+                next,e:=c.readOriginalUnderlay(c.peerIP,c.tunName)
+                if e!=nil||!next.valid(){scheduleRetry("route_notifier_path_unavailable");continue}
+                if e=attachWatch(next);e!=nil{scheduleRetry("route_notifier_reopen");continue}
+                if next!=desired{
+                    desired=next;timerDue=false;scheduledTurn=false;stopRotation()
+                    if candidate!=nil&&candidate.path!=desired{candidate.cancel()}
+                    if retiring!=nil{stopRetireTimer();retiring.cancel()}
+                }
+            }
             if candidate==nil&&retiring==nil&&originalGenerationNeedsReplacement(current,desired,timerDue){
                 if err=launch();err!=nil{scheduleRetry("path_still_unavailable")}
             }

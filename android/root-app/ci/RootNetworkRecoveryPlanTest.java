@@ -5,6 +5,15 @@ public final class RootNetworkRecoveryPlanTest {
         if(!value)throw new AssertionError(why);
     }
     public static void main(String[] ignored){
+        check(RootBackgroundSetting.DEFAULT_ENABLED,"new/unset background retention defaults enabled");
+        check(RootBackgroundSetting.retain(true,true,false),"swipe keeps the existing active owner");
+        check(!RootBackgroundSetting.retain(false,true,false),"saved explicit false still stops on swipe");
+        check(!RootBackgroundSetting.retain(true,true,true)&&!RootBackgroundSetting.retain(true,false,false),"Stop or no owner cannot restart");
+        check(RootNetworkRecoveryPlan.startupDnsRetry("DNS_RESOLUTION_FAILED",false,false),"pre-su selected DNS waits");
+        check(!RootNetworkRecoveryPlan.startupDnsRetry("DNS_RESOLUTION_FAILED",true,false),"existing recovery window owns its retries");
+        check(!RootNetworkRecoveryPlan.startupDnsRetry("DNS_RESOLUTION_FAILED",false,true),"explicit Stop cancels startup retry");
+        check(!RootNetworkRecoveryPlan.startupDnsRetry("NETWORK_CHANGED",false,false)&&!RootNetworkRecoveryPlan.startupDnsRetry("NO_COMPATIBLE_PEER",false,false),"no retry on stale path or incompatible family");
+        check(RootNetworkRecoveryPlan.startupDnsBackoffMillis(0)==1000&&RootNetworkRecoveryPlan.startupDnsBackoffMillis(1)==2000&&RootNetworkRecoveryPlan.startupDnsBackoffMillis(2)==4000&&RootNetworkRecoveryPlan.startupDnsBackoffMillis(999)==15000,"bounded exponential startup DNS retry");
         RootNetworkRecoveryPlan window=new RootNetworkRecoveryPlan("wifi",1000);
         check(window.deadline()==31000 && window.next(1000)==6000,"30s includes the first 5s");
         check(!window.take(5999)&&window.take(6000),"never connect before five seconds");

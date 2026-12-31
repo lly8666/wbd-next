@@ -444,7 +444,12 @@ outer:
      stopRotation();rotation,stopRotation=m0WindowsScheduledDNSRetry(o,scheduledDNSFailures,e)
      continue
     }
-    runtimeErr=m0WindowsTimedRotationDue();break outer
+    if nextDNS.result.Selected.IsValid()&&nextDNS.result.Selected!=o.ServerIP{
+     runtimeErr=m0WindowsTimedRotationDue();break outer
+    }
+    // Same authenticated peer: keep the group and rotate only this lane.
+    *nextDNS=m0WindowsPreparedDNS{}
+    scheduledDNSFailures=0
    }
    fmt.Printf("WBD_WINDOWS_TIMER_ROTATION_DUE scope=game_slot unix_ms=%d\n",time.Now().UnixMilli())
    if retireCh!=nil{rotation=nil;continue}
@@ -452,7 +457,7 @@ outer:
   case <-retireCh:
    if ctx.Err()!=nil{break outer}
    done,e:=group.RetireNativeGameLane(ctx)
-   if e!=nil||(!done&&time.Now().After(retireUntil)){runtimeErr=errors.Join(e,fmt.Errorf("Game old RX retirement incomplete"));break outer}
+   if e!=nil||(!done&&!divert&&time.Now().After(retireUntil)){runtimeErr=errors.Join(e,fmt.Errorf("Game old RX retirement incomplete"));break outer}
    if !done{retireTimer.Reset(100*time.Millisecond);continue}
    fmt.Printf("WBD_WINDOWS_GAME_SINGLE_LANE_OLD_STOP lane=%d old_port=%d unix_ms=%d\n",retiredLane,retiredPort,time.Now().UnixMilli())
    retireCh=nil
@@ -482,12 +487,6 @@ outer:
     for i:=0;i<count;i++{
      if mask&(1<<i)==0||now.Before(repairAfter[i]){continue}
      fmt.Printf("WBD_WINDOWS_GAME_LANE_REBUILD_DUE lane=%d authenticated_stale=1\n",i+1)
-     if divert{
-      // No mixed-driver or XDP-only candidate state. A genuinely stale
-      // lane authorizes a complete joined Stop and real fresh Game TLS.
-      fmt.Println("WBD_DIVERT_GAME_LANE_STALE scope=full_generation")
-      runtimeErr=m0WindowsTimedRotationDue();break outer
-     }
      e=rotateSelected(i)
      repairAfter[i]=time.Now().Add(30*time.Second)
      if e!=nil{runtimeErr=e;break outer}
@@ -511,7 +510,7 @@ func(p *m0WinRustGamePeer) rotateGameLane(ctx context.Context,o m0NativeV4Option
  ordinal,e:=m0WindowsReserveColdTupleOrdinal(o.StatePath);if e!=nil{return 0,fatal,e}
  port,e:=m0WindowsOriginalColdClientPort(o.SourcePort,ordinal);if e!=nil{return 0,fatal,e}
  cfg:=p.cfgs[slot];cfg.Flow.LocalPort=port
- transport,e:=p.group.BeginNativeGameLaneCandidate(turn,cfg);if e!=nil{return 0,fatal,e}
+ transport,e:=p.group.BeginNativeGameLaneCandidate(turn,cfg,m0WindowsDivertSelected());if e!=nil{return 0,fatal,e}
  handed:=false
  var candidate *realityfront.V4WindowsGameLaneCandidate
  var readers sync.WaitGroup

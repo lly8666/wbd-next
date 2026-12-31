@@ -88,7 +88,7 @@ func originalClientPath(ctx context.Context, c config,
 	if c.peerName == "" {
 		return route(c.peerIP, c.tunName)
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	var failure error
 	for _, qtype := range []dnsmessage.Type{dnsmessage.TypeA, dnsmessage.TypeAAAA} {
@@ -96,10 +96,12 @@ func originalClientPath(ctx context.Context, c config,
 			continue
 		}
 		// Do not spend the entire cold deadline on an unanswered A query.
-		queryCtx, done := context.WithTimeout(ctx, 2500*time.Millisecond)
+		queryCtx, done := context.WithTimeout(ctx, 4*time.Second)
 		ips, err := lookup(queryCtx, c, qtype)
 		done()
 		if err != nil {
+            if ctx.Err()!=nil{return originalLinuxUnderlay{},ctx.Err()}
+            if errors.Is(err,unix.EPERM)||errors.Is(err,unix.EACCES){return originalLinuxUnderlay{},err}
 			failure = err
 			continue
 		}
@@ -123,94 +125,137 @@ func originalClientPath(ctx context.Context, c config,
 	return originalLinuxUnderlay{}, fmt.Errorf("physical DNS for %s: %w", c.peerName, failure)
 }
 
-// One explicitly configured endpoint, one physical device. A verified TC
-// response alone permits TCP DNS to the very same endpoint; neither socket
-// is a DATA carrier and both are closed before the original TLS handshake.
+// Before TUN/native ownership exists, a hostname's resolver or physical path
+// may be temporarily unavailable. Keep the same CLI process alive and wait
+// on its real Stop context. Literal endpoints retain their former fail-fast
+// behavior; input/permission failures are not hidden by retry.
+func initialOriginalClientPath(ctx context.Context,c config,
+ lookup func(context.Context,config,dnsmessage.Type)([]netip.Addr,error),
+ route func(netip.Addr,string)(originalLinuxUnderlay,error)) (originalLinuxUnderlay,error){
+ return initialOriginalClientPathWithWait(ctx,c,lookup,route,func(ctx context.Context,d time.Duration)error{
+  timer:=time.NewTimer(d);defer timer.Stop()
+  select{case <-ctx.Done():return ctx.Err();case <-timer.C:return nil}
+ })
+}
+func initialOriginalClientPathWithWait(ctx context.Context,c config,
+ lookup func(context.Context,config,dnsmessage.Type)([]netip.Addr,error),
+ route func(netip.Addr,string)(originalLinuxUnderlay,error),
+ wait func(context.Context,time.Duration)error) (originalLinuxUnderlay,error){
+ for attempts:=0;;{
+  if e:=ctx.Err();e!=nil{return originalLinuxUnderlay{},e}
+  path,e:=originalClientPath(ctx,c,lookup,route)
+  if e==nil{return path,nil}
+  if ctx.Err()!=nil{return originalLinuxUnderlay{},ctx.Err()}
+  if c.peerName==""||errors.Is(e,unix.EACCES)||errors.Is(e,unix.EPERM){return originalLinuxUnderlay{},e}
+  attempts++
+  delay:=originalPathRetry(attempts)
+  log.Printf("V4_PUBLIC_BOOTSTRAP_DNS_RETRY role=client attempt=%d bounded_backoff_ms=%d no_native_owner=1",attempts,delay.Milliseconds())
+  androidStartupLog("client","GO_BOOTSTRAP_DNS_RETRY","")
+  if e=wait(ctx,delay);e!=nil{return originalLinuxUnderlay{},e}
+ }
+}
+
+// One explicitly configured endpoint, one physical device and Android network
+// mark. A validated TC response or exhausted bounded UDP attempts permits
+// TCP to that same endpoint only. Neither socket is a DATA carrier.
+var errOriginalPeerUDPTimeout=errors.New("bounded physical UDP DNS timeout")
+var originalPeerDNSWaits=[4]time.Duration{300*time.Millisecond,450*time.Millisecond,700*time.Millisecond,750*time.Millisecond}
+
+type originalPeerDNSCodeError struct{ code dnsmessage.RCode }
+func(e originalPeerDNSCodeError)Error()string{return fmt.Sprintf("DNS response code %v",e.code)}
+func originalPeerDNSRetryable(e error)bool{
+ var code originalPeerDNSCodeError
+ return !errors.As(e,&code)||code.code==dnsmessage.RCodeServerFailure||code.code==dnsmessage.RCodeRefused
+}
+func originalPeerUDPExchange(ctx context.Context,waits []time.Duration,send func()error,
+ read func(time.Time)([]byte,error),parse func([]byte)([]netip.Addr,bool,error))([]netip.Addr,bool,error){
+ for _,wait:=range waits{
+  if e:=ctx.Err();e!=nil{return nil,false,e}
+  until:=time.Now().Add(wait)
+  if deadline,ok:=ctx.Deadline();ok&&deadline.Before(until){until=deadline}
+  if e:=send();e!=nil{return nil,false,e}
+  for time.Now().Before(until){
+   if e:=ctx.Err();e!=nil{return nil,false,e}
+   wire,e:=read(until)
+   if e!=nil{
+    if err:=ctx.Err();err!=nil{return nil,false,err}
+    var ne net.Error
+    if errors.As(e,&ne)&&ne.Timeout(){break}
+    // A connected UDP socket can surface a transient remote ICMP.
+    // It is not a validated DNS response; retry the same endpoint.
+    if errors.Is(e,unix.ECONNREFUSED){break}
+    return nil,false,e
+   }
+   ips,tc,e:=parse(wire)
+   if e!=nil&&originalPeerDNSRetryable(e){continue}
+   return ips,tc,e
+  }
+ }
+ if e:=ctx.Err();e!=nil{return nil,false,e}
+ return nil,false,errOriginalPeerUDPTimeout
+}
 func lookupOriginalPeer(ctx context.Context, c config, qtype dnsmessage.Type) ([]netip.Addr, error) {
-	name, err := dnsmessage.NewName(c.peerName + ".")
-	if err != nil {
-		return nil, err
-	}
-	var random [2]byte
-	if _, err = rand.Read(random[:]); err != nil {
-		return nil, err
-	}
-	id := binary.BigEndian.Uint16(random[:])
-	question := dnsmessage.Question{Name: name, Type: qtype, Class: dnsmessage.ClassINET}
-	msg := dnsmessage.Message{Header: dnsmessage.Header{ID: id, RecursionDesired: true}, Questions: []dnsmessage.Question{question}}
-	query, err := msg.Pack()
-	if err != nil {
-		return nil, err
-	}
-	dialer := net.Dialer{Control: func(_, _ string, s syscall.RawConn) error {
-		var sockErr error
-		if e := s.Control(func(fd uintptr) {
-            sockErr = bindOriginalAndroidNetwork(int(fd),c.androidRoot.handle)
-            if sockErr==nil { sockErr=unix.BindToDevice(int(fd),c.rawInterface) }
-        }); e != nil {
-			return e
-		}
-		return sockErr
-	}}
-	endpoint := netip.AddrPortFrom(c.directDNS, 53).String()
-	exchange := func(network string) ([]byte, error) {
-		conn, e := dialer.DialContext(ctx, network, endpoint)
-		if e != nil {
-			return nil, e
-		}
-		defer conn.Close()
-		if deadline, ok := ctx.Deadline(); ok {
-			if e = conn.SetDeadline(deadline); e != nil {
-				return nil, e
-			}
-		}
-		const limit = 4096
-		if network == "udp" {
-			if _, e = conn.Write(query); e != nil {
-				return nil, e
-			}
-			b := make([]byte, limit+1)
-			n, e := conn.Read(b)
-			if e != nil {
-				return nil, e
-			}
-			if n > limit {
-				return nil, errors.New("oversized DNS response")
-			}
-			return b[:n], nil
-		}
-		if _, e = conn.Write(append(binary.BigEndian.AppendUint16(nil, uint16(len(query))), query...)); e != nil {
-			return nil, e
-		}
-		var size [2]byte
-		if _, e = io.ReadFull(conn, size[:]); e != nil {
-			return nil, e
-		}
-		n := binary.BigEndian.Uint16(size[:])
-		if n > limit {
-			return nil, errors.New("oversized TCP DNS response")
-		}
-		b := make([]byte, n)
-		_, e = io.ReadFull(conn, b)
-		return b, e
-	}
-	wire, err := exchange("udp")
-	if err != nil {
-		return nil, err
-	}
-	ips, truncated, err := originalPeerAnswers(wire, id, question)
-	if err != nil || !truncated {
-		return ips, err
-	}
-	wire, err = exchange("tcp")
-	if err != nil {
-		return nil, err
-	}
-	ips, truncated, err = originalPeerAnswers(wire, id, question)
-	if truncated {
-		return nil, errors.New("truncated TCP DNS response")
-	}
-	return ips, err
+ if ctx==nil{return nil,errors.New("missing physical DNS context")}
+ ctx,cancel:=context.WithTimeout(ctx,4*time.Second);defer cancel()
+ name,err:=dnsmessage.NewName(c.peerName+".")
+ if err!=nil{return nil,err}
+ var random [2]byte
+ if _,err=rand.Read(random[:]);err!=nil{return nil,err}
+ id:=binary.BigEndian.Uint16(random[:])
+ question:=dnsmessage.Question{Name:name,Type:qtype,Class:dnsmessage.ClassINET}
+ query,err:=(&dnsmessage.Message{Header:dnsmessage.Header{ID:id,RecursionDesired:true},Questions:[]dnsmessage.Question{question}}).Pack()
+ if err!=nil{return nil,err}
+ if !usableOuterAddr(c.directDNS)||c.rawInterface==""{return nil,errors.New("invalid configured physical DNS endpoint")}
+ dialer:=net.Dialer{Control:func(_, _ string,s syscall.RawConn)error{
+  var sockErr error
+  if e:=s.Control(func(fd uintptr){
+   sockErr=bindOriginalAndroidNetwork(int(fd),c.androidRoot.handle)
+   if sockErr==nil{sockErr=unix.BindToDevice(int(fd),c.rawInterface)}
+  });e!=nil{return e}
+  return sockErr
+ }}
+ endpoint:=netip.AddrPortFrom(c.directDNS,53).String()
+ family:="4";if c.directDNS.Is6(){family="6"}
+ parse:=func(wire []byte)([]netip.Addr,bool,error){return originalPeerAnswers(wire,id,question)}
+ const limit=4096
+ // Close the sole bound UDP socket before any TCP fallback. Cancellation
+ // wakes an in-flight read/write; no orphaned query goroutine.
+ udp:=func()([]netip.Addr,bool,error){
+  conn,e:=dialer.DialContext(ctx,"udp"+family,endpoint)
+  if e!=nil{return nil,false,e}
+  defer conn.Close()
+  stop:=context.AfterFunc(ctx,func(){_ = conn.Close()});defer stop()
+  if deadline,ok:=ctx.Deadline();ok{if e=conn.SetWriteDeadline(deadline);e!=nil{return nil,false,e}}
+  b:=make([]byte,limit+1)
+  return originalPeerUDPExchange(ctx,originalPeerDNSWaits[:],
+   func()error{n,e:=conn.Write(query);if e==nil&&n!=len(query){return io.ErrShortWrite};return e},
+   func(deadline time.Time)([]byte,error){
+    if e:=conn.SetReadDeadline(deadline);e!=nil{return nil,e}
+    n,e:=conn.Read(b)
+    if e!=nil{return nil,e}
+    if n>limit{return nil,nil} // parser rejects, continue on same socket
+    return b[:n],nil
+   },parse)
+ }
+ ips,tc,err:=udp()
+ if !tc&&!errors.Is(err,errOriginalPeerUDPTimeout){return ips,err}
+ if e:=ctx.Err();e!=nil{return nil,e}
+ conn,e:=dialer.DialContext(ctx,"tcp"+family,endpoint)
+ if e!=nil{return nil,e}
+ defer conn.Close()
+ stop:=context.AfterFunc(ctx,func(){_ = conn.Close()});defer stop()
+ if deadline,ok:=ctx.Deadline();ok{if e=conn.SetDeadline(deadline);e!=nil{return nil,e}}
+ wire:=append(binary.BigEndian.AppendUint16(nil,uint16(len(query))),query...)
+ if n,e:=conn.Write(wire);e!=nil{return nil,e}else if n!=len(wire){return nil,io.ErrShortWrite}
+ var size [2]byte
+ if _,e=io.ReadFull(conn,size[:]);e!=nil{return nil,e}
+ n:=binary.BigEndian.Uint16(size[:])
+ if n<12||n>limit{return nil,errors.New("invalid TCP DNS response length")}
+ b:=make([]byte,n)
+ if _,e=io.ReadFull(conn,b);e!=nil{return nil,e}
+ ips,tc,err=parse(b)
+ if tc{return nil,errors.New("truncated TCP DNS response")}
+ return ips,err
 }
 
 func originalPeerAnswers(wire []byte, id uint16, expected dnsmessage.Question) ([]netip.Addr, bool, error) {
@@ -230,7 +275,7 @@ func originalPeerAnswers(wire []byte, id uint16, expected dnsmessage.Question) (
 		return nil, true, nil
 	}
 	if h.RCode != dnsmessage.RCodeSuccess {
-		return nil, false, fmt.Errorf("DNS response code %v", h.RCode)
+		return nil, false, originalPeerDNSCodeError{code:h.RCode}
 	}
 	aliases := map[string]string{}
 	addresses := map[string][]netip.Addr{}

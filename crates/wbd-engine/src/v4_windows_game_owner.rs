@@ -815,7 +815,8 @@ pub(super) fn prepare_native_lane_candidate(
         old.phase!=PH_ACTIVE||old.game_group!=Some(h)||
         old.path_mtu==0||old.path_mtu!=e.path_mtu||
         old.path_mtu_is_outer!=e.path_mtu_is_outer||old.game_budget!=e.game_budget||
-        !carrier::same_path(&old.flow,&e.flow)||
+        !carrier::same_path(&old.flow,&e.flow)||e.flow.client_port==0||
+        e.flow.client_port==old.flow.client_port||
         e.peer_mss<old.peer_mss||e.record_wire_limit!=old.record_wire_limit||
         !old.device.zip(e.device).is_some_and(|(a,b)|
             !a.quiesced&&!b.quiesced&&a.luid==b.luid&&a.ifindex==b.ifindex)||
@@ -1641,7 +1642,7 @@ mod tests{
     }
     #[cfg(feature="winxdp_native_trial")]
     #[test]
-    fn winxdp_rotation_owner_slot1_retains_os_anchor_and_other_members(){
+    fn windows_rotation_owner_slot1_retains_os_anchor_and_other_members(){
         let mut r=Registry{generation:980,entries:BTreeMap::new(),game_groups:BTreeMap::new()};
         for n in [2,4]{
         let hs=setup(&mut r,n,false);
@@ -1649,14 +1650,15 @@ mod tests{
         let old_device=r.entries[&hs[0]].lock().unwrap().device.unwrap();
         let mut fresh=cold(false,1);
         fresh[44..60].fill(81);fresh[96..172].fill(90);fresh[172..].fill(91);
-        let next=allocate(&mut r,&fresh,&cmd(),false).unwrap();
+        let mut successor_cmd=cmd();successor_cmd[16..18].copy_from_slice(&41099u16.to_be_bytes());
+        let next=allocate(&mut r,&fresh,&successor_cmd,false).unwrap();
         assert_eq!(commit(&mut r,next,0,0,800),OK);
         assert_eq!(bind_wintun(&mut r,next,[2;16],old_device.luid,old_device.ifindex),OK);
         set_path_mtu(&mut r,next,[2;16],old_device.luid,old_device.ifindex,1400).unwrap();
         assert!(prepare_native_lane_candidate(&r,h,2,hs[1],next).is_err());
         assert!(prepare_native_lane_candidate(&r,h,1,hs[1],next).is_err());
         let mut c=prepare_native_lane_candidate(&r,h,1,hs[0],next).unwrap();
-        assert_eq!(c.index(),0);assert_eq!(c.new_handle(),next);
+        assert_eq!(c.index(),0);assert_eq!(c.new_handle(),next);assert_eq!(c.flow.client_port,41099);
         // Only synthetic test counterpart. Real runtime must obtain the
         // accepted driver receipt and peer wire from the candidate tuple.
         let mut peer_colds=(1..=n as u8).map(|i|UntrustedColdV4::parse(&cold(true,i)).unwrap()).collect::<Vec<_>>();

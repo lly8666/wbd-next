@@ -2,6 +2,7 @@
 package v4productcli
 import (
     "testing"
+    "errors"
     "github.com/lly8666/wobuzhidao/internal/realityfront"
 )
 func TestPlan027NativeColdReconnectOnlyOnAuthenticated90sDead(t *testing.T){
@@ -27,5 +28,22 @@ func TestPlan027NativeColdReconnectOnlyOnAuthenticated90sDead(t *testing.T){
     if !publicNativeHealthDead(realityfront.V4PublicLoopPulse{
         AuthenticatedPeerDead:true,TxErrors:1}){
         t.Fatal("actual Rust authenticated peer Health timeout must reconnect")
+    }
+}
+
+func TestH3357LocalWorkerTerminalDistinctFromAuthenticatedPeerDeath(t *testing.T){
+    for _,p:=range []realityfront.V4PublicLoopPulse{
+        {TxErrors:1000,RxErrors:99,AuthenticatedPeerPreDead:true},
+        {RxRecords:0,TxRecords:0},
+    }{
+        if publicNativeTerminalError(p)!=nil{t.Fatal("not a real local worker terminal")}
+    }
+    local:=realityfront.V4PublicLoopPulse{NativeWorkersStopped:true,TxErrors:1}
+    if publicNativeHealthDead(local)||!errors.Is(publicNativeTerminalError(local),errPublicNativeWorkersStopped)||
+       !originalNativeTerminal(publicNativeTerminalError(local)){t.Fatal("actual local stop not distinct from peer death")}
+    both:=realityfront.V4PublicLoopPulse{NativeWorkersStopped:true,AuthenticatedPeerDead:true}
+    if !errors.Is(publicNativeTerminalError(both),errPublicNativePeerDead){t.Fatal("genuine Health death lost")}
+    if originalNativeStopReceipt(nil)!=nil||!errors.Is(originalNativeStopReceipt(errors.New("join failed")),errOriginalNativeStopIncomplete){
+        t.Fatal("Stop receipt must fence replacement")
     }
 }
