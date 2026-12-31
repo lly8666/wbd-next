@@ -1,0 +1,90 @@
+name: H3358B Linux real cold candidate no-owner Close and native release
+on:
+  push:
+    branches: [experiment/m0-h3317-linux-fec-audit]
+    paths: [.github/workflows/qa-m0-h3358b-linux-native.yml]
+permissions: {contents: read, actions: read}
+env:
+  PRODUCT_SOURCE: 623411ca5eb66c6e839efdea908094eaec7e2319
+jobs:
+  linux-peer:
+    if: contains(github.event.head_commit.message, '[h3358b-build]')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: x86_64, short: x64}
+          - {runner: ubuntu-24.04-arm, arch: aarch64, short: arm64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: ${{ matrix.arch }}
+      WBD_RUST_TOOLCHAIN: 1.85.1
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false, check-latest: false}
+      - name: Exact candidate Health and Game rotation tests plus release native peer
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          test "$(uname -m)" = "$WBD_PLAN029_LINUX_EXPECTED_ARCH"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl
+          rustup toolchain install 1.85.1 --profile minimal
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record v4_native_health:: | tee h3355-health-tests.log
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record v4_game_lane:: | tee h3355-game-lane-tests.log
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3354_normal_outer_quality | tee h3355-normal-unit.log
+          grep -F 'h3355_circular_histories_keep_order_over_three_days_and_u32_boundary ... ok' h3355-health-tests.log
+          grep -F 'h3355_health_padding_independent_of_telemetry_and_bounded_by_mtu ... ok' h3355-health-tests.log
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3358_game_actual_worker_exit_and_all_owned_joins | tee h3355-h3358-game-worker-unit.log
+          grep -F 'h3358_game_actual_worker_exit_and_all_owned_joins ... ok' h3355-h3358-game-worker-unit.log
+          export GITHUB_SHA="$PRODUCT_SOURCE"
+          WBD_PRODUCT_RELEASE=1 bash tools/m0_plan029_linux_dual_native_build.sh >linux-build.log 2>&1 || { tail -n 150 linux-build.log; exit 1; }
+          export CGO_ENABLED=1 CGO_LDFLAGS="-L$GITHUB_WORKSPACE/target/release -lwbd_engine" LD_LIBRARY_PATH="$GITHUB_WORKSPACE/target/release:${LD_LIBRARY_PATH:-}"
+          (cd legacy && go test -v -count=1 -tags wbd_v4_embedded_go,wbd_v4_fec2_product ./internal/v4productcli -run 'TestH3357|TestH3358') | tee h3355-h3357b-go-unit.log
+          for n in TestH3357PhysicalDNSRetryAndValidNegative TestH3357PreTunDNSFailureRetriesWithoutOwnerAndStops TestH3357LocalWorkerTerminalDistinctFromAuthenticatedPeerDeath TestH3358GameLocalWorkerTerminalDistinctFromAuthDeath;do grep -F -- "--- PASS: $n" h3355-h3357b-go-unit.log;done
+          (cd legacy/internal/realityfront &&
+            tags=wbd_v4_embedded_go,wbd_v4_fec2_product &&
+            sources="$(go list -tags "$tags" -f '{{range .GoFiles}}{{.}} {{end}}{{range .CgoFiles}}{{.}} {{end}}' .)" &&
+            go test -count=1 -v -tags "$tags" $sources h3358_cold_close_linux_test.go -run '^TestH3358NeverStartedNormalProductCloseIsNoOwner
+          jq -e --arg sha "$PRODUCT_SOURCE" --arg arch "$WBD_PLAN029_LINUX_EXPECTED_ARCH" '.source_sha==$sha and .architecture==$arch and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' linux-plan029-public-bundle/manifest.json
+          tar -cf linux-bundle.tar -C linux-plan029-public-bundle .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3358b-native-linux-${{ matrix.short }}-peer
+          path: linux-bundle.tar
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3358b-native-linux-${{ matrix.short }}-evidence
+          path: |
+            h3355-*.log
+            linux-build.log
+            linux-plan029-public-bundle/manifest.json
+          if-no-files-found: warn
+          retention-days: 14
+) | tee h3355-h3358b-cold-close-unit.log
+          grep -F -- '--- PASS: TestH3358NeverStartedNormalProductCloseIsNoOwner' h3355-h3358b-cold-close-unit.log
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          jq -e --arg sha "$PRODUCT_SOURCE" --arg arch "$WBD_PLAN029_LINUX_EXPECTED_ARCH" '.source_sha==$sha and .architecture==$arch and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' linux-plan029-public-bundle/manifest.json
+          tar -cf linux-bundle.tar -C linux-plan029-public-bundle .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3358b-native-linux-${{ matrix.short }}-peer
+          path: linux-bundle.tar
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3358b-native-linux-${{ matrix.short }}-evidence
+          path: |
+            h3355-*.log
+            linux-build.log
+            linux-plan029-public-bundle/manifest.json
+          if-no-files-found: warn
+          retention-days: 14
