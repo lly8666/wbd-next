@@ -16,7 +16,6 @@ func TestM0PLAN027WindowsColdRetryRequiresAuthenticatedDeadAndNoAppliedOS(t *tes
  }{
   {"initial_cold",false,false,0,timeout},
   {"already_applied",true,true,0,timeout},
-  {"limit",true,false,2,timeout},
   {"auth_rejection",true,false,0,errors.New("credentials rejected")},
   {"tls_invariant",true,false,0,errors.New("certificate mismatch")},
   {"no_error",true,false,0,nil},
@@ -308,7 +307,6 @@ func TestM0PLAN028WindowsVerifiedPhysicalIPv4ColdTimeoutRetryDoesNotReviveStopOr
   }{
    {"initial_attempt_without_event",false,false,0,timeout},
    {"already_applied_owner",true,true,0,timeout},
-   {"bounded_attempts_exhausted",true,false,2,timeout},
    {"wrong_tls_password",true,false,0,realityfront.ErrAdmissionAuth},
    {"joined_auth_and_timeout",true,false,0,errors.Join(realityfront.ErrAdmissionAuth,context.DeadlineExceeded)},
    {"user_stop",true,false,0,context.Canceled},
@@ -326,7 +324,6 @@ func TestM0PLAN028WindowsVerifiedPhysicalIPv4ColdTimeoutRetryDoesNotReviveStopOr
    t.Fatalf("authenticated dead90 recovery unavailable: %v",mode)
   }
   if m0WindowsColdPathRetryAllowed(mode,true,false,true,0,timeout)||
-     m0WindowsColdPathRetryAllowed(mode,true,false,false,2,timeout)||
      m0WindowsColdPathRetryAllowed(mode,true,false,false,0,realityfront.ErrAdmissionAuth){
    t.Fatalf("invalid cold retry after native dead: %v",mode)
   }
@@ -453,14 +450,13 @@ func TestH2223InitialColdRetryOnlyBeforeRustM4ForTransientOriginalTransport(t *t
   for _,timeout:=range []error{context.DeadlineExceeded,syscall.ETIMEDOUT,faketcp.ErrBootstrapTimeout}{
    tagged:=m0WindowsTagOriginalColdTransport(timeout)
    if !errors.Is(tagged,errM0OriginalColdTransportTimeout){t.Fatalf("not tagged: %v",tagged)}
-   for n:=0;n<2;n++{
+   for n:=0;n<100;n++{
     if !m0WindowsInitialTransportRetryAllowed(mode,false,n,tagged){
      t.Fatalf("valid original TLS transport retry mode=%v count=%d",mode,n)
     }
    }
-   if m0WindowsInitialTransportRetryAllowed(mode,false,2,tagged)||
-      m0WindowsInitialTransportRetryAllowed(mode,true,0,tagged){
-    t.Fatal("original TLS retries must be bounded and never after OS Applied")
+   if m0WindowsInitialTransportRetryAllowed(mode,true,0,tagged){
+    t.Fatal("original TLS retry classifier must never rearm an already Applied owner")
    }
   }
  }
@@ -624,4 +620,32 @@ func TestH3356ScheduledDNSFailureCannotAuthorizeOwnerStop(t *testing.T){
  if e:=m0WindowsPrepareScheduledDNS(ctx,o,&prepared,resolve);e==nil||prepared.result.Selected.IsValid(){t.Fatal("canceled preflight can never authorize Stop")}
  o.ServerHost=""
  if e:=m0WindowsPrepareScheduledDNS(context.Background(),o,&prepared,resolve);e!=nil||calls!=4||prepared.result.Selected.IsValid(){t.Fatal("numeric peer must not resolve")}
+}
+
+func TestH3359ReconnectClassificationAndTerminalPrecedence(t *testing.T){
+ timeout:=m0WindowsTagOriginalColdTransport(context.DeadlineExceeded)
+ for _,e:=range []error{
+  errors.Join(timeout,realityfront.ErrAdmissionAuth),
+  errors.Join(timeout,errM0WindowsOwnedStopIncomplete),
+  errors.Join(timeout,realityfront.ErrAdmissionParams),
+  errors.Join(timeout,windowsclient.ErrN4NativeGuard),
+ }{
+  if m0WindowsInitialTransportRetryAllowed(m0WinModeNormal,false,100,e)||
+     m0WindowsRecoveryTransportRetryAllowed(true,false,e){
+   t.Fatalf("permanent joined error authorized a retry: %v",e)
+  }
+ }
+ if !m0WindowsPhysicalRetryAllowed(windowsclient.ErrPhysicalUnderlay)||
+    m0WindowsPhysicalRetryAllowed(errors.Join(windowsclient.ErrPhysicalUnderlay,os.ErrPermission)){
+  t.Fatal("actual unavailable physical path must retry, permission failures must not")
+ }
+ for _,row:=range []struct{err error;want string}{
+  {nil,"stopped"},{context.Canceled,"stopped"},
+  {errors.Join(context.Canceled,errM0WindowsOwnedStopIncomplete),"cleanup"},
+  {errors.Join(context.Canceled,realityfront.ErrAdmissionAuth),"auth"},
+  {errors.Join(context.Canceled,errM0WindowsReconnectExhausted),"exhausted"},
+  {errM0WindowsReconnectConfig,"config"},{errors.New("fatal driver error"),"nonretryable"},
+ }{
+  if got:=m0WindowsReconnectTermination(row.err);got!=row.want{t.Fatalf("%v got %s want %s",row.err,got,row.want)}
+ }
 }

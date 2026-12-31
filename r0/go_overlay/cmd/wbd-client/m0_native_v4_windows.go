@@ -30,6 +30,7 @@ import(
  "unsafe"
  "github.com/lly8666/wobuzhidao/internal/faketcp"
  "github.com/lly8666/wobuzhidao/internal/realityfront"
+ "github.com/lly8666/wobuzhidao/internal/reconnect"
  "github.com/lly8666/wobuzhidao/internal/windowsclient"
  "github.com/lly8666/wobuzhidao/internal/windowsownerlease"
  "golang.org/x/sys/windows"
@@ -68,15 +69,13 @@ type m0NativeV4ProductPeer interface {
 }
 var errM0NativeV4AuthenticatedPeerDead=errors.New("Rust verified authenticated peer dead; cold TLS reauthorization after native Stop")
 
-// Retry only a transient original Go cold transport timeout AFTER the
-// previous authenticated Rust-dead verdict and genuine owned Stop. A
-// credential reject, driver error, previously applied generation or initial
-// connect failure may never be reclassified as an authorized reconnect.
-func m0WindowsOriginalColdRetryAllowed(authorized,applied bool,retries int,err error)bool{
- if !authorized||applied||retries>=2||err==nil||errors.Is(err,realityfront.ErrAdmissionAuth){return false}
+// This predicate classifies only a transient cold transport failure.
+// One shared budget owns every retry count; there is no nested attempt cap.
+func m0WindowsOriginalColdRetryAllowed(authorized,applied bool,_ int,err error)bool{
+ if !authorized||applied||err==nil||m0WindowsReconnectPermanent(err){return false}
  if errors.Is(err,context.DeadlineExceeded)||
   errors.Is(err,syscall.ETIMEDOUT)||
-  errors.Is(err,faketcp.ErrBootstrapTimeout){return true}
+  errors.Is(err,faketcp.ErrBootstrapTimeout)||m0WindowsTransientNetworkErrno(err){return true}
  var ne net.Error
  return errors.As(err,&ne)&&ne.Timeout()
 }
@@ -106,16 +105,14 @@ func m0WindowsTagOriginalColdTransport(err error)error{
  return err
 }
 func m0WindowsInitialTransportRetryAllowed(
- mode m0WindowsV4Mode,applied bool,failedAttempts int,err error,
+ mode m0WindowsV4Mode,applied bool,_ int,err error,
 )bool{
- if applied||failedAttempts>=2||err==nil||
-  errors.Is(err,context.Canceled)||errors.Is(err,realityfront.ErrAdmissionAuth)||
+ if applied||err==nil||m0WindowsReconnectPermanent(err)||
   !errors.Is(err,errM0OriginalColdTransportTimeout){return false}
  return mode==m0WinModeNormal||mode==m0WinModeFixed||mode==m0WinModeAuto||mode==m0WinModeGame2||mode==m0WinModeGame4
 }
-// H3356: cold-only retries use the existing user-configured delay bounds.
-// Saturate the delay, not the number of attempts; context cancellation is
-// always the authoritative owner Stop. Keep the old bounded initial TLS gate.
+// Planned renewal DNS delay only. This does not consume owner-free recovery
+// budget: its already-authenticated active owner remains untouched.
 func m0WindowsReconnectDelay(o m0NativeV4Options,failures int)time.Duration{
  min,max:=o.ReconnectMin,o.ReconnectMax
  if min<=0{min=time.Second}
@@ -136,8 +133,38 @@ func m0WindowsRecoveryTransportRetryAllowed(authorized,applied bool,err error)bo
   !errors.Is(err,errM0WindowsOwnedStopIncomplete)&&m0WindowsOriginalColdRetryAllowed(true,applied,0,err)
 }
 func m0WindowsBootstrapRetryAllowed(ctx context.Context,err error)bool{
- return ctx.Err()==nil&&errors.Is(err,windowsclient.ErrServerBootstrapDNS)&&
-  !errors.Is(err,realityfront.ErrAdmissionAuth)&&!errors.Is(err,errM0WindowsOwnedStopIncomplete)
+ return ctx.Err()==nil&&errors.Is(err,windowsclient.ErrServerBootstrapDNS)&&!m0WindowsReconnectPermanent(err)
+}
+var errM0WindowsReconnectExhausted=errors.New("Windows reconnect attempts exhausted")
+var errM0WindowsReconnectConfig=errors.New("Windows reconnect configuration invalid")
+func m0WindowsReconnectPermanent(err error)bool{
+ return errors.Is(err,context.Canceled)||errors.Is(err,realityfront.ErrAdmissionAuth)||
+  errors.Is(err,realityfront.ErrAdmissionParams)||errors.Is(err,realityfront.ErrAdmissionUnsupported)||
+  errors.Is(err,windowsclient.ErrN4NativeGuard)||errors.Is(err,errM0WindowsReconnectConfig)||
+  errors.Is(err,os.ErrPermission)||errors.Is(err,errM0WindowsOwnedStopIncomplete)
+}
+func m0WindowsTransientNetworkErrno(err error)bool{
+ // Documented Win32/WSA network-unavailable, host-unreachable and
+ // address-unavailable statuses. No generic driver/config return is retried.
+ for _,code:=range []syscall.Errno{10049,10050,10051,10064,10065,1231,1232}{
+  if errors.Is(err,code){return true}
+ }
+ return false
+}
+func m0WindowsPhysicalRetryAllowed(err error)bool{
+ return err!=nil&&!m0WindowsReconnectPermanent(err)&&
+  (errors.Is(err,windowsclient.ErrPhysicalUnderlay)||m0WindowsTransientNetworkErrno(err))
+}
+func m0WindowsReconnectTermination(err error)string{
+ switch{
+ case errors.Is(err,errM0WindowsOwnedStopIncomplete):return "cleanup"
+ case errors.Is(err,errM0WindowsReconnectExhausted):return "exhausted"
+ case errors.Is(err,realityfront.ErrAdmissionAuth):return "auth"
+ case errors.Is(err,errM0WindowsReconnectConfig)||errors.Is(err,realityfront.ErrAdmissionParams)||
+  errors.Is(err,realityfront.ErrAdmissionUnsupported)||errors.Is(err,windowsclient.ErrN4NativeGuard):return "config"
+ case err==nil||errors.Is(err,context.Canceled):return "stopped"
+ default:return "nonretryable"
+ }
 }
 type m0WindowsPreparedDNS struct{
  result windowsclient.PhysicalServerResolution
@@ -375,7 +402,12 @@ func m0WindowsDivertSelected()bool{return os.Getenv("WBD_WINDOWS_CARRIER")=="div
 func m0WindowsSelectedPhysicalPath(peer netip.Addr,tunAlias,uplinkGUID string)(m0WindowsPhysicalPath,error){
  var zero m0WindowsPhysicalPath
  uplink,err:=windowsclient.WindowsUplinkIndex(uplinkGUID)
- if err!=nil{return zero,err}
+ if err!=nil{
+  if windowsclient.ValidateWindowsUplinkGUID(uplinkGUID)!=nil{return zero,errors.Join(errM0WindowsReconnectConfig,err)}
+  // A syntactically valid chosen physical NIC can disappear; do not
+  // switch to another adapter or treat its absence as invalid config.
+  return zero,errors.Join(windowsclient.ErrPhysicalUnderlay,err)
+ }
  if m0WindowsDivertSelected(){
   route,e:=windowsclient.SelectDivertPhysicalRoute(peer,tunAlias,uplink)
   if e!=nil{return zero,e}
@@ -653,7 +685,11 @@ func m0WindowsRunPathScopedGeneration(
  cancel()
  <-done
  if parent.Err()!=nil{return err} // user Stop/sleep cannot reauthorize
- if errors.Is(err,realityfront.ErrAdmissionAuth)||errors.Is(err,errM0WindowsOwnedStopIncomplete){return err}
+ if errors.Is(err,realityfront.ErrAdmissionAuth)||errors.Is(err,errM0WindowsOwnedStopIncomplete)||
+  errors.Is(err,errM0WindowsReconnectConfig)||errors.Is(err,realityfront.ErrAdmissionParams)||
+  errors.Is(err,realityfront.ErrAdmissionUnsupported)||errors.Is(err,os.ErrPermission){return err}
+ // A concurrent path notification can explain a stale generic path guard,
+ // but must never promote explicitly permanent auth/config/Stop failures.
  select{
  case <-generationChanged:return errors.Join(errM0WindowsPhysicalPathChanged,err)
  default:
@@ -723,7 +759,16 @@ func m0WindowsPrivatePeerMode(o m0NativeV4Options, explicitEnv bool)(string,erro
  if required{return "1",nil}
  return "auto",nil
 }
-func runM0NativeV4Windows(o m0NativeV4Options)error{
+func runM0NativeV4Windows(o m0NativeV4Options)(result error){
+ defer func(){fmt.Printf("WBD_RECONNECT_TERMINAL reason=%s\n",m0WindowsReconnectTermination(result))}()
+ if o.ReconnectMaxAttempts<0||o.ReconnectAttemptsUsed<0||
+  (o.ReconnectMaxAttempts>0&&o.ReconnectAttemptsUsed>o.ReconnectMaxAttempts){
+  return errM0WindowsReconnectConfig
+ }
+ if err:=windowsclient.ValidateWindowsUplinkGUID(o.OuterUplinkGUID);err!=nil{
+  return errors.Join(errM0WindowsReconnectConfig,err)
+ }
+ if o.ServerHost!=""&&!o.DirectDNS4.Is4(){return errM0WindowsReconnectConfig}
  carrier:=os.Getenv("WBD_WINDOWS_CARRIER")
  if carrier!=""&&carrier!="xdp"&&carrier!="divert"{return fmt.Errorf("unknown WBD_WINDOWS_CARRIER %q; use xdp or divert",carrier)}
  if carrier=="divert"{fmt.Println("WBD_WINDOWS_CARRIER_SELECTED carrier=divert explicit=1 layer3=1")}else{fmt.Println("WBD_WINDOWS_CARRIER_SELECTED carrier=xdp layer2=1")}
@@ -776,8 +821,23 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
  reauthAuthorized:=false
  pathRecoveryAuthorized:=false
  rotationAuthorized:=false
- coldRetries:=0
- dnsRetries:=0
+ budget:=reconnect.New(o.ReconnectMaxAttempts,o.ReconnectMin,o.ReconnectMax)
+ budget.Resume(o.ReconnectAttemptsUsed)
+ attemptsUsed:=o.ReconnectAttemptsUsed
+ // Called only by the real Normal or Game OS/M4 READY publication.
+ o.reconnectReady=func(){budget.Reset();attemptsUsed=0;fmt.Println("WBD_RECONNECT_READY")}
+ reserve:=func(cause error)(attempt int,delay time.Duration,terminal error){
+  if ctx.Err()!=nil{return 0,0,ctx.Err()}
+  var ok bool
+  attempt,delay,ok=budget.Next()
+  if !ok{
+   fmt.Printf("WBD_RECONNECT_EXHAUSTED limit=%d attempts=%d\n",o.ReconnectMaxAttempts,attemptsUsed)
+   return 0,0,errors.Join(errM0WindowsReconnectExhausted,cause)
+  }
+  attemptsUsed=attempt
+  fmt.Printf("WBD_RECONNECT_RETRY attempt=%d limit=%d delay_ms=%d\n",attempt,o.ReconnectMaxAttempts,delay.Milliseconds())
+  return attempt,delay,nil
+ }
  var preparedDNS m0WindowsPreparedDNS
  for generation:=uint64(1);;{
   if ctx.Err()!=nil{return nil}
@@ -791,13 +851,11 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
     if e!=nil{
      if ctx.Err()!=nil{return nil}
      if !m0WindowsBootstrapRetryAllowed(ctx,e){return e}
-     dnsRetries++
-     delay:=m0WindowsReconnectDelay(o,dnsRetries)
-     fmt.Printf("WBD_WINDOWS_BOOTSTRAP_DNS_RETRY generation=%d attempt=%d retry_ms=%d previous_owner_drained=1 error=%v\n",generation,dnsRetries,delay.Milliseconds(),e)
+     attempt,delay,terminal:=reserve(e);if terminal!=nil{return terminal}
+     fmt.Printf("WBD_WINDOWS_BOOTSTRAP_DNS_RETRY generation=%d attempt=%d retry_ms=%d previous_owner_drained=1 error=%v\n",generation,attempt,delay.Milliseconds(),e)
      if !m0WindowsWaitReconnect(ctx,delay){return nil}
      continue
     }
-    dnsRetries=0
     o.ServerIP=resolved.Selected
     version,qtype:=4,"A"
     if o.ServerIP.Is6(){version,qtype=6,"AAAA"}
@@ -808,7 +866,16 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
    }
    var e error
    pathChanged,stopPathWatch,e=watchM0WindowsOriginalPhysicalPath(ctx,o.ServerIP,o.AdapterAlias,o.OuterUplinkGUID)
-   if e!=nil{return fmt.Errorf("original Windows route/address subscription: %w",e)}
+   if e!=nil{
+    if ctx.Err()!=nil{return nil}
+    if !m0WindowsPhysicalRetryAllowed(e)&&!(errors.Is(e,syscall.Errno(1168))&&!m0WindowsReconnectPermanent(e)){
+     return fmt.Errorf("original Windows route/address subscription: %w",e)
+    }
+    attempt,delay,terminal:=reserve(e);if terminal!=nil{return terminal}
+    fmt.Printf("WBD_WINDOWS_PHYSICAL_BOOTSTRAP_RETRY generation=%d attempt=%d retry_ms=%d previous_owner_drained=1\n",generation,attempt,delay.Milliseconds())
+    if !m0WindowsWaitReconnect(ctx,delay){return nil}
+    continue
+   }
   }
   if err:=windowsclient.ValidateDedicatedDNSCapture4(ctx,o.DedicatedDNSCapture4,o.ServerIP);err!=nil{return err}
   applied:=false
@@ -821,6 +888,7 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
   // Stop errors can already be joined with an earlier path change or
   // timeout. Give them precedence before ANY authorization check.
   if errors.Is(err,errM0WindowsOwnedStopIncomplete){return err}
+  if ctx.Err()!=nil{return nil}
   // Only the successful exact Stop returns this sentinel directly.
   // A failed Stop never authorizes a new generation.
   if ctx.Err()==nil&&applied&&err==errM0WindowsTimedRotation{
@@ -828,7 +896,6 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
    pathRecoveryAuthorized=false
    rotationAuthorized=true
    preparedDNS=nextDNS
-   coldRetries=0
    generation++
    fmt.Printf("WBD_WINDOWS_TIMER_ROTATION_REAUTHORIZE generation=%d previous_native_joined=1 scope=full_generation unix_ms=%d\n",generation,time.Now().UnixMilli())
    continue
@@ -839,7 +906,8 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
    reauthAuthorized=false
    pathRecoveryAuthorized=true // filtered actual native OS event
    rotationAuthorized=false
-   coldRetries=0
+   _,delay,terminal:=reserve(err);if terminal!=nil{return terminal}
+   if !m0WindowsWaitReconnect(ctx,delay){return nil}
    generation++
    version:=4;if o.ServerIP.Is6(){version=6}
    fmt.Printf("WBD_WINDOWS_NATIVE_PATH_REAUTHORIZE generation=%d previous_native_joined=1 source=native_ipv%d_notification_200_500\n",generation,version)
@@ -849,30 +917,29 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
   // 105s one-way outage. Keep GUI alive and retry only cold timeouts,
   // never bypass TLS authentication or reuse the old Rust generation.
   initialRetry:=m0WindowsInitialTransportRetryAllowed(
-   o.Mode,applied,coldRetries,err)
+   o.Mode,applied,0,err)
   recoveryRetry:=m0WindowsRecoveryTransportRetryAllowed(
    reauthAuthorized||rotationAuthorized||pathRecoveryAuthorized,applied,err)
-  if ctx.Err()==nil&&(initialRetry||recoveryRetry){
-   coldRetries++
+  if ctx.Err()==nil&&(initialRetry||recoveryRetry||(!applied&&m0WindowsPhysicalRetryAllowed(err))){
+   attempt,delay,terminal:=reserve(err);if terminal!=nil{return terminal}
    authority:="authenticated_health90"
    if pathRecoveryAuthorized{authority="native_physical_ipv4_path";if o.ServerIP.Is6(){authority="native_physical_ipv6_path"}}
    if rotationAuthorized{authority="scheduled_generation_renewal"}
    if initialRetry&&!reauthAuthorized&&!pathRecoveryAuthorized&&!rotationAuthorized{
     authority="initial_original_tls_transport_only"
    }
-   fmt.Printf("WBD_WINDOWS_ORIGINAL_GO_TLS_COLD_RETRY generation=%d attempt=%d class=timeout authority=%s previous_owner_drained=1\n",generation,coldRetries,authority)
-   // Recovery authorization is retained until success, explicit Stop, auth
-   // rejection, or a non-transport error; no fixed three-attempt cliff.
-   if !m0WindowsWaitReconnect(ctx,m0WindowsReconnectDelay(o,coldRetries)){return nil}
+   if !initialRetry&&!recoveryRetry{authority="actual_physical_path_unavailable"}
+   fmt.Printf("WBD_WINDOWS_ORIGINAL_GO_TLS_COLD_RETRY generation=%d attempt=%d class=timeout authority=%s previous_owner_drained=1\n",generation,attempt,authority)
+   if !m0WindowsWaitReconnect(ctx,delay){return nil}
    continue
   }
   if !errors.Is(err,errM0NativeV4AuthenticatedPeerDead)||ctx.Err()!=nil{return err}
   reauthAuthorized=true
   pathRecoveryAuthorized=false
   rotationAuthorized=false
-  coldRetries=0
+  _,delay,terminal:=reserve(err);if terminal!=nil{return terminal}
   fmt.Printf("WBD_WINDOWS_NATIVE_DEAD_RECONNECT_ARMED generation=%d old_owner_drained=1\n",generation)
-  if !m0WindowsWaitReconnect(ctx,m0WindowsReconnectDelay(o,1)){return nil}
+  if !m0WindowsWaitReconnect(ctx,delay){return nil}
   generation++
   fmt.Printf("WBD_WINDOWS_ORIGINAL_GO_TLS_REAUTHORIZE generation=%d\n",generation)
  }
@@ -1100,7 +1167,7 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
  endpoint,available,err:=openEndpoint(filepath.Join(windowsExecutableDir(),"wbd_engine.dll"),selected.ifindex,ncfg)
  if err!=nil{return err}
  if !available{return fmt.Errorf("selected Windows carrier runtime entry missing from wbd_engine.dll: divert=%t",divert)}
- defer endpoint.Close()
+ defer func(){if e:=endpoint.Close();e!=nil{result=errors.Join(result,m0WindowsOwnedStopResult(e))}}()
  flow:=faketcp.ClientFlow(ncfg.Flow)
  var seed [4]byte
  if _,err=rand.Read(seed[:]);err!=nil{return err}
@@ -1159,8 +1226,11 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
 
   }
  }()
- defer func(){ _=endpoint.Close();readers.Wait() }()
- if err=assoc.Start(time.Now());err!=nil{return err}
+ defer func(){
+  if e:=endpoint.Close();e!=nil{result=errors.Join(result,m0WindowsOwnedStopResult(e))}
+  readers.Wait()
+ }()
+ if err=assoc.Start(time.Now());err!=nil{return m0WindowsTagOriginalColdTransport(err)}
  ticker:=time.NewTicker(100*time.Millisecond)
  defer ticker.Stop()
  handshaked:=make(chan error,1)
@@ -1169,7 +1239,7 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
  for{
   select{
   case <-ctx.Done():return ctx.Err()
-  case e:=<-failure:return fmt.Errorf("original V4 TCP bootstrap failed: %w",e)
+  case e:=<-failure:return fmt.Errorf("original V4 TCP bootstrap failed: %w",m0WindowsTagOriginalColdTransport(e))
   case e:=<-handshaked:
    if e!=nil{return m0WindowsTagOriginalColdTransport(e)}
    break waitHandshake
@@ -1483,6 +1553,7 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
  fmt.Println("WBD_WINDOWS_OS_APPLIED")
  fmt.Println("WBD_WINDOWS_CLIENT_READY")
  if applied!=nil{*applied=true}
+ if o.reconnectReady!=nil{o.reconnectReady()}
  // Read-only producer counters are emitted at 1 Hz (never per packet)
  // for isolated Windows sustained harness accounting. They do not grant
  // application goodput, CPU/RSS, WFP or product OS receipt.

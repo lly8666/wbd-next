@@ -93,6 +93,10 @@ if($IncludeUplink) {
   $portableText=$portableText.Replace($anchor,$anchor+' + WindowsUplinkSelection.NativeArgs(store)')
  }
 }
+# H3359 The cap is a public persisted JSON integer; private resume count is CLI-only.
+$reconnectInt='else if (f.Kind == "Int") value = Convert.ToInt32(value);'
+if(([regex]::Matches($portableText,[regex]::Escape($reconnectInt))).Count -ne 1){throw 'H3359 integer conversion anchor drift'}
+$portableText=$portableText.Replace($reconnectInt,'else if (f.Key == ReconnectView.Key) value = ReconnectView.ParseLimit(value); '+$reconnectInt)
 $portableDerived=Join-Path $out 'Portable-winxdp.cs'
 [IO.File]::WriteAllText($portableDerived,$portableText,[Text.UTF8Encoding]::new($false))
 $source[0]=$portableDerived
@@ -255,36 +259,77 @@ if($IncludeUplink) {
  $sourceText=$sourceText.Replace($class,'public sealed partial class MainForm : Form').Replace($panel,'AddWide(fields, BuildWindowsUplinkPanel()); '+$panel)
  $source+=(Join-Path $PSScriptRoot 'm0_h3111_windows_uplink_ui.cs')
 }
-# H3113: the GUI child has already exited. Reuse the existing one-owner
-# native recovery with the same busy/admin/WAL checks. No forced stop or
-# automatic restart of an abnormal session.
-$exitAnchor='} else { connectedId = null; ShowState("连接已结束 · 请查看运行信息"); servers.Invalidate(); }'
-if(([regex]::Matches($sourceText,[regex]::Escape($exitAnchor))).Count -ne 1){throw 'H3113 GUI child exit anchor drift'}
-$exitReplacement=@'
-} else {
-    // Clear this ID first: one attempt for this child, even when the
-    // original native recovery refuses or cannot finish.
-    connectedId = null; osAppliedReceipt=false; clientReadyReceipt=false; ClearQuality();
-    ShowState("连接已结束 · 请查看运行信息"); servers.Invalidate();
-    if(!exiting && ClientSession.HasNetworkResidue(store)) {
-        _ = RunAsync(async () => {
-            ShowState("客户端已退出 · 正在恢复网络");
-            try {
-                await RecoverAsync();
-                ShowState("客户端已退出 · 网络已恢复");
-            } catch(Exception e) {
-                ShowState("客户端已退出 · 网络恢复未完成");
-                Enqueue("网络恢复： " + Redact(e.Message));
-            }
-        });
-    }
-}
+# H3359 native owns every ordinary reconnect. GUI never starts a replacement
+# child for old lease-change events or native terminal reasons. After a true
+# child exit it joins stdout/stderr, then performs only exact owned WAL cleanup.
+$sourceText=Replace-OuterQualityAnchor $sourceText 'bool leaseRestart;' 'bool reconnectSuppress, reconnectRecovering; string reconnectTerminal;'
+$sourceText=Replace-OuterQualityAnchor $sourceText 'leaseRestart = false;' 'reconnectSuppress = true; reconnectRecovering=false; reconnectTerminal=null;' 2
+$sourceText=Replace-OuterQualityAnchor $sourceText 'connectedId = editing.Id; osAppliedReceipt = false; clientReadyReceipt = false;' @'
+connectedId = editing.Id; osAppliedReceipt = false; clientReadyReceipt = false;
+            reconnectSuppress=false; reconnectRecovering=false; reconnectTerminal=null;
 '@
-$sourceText=$sourceText.Replace($exitAnchor,$exitReplacement.TrimEnd())
+$sourceText=Replace-OuterQualityAnchor $sourceText 'editing.Name = name.Text.Trim();' @'
+ReconnectView.ParseLimit(editors[ReconnectView.Key].Text.Trim());
+            editing.Name = name.Text.Trim();
+'@
+$sourceText=Replace-OuterQualityAnchor $sourceText 'if (connectedId == null || !session.Active) return true;' 'if (connectedId == null || !session.Active || reconnectSuppress || reconnectTerminal!=null) return true;'
+$sourceText=Replace-OuterQualityAnchor $sourceText 'if (line.Contains("WBD_CLIENT_LEASE_CHANGED")) leaseRestart = true;' 'ApplyReconnectLine(line);'
+$sourceText=Replace-OuterQualityAnchor $sourceText 'for (int i = 0; i < 32; i++) {' 'for (int i = 0; i < (session.Active ? 32 : 256); i++) {'
+$endPattern='(?s)if \(!busy && connectedId != null && !session\.Active\) \{.*?async Task RestartAssignedLeaseAsync\(\) \{.*?\}\s*(?=void ShowState\(string text\))'
+if(([regex]::Matches($sourceText,$endPattern)).Count -ne 1){throw 'H3359 obsolete lease restart/exit anchor drift'}
+$endReplacement=@'
+if (!busy && connectedId != null && !session.Active && !exiting)
+                _ = RunAsync(FinishEndedChildAsync);
+        }
+        public bool ApplyReconnectLine(string line) {
+            string caption;
+            bool retry=ReconnectView.Retry(line,out caption);
+            string terminal=ReconnectView.Terminal(line);
+            bool ready=line=="WBD_RECONNECT_READY";
+            if(!retry && terminal==null && !ready) return false;
+            if(connectedId==null || reconnectSuppress) return true;
+            if(terminal!=null) {
+                // Exhaustion includes its exact count. The following generic
+                // terminal must not erase that more useful receipt.
+                if(reconnectTerminal==null || line!="WBD_RECONNECT_TERMINAL reason=exhausted")
+                    reconnectTerminal=terminal;
+                reconnectRecovering=false; osAppliedReceipt=clientReadyReceipt=false; ClearQuality();
+                ShowState(reconnectTerminal);
+            } else if(reconnectTerminal==null && retry) {
+                reconnectRecovering=true; osAppliedReceipt=clientReadyReceipt=false; ClearQuality();
+                ShowState(caption);
+            } else if(reconnectTerminal==null && ready && reconnectRecovering) {
+                reconnectRecovering=false;
+                outerQuality.Reset(true);
+                // Existing native exact Applied and READY receipts above,
+                // never the retry marker itself, authorize connected state.
+            }
+            return true;
+        }
+        async Task FinishEndedChildAsync() {
+            // Active=false alone is not the end-of-stream proof.
+            await session.StopAsync();
+            Drain();
+            string finalState=reconnectTerminal ?? "客户端已退出 · 请查看运行信息";
+            connectedId=null; reconnectSuppress=true; reconnectRecovering=false;
+            osAppliedReceipt=clientReadyReceipt=false; ClearQuality(); servers.Invalidate();
+            if(ClientSession.HasNetworkResidue(store)) {
+                ShowState(finalState+" · 正在恢复网络");
+                try {
+                    await RecoverAsync();
+                    ShowState(finalState+" · 网络已恢复");
+                } catch(Exception e) {
+                    ShowState(finalState+" · 网络恢复未完成");
+                    Enqueue("网络恢复： " + Redact(e.Message));
+                }
+            } else ShowState(finalState);
+        }
+'@
+$sourceText=[regex]::Replace($sourceText,$endPattern,$endReplacement+[Environment]::NewLine+'        ')
 $view=Join-Path $PSScriptRoot 'windows-gui'
 . (Join-Path $view 'ApplyView.ps1')
 $sourceText=Set-H3114WindowsView $sourceText $IncludeUplink.IsPresent
-$source+=@('UiDpi.cs','MainView.cs','OuterQualityView.cs'|ForEach-Object {Join-Path $view $_})
+$source+=@('UiDpi.cs','MainView.cs','OuterQualityView.cs','ReconnectView.cs'|ForEach-Object {Join-Path $view $_})
 [IO.File]::WriteAllText($derivedMain,$sourceText,[Text.UTF8Encoding]::new($false))
 # Run the source-donor GUI field-by-field / actual Go --check-config regression
 # with the 029B/H2202 additions: stale test fixture must not be mistaken for
@@ -311,7 +356,7 @@ $additional=@(
  @('dns.direct','"223.5.5.5"'),@('dns.tunnel','"1.1.1.1"'),@('dns.capture4','"192.0.2.53"'),
  @('direct-flow-hard','16384'),@('split-enable','false'),
  @('cn-domain-direct','false'),@('cn-domain-system-dns','false'),@('cn-rules-file','""'),
- @('health.keepalive_seconds','15'),@('health.dead_after_seconds','90'),
+ @('reconnect-max-attempts','3'),@('health.keepalive_seconds','15'),@('health.dead_after_seconds','90'),
  @('health.idle_dormant_seconds','0'),@('tls-ca-pem','""'),
   @('tls-verify-server','true')
 )
@@ -547,6 +592,44 @@ $tests=Replace-OuterQualityAnchor $tests 'Assert(form.QualityText.Contains("FEC 
 Assert(form.QualityText.Contains("FEC 下行：未知") && form.OuterQualityText.Contains("未连接") && !form.OuterQualityText.Contains("43.21%"),"disconnected transport quality is UNKNOWN");
 '@
 
+# H3359 actual WinForms and native config regression; obsolete donor lease
+# restart is no longer a GUI authority. Test the native event contract.
+$leaseTest='(?s)int priorStarts=fake\.Events\.Count\(x=>x\.StartsWith\("start:"\)\);.*?Assert\(fake\.Events\.Last\(\)\.Contains\("203\.0\.113\.19"\),"lease rebuild uses last active server configuration"\);'
+if(([regex]::Matches($tests,$leaseTest)).Count -ne 1){throw 'H3359 old lease GUI test drift'}
+$reconnectTests=@'
+int priorStarts=fake.Events.Count(x=>x.StartsWith("start:"));
+                    Assert(form.ApplyReconnectLine("WBD_RECONNECT_RETRY attempt=1 limit=3 delay_ms=1000") &&
+                        form.StateText.Contains("第 1 次 / 3") && !form.StateText.StartsWith("已连接"),"H3359 native retry invalidates old readiness");
+                    Assert(form.ApplyActivationReceiptLine("WBD_WINDOWS_OS_APPLIED") &&
+                        !form.StateText.StartsWith("已连接"),"H3359 retry does not fake actual ready");
+                    Assert(form.ApplyActivationReceiptLine("WBD_WINDOWS_CLIENT_READY") &&
+                        form.StateText.StartsWith("已连接"),"H3359 true restored owner has both receipts");
+                    Assert(form.ApplyReconnectLine("WBD_RECONNECT_READY") &&
+                        form.StateText.StartsWith("已连接"),"H3359 actual connection clears retry episode");
+                    Assert(form.ApplyReconnectLine("WBD_RECONNECT_RETRY attempt=1 limit=3 delay_ms=1000") &&
+                        form.StateText.Contains("第 1 次 / 3"),"H3359 new native failure restarts counter");
+                    Assert(form.ApplyReconnectLine("WBD_RECONNECT_EXHAUSTED limit=3 attempts=3") &&
+                        form.StateText.Contains("已用完（3 次）"),"H3359 finite native exhaustion visible");
+                    Assert(form.ApplyReconnectLine("WBD_RECONNECT_TERMINAL reason=exhausted") &&
+                        form.StateText.Contains("已用完（3 次）"),"H3359 generic terminal preserves counted exhaustion");
+                    fake.ChangeLease();
+                    DateTime leaseDeadline=DateTime.UtcNow.AddSeconds(3);
+                    while(DateTime.UtcNow<leaseDeadline){Application.DoEvents();System.Threading.Thread.Sleep(10);}
+                    Assert(!fake.Active && fake.Events.Count(x=>x.StartsWith("start:"))==priorStarts &&
+                        form.StateText.Contains("已用完（3 次）"),"H3359 terminal child exit and obsolete lease event cannot reset budget or respawn");
+                    foreach(string invalid in new[]{"-1","1.5","", "2147483648"}) {
+                        bool bad=false;try{ReconnectView.ParseLimit(invalid);}catch(InvalidDataException){bad=true;}
+                        Assert(bad,"H3359 invalid reconnect limit rejected");
+                    }
+                    Assert(ReconnectView.ParseLimit("0")==0 && ReconnectView.ParseLimit("3")==3,"H3359 public cap exact");
+                    form.SetEditor(ReconnectView.Key,3); form.SaveEditor();
+                    Assert(Convert.ToInt32(store.Effective(store.Book.Profiles.Single(profile=>profile.Id==store.Book.SelectedId))[ReconnectView.Key])==3,"H3359 saved profile carries configured cap");
+                    Wait(form.ConnectSelectedAsync());
+                    Assert(fake.Active && fake.Events.Count(x=>x.StartsWith("start:"))==priorStarts+1 &&
+                        fake.Events.Last().Contains("\"reconnect-max-attempts\":3") &&
+                        !fake.Events.Last().Contains("reconnect-attempts-used"),"H3359 explicit new Start passes cap only");
+'@
+$tests=[regex]::Replace($tests,$leaseTest,$reconnectTests)
 if($IncludeUplink) {
  $anchor='                Assert(DriverSetup.XdpVersion=="1.4.0","WinXDP release driver version");'
  if(([regex]::Matches($tests,[regex]::Escape($anchor))).Count -ne 1){throw 'Windows uplink GUI QA anchor drift'}
@@ -616,6 +699,7 @@ $add=[ordered]@{
  'cn-domain-direct'=@('网络','中国域名分流','开启自动启用中国 IPv4 分流；中国域名用直连 DNS 返回真实地址，境外 IP 经隧道','Bool','false')
  'cn-domain-system-dns'=@('DNS','分流域名用系统 DNS','仅用于匹配的域名；读取连接前网卡的普通 IPv4 DNS','Bool','false')
  'cn-rules-file'=@('网络','CN 域名规则路径','留空使用内置；可导入或手动更新，重连生效','String','""')
+ 'reconnect-max-attempts'=@('生命周期','自动重连次数上限','0 不限次数；正整数为首次失败后的最多额外尝试；真实连通后重新计数，下次连接生效','Int','0')
  'health.keepalive_seconds'=@('生命周期','原生 Health 心跳秒','默认 15，受保护的原生 Rust 计时','Uint','15')
  'health.dead_after_seconds'=@('生命周期','原生 Health 失活秒','默认 90；不得小于三倍心跳','Uint','90')
  'health.idle_dormant_seconds'=@('生命周期','原生 Health 闲置秒','默认 0 禁用；原生业务闲置','Uint','0')

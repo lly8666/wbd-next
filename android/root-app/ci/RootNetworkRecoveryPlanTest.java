@@ -13,28 +13,32 @@ public final class RootNetworkRecoveryPlanTest {
         check(!RootNetworkRecoveryPlan.startupDnsRetry("DNS_RESOLUTION_FAILED",true,false),"existing recovery window owns its retries");
         check(!RootNetworkRecoveryPlan.startupDnsRetry("DNS_RESOLUTION_FAILED",false,true),"explicit Stop cancels startup retry");
         check(!RootNetworkRecoveryPlan.startupDnsRetry("NETWORK_CHANGED",false,false)&&!RootNetworkRecoveryPlan.startupDnsRetry("NO_COMPATIBLE_PEER",false,false),"no retry on stale path or incompatible family");
-        check(RootNetworkRecoveryPlan.startupDnsBackoffMillis(0)==1000&&RootNetworkRecoveryPlan.startupDnsBackoffMillis(1)==2000&&RootNetworkRecoveryPlan.startupDnsBackoffMillis(2)==4000&&RootNetworkRecoveryPlan.startupDnsBackoffMillis(999)==15000,"bounded exponential startup DNS retry");
-        RootNetworkRecoveryPlan window=new RootNetworkRecoveryPlan("wifi",1000);
-        check(window.deadline()==31000 && window.next(1000)==6000,"30s includes the first 5s");
-        check(!window.take(5999)&&window.take(6000),"never connect before five seconds");
-        window.backoff(6100);
-        check(!window.take(7099)&&window.take(7100),"one-second second-attempt backoff");
-        window.backoff(7200);
-        check(!window.take(9199)&&window.take(9200)&&!window.take(9300),"at most three attempts");
-        RootNetworkRecoveryPlan timeout=new RootNetworkRecoveryPlan("cell",30000);
-        check(timeout.take(59999)&&!timeout.take(60000)&&timeout.expired(60000),"absolute cutoff");
-        timeout.backoff(60000);
-        check(timeout.next(60000)==-1,"no retry extends the deadline");
-        RootNetworkRecoveryPlan latest=new RootNetworkRecoveryPlan("ethernet",32000);
-        check(!latest.same("cell")&&latest.same("ethernet")&&!latest.take(36999)&&latest.take(37000),
-            "new physical path has independent settle time");
+        check(RootReconnectPolicy.parse(null)==0&&RootReconnectPolicy.parse("0")==0&&RootReconnectPolicy.parse("7")==7,"0 default infinite, positive additional");
+        try{RootReconnectPolicy.parse("-1");throw new AssertionError("negative limit");}catch(IllegalArgumentException expected){}
+        check(RootReconnectPolicy.delayMillis(1)==1000&&RootReconnectPolicy.delayMillis(2)==2000&&RootReconnectPolicy.delayMillis(3)==4000&&
+            RootReconnectPolicy.delayMillis(4)==8000&&RootReconnectPolicy.delayMillis(5)==16000&&RootReconnectPolicy.delayMillis(6)==30000&&RootReconnectPolicy.delayMillis(999)==30000,"same bounded native/Java exponential retry");
+        RootReconnectPolicy.Budget budget=new RootReconnectPolicy.Budget(3);
+        RootNetworkRecoveryPlan first=new RootNetworkRecoveryPlan("wifi",1000,budget);
+        check(first.next(1000)==6000&&!first.take(5999)&&first.take(6000),"actual path stable five seconds; first repeat");
+        first.backoff(6100);
+        check(!first.take(8099)&&first.take(8100),"second retry uses 2s backoff");
+        first.backoff(8200);
+        RootNetworkRecoveryPlan latest=new RootNetworkRecoveryPlan("ethernet",8300,budget);
+        check(!latest.same("wifi")&&latest.same("ethernet")&&!latest.take(13299)&&latest.take(13300),
+            "path change preserves same used budget and stable authorization");
+        check(latest.next(13301)==-1&&budget.used()==3,"exactly N additional tries, not N per path");
+        check(RootReconnectPolicy.argv(java.util.Collections.emptyList(),3,3).equals(java.util.Arrays.asList("--reconnect-max-attempts=3","--reconnect-attempts-used=3")),"native handoff can represent zero remaining without infinite 0");
+        try{RootReconnectPolicy.argv(java.util.Collections.emptyList(),3,4);throw new AssertionError("over budget native launch");}catch(IllegalArgumentException expected){}
+        budget.reset();
+        check(budget.used()==0&&budget.canReserve(),"actual native READY resets episode");
+        check(budget.observeNativeRetry("WBD_RECONNECT_RETRY attempt=2 limit=3 delay_ms=2000")&&budget.used()==2,"native used count survives physical handoff");
+        check(budget.observeNativeExhausted("WBD_RECONNECT_EXHAUSTED limit=3 attempts=3")&&!budget.canReserve(),"native limit cannot restart Java");
+        RootReconnectPolicy.Budget infinite=new RootReconnectPolicy.Budget(0);
+        RootNetworkRecoveryPlan waiting=new RootNetworkRecoveryPlan("cell",30000,infinite);
+        check(waiting.next(1000000)==35000&&infinite.used()==0,"no idle timeout or charged attempts without authorized path");
+        for(int i=0;i<100;i++)check(infinite.reserve()==i+1,"0 has no fixed retry cliff");
         check(RootNetworkRecoveryPlan.platformColdRetry("DNS_RESOLUTION_FAILED"),"explicit resolver transient");
-        check(!RootNetworkRecoveryPlan.platformColdRetry("IPV6_CLAT_ONLY"),"invalid family cannot be retried");
-        check(RootNetworkRecoveryPlan.nativeColdRetry("BOOTSTRAP_DNS",false,false),"explicit DNS before native handshake");
-        check(!RootNetworkRecoveryPlan.nativeColdRetry("BOOTSTRAP_DNS",true,false),"never retry after TUN ownership begins");
-        check(!RootNetworkRecoveryPlan.nativeColdRetry("BOOTSTRAP_DNS",false,true),"never retry after SYN");
-        check(!RootNetworkRecoveryPlan.nativeColdRetry("POLICY_REJECTED",false,false),"authentication/policy cannot restart");
-        check(!RootNetworkRecoveryPlan.nativeColdRetry("ROOT_UID",false,false),"Root scope cannot restart");
+        check(!RootNetworkRecoveryPlan.platformColdRetry("IPV6_CLAT_ONLY")&&!RootNetworkRecoveryPlan.platformColdRetry("AUTH_FAILED"),"permanent failures cannot be retried");
         check(RootM0ConnectionOptions.ROOT_TUN_TX_QUEUE==2048&&RootM0ConnectionOptions.DEFAULT_OUTER_REPAIR,"fixed user defaults");
         for(String mode:new String[]{"normal","fec-fixed","fec-auto","game2","game4","game2-fixed","game4-fixed"}){
             RootKeepaliveRange.validateMode(mode,0,0);

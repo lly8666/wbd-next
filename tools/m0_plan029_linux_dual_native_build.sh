@@ -69,21 +69,22 @@ python3 - <<'PY'
 import hashlib,json,pathlib
 root=pathlib.Path.cwd()
 ops=json.loads((root/"r0/go_overlay/assembly/manifest-plan020-m0.json").read_text())["operations"]
-destdir=root/"legacy/internal/v4routekey"
-destdir.mkdir(parents=True,exist_ok=True)
-for name in ("short.go","short_test.go","cache.go"):
-    path="internal/v4routekey/"+name
+for path in ("internal/v4routekey/short.go", "internal/v4routekey/short_test.go",
+             "internal/v4routekey/cache.go", "internal/reconnect/budget.go",
+             "internal/reconnect/budget_test.go"):
     row=[o for o in ops if o.get("path")==path]
     assert len(row)==1 and row[0].get("kind")=="create",path
     assert row[0].get("overlay_path")=="r0/go_overlay/"+path,path
     data=(root/row[0]["overlay_path"]).read_bytes()
     actual=hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest()
     assert actual==row[0]["result_blob"],path
-    dest=destdir/name
+    dest=root/"legacy"/path
+    dest.parent.mkdir(parents=True,exist_ok=True)
     assert not dest.is_symlink(),path
     if dest.exists(): assert dest.read_bytes()==data,path
     else: dest.write_bytes(data)
 print("H2212_ORIGINAL_GO_ROUTEKEY_SAME_MANIFEST_3_FILES_PASS",flush=True)
+print("H3359_ORIGINAL_GO_RECONNECT_SAME_MANIFEST_2_FILES_PASS",flush=True)
 PY
 # H3129: use the exact already-validated request and lease definitions in
 # the canonical manifest, as the Android and current Linux peer builders do.

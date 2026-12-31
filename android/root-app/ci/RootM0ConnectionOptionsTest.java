@@ -66,6 +66,29 @@ public final class RootM0ConnectionOptionsTest {
             expectBad(()->OriginalGoCommandArgs.withExpectedLease4(v6,invalid));
         RootConnectionSettings previous=savedRoute("full","",false);
         check(previous.m0Options().getProperty(RootM0ConnectionOptions.EXPECTED_LEASE4)==null,"old preset still automatic");
+        check("0".equals(previous.m0Options().getProperty(RootReconnectPolicy.PROPERTY)),"old preset defaults to unlimited reconnect");
+        for(String value:new String[]{"0","7","2147483647"}){
+            Properties options=previous.m0Options();
+            options.setProperty(RootReconnectPolicy.PROPERTY,value);
+            previous.withM0Options(options);
+            ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+            new RootConnectionProfile("reconnect",previous).write(bytes);
+            RootConnectionProfile roundtrip=RootConnectionProfile.read(new ByteArrayInputStream(bytes.toByteArray()));
+            check(roundtrip!=null&&value.equals(roundtrip.settings.m0Options().getProperty(RootReconnectPolicy.PROPERTY)),
+                "reconnect max attempts survives full named profile: "+value);
+        }
+        for(String bad:new String[]{"-1","1.5","abc","2147483648","999999999999999999999999"}){
+            expectBad(()->RootReconnectPolicy.parse(bad));
+            ByteArrayOutputStream valid=new ByteArrayOutputStream();previous.write(valid);
+            Properties corrupted=new Properties();corrupted.load(new ByteArrayInputStream(valid.toByteArray()));
+            corrupted.setProperty(RootReconnectPolicy.PROPERTY,bad);
+            ByteArrayOutputStream badBytes=new ByteArrayOutputStream();corrupted.store(badBytes,null);
+            check(RootConnectionSettings.read(new ByteArrayInputStream(badBytes.toByteArray()))==null,
+                "invalid reconnect max attempts refused on profile import: "+bad);
+        }
+        Properties resetReconnect=previous.m0Options();
+        resetReconnect.setProperty(RootReconnectPolicy.PROPERTY,"0");
+        previous.withM0Options(resetReconnect);
         Properties fixedPreset=previous.m0Options();
         RootM0ConnectionOptions.writeExpectedLease4(fixedPreset,"10.67.0.42/32");
         fixedPreset.setProperty("private-peer-tcp","true"); // retired from stored profiles
