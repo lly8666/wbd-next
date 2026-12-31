@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "idle-memory-reclaim",
   "name": "原生空闲后内存归还",
-  "summary": "Linux GNU idle return of already-free native allocator pages with strict idle and low-work recovery tiers; shared native FEC >150ms expiry. Android allocator remains explicit-only. H3361 corrects cold-association diagnostic references, cumulatively ACKed RACK history, dead XSK weak keys and listener cleanup error chains.",
+  "summary": "Linux GNU idle return of already-free native allocator pages with strict idle and low-work recovery tiers; shared native FEC >150ms expiry. Android allocator remains explicit-only. H3361 corrects cold-association diagnostic references, cumulatively ACKed RACK history, dead XSK weak keys and listener cleanup error chains. H3363 reproduces glibc arena residency after true rotation/zero-owner cleanup; H3366 fixes the GNU large-allocation mmap threshold to 128KiB after actual same-runner paired server and client tests.",
   "owner": "M0 native runtime / Rust allocator",
   "stage": "experimental",
   "development_branch": "experiment/h3284-memory-reclaim-candidate",
@@ -11,13 +11,13 @@
     "experiment/m0-win-android-integration-h3085"
   ],
   "defaults": {
-    "Linux GNU": "Default ON unset; WBD_H3284_MEMORY_RECLAIM=0 rollback. Strict process-wide quiet25s, 5s maintenance, 1s worker samples, anon floor32MiB, connected +16MiB fast threshold, actual retirement absolute floor. H3360 low-work120s, anon floor96MiB, at least180s between slow trim calls, no-gain retry backoff up to30min, all workers fresh and no immediate hard debt.",
+    "Linux GNU": "Default ON unset; WBD_H3284_MEMORY_RECLAIM=0 rollback. Strict process-wide quiet25s, 5s maintenance, 1s worker samples, anon floor32MiB, connected +16MiB fast threshold, actual retirement absolute floor. H3360 low-work120s, anon floor96MiB, at least180s between slow trim calls, no-gain retry backoff up to30min, all workers fresh and no immediate hard debt. H3366 once at cold startup on both client/server fixes glibc mmap threshold at 128KiB; administrator explicit threshold wins, WBD_LINUX_GLIBC_MMAP_POLICY=0 rollback independent of idle reclaim.",
     "Android native API28+": "Default OFF after real paired M_PURGE failed sustained resident improvement; explicit WBD_H3284_MEMORY_RECLAIM=1 remains experimental; unsupported API no-op. FEC RX expiry active.",
-    "Windows": "no process heap purge; underlying FEC idle expiry only",
+    "Windows": "no process heap purge; underlying FEC idle expiry only H3363 real repeated Normal MBB test now finds private heap/commit growth; H3367 diagnosis pending, no shared purge or default change.",
     "FEC receive": "original strict >150ms age; existing owner maintenance, no math/wire/profile change"
   },
   "usage": {
-    "cli": "No CLI change. Linux GNU automatic unset, =0 disables allocator reclaim. Android only explicit =1 experiment; FEC overdue cleanup independent.",
+    "cli": "No CLI change. Linux GNU automatic unset, =0 disables allocator reclaim. Android only explicit =1 experiment; FEC overdue cleanup independent. GNU allocator threshold policy has separate rollback WBD_LINUX_GLIBC_MMAP_POLICY=0 and respects MALLOC_MMAP_THRESHOLD_ or glibc.malloc.mmap_threshold tunable.",
     "config": "No protocol/configuration changes.",
     "gui": "No new GUI setting; native runtime scope."
   },
@@ -31,13 +31,16 @@
     "crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/scoreboard.rs",
     "crates/wbd-platform/src/linux_raw_carrier.rs",
     "r0/go_overlay/internal/faketcp/association.go",
-    "r0/go_overlay/internal/v4productcli/server_cold_linux.go"
+    "r0/go_overlay/internal/v4productcli/server_cold_linux.go",
+    "r0/go_overlay/internal/v4productcli/allocator_policy_linux.go"
   ],
   "doc_refs": [
     "docs/devlog/M0/H3284-FINAL-LINUX-WINDOWS-MEMORY-RESULT.md",
     "docs/devlog/M0/H3284-ANDROID-STRONG-PURGE-NOT-SELECTED.md",
     "docs/devlog/M0/H3360-LINUX-LOW-WORK-MEMORY-RESULT.md",
-    "docs/devlog/M0/H3361-LONG-LIVED-SERVER-MEMORY-RESULT.md"
+    "docs/devlog/M0/H3361-LONG-LIVED-SERVER-MEMORY-RESULT.md",
+    "docs/devlog/M0/H3363-ARM-ALLOCATOR-ROTATION-DIAGNOSIS.md",
+    "docs/devlog/M0/H3366-GLIBC-FIXED-MMAP-THRESHOLD-RESULT.md"
   ],
   "verification": [
     {
@@ -95,6 +98,48 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "f2ef44f7d739c9b2e7e171837278f263024ab4bb",
       "evidence": "docs/devlog/M0/H3361-LONG-LIVED-SERVER-MEMORY-RESULT.md"
+    },
+    {
+      "platform": "ARM64 Linux GNU AF_XDP",
+      "scope": "H3363 field mappings plus actual independent 4-cycle rotation/nonrotation tests; final native zero +120s RSS189.16/86.2MiB, nonfree glibc arena ~1.18/0.97MiB; reproduced retained already-free heap residency, not live owner leak.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "f2ef44f7d739c9b2e7e171837278f263024ab4bb",
+      "evidence": "docs/evidence/M0/H3363-ACTUAL-ARM64-ROTATION-MALLOC.json"
+    },
+    {
+      "platform": "ARM64 Linux GNU AF_XDP server",
+      "scope": "H3364 same-runner paired exact stock with explicit fixed mmap128K threshold reduces true zero+120s RSS147.27→35.08MiB, outer CPU/GiB−2.2%; all-three-online connected idle anon after trim28.64MiB vs original181.78MiB. Separate max-4-arenas also effective, not selected.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "f2ef44f7d739c9b2e7e171837278f263024ab4bb",
+      "evidence": "docs/evidence/M0/H3364-MMAP-ARENA-SERVER-ACTUAL.json"
+    },
+    {
+      "platform": "ARM64 Linux GNU AF_XDP client",
+      "scope": "H3365 same-runner client A only paired fixed128K/arena4; actual same PID health loss, logical owner zero +120s and reconnect. Fixed threshold RSS74.27→26.27MiB, outer CPU/GiB +0.47%, actual business +0.84%.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "f2ef44f7d739c9b2e7e171837278f263024ab4bb",
+      "evidence": "docs/evidence/M0/H3365-MMAP-ARENA-CLIENT-ACTUAL.json"
+    },
+    {
+      "platform": "Android API36 x64 AVD native RAW",
+      "scope": "H3363 observed 19 true MBB promotions, actual exact UP/DOWN TCP and post-cool echo, PSS32.6→89.9 peak→45.8 MiB after second cooldown. Legacy strict postcheck failed first empty FEC incarnation; not a strict action PASS. No same-class growth demonstrated; no Android allocator change.",
+      "status": "FAIL",
+      "source_sha": "06e93cd48dcad3b988f10cdafeca62bc73331cac",
+      "evidence": "docs/evidence/M0/H3363-ANDROID-ROTATION-MEMORY-OBSERVED.json"
+    },
+    {
+      "platform": "Windows x64 native WinXDP/WinDivert",
+      "scope": "H3363 actual private commit growth86.7→397.9/48.6→684.0MiB through 15 real old-generation retirements and user-UDP cooldown (background TCP and renewal continue). Both exact UDP business and native Stop actual; legacy wrapper red. Root cause not established; H3367 diagnostic only.",
+      "status": "FAIL",
+      "source_sha": "0760bf35094a950e00eaf35b4efb42c98dc2c607",
+      "evidence": "docs/evidence/M0/H3363-WINDOWS-ROTATION-MEMORY-OBSERVED.json"
+    },
+    {
+      "platform": "Linux GNU ARM64/x64 AF_XDP client/server",
+      "scope": "H3366 exact default production without tuning env: builds and actual strict jobs all success; one cold policy applied per endpoint; 1200/1200 short TCP, 36/36 UDP, true M4 fully drained, 3 logical owners per ISA, RSS35.55/37.18MiB at zero+120s, connected actual trim to ~27.5MiB anon with all 3 owners online.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "cd3e2c663459ffb566651e602800066ac9836217",
+      "evidence": "docs/evidence/M0/H3366-LINUX-DEFAULT-MMAP-ACTUAL.json"
     }
   ],
   "limitations": [
@@ -104,7 +149,8 @@
     "Old Windows all-flow probe-contaminated memory/traffic tests are limited evidence.",
     "Strict idle still requires all workers quiet; low-work tier can release already-free pages with sparse traffic after120s, no active bulk/queue pressure; no guarantee of return to cold-start RSS.",
     "API34+ strong-purge separate experiment returned 6.4–7.8MiB per actual idle call but did not attain sustained paired >=8MiB PSS/Anon goal, no default selected.",
-    "H3361 four 12-minute real lifecycle runs do not prove a multi-day absence of RSS growth; transient or gradual anonymous residency remained measurable, user 184MB not reproduced. No blanket no-leak claim."
+    "H3361 four 12-minute real lifecycle runs do not prove a multi-day absence of RSS growth; transient or gradual anonymous residency remained measurable, user 184MB not reproduced. No blanket no-leak claim.",
+    "H3363 supersedes H3361 negative reproduction with proven allocator free-residency on ARM rotation. H3366 reduces observed Linux plateau but is not a generic allocator cap or proof against every future leak. Android uses Scudo, Windows System heap; H3367 Windows attribution remains separate and diagnostic only."
   ],
   "promotion": null
 }

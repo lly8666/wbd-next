@@ -1,0 +1,550 @@
+{
+  "run_id": 52970325267,
+  "source": "0760bf35094a950e00eaf35b4efb42c98dc2c607",
+  "status": "actual observed growth confirmed; strict qualification red on MSS/gap gate; no diagnosis of live allocations yet",
+  "scope": "Normal Fixed6 sparse user probe; cooldown stopped fixture UDP only, background TUN TCP and rotation continue, not true zero work",
+  "arms": [
+    {
+      "backend": "WinXDP",
+      "artifact_id": 18333100758,
+      "artifact_sha256": "753f6d032707390aadfd0a697ddc7366579d60d8dce21c1a5ec4f1f3749564ee",
+      "same_pid_count": 1,
+      "samples": 111,
+      "first": {
+        "private_bytes": 90865664,
+        "working_set_bytes": 95522816,
+        "handles": 317,
+        "threads": 17
+      },
+      "last": {
+        "private_bytes": 417251328,
+        "working_set_bytes": 349454336,
+        "handles": 336,
+        "threads": 16,
+        "exact_retired_count": 15
+      },
+      "business_sent": 24250,
+      "business_received": 24250,
+      "go_heap_alloc_peak_bytes": 3766320,
+      "actual_log_exact_stop_count": 15,
+      "native_final_stop": true,
+      "memory_by_rotation": [
+        {
+          "exact_retired_count": 0,
+          "samples": 10,
+          "private_bytes_min": 90865664,
+          "private_bytes_max": 98967552,
+          "working_set_min": 95522816,
+          "handles_minmax": [
+            317,
+            322
+          ],
+          "threads_minmax": [
+            17,
+            17
+          ]
+        },
+        {
+          "exact_retired_count": 1,
+          "samples": 6,
+          "private_bytes_min": 98926592,
+          "private_bytes_max": 106184704,
+          "working_set_min": 103874560,
+          "handles_minmax": [
+            322,
+            325
+          ],
+          "threads_minmax": [
+            15,
+            17
+          ]
+        },
+        {
+          "exact_retired_count": 2,
+          "samples": 7,
+          "private_bytes_min": 101126144,
+          "private_bytes_max": 109502464,
+          "working_set_min": 105295872,
+          "handles_minmax": [
+            324,
+            327
+          ],
+          "threads_minmax": [
+            15,
+            15
+          ]
+        },
+        {
+          "exact_retired_count": 3,
+          "samples": 6,
+          "private_bytes_min": 103960576,
+          "private_bytes_max": 113418240,
+          "working_set_min": 104828928,
+          "handles_minmax": [
+            326,
+            345
+          ],
+          "threads_minmax": [
+            14,
+            16
+          ]
+        },
+        {
+          "exact_retired_count": 4,
+          "samples": 7,
+          "private_bytes_min": 108183552,
+          "private_bytes_max": 121683968,
+          "working_set_min": 101961728,
+          "handles_minmax": [
+            340,
+            344
+          ],
+          "threads_minmax": [
+            14,
+            15
+          ]
+        },
+        {
+          "exact_retired_count": 5,
+          "samples": 7,
+          "private_bytes_min": 116449280,
+          "private_bytes_max": 138452992,
+          "working_set_min": 91934720,
+          "handles_minmax": [
+            339,
+            344
+          ],
+          "threads_minmax": [
+            15,
+            15
+          ]
+        },
+        {
+          "exact_retired_count": 6,
+          "samples": 7,
+          "private_bytes_min": 134475776,
+          "private_bytes_max": 143183872,
+          "working_set_min": 96837632,
+          "handles_minmax": [
+            325,
+            343
+          ],
+          "threads_minmax": [
+            15,
+            15
+          ]
+        },
+        {
+          "exact_retired_count": 7,
+          "samples": 8,
+          "private_bytes_min": 138702848,
+          "private_bytes_max": 191975424,
+          "working_set_min": 109928448,
+          "handles_minmax": [
+            327,
+            344
+          ],
+          "threads_minmax": [
+            13,
+            15
+          ]
+        },
+        {
+          "exact_retired_count": 8,
+          "samples": 7,
+          "private_bytes_min": 172027904,
+          "private_bytes_max": 183197696,
+          "working_set_min": 132026368,
+          "handles_minmax": [
+            343,
+            346
+          ],
+          "threads_minmax": [
+            15,
+            16
+          ]
+        },
+        {
+          "exact_retired_count": 9,
+          "samples": 4,
+          "private_bytes_min": 178835456,
+          "private_bytes_max": 241311744,
+          "working_set_min": 151564288,
+          "handles_minmax": [
+            343,
+            346
+          ],
+          "threads_minmax": [
+            16,
+            16
+          ]
+        },
+        {
+          "exact_retired_count": 10,
+          "samples": 9,
+          "private_bytes_min": 238497792,
+          "private_bytes_max": 253136896,
+          "working_set_min": 177008640,
+          "handles_minmax": [
+            343,
+            346
+          ],
+          "threads_minmax": [
+            16,
+            16
+          ]
+        },
+        {
+          "exact_retired_count": 11,
+          "samples": 6,
+          "private_bytes_min": 249368576,
+          "private_bytes_max": 370393088,
+          "working_set_min": 209551360,
+          "handles_minmax": [
+            345,
+            362
+          ],
+          "threads_minmax": [
+            14,
+            16
+          ]
+        },
+        {
+          "exact_retired_count": 12,
+          "samples": 8,
+          "private_bytes_min": 370823168,
+          "private_bytes_max": 379756544,
+          "working_set_min": 261300224,
+          "handles_minmax": [
+            359,
+            362
+          ],
+          "threads_minmax": [
+            14,
+            15
+          ]
+        },
+        {
+          "exact_retired_count": 13,
+          "samples": 8,
+          "private_bytes_min": 381407232,
+          "private_bytes_max": 394756096,
+          "working_set_min": 276373504,
+          "handles_minmax": [
+            327,
+            359
+          ],
+          "threads_minmax": [
+            15,
+            16
+          ]
+        },
+        {
+          "exact_retired_count": 14,
+          "samples": 6,
+          "private_bytes_min": 394911744,
+          "private_bytes_max": 405819392,
+          "working_set_min": 314359808,
+          "handles_minmax": [
+            335,
+            336
+          ],
+          "threads_minmax": [
+            16,
+            16
+          ]
+        },
+        {
+          "exact_retired_count": 15,
+          "samples": 5,
+          "private_bytes_min": 406114304,
+          "private_bytes_max": 417251328,
+          "working_set_min": 341303296,
+          "handles_minmax": [
+            333,
+            336
+          ],
+          "threads_minmax": [
+            14,
+            16
+          ]
+        }
+      ],
+      "actual_tcp_stop_lines": [
+        "WBD_WIN_RUST_TCP_STOP generation=4294989646 local_attempts=10362 middle_attempts=46669 middle_copied=46669 ingress_full=0 ingress_peak=51 parse_errors=0 local_peak=30 tunnel_peak=18 pending_local=0 pending_tunnel=1 pending_middle=0",
+        "WBD_WIN_TCP_SERVICE_STOP ack_attempts=30282 ack_copied=30282 batches=66836 packets=115939 batch_max=16"
+      ]
+    },
+    {
+      "backend": "WinDivert",
+      "artifact_id": 18331843893,
+      "artifact_sha256": "dbb94c938b4605ea47e861fd73406b09f942a504e464a3a6667c28c55a950db8",
+      "same_pid_count": 1,
+      "samples": 113,
+      "first": {
+        "private_bytes": 51011584,
+        "working_set_bytes": 56041472,
+        "handles": 319,
+        "threads": 17
+      },
+      "last": {
+        "private_bytes": 717185024,
+        "working_set_bytes": 562360320,
+        "handles": 323,
+        "threads": 15,
+        "exact_retired_count": 15
+      },
+      "business_sent": 25050,
+      "business_received": 25050,
+      "go_heap_alloc_peak_bytes": 3816008,
+      "actual_log_exact_stop_count": 15,
+      "native_final_stop": true,
+      "memory_by_rotation": [
+        {
+          "exact_retired_count": 0,
+          "samples": 10,
+          "private_bytes_min": 51011584,
+          "private_bytes_max": 62656512,
+          "working_set_min": 55967744,
+          "handles_minmax": [
+            319,
+            324
+          ],
+          "threads_minmax": [
+            17,
+            17
+          ]
+        },
+        {
+          "exact_retired_count": 1,
+          "samples": 7,
+          "private_bytes_min": 66334720,
+          "private_bytes_max": 82149376,
+          "working_set_min": 68608000,
+          "handles_minmax": [
+            324,
+            326
+          ],
+          "threads_minmax": [
+            15,
+            17
+          ]
+        },
+        {
+          "exact_retired_count": 2,
+          "samples": 7,
+          "private_bytes_min": 77340672,
+          "private_bytes_max": 86609920,
+          "working_set_min": 76570624,
+          "handles_minmax": [
+            324,
+            326
+          ],
+          "threads_minmax": [
+            15,
+            15
+          ]
+        },
+        {
+          "exact_retired_count": 3,
+          "samples": 7,
+          "private_bytes_min": 94425088,
+          "private_bytes_max": 105467904,
+          "working_set_min": 88403968,
+          "handles_minmax": [
+            334,
+            346
+          ],
+          "threads_minmax": [
+            14,
+            16
+          ]
+        },
+        {
+          "exact_retired_count": 4,
+          "samples": 7,
+          "private_bytes_min": 101044224,
+          "private_bytes_max": 140460032,
+          "working_set_min": 90079232,
+          "handles_minmax": [
+            339,
+            342
+          ],
+          "threads_minmax": [
+            14,
+            15
+          ]
+        },
+        {
+          "exact_retired_count": 5,
+          "samples": 7,
+          "private_bytes_min": 137379840,
+          "private_bytes_max": 206221312,
+          "working_set_min": 105287680,
+          "handles_minmax": [
+            338,
+            341
+          ],
+          "threads_minmax": [
+            15,
+            15
+          ]
+        },
+        {
+          "exact_retired_count": 6,
+          "samples": 8,
+          "private_bytes_min": 201736192,
+          "private_bytes_max": 220999680,
+          "working_set_min": 138248192,
+          "handles_minmax": [
+            338,
+            342
+          ],
+          "threads_minmax": [
+            13,
+            15
+          ]
+        },
+        {
+          "exact_retired_count": 7,
+          "samples": 6,
+          "private_bytes_min": 219385856,
+          "private_bytes_max": 233648128,
+          "working_set_min": 171126784,
+          "handles_minmax": [
+            339,
+            353
+          ],
+          "threads_minmax": [
+            15,
+            15
+          ]
+        },
+        {
+          "exact_retired_count": 8,
+          "samples": 7,
+          "private_bytes_min": 234651648,
+          "private_bytes_max": 357154816,
+          "working_set_min": 198569984,
+          "handles_minmax": [
+            356,
+            361
+          ],
+          "threads_minmax": [
+            16,
+            16
+          ]
+        },
+        {
+          "exact_retired_count": 9,
+          "samples": 7,
+          "private_bytes_min": 357429248,
+          "private_bytes_max": 375574528,
+          "working_set_min": 245907456,
+          "handles_minmax": [
+            356,
+            362
+          ],
+          "threads_minmax": [
+            16,
+            16
+          ]
+        },
+        {
+          "exact_retired_count": 10,
+          "samples": 7,
+          "private_bytes_min": 375574528,
+          "private_bytes_max": 396447744,
+          "working_set_min": 287924224,
+          "handles_minmax": [
+            356,
+            362
+          ],
+          "threads_minmax": [
+            14,
+            16
+          ]
+        },
+        {
+          "exact_retired_count": 11,
+          "samples": 6,
+          "private_bytes_min": 396996608,
+          "private_bytes_max": 628252672,
+          "working_set_min": 332640256,
+          "handles_minmax": [
+            324,
+            372
+          ],
+          "threads_minmax": [
+            14,
+            14
+          ]
+        },
+        {
+          "exact_retired_count": 12,
+          "samples": 9,
+          "private_bytes_min": 630173696,
+          "private_bytes_max": 652935168,
+          "working_set_min": 393195520,
+          "handles_minmax": [
+            322,
+            326
+          ],
+          "threads_minmax": [
+            14,
+            15
+          ]
+        },
+        {
+          "exact_retired_count": 13,
+          "samples": 7,
+          "private_bytes_min": 654884864,
+          "private_bytes_max": 677826560,
+          "working_set_min": 431497216,
+          "handles_minmax": [
+            323,
+            325
+          ],
+          "threads_minmax": [
+            15,
+            15
+          ]
+        },
+        {
+          "exact_retired_count": 14,
+          "samples": 8,
+          "private_bytes_min": 678436864,
+          "private_bytes_max": 709812224,
+          "working_set_min": 487227392,
+          "handles_minmax": [
+            321,
+            326
+          ],
+          "threads_minmax": [
+            13,
+            15
+          ]
+        },
+        {
+          "exact_retired_count": 15,
+          "samples": 3,
+          "private_bytes_min": 710361088,
+          "private_bytes_max": 717185024,
+          "working_set_min": 546508800,
+          "handles_minmax": [
+            323,
+            323
+          ],
+          "threads_minmax": [
+            15,
+            15
+          ]
+        }
+      ],
+      "actual_tcp_stop_lines": [
+        "WBD_WIN_RUST_TCP_STOP generation=4294989646 local_attempts=13098 middle_attempts=85715 middle_copied=85715 ingress_full=0 ingress_peak=51 parse_errors=0 local_peak=30 tunnel_peak=18 pending_local=0 pending_tunnel=0 pending_middle=1",
+        "WBD_WIN_TCP_SERVICE_STOP ack_attempts=53454 ack_copied=53454 batches=128344 packets=208014 batch_max=10"
+      ]
+    }
+  ]
+}

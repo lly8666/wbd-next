@@ -1,0 +1,590 @@
+{
+  "run_id": 52969657619,
+  "platform": "ARM64 GNU Linux AF_XDP",
+  "side": "client",
+  "binary_source": "f2ef44f7d739c9b2e7e171837278f263024ab4bb",
+  "scope": "same runner matched original binary with one environment policy change; client A only when client side",
+  "cpu_definition": "real process CPU seconds / actual full business phase outer bytes incl short and drain, not exclusively steady saturation",
+  "pairs": [
+    {
+      "artifact_id": 18333225751,
+      "artifact_sha256": "2cbce61a9f21b3b9b4357a9f486fe5a6a08e5693859a718493c38ccb56dd7141",
+      "arms": {
+        "arena4": {
+          "source": "f2ef44f7d739c9b2e7e171837278f263024ab4bb",
+          "status": "PASS_REAL_MEMORY_LIFECYCLE",
+          "real_tcp_delivery_bytes": 1842741248,
+          "cpu_seconds": 44.85,
+          "outer_bytes": 3893180982,
+          "cpu_s_per_outer_gib": 12.369658905931644,
+          "short_tcp_ok": 200,
+          "short_tcp_attempts": 200,
+          "udp_ok": 6,
+          "udp_attempts": 6,
+          "round_idle_rss_kib": [
+            136136,
+            161572
+          ],
+          "zero_tail_smaps_kib": {
+            "Rss": 36936,
+            "Pss": 33899,
+            "Anonymous": 24620
+          },
+          "zero_tail_fd": 8,
+          "zero_tail_threads": 14,
+          "allocator": [
+            {
+              "label": "all-connected",
+              "heaps": 4,
+              "total_bytes": {
+                "fast": 0,
+                "rest": 244167,
+                "mmap": 167936
+              },
+              "system_bytes": {
+                "current": 5828608,
+                "max": 5828608
+              },
+              "estimated_nonfree_arena_bytes": 5584441,
+              "mmap_bytes": 167936
+            },
+            {
+              "label": "cycle-1-load-end",
+              "heaps": 4,
+              "total_bytes": {
+                "fast": 128,
+                "rest": 95051685,
+                "mmap": 0
+              },
+              "system_bytes": {
+                "current": 141422592,
+                "max": 160137216
+              },
+              "estimated_nonfree_arena_bytes": 46370779,
+              "mmap_bytes": 0
+            },
+            {
+              "label": "cycle-1-idle-end",
+              "heaps": 4,
+              "total_bytes": {
+                "fast": 0,
+                "rest": 106307361,
+                "mmap": 0
+              },
+              "system_bytes": {
+                "current": 118972416,
+                "max": 161366016
+              },
+              "estimated_nonfree_arena_bytes": 12665055,
+              "mmap_bytes": 0
+            },
+            {
+              "label": "cycle-2-load-end",
+              "heaps": 4,
+              "total_bytes": {
+                "fast": 80,
+                "rest": 154894291,
+                "mmap": 0
+              },
+              "system_bytes": {
+                "current": 190488576,
+                "max": 273649664
+              },
+              "estimated_nonfree_arena_bytes": 35594205,
+              "mmap_bytes": 0
+            },
+            {
+              "label": "cycle-2-idle-end",
+              "heaps": 4,
+              "total_bytes": {
+                "fast": 32,
+                "rest": 134951843,
+                "mmap": 0
+              },
+              "system_bytes": {
+                "current": 143687680,
+                "max": 273649664
+              },
+              "estimated_nonfree_arena_bytes": 8735805,
+              "mmap_bytes": 0
+            },
+            {
+              "label": "zero",
+              "heaps": 4,
+              "total_bytes": {
+                "fast": 352,
+                "rest": 142194256,
+                "mmap": 0
+              },
+              "system_bytes": {
+                "current": 143556608,
+                "max": 273649664
+              },
+              "estimated_nonfree_arena_bytes": 1362000,
+              "mmap_bytes": 0
+            },
+            {
+              "label": "zero-plus120",
+              "heaps": 4,
+              "total_bytes": {
+                "fast": 48,
+                "rest": 142199571,
+                "mmap": 0
+              },
+              "system_bytes": {
+                "current": 143556608,
+                "max": 273649664
+              },
+              "estimated_nonfree_arena_bytes": 1356989,
+              "mmap_bytes": 0
+            }
+          ],
+          "exact_log_proof": {
+            "normal_stop_count": 0,
+            "logical_stop_count": 2,
+            "reconnect_retry_count": 7,
+            "native_ready_count": 11,
+            "native_zero_confirmed": true,
+            "same_pid_reconnect": true,
+            "actual_reclaim_markers": [
+              "H3284_MEMORY_RECLAIM scope=process reason=connected_idle active_owners=1 busy_owners=0 anon_before_kib=149064 anon_after_kib=26808 elapsed_us=10132 result=1"
+            ]
+          }
+        },
+        "baseline": {
+          "source": "f2ef44f7d739c9b2e7e171837278f263024ab4bb",
+          "status": "PASS_REAL_MEMORY_LIFECYCLE",
+          "real_tcp_delivery_bytes": 1834876928,
+          "cpu_seconds": 45.17,
+          "outer_bytes": 3858813799,
+          "cpu_s_per_outer_gib": 12.568867200238806,
+          "short_tcp_ok": 200,
+          "short_tcp_attempts": 200,
+          "udp_ok": 6,
+          "udp_attempts": 6,
+          "round_idle_rss_kib": [
+            170276,
+            279352
+          ],
+          "zero_tail_smaps_kib": {
+            "Rss": 86352,
+            "Pss": 83319,
+            "Anonymous": 74036
+          },
+          "zero_tail_fd": 8,
+          "zero_tail_threads": 14,
+          "allocator": [
+            {
+              "label": "all-connected",
+              "heaps": 16,
+              "total_bytes": {
+                "fast": 48,
+                "rest": 1697545,
+                "mmap": 167936
+              },
+              "system_bytes": {
+                "current": 7311360,
+                "max": 7311360
+              },
+              "estimated_nonfree_arena_bytes": 5613767,
+              "mmap_bytes": 167936
+            },
+            {
+              "label": "cycle-1-load-end",
+              "heaps": 19,
+              "total_bytes": {
+                "fast": 464,
+                "rest": 109572668,
+                "mmap": 0
+              },
+              "system_bytes": {
+                "current": 152637440,
+                "max": 184782848
+              },
+              "estimated_nonfree_arena_bytes": 43064308,
+              "mmap_bytes": 0
+            },
+            {
+              "label": "cycle-1-idle-end",
+              "heaps": 19,
+              "total_bytes": {
+                "fast": 320,
+                "rest": 149792152,
+                "mmap": 0
+              },
+              "system_bytes": {
+                "current": 157360128,
+                "max": 189505536
+              },
+              "estimated_nonfree_arena_bytes": 7567656,
+              "mmap_bytes": 0
+            },
+            {
+              "label": "cycle-2-load-end",
+              "heaps": 20,
+              "total_bytes": {
+                "fast": 416,
+                "rest": 234344997,
+                "mmap": 0
+              },
+              "system_bytes": {
+                "current": 269721600,
+                "max": 348901376
+              },
+              "estimated_nonfree_arena_bytes": 35376187,
+              "mmap_bytes": 0
+            },
+            {
+              "label": "cycle-2-idle-end",
+              "heaps": 20,
+              "total_bytes": {
+                "fast": 848,
+                "rest": 266147327,
+                "mmap": 0
+              },
+              "system_bytes": {
+                "current": 274571264,
+                "max": 353751040
+              },
+              "estimated_nonfree_arena_bytes": 8423089,
+              "mmap_bytes": 0
+            },
+            {
+              "label": "zero",
+              "heaps": 20,
+              "total_bytes": {
+                "fast": 480,
+                "rest": 176835211,
+                "mmap": 0
+              },
+              "system_bytes": {
+                "current": 178085888,
+                "max": 353751040
+              },
+              "estimated_nonfree_arena_bytes": 1250197,
+              "mmap_bytes": 0
+            },
+            {
+              "label": "zero-plus120",
+              "heaps": 20,
+              "total_bytes": {
+                "fast": 272,
+                "rest": 176838478,
+                "mmap": 0
+              },
+              "system_bytes": {
+                "current": 178085888,
+                "max": 353751040
+              },
+              "estimated_nonfree_arena_bytes": 1247138,
+              "mmap_bytes": 0
+            }
+          ],
+          "exact_log_proof": {
+            "normal_stop_count": 0,
+            "logical_stop_count": 2,
+            "reconnect_retry_count": 7,
+            "native_ready_count": 11,
+            "native_zero_confirmed": true,
+            "same_pid_reconnect": true,
+            "actual_reclaim_markers": [
+              "H3284_MEMORY_RECLAIM scope=process reason=connected_idle active_owners=1 busy_owners=0 anon_before_kib=267076 anon_after_kib=93572 elapsed_us=12889 result=1",
+              "H3284_MEMORY_RECLAIM scope=process reason=last_retire active_owners=0 busy_owners=0 anon_before_kib=79188 anon_after_kib=74100 elapsed_us=649 result=1"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "artifact_id": 18332322526,
+      "artifact_sha256": "39d7890736532a7c1f58d8644db974d615175b36fb41ebb10edf78646a2ab511",
+      "arms": {
+        "baseline": {
+          "source": "f2ef44f7d739c9b2e7e171837278f263024ab4bb",
+          "status": "PASS_REAL_MEMORY_LIFECYCLE",
+          "real_tcp_delivery_bytes": 1918763008,
+          "cpu_seconds": 44.89,
+          "outer_bytes": 3996449743,
+          "cpu_s_per_outer_gib": 12.060772330187664,
+          "short_tcp_ok": 200,
+          "short_tcp_attempts": 200,
+          "udp_ok": 6,
+          "udp_attempts": 6,
+          "round_idle_rss_kib": [
+            70992,
+            200200
+          ],
+          "zero_tail_smaps_kib": {
+            "Rss": 76052,
+            "Pss": 73022,
+            "Anonymous": 63808
+          },
+          "zero_tail_fd": 8,
+          "zero_tail_threads": 15,
+          "allocator": [
+            {
+              "label": "all-connected",
+              "heaps": 16,
+              "total_bytes": {
+                "fast": 48,
+                "rest": 1697833,
+                "mmap": 167936
+              },
+              "system_bytes": {
+                "current": 7311360,
+                "max": 7311360
+              },
+              "estimated_nonfree_arena_bytes": 5613479,
+              "mmap_bytes": 167936
+            },
+            {
+              "label": "cycle-1-load-end",
+              "heaps": 21,
+              "total_bytes": {
+                "fast": 544,
+                "rest": 163887657,
+                "mmap": 0
+              },
+              "system_bytes": {
+                "current": 188477440,
+                "max": 209227776
+              },
+              "estimated_nonfree_arena_bytes": 24589239,
+              "mmap_bytes": 0
+            },
+            {
+              "label": "cycle-1-idle-end",
+              "heaps": 21,
+              "total_bytes": {
+                "fast": 0,
+                "rest": 157534320,
+                "mmap": 0
+              },
+              "system_bytes": {
+                "current": 170016768,
+                "max": 213868544
+              },
+              "estimated_nonfree_arena_bytes": 12482448,
+              "mmap_bytes": 0
+            },
+            {
+              "label": "cycle-2-load-end",
+              "heaps": 21,
+              "total_bytes": {
+                "fast": 416,
+                "rest": 240267961,
+                "mmap": 0
+              },
+              "system_bytes": {
+                "current": 275439616,
+                "max": 394809344
+              },
+              "estimated_nonfree_arena_bytes": 35171239,
+              "mmap_bytes": 0
+            },
+            {
+              "label": "cycle-2-idle-end",
+              "heaps": 21,
+              "total_bytes": {
+                "fast": 480,
+                "rest": 258419262,
+                "mmap": 0
+              },
+              "system_bytes": {
+                "current": 266919936,
+                "max": 394809344
+              },
+              "estimated_nonfree_arena_bytes": 8500194,
+              "mmap_bytes": 0
+            },
+            {
+              "label": "zero",
+              "heaps": 21,
+              "total_bytes": {
+                "fast": 352,
+                "rest": 217482845,
+                "mmap": 0
+              },
+              "system_bytes": {
+                "current": 218808320,
+                "max": 394809344
+              },
+              "estimated_nonfree_arena_bytes": 1325123,
+              "mmap_bytes": 0
+            },
+            {
+              "label": "zero-plus120",
+              "heaps": 21,
+              "total_bytes": {
+                "fast": 256,
+                "rest": 217488062,
+                "mmap": 0
+              },
+              "system_bytes": {
+                "current": 218808320,
+                "max": 394809344
+              },
+              "estimated_nonfree_arena_bytes": 1320002,
+              "mmap_bytes": 0
+            }
+          ],
+          "exact_log_proof": {
+            "normal_stop_count": 0,
+            "logical_stop_count": 2,
+            "reconnect_retry_count": 7,
+            "native_ready_count": 9,
+            "native_zero_confirmed": true,
+            "same_pid_reconnect": true,
+            "actual_reclaim_markers": [
+              "H3284_MEMORY_RECLAIM scope=process reason=connected_idle active_owners=1 busy_owners=0 anon_before_kib=166412 anon_after_kib=53976 elapsed_us=7945 result=1",
+              "H3284_MEMORY_RECLAIM scope=process reason=connected_idle active_owners=1 busy_owners=0 anon_before_kib=188968 anon_after_kib=72224 elapsed_us=8953 result=1",
+              "H3284_MEMORY_RECLAIM scope=process reason=last_retire active_owners=0 busy_owners=0 anon_before_kib=69004 anon_after_kib=63832 elapsed_us=745 result=1"
+            ]
+          }
+        },
+        "mmap128": {
+          "source": "f2ef44f7d739c9b2e7e171837278f263024ab4bb",
+          "status": "PASS_REAL_MEMORY_LIFECYCLE",
+          "real_tcp_delivery_bytes": 1934753792,
+          "cpu_seconds": 45.66,
+          "outer_bytes": 4045863946,
+          "cpu_s_per_outer_gib": 12.117820158611927,
+          "short_tcp_ok": 200,
+          "short_tcp_attempts": 200,
+          "udp_ok": 6,
+          "udp_attempts": 6,
+          "round_idle_rss_kib": [
+            49156,
+            108864
+          ],
+          "zero_tail_smaps_kib": {
+            "Rss": 26904,
+            "Pss": 23878,
+            "Anonymous": 14600
+          },
+          "zero_tail_fd": 8,
+          "zero_tail_threads": 15,
+          "allocator": [
+            {
+              "label": "all-connected",
+              "heaps": 16,
+              "total_bytes": {
+                "fast": 48,
+                "rest": 1694808,
+                "mmap": 303104
+              },
+              "system_bytes": {
+                "current": 7176192,
+                "max": 7176192
+              },
+              "estimated_nonfree_arena_bytes": 5481336,
+              "mmap_bytes": 303104
+            },
+            {
+              "label": "cycle-1-load-end",
+              "heaps": 20,
+              "total_bytes": {
+                "fast": 0,
+                "rest": 88635297,
+                "mmap": 3268608
+              },
+              "system_bytes": {
+                "current": 102842368,
+                "max": 112017408
+              },
+              "estimated_nonfree_arena_bytes": 14207071,
+              "mmap_bytes": 3268608
+            },
+            {
+              "label": "cycle-1-idle-end",
+              "heaps": 20,
+              "total_bytes": {
+                "fast": 32,
+                "rest": 88149453,
+                "mmap": 1163264
+              },
+              "system_bytes": {
+                "current": 94576640,
+                "max": 112181248
+              },
+              "estimated_nonfree_arena_bytes": 6427155,
+              "mmap_bytes": 1163264
+            },
+            {
+              "label": "cycle-2-load-end",
+              "heaps": 21,
+              "total_bytes": {
+                "fast": 48,
+                "rest": 116996615,
+                "mmap": 2158592
+              },
+              "system_bytes": {
+                "current": 151674880,
+                "max": 163549184
+              },
+              "estimated_nonfree_arena_bytes": 34678217,
+              "mmap_bytes": 2158592
+            },
+            {
+              "label": "cycle-2-idle-end",
+              "heaps": 21,
+              "total_bytes": {
+                "fast": 192,
+                "rest": 102384241,
+                "mmap": 2158592
+              },
+              "system_bytes": {
+                "current": 113582080,
+                "max": 168411136
+              },
+              "estimated_nonfree_arena_bytes": 11197647,
+              "mmap_bytes": 2158592
+            },
+            {
+              "label": "zero",
+              "heaps": 21,
+              "total_bytes": {
+                "fast": 416,
+                "rest": 106600717,
+                "mmap": 135168
+              },
+              "system_bytes": {
+                "current": 107757568,
+                "max": 168411136
+              },
+              "estimated_nonfree_arena_bytes": 1156435,
+              "mmap_bytes": 135168
+            },
+            {
+              "label": "zero-plus120",
+              "heaps": 21,
+              "total_bytes": {
+                "fast": 672,
+                "rest": 106605581,
+                "mmap": 135168
+              },
+              "system_bytes": {
+                "current": 107757568,
+                "max": 168411136
+              },
+              "estimated_nonfree_arena_bytes": 1151315,
+              "mmap_bytes": 135168
+            }
+          ],
+          "exact_log_proof": {
+            "normal_stop_count": 0,
+            "logical_stop_count": 2,
+            "reconnect_retry_count": 7,
+            "native_ready_count": 10,
+            "native_zero_confirmed": true,
+            "same_pid_reconnect": true,
+            "actual_reclaim_markers": [
+              "H3284_MEMORY_RECLAIM scope=process reason=connected_idle active_owners=1 busy_owners=0 anon_before_kib=108028 anon_after_kib=33200 elapsed_us=7262 result=1",
+              "H3284_MEMORY_RECLAIM scope=process reason=connected_idle active_owners=1 busy_owners=0 anon_before_kib=96408 anon_after_kib=18708 elapsed_us=6695 result=1"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

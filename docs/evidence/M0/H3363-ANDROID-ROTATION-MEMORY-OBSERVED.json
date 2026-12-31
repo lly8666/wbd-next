@@ -1,0 +1,191 @@
+{
+  "run_id": 52969957692,
+  "artifact_id": 18331577932,
+  "artifact_sha256": "2590acf2d34f1354e2bc40f541bc34b2fa4ea8066eb693cbd8c95689b987a3b9",
+  "binary_source": "06e93cd48dcad3b988f10cdafeca62bc73331cac",
+  "status": "actual memory and business observations complete, overall strict job FAIL on historical first empty FEC generation readback gate",
+  "mode": "Normal Fixed6 Android RAW Linux AF_XDP",
+  "same_pid_count": 1,
+  "samples": 78,
+  "phases": {
+    "connected-baseline": {
+      "Rss": {
+        "min_kib": 60516,
+        "max_kib": 60612,
+        "last_kib": 60612
+      },
+      "Pss": {
+        "min_kib": 33268,
+        "max_kib": 33364,
+        "last_kib": 33364
+      },
+      "Anonymous": {
+        "min_kib": 16760,
+        "max_kib": 16792,
+        "last_kib": 16792
+      },
+      "fd_count": [
+        19,
+        19
+      ],
+      "thread_count": [
+        14,
+        14
+      ],
+      "samples": 4
+    },
+    "load-1-up": {
+      "Rss": {
+        "min_kib": 66204,
+        "max_kib": 120100,
+        "last_kib": 85960
+      },
+      "Pss": {
+        "min_kib": 38956,
+        "max_kib": 92100,
+        "last_kib": 57961
+      },
+      "Anonymous": {
+        "min_kib": 22320,
+        "max_kib": 76024,
+        "last_kib": 41884
+      },
+      "fd_count": [
+        19,
+        25
+      ],
+      "thread_count": [
+        15,
+        17
+      ],
+      "samples": 13
+    },
+    "cool-1": {
+      "Rss": {
+        "min_kib": 86492,
+        "max_kib": 89908,
+        "last_kib": 87676
+      },
+      "Pss": {
+        "min_kib": 59238,
+        "max_kib": 62656,
+        "last_kib": 60423
+      },
+      "Anonymous": {
+        "min_kib": 42416,
+        "max_kib": 45832,
+        "last_kib": 43472
+      },
+      "fd_count": [
+        19,
+        25
+      ],
+      "thread_count": [
+        15,
+        17
+      ],
+      "samples": 24
+    },
+    "load-2-down": {
+      "Rss": {
+        "min_kib": 82380,
+        "max_kib": 96996,
+        "last_kib": 89304
+      },
+      "Pss": {
+        "min_kib": 54336,
+        "max_kib": 68950,
+        "last_kib": 61259
+      },
+      "Anonymous": {
+        "min_kib": 38112,
+        "max_kib": 52728,
+        "last_kib": 45036
+      },
+      "fd_count": [
+        19,
+        25
+      ],
+      "thread_count": [
+        15,
+        17
+      ],
+      "samples": 12
+    },
+    "cool-2": {
+      "Rss": {
+        "min_kib": 73816,
+        "max_kib": 90796,
+        "last_kib": 74180
+      },
+      "Pss": {
+        "min_kib": 46505,
+        "max_kib": 63484,
+        "last_kib": 46869
+      },
+      "Anonymous": {
+        "min_kib": 29548,
+        "max_kib": 46528,
+        "last_kib": 29912
+      },
+      "fd_count": [
+        19,
+        25
+      ],
+      "thread_count": [
+        15,
+        17
+      ],
+      "samples": 24
+    },
+    "post-cool-business": {
+      "Rss": {
+        "min_kib": 74192,
+        "max_kib": 74192,
+        "last_kib": 74192
+      },
+      "Pss": {
+        "min_kib": 46122,
+        "max_kib": 46122,
+        "last_kib": 46122
+      },
+      "Anonymous": {
+        "min_kib": 29924,
+        "max_kib": 29924,
+        "last_kib": 29924
+      },
+      "fd_count": [
+        25,
+        25
+      ],
+      "thread_count": [
+        17,
+        17
+      ],
+      "samples": 1
+    }
+  },
+  "actual_m4_promotions": 19,
+  "old_exact_stops_at_live_receipt": 18,
+  "post_cool_app_result": "PASS",
+  "post_cool_udp_echoes": "4",
+  "client_exit": 0,
+  "server_exit": 0,
+  "business": [
+    {
+      "direction": "up",
+      "seconds": 60,
+      "tcp_exact": true,
+      "tcp_mbps": 76.43331453333333,
+      "tcp_total_bytes": 589185024
+    },
+    {
+      "direction": "down",
+      "seconds": 60,
+      "tcp_exact": true,
+      "tcp_mbps": 56.9015852,
+      "tcp_total_bytes": 458915840
+    }
+  ],
+  "limitation": "AVD x64 native Root CLI, ordinary app actual business, not product GUI/service or physical ARM; two short sustained loads and rotations do not prove absence of all long-term leakage. Do not apply glibc fix to Android Scudo."
+}
