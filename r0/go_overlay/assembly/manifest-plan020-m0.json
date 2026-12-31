@@ -2053,7 +2053,19 @@
       "kind": "create",
       "path": "internal/v4productcli/linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/linux.go",
-      "result_blob": "7e8cd7ec2d68e2ad4809fd2916002f6f49cf4625"
+      "result_blob": "f2103f314453173a214e00fb5f1ea94092a59740"
+    },
+    {
+      "kind": "create",
+      "path": "internal/v4productcli/allocator_policy_linux.go",
+      "overlay_path": "r0/go_overlay/internal/v4productcli/allocator_policy_linux.go",
+      "result_blob": "2753c75f9dc95c0bb9a1f76b0cd5234c86bb859c"
+    },
+    {
+      "kind": "create",
+      "path": "internal/v4productcli/allocator_policy_linux_test.go",
+      "overlay_path": "r0/go_overlay/internal/v4productcli/allocator_policy_linux_test.go",
+      "result_blob": "bfe8cdbff81363f553d41bf41903df38d85c9efe"
     },
     {
       "kind": "replace",
