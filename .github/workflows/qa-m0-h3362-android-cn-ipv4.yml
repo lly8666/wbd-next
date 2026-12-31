@@ -1,0 +1,73 @@
+name: H3362 Android China IPv4 actual egress
+on:
+  push:
+    branches: [experiment/m0-h3317-linux-fec-audit]
+    paths: [.github/workflows/qa-m0-h3362-android-cn-ipv4.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: 06e93cd48dcad3b988f10cdafeca62bc73331cac
+  NATIVE_RUN: '52908123035'
+  WBD_H3362_ANDROID_CN_IP: '1'
+  WBD_ANDROID_FIXTURE_FOREGROUND: '1'
+  WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3125rxaux
+jobs:
+  actual:
+    if: contains(github.event.head_commit.message, '[h3362-android-cn-ipv4]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', fetch-depth: 1, persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', path: qualification-harness, persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: 'h3359-native-android-x64', path: android-root-native, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: 'h3359-native-linux-x64-peer', path: android-root-peer, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: 'h3359-android-package-amd64', path: signed-apk, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
+      - name: Exact signed production assets and test-only overlays
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          mkdir -p result linux-peer
+          git ls-tree HEAD -- android/root-app crates r0 Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh > result/product-inputs-current.log
+          git ls-tree "$PRODUCT_SOURCE" -- android/root-app crates r0 Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh > result/product-inputs-replayed.log
+          cmp result/product-inputs-{current,replayed}.log
+          cp qualification-harness/tools/h3362_android_cn_ipv4_check.py tools/
+          cp qualification-harness/tools/h3362_android_cn_ipv4_traffic.java tools/
+          cp qualification-harness/tools/h3362_android_root_fixture.py tools/m0_android_root_fixture.py
+          python3 -m py_compile tools/h3362_android_cn_ipv4_check.py tools/m0_android_root_fixture.py
+          tar -xf android-root-peer/linux-bundle.tar -C linux-peer
+          (cd linux-peer && sha256sum -c SHA256SUMS)
+          (cd android-root-native && sha256sum -c SHA256SUMS)
+          jq -e --arg s "$PRODUCT_SOURCE" '.source_sha==$s and .production_release==true and .test_probe_exports==false' linux-peer/manifest.json
+          jq -e --arg s "$PRODUCT_SOURCE" '.source_sha==$s and .go_arch=="amd64" and .production_release==true and .test_probe_exports==false' android-root-native/manifest.json
+          test "$(find signed-apk -type f -name '*.apk' | wc -l)" = 1
+          echo "WBD_ANDROID_ARTIFACT_SOURCE=$PRODUCT_SOURCE" >>"$GITHUB_ENV"
+      - name: Official stock API36 isolated Wi-Fi
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-36;default;x86_64'
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          test -c /dev/kvm
+          test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl nftables libpulse0 dnsmasq-base
+      - name: Actual ordinary app TCP UDP to controlled CN and non-CN aliases
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          apk="$(find signed-apk -type f -name '*.apk' -print -quit)"
+          python3 -u tools/h3362_android_cn_ipv4_check.py --android android-root-native --linux linux-peer --out result --apk "$apk" --apnic-sha256 3c2f048e0d70bda194f4b0b066ba4a82ba42cb4b2415ad1e7ef85060a0a7413b --apnic-prefixes 5500 --h3045-replay-inputs result
+          cat result/h3362-android-cn-ipv4-qualification.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'h3362-android-cn-ipv4-actual', path: result/, retention-days: 14, if-no-files-found: warn}
