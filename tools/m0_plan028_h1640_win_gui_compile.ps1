@@ -278,7 +278,7 @@ $sourceText=Replace-OuterQualityAnchor $sourceText 'for (int i = 0; i < 32; i++)
 $endPattern='(?s)if \(!busy && connectedId != null && !session\.Active\) \{.*?async Task RestartAssignedLeaseAsync\(\) \{.*?\}\s*(?=void ShowState\(string text\))'
 if(([regex]::Matches($sourceText,$endPattern)).Count -ne 1){throw 'H3359 obsolete lease restart/exit anchor drift'}
 $endReplacement=@'
-if (!busy && connectedId != null && !session.Active && !exiting)
+if (!busy && connectedId != null && !session.Active && !exiting && !reconnectSuppress)
                 _ = RunAsync(FinishEndedChildAsync);
         }
         public bool ApplyReconnectLine(string line) {
