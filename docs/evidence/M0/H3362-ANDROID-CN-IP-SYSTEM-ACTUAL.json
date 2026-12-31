@@ -1,0 +1,203 @@
+{
+  "run_id": 52954913945,
+  "artifact_id": 18326395648,
+  "source_sha": "06e93cd48dcad3b988f10cdafeca62bc73331cac",
+  "harness_sha": "de85f3aa01f5874203c1ebe0e1f12a56da1e6850",
+  "fixture_stage": "COMPLETE",
+  "status": "PASS",
+  "scenes": {
+    "apk-cn-system-root": {
+      "bootstrap_dns": null,
+      "connected_system_dns": null,
+      "selected_network_dns_verified": false,
+      "managed_app_dns": null,
+      "same_resolver_non_dns_tcp": null,
+      "owned_dns_rule_lifecycle": null,
+      "profile": "normal4",
+      "family": 4,
+      "mode": "normal",
+      "lanes": 1,
+      "outer_mtu": 1350,
+      "live_tun_mtu": {
+        "android": 1279,
+        "linux": 1389
+      },
+      "configured_fec": "off",
+      "observed_fec": null,
+      "android_outer_repair": "off",
+      "linux_server_mode": "shared",
+      "android_lease": "10.66.0.190",
+      "inner_mtu": 1279,
+      "carriers": {
+        "android": "raw",
+        "linux": "l4"
+      },
+      "qos_flags": [],
+      "origin_fixture_nat": false,
+      "tcp_udp": {
+        "ordinary_business": {
+          "8": {
+            "target": "223.5.5.5",
+            "app_source": "10.248.79.3",
+            "udp_origin_source": "10.248.79.3",
+            "tcp_origin_source": "10.248.79.3",
+            "udp_up": "017a3681d24525bca38cccaa20274639e158f809448d2dca4a0152573ebd70dd",
+            "udp_down": "ce0a89cd81af9b8f31997b1b48ac667896d6359e9a688fb31b855ceb39b98489",
+            "udp_bytes_each": 2774,
+            "udp_datagrams": 4,
+            "tcp_up": "3a1a477863fa3d3d86c9bdb60ef847a0a2b3c9b279cb758519cbd5d282a1f301",
+            "tcp_down": "1ae6ca618a328d65d65fdd55033bbe4d81333cf0980e2a4be59e6461198f44fb",
+            "tcp_eof": "true",
+            "tcp_bytes": [
+              65573,
+              131101
+            ],
+            "uid": 10150,
+            "path": "PHYSICAL_WIFI"
+          },
+          "9": {
+            "target": "114.114.114.114",
+            "app_source": "10.248.79.3",
+            "udp_origin_source": "10.248.79.3",
+            "tcp_origin_source": "10.248.79.3",
+            "udp_up": "e2423b5229032b59e81d97d680e77bc80d438bde6d6b9325d92f8b44b232d1ee",
+            "udp_down": "ea3e323b0a7beea76f50d31746f7cc1639be28e2d7d50cf2daa6d12909cff934",
+            "udp_bytes_each": 2774,
+            "udp_datagrams": 4,
+            "tcp_up": "9e1b4e196a8a9b98bc1bd08d0823b2b4bda02fd07216692002be8cf2b6677c56",
+            "tcp_down": "a70091533c8c04b054c1cb0c8b5606f9c4e2beee4918b847ba20aced11c870e1",
+            "tcp_eof": "true",
+            "tcp_bytes": [
+              65573,
+              131101
+            ],
+            "uid": 10150,
+            "path": "PHYSICAL_WIFI"
+          },
+          "10": {
+            "target": "9.9.9.9",
+            "app_source": "10.66.0.190",
+            "udp_origin_source": "10.66.0.190",
+            "tcp_origin_source": "9.9.9.9",
+            "udp_up": "f3790ca2dbf3ca10f41a4437a9bbb8e4b176be7202c5377c210e212846f4d56b",
+            "udp_down": "4c5f7bbd039632d7e35b8e0c030cfa362737ec6955eecf5e441f60a04470caea",
+            "udp_bytes_each": 2774,
+            "udp_datagrams": 4,
+            "tcp_up": "8207ffb4505ffe352bc4c551b3433d75e313987e75fbd1d43987f8f79385400b",
+            "tcp_down": "2dd8ffc3e6d11b4ffa408492ff41ece3dd78a8f1277ec3f8b3a191c4d451b9eb",
+            "tcp_eof": "true",
+            "tcp_bytes": [
+              65573,
+              131101
+            ],
+            "uid": 10150,
+            "path": "AUTHENTICATED_TUN_LEASE"
+          }
+        },
+        "system_default_fib": {
+          "223.5.5.5": {
+            "ordinary_uid0_default_fwmark": "223.5.5.5 via 10.248.79.2 dev wlan0 table wlan0 src 10.248.79.3 mark 0x64 uid 0 \n    cache",
+            "explicit_physical_fwmark": "223.5.5.5 via 10.248.79.2 dev wlan0 table wlan0 src 10.248.79.3 mark 0x30064 uid 0 \n    cache"
+          },
+          "114.114.114.114": {
+            "ordinary_uid0_default_fwmark": "114.114.114.114 via 10.248.79.2 dev wlan0 table wlan0 src 10.248.79.3 mark 0x64 uid 0 \n    cache",
+            "explicit_physical_fwmark": "114.114.114.114 via 10.248.79.2 dev wlan0 table wlan0 src 10.248.79.3 mark 0x30064 uid 0 \n    cache"
+          },
+          "9.9.9.9": {
+            "ordinary_uid0_default_fwmark": "9.9.9.9 dev wbdc0 table 19842 src 10.66.0.190 mark 0x64 uid 0 \n    cache",
+            "explicit_physical_fwmark": "9.9.9.9 via 10.248.79.2 dev wlan0 table wlan0 src 10.248.79.3 mark 0x30064 uid 0 \n    cache"
+          }
+        },
+        "system_rules": {
+          "ipv4": [
+            "21990:\tfrom all fwmark 0x0/0x30000 iif lo lookup 19842 "
+          ],
+          "ipv6": [
+            "21990:\tfrom all to 2000::/3 fwmark 0x0/0x30000 iif lo unreachable",
+            "21991:\tfrom all to fc00::/7 fwmark 0x0/0x30000 iif lo unreachable"
+          ]
+        },
+        "owned_country_routes": 5500,
+        "exact_kernel_country_routes": true,
+        "applied_marker": true
+      },
+      "direct_wlan_controls": {},
+      "stock_android_network": {
+        "network_cap_internet": "true",
+        "network_cap_validated": "false",
+        "network_handle": "432902426637",
+        "network_ifname": "wlan0",
+        "network_ipv4": "10.248.79.3",
+        "network_is_active": "true",
+        "network_transport": "WIFI",
+        "result": "PASS",
+        "uid": "10150"
+      },
+      "production_selected_app_route": "2026/12/31 11:19:55 V4_PUBLIC_ANDROID_UID_ROUTE_INSTALLED mode=all_apps table=19842 lease=10.66.0.190/32 physical_ifindex=16 network_handle=432902426637",
+      "production_route_stop": "2026/12/31 11:20:04 V4_PUBLIC_ANDROID_UID_ROUTE_REMOVED",
+      "stop": {
+        "android": {
+          "generations": [
+            "1"
+          ],
+          "joined_reader": true
+        },
+        "linux": {
+          "generations": [
+            "1"
+          ],
+          "joined_reader": true
+        },
+        "owned_tuns_removed": true
+      },
+      "ordinary_wifi_after_stop": {
+        "target": "223.5.5.5",
+        "app_source": "10.248.79.3",
+        "udp_origin_source": "10.248.79.3",
+        "tcp_origin_source": "10.248.79.3",
+        "udp_up": "951ef58b3ee4974c889d315034f5860352140032ed5af18cbb1ef1694e9720b0",
+        "udp_down": "af97088e41795c892b2b8daa9ec8c12a63d999c87deb6ea6a9fc88ddc8ffaba2",
+        "udp_bytes_each": 2774,
+        "udp_datagrams": 4,
+        "tcp_up": "9ff8f892dc50eff9a3b61e244ab52213826e66db459dff739a6e9b900dc333a2",
+        "tcp_down": "f1cbc71202d37575afe23049997b6b54cebbec5cdc3d97e6860fc9cabc36e48d",
+        "tcp_eof": "true",
+        "tcp_bytes": [
+          65573,
+          131101
+        ],
+        "uid": 10150,
+        "path": "PHYSICAL_WIFI"
+      }
+    }
+  },
+  "public_ip_probes": 0,
+  "physical_phone": "NOT_RUN",
+  "apk_gui": "NOT_RUN",
+  "native_sha256": {
+    "android": {
+      "wbd-v4-client": "041ef51375ce1630e31d9cdb4ae6119fddcd02aeade14c8689fcd16c55232bc1",
+      "libwbd_engine.so": "ef87f9bf60f3d5cf793e6c725d859a433d672a0fb6e6b7ec3de16a1aeb90765c"
+    },
+    "linux": {
+      "wbd-v4-server": "061dd2acc705f15a81e644698ad4d84b61bc1657a33b3cc4f3fc2fbd11d7c597",
+      "libwbd_engine.so": "a4c19f605c3c1a127976800050892dd01b8027144d1f1e6f99e07b96f60653e8"
+    }
+  },
+  "apk_apnic": {
+    "path": "assets/native-amd64/wbd-cn-ipv4.txt",
+    "sha256": "3c2f048e0d70bda194f4b0b066ba4a82ba42cb4b2415ad1e7ef85060a0a7413b",
+    "prefixes": 5500,
+    "apk_sha256": "a8b1c6ad241d246c1432b3fd94023ea13d25e852e0696748aa31085a7c56d7c6"
+  },
+  "stock_system": {
+    "ro.build.type": "userdebug",
+    "ro.debuggable": "1",
+    "ro.build.fingerprint": "Android/sdk_phone64_x86_64/emu64x:16/BE2A.250530.026.D1/13818094:userdebug/test-keys",
+    "ro.product.cpu.abi": "x86_64",
+    "ro.build.version.sdk": "36",
+    "ro.kernel.qemu": "1",
+    "ro.boot.qemu": "1",
+    "ro.boot.verifiedbootstate": ""
+  }
+}

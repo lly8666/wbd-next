@@ -1,0 +1,65 @@
+{
+  "bundled": {
+    "snapshot": "2026-11-16",
+    "cidr_sha256": "3c2f048e0d70bda194f4b0b066ba4a82ba42cb4b2415ad1e7ef85060a0a7413b",
+    "prefix_count": 5500,
+    "addresses": 342941440
+  },
+  "apnic_current": {
+    "date": "2026-12-31",
+    "source": "https://ftp.apnic.net/stats/apnic/delegated-apnic-20261231",
+    "raw_sha256": "f9cc217ca1010f04f5f7d62f68ef3b4e0ab2b0bf28406f9db0f3f365c7bec16f",
+    "verified_md5": "30cb0ecca0f0ceff6bf36a4ab32eacea",
+    "collapsed_prefix_count": 5497,
+    "addresses": 342940160,
+    "added_addresses": 512,
+    "removed_addresses": 1792,
+    "added_prefixes": [
+      "141.229.84.0/23"
+    ],
+    "removed_prefixes": [
+      "103.158.190.0/23",
+      "103.170.210.0/23",
+      "103.205.162.0/24",
+      "138.252.96.0/23"
+    ]
+  },
+  "nro_current": {
+    "date": "2026-12-30",
+    "source": "https://ftp.ripe.net/pub/stats/ripencc/nro-stats/latest/nro-delegated-stats",
+    "verified_sha256": "6a9344775ea2ac3a9693543fc20d6bad14518be625e9177965120c919c46f3f8",
+    "bytes": 57444728,
+    "non_apnic_cn_missing_ips": 44800,
+    "total_current_cn_registration_missing_ips": 45312,
+    "arin": {
+      "addresses": 256,
+      "prefixes": [
+        "23.133.188.0/24"
+      ]
+    },
+    "ripencc": {
+      "addresses": 44544,
+      "prefixes": [
+        "45.82.236.0/22",
+        "45.149.16.0/22",
+        "74.122.25.0/24",
+        "91.233.17.0/24",
+        "91.234.36.0/24",
+        "103.124.182.0/23",
+        "103.250.172.0/22",
+        "104.167.16.0/24",
+        "153.56.188.0/23",
+        "177.201.160.0/19",
+        "177.203.96.0/19",
+        "177.203.224.0/19",
+        "178.236.224.0/20",
+        "179.236.0.0/19",
+        "185.2.48.0/22",
+        "185.7.175.0/24",
+        "185.192.56.0/22",
+        "194.127.229.0/24"
+      ]
+    }
+  },
+  "limitation": "RIR registration country is not physical geolocation or all China-hosted addresses; no change selected by this audit."
+}

@@ -79,7 +79,8 @@
     "docs/devlog/M0/H3356-WINDOWS-PHYSICAL-DNS-RECONNECT-RESULT.md",
     "docs/devlog/M0/H3357-CLIENT-RECOVERY-WINDIVERT-BACKGROUND-RESULT.md",
     "docs/devlog/M0/H3358-GAME-RECOVERY-ANDROID-ROTATION-IPV6-RESULT.md",
-    "docs/devlog/M0/H3359-UNIFIED-CLIENT-RECONNECT-RESULT.md"
+    "docs/devlog/M0/H3359-UNIFIED-CLIENT-RECONNECT-RESULT.md",
+    "docs/devlog/M0/H3362-ANDROID-CN-IP-ROUTING-AUDIT.md"
   ],
   "verification": [
     {
@@ -165,6 +166,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "0760bf35094a950e00eaf35b4efb42c98dc2c607",
       "evidence": "docs/evidence/M0/H3359-BUILD-RESULT.json"
+    },
+    {
+      "platform": "Android API36 stock x64 Root Wi-Fi",
+      "scope": "H3362 actual H3359 exact signed native APK, full 5500 CIDR country file, selected UID, all ordinary apps and root system-default scope; 9 TCP/36 UDP actual isolated aliases correct direct vs tunnel and exact Stop; no physical handset/carrier/real Internet or bound-socket claim.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "06e93cd48dcad3b988f10cdafeca62bc73331cac",
+      "evidence": "docs/devlog/M0/H3362-ANDROID-CN-IP-ROUTING-AUDIT.md"
     }
   ],
   "limitations": [
@@ -172,7 +180,8 @@
     "H2960 GUI实际编译及配置自检不等于所有选项真实网络/物理验证。",
     "H3005 仅受控功能 23+1；外层原生 IPv6、内层 IPv4。非物理网卡、在线切换或性能证明。",
     "H3014 default dual-family on selected Linux NIC only (candidate not qualified); explicit local-IP or managed listen remains single-family, IPv6 inner skip retained.",
-    "H3358 actual Wi-Fi displayed only real fe80:: link-local because stock sample did not assign global/ULA and no actual cellular network offered. Labels for other scopes unit tested, no external IPv6 reachability claim."
+    "H3358 actual Wi-Fi displayed only real fe80:: link-local because stock sample did not assign global/ULA and no actual cellular network offered. Labels for other scopes unit tested, no external IPv6 reachability claim.",
+    "H3362 bundled China IPv4 data is APNIC registration snapshot 2026-11-16, not physical geolocation; current APNIC 512 added addresses and NRO non-APNIC registered CN omissions documented. No automatic IPv4 refresh or field-specific wrong route correction selected."
   ],
   "promotion": null,
   "legacy_branch_reason": "历史分支登记"
