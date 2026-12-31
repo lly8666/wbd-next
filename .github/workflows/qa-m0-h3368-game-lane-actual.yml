@@ -1,0 +1,48 @@
+name: H3368 exact candidate real Game lane renewal
+on:
+  push:
+    branches: [experiment/m0-h3317-linux-fec-audit]
+    paths: [.github/workflows/qa-m0-h3368-game-lane-actual.yml]
+permissions: {contents: read, actions: read}
+env:
+  PRODUCT_SOURCE: 006c9ec8980cd25a142d930e424c96ec9be7fd84
+  RUST_SOURCE: cd3e2c663459ffb566651e602800066ac9836217
+jobs:
+  actual:
+    if: contains(github.event.head_commit.message, '[h3368-game-actual]')
+    strategy:
+      fail-fast: false
+      matrix: {mode: [game2, game4]}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3368-go-retirement-unit-build, path: go-build, run-id: '52974965684', github-token: '${{ github.token }}'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3366-native-linux-x64-peer, path: frozen, run-id: '52971565873', github-token: '${{ github.token }}'}
+      - name: Exact candidate Go and unchanged verified native library
+        run: |
+          set -euo pipefail
+          mkdir -p native evidence
+          tar -xf frozen/linux-bundle.tar -C native
+          (cd native && sha256sum -c SHA256SUMS && jq -e --arg s "$RUST_SOURCE" '.source_sha==$s and .architecture=="x86_64" and .production_release==true and .test_probe_exports==false' manifest.json)
+          (cd go-build && sha256sum -c SHA256SUMS)
+          grep -F -- '--- PASS: TestH3363OldGameLaneRetirementRetriesExactPhases' go-build/h3368-unit.log
+          grep -F -- '--- PASS: TestH3363OldGameLaneEpochRetirementPreservesSuccessor' go-build/h3368-unit.log
+          cp go-build/wbd-v4-client go-build/wbd-v4-server native/
+          chmod 0755 native/wbd-v4-client native/wbd-v4-server
+          jq --arg s "$PRODUCT_SOURCE" --arg r "$RUST_SOURCE" '.source_sha=$s | .rust_source_sha=$r | .scope="H3368 exact candidate Go code, unchanged qualified native library"' native/manifest.json > evidence/manifest.json
+          cp evidence/manifest.json native/manifest.json
+          (cd native && sha256sum wbd-v4-client wbd-v4-server libwbd_engine.so) > evidence/SHA256SUMS
+          python3 -m py_compile tools/h3368_game_rotation_smoke.py
+          if ! command -v ethtool || ! command -v iptables || ! command -v openssl; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update -qq
+            sudo apt-get install -y -qq iproute2 iptables ethtool openssl
+          fi
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          sudo env GITHUB_ACTIONS=true GITHUB_REF="$GITHUB_REF" GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" python3 -u tools/h3368_game_rotation_smoke.py actual native evidence "$PRODUCT_SOURCE" "${{ matrix.mode }}" | tee evidence/qualification.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'h3368-${{ matrix.mode }}-real-lane-actual', path: evidence/, if-no-files-found: warn, retention-days: 14}
