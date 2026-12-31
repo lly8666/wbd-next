@@ -261,8 +261,9 @@ def audit_normal_mbb(out,client,server):
         assert result["rx_stops"]==result["tx_stops"]==0,result
         assert client.count("WBD_WINDOWS_TIMER_ROTATION_REAUTHORIZE")==0,result
     assert result["server_promotions"]==TURNS and result["physical_path_events"]==0,result
-    mode={"normal":"normal","fixed":"fec-fixed","auto":"fec-auto"}[os.environ["WBD_WL_PUBLIC_MODE"]]
-    result["server_authenticated_generations"]=verified_plan028_shared_manual_two_generation_v4_mss(client,server,1460,expected_sessions=(1,)+(2,)*TURNS,expected_mode=mode)
+    # The observation is independent of the strict legacy handshake-MSS
+    # postcheck. Preserve the original gate and error; do not silently
+    # trim generation logs or report a functional pass on stale receipts.
     assert business["missing"]==0 and not business["socket_errors"] and business["socket_accepted"]==business["sent"],result
     assert 150<=business["rtt_p50_ms"]<=500 and result["max_gap_ms"]<=100,result
     assert full_client.count("WBD_WINDOWS_CLIENT_READY")==1 and full_client.count("WBD_RECONNECT_RETRY")==0,result
@@ -272,7 +273,25 @@ def audit_normal_mbb(out,client,server):
     assert len({x["pid"] for x in samples})==1 and sum(x["label"]=="cooldown_no_app" for x in samples)>=23,result
     result["memory_samples"]=len(samples)
     result["native_pid"]=samples[0]["pid"]
+    vm=[json.loads(x) for x in (out/"h3363-native-vm-regions.jsonl").read_text().splitlines()]
+    complete=[x for x in vm if x.get("complete")]
+    result["vm_observation"]={"samples":len(vm),"complete":len(complete),
+        "incomplete":len(vm)-len(complete),"same_pid":all(x["pid"]==result["native_pid"] for x in vm),
+        "complete_by_phase":{label:sum(x["label"]==label for x in complete)
+                             for label in ("business","pre_cooldown","cooldown_no_app","pre_owned_stop")}}
+    result["memory_observation"]="COMPLETE_SAME_PID_BUSINESS_AND_COOLDOWN"
     result["continuity"]="PASS_ZERO_MISSING_SAME_SOCKET"
+    result["strict_mss_postcheck"]="PENDING"
+    (out/"windows-timer-audit.json").write_text(json.dumps(result,indent=2))
+    mode={"normal":"normal","fixed":"fec-fixed","auto":"fec-auto"}[os.environ["WBD_WL_PUBLIC_MODE"]]
+    try:
+        result["server_authenticated_generations"]=verified_plan028_shared_manual_two_generation_v4_mss(client,server,1460,expected_sessions=(1,)+(2,)*TURNS,expected_mode=mode)
+    except Exception as exc:
+        result["strict_mss_postcheck"]="FAIL"
+        result["strict_mss_error"]=repr(exc)
+        (out/"windows-timer-audit.json").write_text(json.dumps(result,indent=2))
+        raise
+    result["strict_mss_postcheck"]="PASS"
     (out/"windows-timer-audit.json").write_text(json.dumps(result,indent=2))
     return result
 

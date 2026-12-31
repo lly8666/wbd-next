@@ -27,6 +27,67 @@ class THREADENTRY32(C.Structure):
         ("tpDeltaPri", W.LONG), ("dwFlags", W.DWORD),
     ]
 
+# x64 host and target are fixed by the stock Windows fixture. Keep the
+# native layout explicit; never interpret a truncated/WOW64 MBI as valid.
+class MBI(C.Structure):
+    _fields_ = [("BaseAddress", C.c_void_p), ("AllocationBase", C.c_void_p),
+                ("AllocationProtect", W.DWORD), ("PartitionId", W.WORD),
+                ("RegionSize", C.c_size_t), ("State", W.DWORD),
+                ("Protect", W.DWORD), ("Type", W.DWORD)]
+
+class SYSINFO(C.Structure):
+    _fields_ = [("arch_reserved", W.DWORD), ("page_size", W.DWORD),
+                ("min_address", C.c_void_p), ("max_address", C.c_void_p),
+                ("active_mask", C.c_size_t), ("processors", W.DWORD),
+                ("processor_type", W.DWORD), ("granularity", W.DWORD),
+                ("level", W.WORD), ("revision", W.WORD)]
+
+_last_vm = {}
+
+def query_regions(k, h):
+    # Address-space metadata ONLY. No remote read, thread suspension,
+    # working-set trimming, memory walk within heaps, or process injection.
+    if C.sizeof(C.c_void_p) != 8 or C.sizeof(MBI) != 48 or MBI.RegionSize.offset != 24:
+        raise RuntimeError("unexpected native x64 VirtualQueryEx layout")
+    k.GetNativeSystemInfo.argtypes = [C.POINTER(SYSINFO)]
+    k.GetNativeSystemInfo.restype = None
+    k.VirtualQueryEx.argtypes = [W.HANDLE, C.c_void_p, C.POINTER(MBI), C.c_size_t]
+    k.VirtualQueryEx.restype = C.c_size_t
+    si = SYSINFO()
+    k.GetNativeSystemInfo(C.byref(si))
+    addr, upper = int(si.min_address), int(si.max_address)
+    state_names = {0x1000:"commit", 0x2000:"reserve", 0x10000:"free"}
+    type_names = {0x20000:"private", 0x40000:"mapped", 0x1000000:"image", 0:"none"}
+    totals, allocations = {}, {}
+    regions, started, error = 0, time.monotonic(), None
+    # Bound the diagnostic's interference with the original echo loop.
+    # An incomplete scan is explicitly unusable for total comparisons.
+    while addr <= upper:
+        if regions >= 100000 or time.monotonic()-started > .075:
+            error = "metadata_scan_budget"; break
+        m = MBI()
+        n = k.VirtualQueryEx(h, C.c_void_p(addr), C.byref(m), C.sizeof(m))
+        if n != C.sizeof(m):
+            error = "VirtualQueryEx returned %d error %d"%(n,C.get_last_error()); break
+        base, size = int(m.BaseAddress or 0), int(m.RegionSize)
+        nxt = base+size
+        if size <= 0 or base > addr or nxt <= addr:
+            error = "nonprogressing address"; break
+        regions += 1
+        state = state_names.get(m.State, hex(m.State))
+        kind = type_names.get(m.Type, hex(m.Type))
+        # Keep reserve vs commit separate, because reserve does NOT explain
+        # process PrivateUsage growth. Exclude MEM_FREE allocation buckets.
+        key = state+"_"+kind
+        totals[key] = totals.get(key,0)+size
+        if state != "free":
+            a = allocations.setdefault(int(m.AllocationBase or base),{})
+            a[key] = a.get(key,0)+size
+        addr = nxt
+    return dict(complete=error is None, error=error, regions=regions,
+        elapsed_ms=round((time.monotonic()-started)*1000,3), totals=totals,
+        allocations=[dict(base=hex(a),bytes=b) for a,b in sorted(allocations.items())])
+
 def sample(win, out, ready, retired, label="rotation"):
     if win.poll() is not None:
         raise RuntimeError("actual native CLI ended before memory sample")
@@ -85,4 +146,21 @@ def sample(win, out, ready, retired, label="rotation"):
     )
     with (pathlib.Path(out) / "h3363-native-memory.jsonl").open("a", encoding="utf-8") as f:
         f.write(json.dumps(result, separators=(",", ":"))+"\n")
+    key = (win.pid, str(out))
+    old = _last_vm.get(key)
+    phase = (label,ready,retired)
+    # One snapshot per phase/rotation transition, not every echo packet.
+    # Also capture meaningful growth during no-app cooldown even if no new
+    # generation was observed; no sleep or extra application traffic.
+    if old is None or phase != old[0] or abs(m.PrivateUsage-old[1]) >= 4*1024*1024:
+        try:
+            vm = query_regions(k,h)
+        except (OSError,RuntimeError) as e:
+            vm = dict(complete=False,error=repr(e))
+        vm.update(ts_ns=result['ts_ns'],mono_ns=result['mono_ns'],pid=win.pid,label=label,
+                  authenticated_ready_count=ready,exact_retired_count=retired,
+                  private_bytes=m.PrivateUsage,working_set_bytes=m.WorkingSetSize)
+        with (pathlib.Path(out)/'h3363-native-vm-regions.jsonl').open('a',encoding='utf-8') as f:
+            f.write(json.dumps(vm,separators=(',',':'))+'\n')
+        _last_vm[key]=(phase,m.PrivateUsage)
     return result
