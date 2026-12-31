@@ -930,12 +930,34 @@ impl Drop for XskTx{
 // existing generation/Stop lifetimes, including independent Game leases.
 type XskRing=Arc<Mutex<XskTx>>;
 static XSK_RINGS:OnceLock<Mutex<BTreeMap<(u64,u32),Weak<Mutex<XskTx>>>>>=OnceLock::new();
+// Cold registry only: a dead Weak no longer owns XskTx/UMEM, but its
+// allocation header and map key otherwise live for every old netns/ifindex.
+fn prune_dead_ring_keys<T>(rings:&mut BTreeMap<(u64,u32),Weak<T>>){
+    rings.retain(|_,ring|ring.strong_count()!=0);
+}
+#[cfg(test)]
+#[test]
+fn h3361_dead_ring_registry_keys_prune_without_live_ring_loss(){
+    let live=Arc::new(7u8);
+    let old=Arc::new(9u8);
+    let mut rings=BTreeMap::new();
+    rings.insert((1,2),Arc::downgrade(&live));
+    rings.insert((1,3),Arc::downgrade(&old));
+    drop(old);
+    prune_dead_ring_keys(&mut rings);
+    assert_eq!(rings.len(),1);
+    assert!(Arc::ptr_eq(&rings[&(1,2)].upgrade().unwrap(),&live));
+    drop(live);
+    prune_dead_ring_keys(&mut rings);
+    assert!(rings.is_empty());
+}
 fn shared_xsk_ring(ifindex:u32)->Result<XskRing,RawTxError>{
     let netns=std::fs::metadata("/proc/thread-self/ns/net")
         .map_err(|_|RawTxError::InvalidInterface)?.ino();
     let mut rings=XSK_RINGS.get_or_init(||Mutex::new(BTreeMap::new())).lock().unwrap();
     let key=(netns,ifindex);
     if let Some(ring)=rings.get(&key).and_then(Weak::upgrade){return Ok(ring)}
+    prune_dead_ring_keys(&mut rings);
     let ring=Arc::new(Mutex::new(XskTx::open(ifindex)?));
     rings.insert(key,Arc::downgrade(&ring));
     Ok(ring)
