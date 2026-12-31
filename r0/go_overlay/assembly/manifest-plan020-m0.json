@@ -94,7 +94,7 @@
       "kind": "replace",
       "path": "cmd/wbd-client/main_windows.go",
       "original_blob": "57f0e5a2d9d3187f36edfa77ec5da8031e9e5cbc",
-      "result_blob": "e56b5010c6c414394330447ae45ed9f2ae0df726",
+      "result_blob": "e217e3eb4a72e60b3e2e87cd22fef641e2d70cd2",
       "patches": [
         {
           "find": "\tflag.Parse()",
@@ -190,7 +190,7 @@
         },
         {
           "find": "\t\tcheckConfig        = flag.Bool(\"check-config\", false, \"validate effective configuration without network or driver changes; credentials redacted\")",
-          "replace": "\t\tcheckConfig        = flag.Bool(\"check-config\", false, \"validate effective configuration without network or driver changes; credentials redacted\")\n\t\tnativeV4Product    = flag.Bool(\"native-v4-product\", false, \"real original-Go TLS/Rust V4 Windows native owner; fail closed until full signed-Wintun M3 packet and OS WAL product is qualified\")"
+          "replace": "\t\tcheckConfig        = flag.Bool(\"check-config\", false, \"validate effective configuration without network or driver changes; credentials redacted\")\n\t\tnativeV4Product    = flag.Bool(\"native-v4-product\", false, \"real original-Go TLS/Rust V4 Windows native owner; fail closed until full signed-Wintun M3 packet and OS WAL product is qualified\")\n\t\treconnectMaxAttempts = flag.Int(\"reconnect-max-attempts\", 0, \"maximum additional recovery attempts; 0 retries indefinitely\")\n\t\treconnectAttemptsUsed = flag.Int(\"reconnect-attempts-used\", 0, \"internal resumed reconnect episode attempts\")"
         },
         {
           "find": "\t// No legacy script fallback is permitted on original Windows runtime.",
@@ -270,7 +270,7 @@
         },
         {
           "find": "\t\tout := map[string]string{\"derived-inner-tun-mtu\": fmt.Sprint(tunMTU)}",
-          "replace": "\t\tout := map[string]string{\"derived-inner-tun-mtu\": fmt.Sprint(tunMTU),\n\t\t\t\"effective-original-carrier-fec-mode\": carrierFECMode}"
+          "replace": "\t\tout := map[string]string{\"derived-inner-tun-mtu\": fmt.Sprint(tunMTU),\n\t\t\t\"effective-original-carrier-fec-mode\": carrierFECMode,\n\t\t\t\"reconnect-max-attempts\": fmt.Sprint(*reconnectMaxAttempts)}"
         },
         {
           "find": "\tserverIP, err := netip.ParseAddr(*serverIPText)\n\tif err != nil || !serverIP.Is4() {\n\t\treturn errors.New(\"server-ip must be IPv4\")\n\t}",
@@ -314,7 +314,7 @@
         },
         {
           "find": "\tif *checkConfig {",
-          "replace": "\tif *directFlowHard<1 || *directFlowHard>16384 {return errors.New(\"direct-flow-hard requires 1..16384; new Direct only\")}\n\tif *checkConfig {"
+          "replace": "\tif *directFlowHard<1 || *directFlowHard>16384 {return errors.New(\"direct-flow-hard requires 1..16384; new Direct only\")}\n\tif *reconnectMaxAttempts<0 || *reconnectAttemptsUsed<0 || (*reconnectMaxAttempts>0 && *reconnectAttemptsUsed>*reconnectMaxAttempts) {return errors.New(\"invalid reconnect attempt limit/resume\")}\n\tif *checkConfig {"
         },
         {
           "find": "\t\tout[\"dns4\"]=\"\" // retired migration alias, never a live resolver",
@@ -394,7 +394,7 @@
         },
         {
           "find": "\t\t\tHealthIntervalSeconds:uint32(*fec2Selection.HealthKeepaliveSeconds),",
-          "replace": "\t\t\tRotateMin:*rotateMin,RotateMax:*rotateMax,\n\t\t\tHealthIntervalSeconds:uint32(*fec2Selection.HealthKeepaliveSeconds),"
+          "replace": "\t\t\tRotateMin:*rotateMin,RotateMax:*rotateMax,\n\t\t\tReconnectMin:*reconnectMin,ReconnectMax:*reconnectMax,\n\t\t\tReconnectMaxAttempts:*reconnectMaxAttempts,ReconnectAttemptsUsed:*reconnectAttemptsUsed,\n\t\t\tHealthIntervalSeconds:uint32(*fec2Selection.HealthKeepaliveSeconds),"
         },
         {
           "find": "advanced CN domain FakeIP (fresh default false; legacy JSON without this key keeps old advanced behavior)",
@@ -1703,7 +1703,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_dispatch_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_dispatch_windows.go",
-      "result_blob": "7083d2e9bcd62b0a5d5866dc5de5d1ddc6cd9e91"
+      "result_blob": "26cfb4023a32ed7f18d092e67fdd2984dee70fc4"
     },
     {
       "kind": "create",
@@ -1715,7 +1715,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_windows.go",
-      "result_blob": "f1bc28a25531a1dc48dfb7dbc3456753f2a9ff1e"
+      "result_blob": "aaca94c18dccf99fcaf1703382e1e0e3f08dfc8c"
     },
     {
       "kind": "create",
@@ -1793,7 +1793,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_game_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_game_windows.go",
-      "result_blob": "f12c7aec57382a26199c0ddf9603eecf5cd0d265"
+      "result_blob": "7bd9aa4bae59e6806bba16146eb2a48c8b0bef47"
     },
     {
       "kind": "create",
@@ -1859,7 +1859,7 @@
       "kind": "create",
       "path": "internal/faketcp/npcap_native_handoff_windows_test.go",
       "overlay_path": "r0/go_overlay/internal/faketcp/npcap_native_handoff_windows_test.go",
-      "result_blob": "8c851b395aede86f3fca218c20503b094d6ccfda"
+      "result_blob": "ecd3539296d02c297006e988b00dd39987164004"
     },
     {
       "kind": "create",
@@ -1889,7 +1889,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_reauth_windows_test.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_reauth_windows_test.go",
-      "result_blob": "9dc2ff1eb356819faeb6129648262f8315c45410"
+      "result_blob": "c3d288963c65289ed6968b9e45be630675c8a22f"
     },
     {
       "kind": "create",
@@ -1901,7 +1901,7 @@
       "kind": "create",
       "path": "internal/realityfront/bridge_v4_windows_game_native_io.go",
       "overlay_path": "r0/go_overlay/internal/realityfront/bridge_v4_windows_game_native_io.go",
-      "result_blob": "2f6e5657c33401d04a36dd2f19ca2c43b57dca19"
+      "result_blob": "e56bec91107bb6792e02ab0bb2a8d5ba25309572"
     },
     {
       "kind": "create",
@@ -1976,14 +1976,14 @@
       "path": "internal/faketcp/association.go",
       "original_blob": "779cb74a9719f15615b6315ec548996951ae9138",
       "overlay_path": "r0/go_overlay/internal/faketcp/association.go",
-      "result_blob": "3f299b259e6ca1d1cd569dab7810e01ef7fc395f"
+      "result_blob": "7707cf533a8bcb4f87f0686ae59822d4d0d00c50"
     },
     {
       "kind": "replace",
       "path": "internal/faketcp/association_test.go",
       "original_blob": "1a0180f7c3033b4d0e6980bc351735cf93ef08cc",
       "overlay_path": "r0/go_overlay/internal/faketcp/association_test.go",
-      "result_blob": "d134790f518383b03696e2fd4733abb07132366a"
+      "result_blob": "91645656679223222d4d4af911e0bfbb8b491faf"
     },
     {
       "kind": "create",
@@ -2053,7 +2053,7 @@
       "kind": "create",
       "path": "internal/v4productcli/linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/linux.go",
-      "result_blob": "70ce16dd0dfb65607c0eaca658147b98b9e465e8"
+      "result_blob": "7e8cd7ec2d68e2ad4809fd2916002f6f49cf4625"
     },
     {
       "kind": "replace",
@@ -2134,7 +2134,7 @@
       "kind": "create",
       "path": "internal/v4productcli/game_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/game_linux.go",
-      "result_blob": "23a02db4ef8205917a92531a4d6b2d62a6c10e40"
+      "result_blob": "d08feb010cf60ce72fd8e2524ff541dbb646f8b9"
     },
     {
       "kind": "create",
@@ -2152,13 +2152,13 @@
       "kind": "create",
       "path": "internal/faketcp/native_dns_bootstrap_windows.go",
       "overlay_path": "r0/go_overlay/internal/faketcp/native_dns_bootstrap_windows.go",
-      "result_blob": "11196afb1ac4d353a87bb5f3b3d6fe2f13db5b40"
+      "result_blob": "84c5970d895c9536751171661425f0ec8fff58d4"
     },
     {
       "kind": "create",
       "path": "internal/faketcp/native_dns_bootstrap_windows_test.go",
       "overlay_path": "r0/go_overlay/internal/faketcp/native_dns_bootstrap_windows_test.go",
-      "result_blob": "7c2f6cee85ca9feabe59dc72d27e6af7b435b433"
+      "result_blob": "4aba4d051f346699c5d7c7acb9d116b9b5f87c42"
     },
     {
       "kind": "create",
@@ -2176,13 +2176,13 @@
       "kind": "create",
       "path": "internal/windowsclient/native_bootstrap_dns_windows.go",
       "overlay_path": "r0/go_overlay/internal/windowsclient/native_bootstrap_dns_windows.go",
-      "result_blob": "336cdbd75a36b7775515387e037e0aeaf7d56e66"
+      "result_blob": "955db17b6944b15f130d47f97f0a3f85da101d88"
     },
     {
       "kind": "create",
       "path": "internal/windowsclient/native_bootstrap_dns_windows_test.go",
       "overlay_path": "r0/go_overlay/internal/windowsclient/native_bootstrap_dns_windows_test.go",
-      "result_blob": "583a4bc5969a880f7ff2119e542df8a64b0350e3"
+      "result_blob": "b136315a351f33fe5f402503340da4e38b45feb3"
     },
     {
       "kind": "create",
@@ -2398,7 +2398,7 @@
       "kind": "create",
       "path": "internal/v4productcli/h3113_stability_linux_test.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/h3113_stability_linux_test.go",
-      "result_blob": "717a6589f6717ff435e71e085fe095e2437c7736"
+      "result_blob": "be73aee85fa62c2bc76dec9ece50d374def335f5"
     },
     {
       "kind": "create",
@@ -2456,7 +2456,7 @@
       "kind": "create",
       "path": "internal/faketcp/xdp_native_windows.go",
       "overlay_path": "r0/go_overlay/internal/faketcp/xdp_native_windows.go",
-      "result_blob": "9d41383678b55842da40b051ab37500beaf8fa84"
+      "result_blob": "2e3b6f96c7754b960e931238ed8153d8151d9c53"
     },
     {
       "kind": "create",
@@ -2480,13 +2480,13 @@
       "kind": "create",
       "path": "internal/v4productcli/peer_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/peer_linux.go",
-      "result_blob": "4e321bdde42c1321e6512cb8bfcdecb907123564"
+      "result_blob": "f82fcae3c70097a4a73ed3b1345ef78280a9f118"
     },
     {
       "kind": "create",
       "path": "internal/v4productcli/peer_linux_test.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/peer_linux_test.go",
-      "result_blob": "2547779236ff3e4a2e0d05c961397292d3bee4fb"
+      "result_blob": "c514654295c6cede18d12f22e33874ce67423c31"
     },
     {
       "kind": "create",
@@ -2547,6 +2547,18 @@
       "path": "cmd/wbd-client/m0_native_v4_budget_windows_test.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_budget_windows_test.go",
       "result_blob": "6b591b7c5d0e67938ed7e1280218049eecd76e7e"
+    },
+    {
+      "kind": "create",
+      "path": "internal/reconnect/budget.go",
+      "overlay_path": "r0/go_overlay/internal/reconnect/budget.go",
+      "result_blob": "e7d8e62cf29a9b9554bdcc0ed5573c95b3f2a87c"
+    },
+    {
+      "kind": "create",
+      "path": "internal/reconnect/budget_test.go",
+      "overlay_path": "r0/go_overlay/internal/reconnect/budget_test.go",
+      "result_blob": "3220e9a3d6f4a68137d9d9d720057972fcd40db6"
     }
   ],
   "windows_donor_source": "6ec6b5836c2b70a85f2ef89c2f5ea4525c6ed340"

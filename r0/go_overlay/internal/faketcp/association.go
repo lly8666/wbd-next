@@ -85,6 +85,8 @@ type PeerTCPProfile struct {
 // lifecycle. Steady-state finite repair remains outside this type.
 type ServerAssociation struct {
 	mu sync.Mutex
+	// Diagnostic once per actual association, never retained by a listener map.
+	preDetachFaultLogged bool
 
 	flow      ServerFlow
 	state     ServerAssociationState
@@ -551,6 +553,19 @@ func (a *ServerAssociation) closeLocked(err error) {
 	}
 	a.bootstrap.Abort(err)
 	a.sender.Abort(err)
+}
+
+// MarkPreDetachFaultLogged returns true only once for this association.
+// Diagnostic state must not outlive its cold table entry; no protocol or
+// error classification state is modified.
+func (a *ServerAssociation) MarkPreDetachFaultLogged() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.preDetachFaultLogged {
+		return false
+	}
+	a.preDetachFaultLogged = true
+	return true
 }
 
 func (a *ServerAssociation) Close() {

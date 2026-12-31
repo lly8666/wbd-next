@@ -12,6 +12,7 @@ import (
     "fmt"
     "log"
     "os"
+    "slices"
     "sync"
     "sync/atomic"
     "time"
@@ -313,7 +314,7 @@ func runGameClient(
         if rtoErr!=nil{stopErr=rtoErr}
     }
     endRTO(stopErr)
-    if err!=nil{_ = native.Close();return err}
+    if err!=nil{return errors.Join(err,originalNativeStopReceipt(native.Close()))}
     // Never filter Go TLS/bootstrap before the authenticated Rust receiver
     // and ownership transfer have both completed.
     if err=stage.Run("DATA_HANDOFF",func()error{
@@ -328,7 +329,7 @@ func runGameClient(
         handoffCommitted.Store(true)
         repeatOriginalDetachedTLSFinalACK(ctx,assocs...)
         return nil
-    });err!=nil{_=native.Close();return err}
+    });err!=nil{return errors.Join(err,originalNativeStopReceipt(native.Close()))}
     if c.rotationGeneration>1&&c.sharedTun!=nil{
         // This new authenticated Game2/4 group may be READY locally while
         // the remote 443 server has only committed ONE of its independent
@@ -352,7 +353,7 @@ func runGameClient(
         if err!=nil{
             log.Printf("V4_PUBLIC_GAME_REMOTE_M4_UNPROVEN role=client generation=%d lanes=%d old_tun_route_preserved=1",
                 c.rotationGeneration,n)
-            return errors.Join(err,native.Close())
+            return errors.Join(err,originalNativeStopReceipt(native.Close()))
         }
         log.Printf("V4_PUBLIC_GAME_REMOTE_M4_PROVEN role=client generation=%d lanes=%d native_authenticated_control_or_ipv4=1 tun_route_promoted=1",
             c.rotationGeneration,n)
@@ -365,7 +366,7 @@ func runGameClient(
         log.Printf("V4_PUBLIC_GAME_GROUP_LANE_READY role=client group_generation=%d lane=%d local_port=%d server_port=%d protected_TLS=1 original_Rust_M4=1 grouped_commit=1",
             c.rotationGeneration,i+1,flow.LocalPort,flow.PeerPort)
     }
-    if err:=activateAndroidRootRoute(c,tun,ifindex);err!=nil{return errors.Join(err,native.Close())}
+    if err:=activateAndroidRootRoute(c,tun,ifindex);err!=nil{return errors.Join(err,originalNativeStopReceipt(native.Close()))}
     log.Printf("V4_PUBLIC_GAME_GO_RX_HANDOFF role=client lanes=%d filtered=%d rust_ready=1 original_send_fd_open=1",n,n)
     *connected=true
     log.Printf("V4_ORIGINAL_GO_GAME_NATIVE_READY role=client lanes=%d original_tls=1 rust_m4=1",n)
@@ -509,9 +510,9 @@ func runGameClient(
                 }
                 androidSamples++
             }
-            live,e:=native.NativeM4Alive()
-            if e!=nil{err=e;draining=true}else if !live{
-                err=fmt.Errorf("Game native M4 stopped")
+            status,e:=native.NativeM4Status()
+            if e!=nil{err=e;draining=true}else if terminal:=gameNativeTerminalError(status);terminal!=nil{
+                err=terminal
                 draining=true
             }else{
                 mask,e:=native.StaleGameLanes()
@@ -564,8 +565,11 @@ func runGameClient(
         }
     }
     // Even a failed cold readback must not skip exact M4 native Stop.
-    closeErr:=native.Close()
+    closeErr:=originalNativeStopReceipt(native.Close())
     if closeErr==nil{log.Printf("V4_PUBLIC_GAME_NATIVE_STOP_DRAINED role=client lanes=%d",n)}
+    // An unconfirmed PREPARED abort in a hot-lane attempt is distinct
+    // from a genuinely withdrawn cold lane, even after group Stop.
+    if errors.Is(err,realityfront.ErrV4NativePrepareAbortIncomplete){err=originalNativeStopReceipt(err)}
     return errors.Join(err,closeErr)
 }
 func runGameServer(ctx context.Context,c config,ifindex uint32,tun *ownedTun,leases *logicaltunnel.LeaseRegistry,epochs *realityfront.V4EpochStore,connected *bool)error{
@@ -660,10 +664,20 @@ func stageOriginalAuthenticatedGameLane(
 // Failures from one owned Game group cannot close a healthy sibling.
  // Only a subsequent failure to retire the native owner/shared filter is
  // a listener-wide error.
-func serverGameRetirementReason(alive bool, err error) string{
+func gameNativeTerminalError(status realityfront.V4GameM4Status)error{
+    switch status{
+    case realityfront.V4GameM4AuthenticatedPeerDead:return errPublicNativePeerDead
+    case realityfront.V4GameM4LocalStopped:return errPublicNativeWorkersStopped
+    default:return nil
+    }
+}
+func serverGameRetirementReason(status realityfront.V4GameM4Status, err error) string{
     if err!=nil{return "native-game-session-status"}
-    if !alive{return "authenticated-rust-game-health90"}
-    return ""
+    switch status{
+    case realityfront.V4GameM4AuthenticatedPeerDead:return "authenticated-rust-game-health90"
+    case realityfront.V4GameM4LocalStopped:return "local-rust-game-workers-stopped"
+    default:return ""
+    }
 }
 func runGameMultiServer(
     ctx context.Context,c config,ifindex uint32,tun *ownedTun,
@@ -787,17 +801,12 @@ func runGameMultiServer(
     type oldNormalRetirement struct{rec *originalV4MultiRecord; due time.Time}
     var gameRetiring []oldGameRetirement
     var normalRetiring []oldNormalRetirement
-    // Error-only, once per exact cold association: a 64-record staged
-    // burst is not an auth error, while malformed sequence remains fatal.
-    // Delete on forget so long-lived shared-port servers stay bounded.
-    var preDetachFaultSeen sync.Map
     var tlsWG sync.WaitGroup
     var goPostHandoffDataCopies atomic.Uint64
     var stopping atomic.Bool
     forget:=func(a *faketcp.ServerAssociation){
         if a==nil{return}
         mu.Lock();delete(seen,a);mu.Unlock()
-        preDetachFaultSeen.Delete(a)
         table.Remove(a.Flow())
     }
     rejectLane:=func(l *realityfront.V4LinuxGameAuthenticatedLane){
@@ -951,7 +960,7 @@ func runGameMultiServer(
                 case errors.Is(e,faketcp.ErrTransitionAborted):kind="already_aborted"
                 }
                 if kind!=""{
-                    if _,logged:=preDetachFaultSeen.LoadOrStore(a,struct{}{});!logged{
+                    if a.MarkPreDetachFaultLogged(){
                         state,exists:=a.TransitionState()
                         log.Printf("V4_PUBLIC_GAME_PRE_DETACH_ROUTE_ERROR role=server class=%s transition_state=%d state_exists=%t client_port=%d",
                             kind,state,exists,a.Flow().ClientPort)
@@ -1538,12 +1547,12 @@ func runGameMultiServer(
                 for i:=0;i<len(normalRetiring);{
                     if !normalGone(normalRetiring[i].rec){i++;continue}
                     if e:=retireNormal(normalRetiring[i].rec,"outer-local-address-retired");e!=nil{return e}
-                    normalRetiring=append(normalRetiring[:i],normalRetiring[i+1:]...)
+                    normalRetiring=slices.Delete(normalRetiring,i,i+1) // clear retired pointer in backing array too
                 }
                 for i:=0;i<len(gameRetiring);{
                     if !gameGone(gameRetiring[i].group){i++;continue}
                     if e:=retire(gameRetiring[i].group,"outer-local-address-retired");e!=nil{return e}
-                    gameRetiring=append(gameRetiring[:i],gameRetiring[i+1:]...)
+                    gameRetiring=slices.Delete(gameRetiring,i,i+1) // clear retired pointer in backing array too
                 }
                 for k,r:=range pending{
                     remove:=false
@@ -1558,7 +1567,7 @@ func runGameMultiServer(
                     }
                 }
                 mu.Lock()
-                for old:=range seen{if gone[originalServerLocalFromFlow(old.Flow())]{delete(seen,old);preDetachFaultSeen.Delete(old)}}
+                for old:=range seen{if gone[originalServerLocalFromFlow(old.Flow())]{delete(seen,old)}}
                 mu.Unlock()
                 releaseOriginalServerRetired(raw,table,gone)
             }
@@ -1566,13 +1575,13 @@ func runGameMultiServer(
                 old:=gameRetiring[i]
                 if now.Before(old.due){i++;continue}
                 if e:=retire(old.group,"same-protected-cohort-grace-expired");e!=nil{return e}
-                gameRetiring=append(gameRetiring[:i],gameRetiring[i+1:]...)
+                gameRetiring=slices.Delete(gameRetiring,i,i+1) // clear retired pointer in backing array too
             }
             for i:=0;i<len(normalRetiring);{
                 old:=normalRetiring[i]
                 if now.Before(old.due){i++;continue}
                 if e:=retireNormal(old.rec,"same-protected-normal-grace-expired");e!=nil{return e}
-                normalRetiring=append(normalRetiring[:i],normalRetiring[i+1:]...)
+                normalRetiring=slices.Delete(normalRetiring,i,i+1) // clear retired pointer in backing array too
             }
             table.Sweep(now)
             if e:=table.EmitRetransmitDue(now);e!=nil&&!errors.Is(e,errOriginalColdAddressGone){return e}
@@ -1598,8 +1607,8 @@ func runGameMultiServer(
             // /32/Go TCP tuples) without a second dead timer or sibling
             // interference. No unauthenticated FIN/RST can do this.
             for key,group:=range active{
-                alive,healthErr:=group.product.NativeM4Alive()
-                reason:=serverGameRetirementReason(alive,healthErr)
+                status,healthErr:=group.product.NativeM4Status()
+                reason:=serverGameRetirementReason(status,healthErr)
                 if reason==""{continue}
                 if healthErr!=nil{log.Printf("V4_PUBLIC_GAME_SESSION_STATUS_UNAVAILABLE lanes=%d error=%v",key.Lanes,healthErr)}
                 if e:=retire(group,reason);e!=nil{return e}
@@ -1607,8 +1616,10 @@ func runGameMultiServer(
             }
             for key,rec:=range activeNormal{
                 pulse,e:=rec.product.OriginalLoopPulse()
-                if e!=nil||!publicNativeHealthDead(pulse){continue}
-                if e=retireNormal(rec,"authenticated-rust-normal-health90");e!=nil{return e}
+                if e!=nil||(!publicNativeHealthDead(pulse)&&!pulse.NativeWorkersStopped){continue}
+                reason:="authenticated-rust-normal-health90"
+                if !publicNativeHealthDead(pulse){reason="local-rust-normal-workers-stopped"}
+                if e=retireNormal(rec,reason);e!=nil{return e}
                 if activeNormal[key]==rec{delete(activeNormal,key)}
             }
         }
