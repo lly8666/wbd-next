@@ -94,7 +94,7 @@
       "kind": "replace",
       "path": "cmd/wbd-client/main_windows.go",
       "original_blob": "57f0e5a2d9d3187f36edfa77ec5da8031e9e5cbc",
-      "result_blob": "e56b5010c6c414394330447ae45ed9f2ae0df726",
+      "result_blob": "e495a9712976bc12bdc3dce8593557f12e6c4dbb",
       "patches": [
         {
           "find": "\tflag.Parse()",
@@ -394,7 +394,7 @@
         },
         {
           "find": "\t\t\tHealthIntervalSeconds:uint32(*fec2Selection.HealthKeepaliveSeconds),",
-          "replace": "\t\t\tRotateMin:*rotateMin,RotateMax:*rotateMax,\n\t\t\tHealthIntervalSeconds:uint32(*fec2Selection.HealthKeepaliveSeconds),"
+          "replace": "\t\t\tRotateMin:*rotateMin,RotateMax:*rotateMax,\n\t\t\tReconnectMin:*reconnectMin,ReconnectMax:*reconnectMax,\n\t\t\tHealthIntervalSeconds:uint32(*fec2Selection.HealthKeepaliveSeconds),"
         },
         {
           "find": "advanced CN domain FakeIP (fresh default false; legacy JSON without this key keeps old advanced behavior)",
@@ -1703,7 +1703,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_dispatch_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_dispatch_windows.go",
-      "result_blob": "7083d2e9bcd62b0a5d5866dc5de5d1ddc6cd9e91"
+      "result_blob": "aa04357905d5386ebdfb6bd4e2f2e0c08c1a1e21"
     },
     {
       "kind": "create",
@@ -1715,7 +1715,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_windows.go",
-      "result_blob": "f1bc28a25531a1dc48dfb7dbc3456753f2a9ff1e"
+      "result_blob": "008621ac854e7104af2be16a3bb81a232c952503"
     },
     {
       "kind": "create",
@@ -1793,7 +1793,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_game_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_game_windows.go",
-      "result_blob": "f12c7aec57382a26199c0ddf9603eecf5cd0d265"
+      "result_blob": "451b24ef4dfe36ddf9499e1e050680cfd33335b0"
     },
     {
       "kind": "create",
@@ -1889,7 +1889,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_reauth_windows_test.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_reauth_windows_test.go",
-      "result_blob": "9dc2ff1eb356819faeb6129648262f8315c45410"
+      "result_blob": "039173aa91e7065ccd1db8ca7b1c813379d7a277"
     },
     {
       "kind": "create",
@@ -2152,13 +2152,13 @@
       "kind": "create",
       "path": "internal/faketcp/native_dns_bootstrap_windows.go",
       "overlay_path": "r0/go_overlay/internal/faketcp/native_dns_bootstrap_windows.go",
-      "result_blob": "11196afb1ac4d353a87bb5f3b3d6fe2f13db5b40"
+      "result_blob": "84c5970d895c9536751171661425f0ec8fff58d4"
     },
     {
       "kind": "create",
       "path": "internal/faketcp/native_dns_bootstrap_windows_test.go",
       "overlay_path": "r0/go_overlay/internal/faketcp/native_dns_bootstrap_windows_test.go",
-      "result_blob": "7c2f6cee85ca9feabe59dc72d27e6af7b435b433"
+      "result_blob": "4aba4d051f346699c5d7c7acb9d116b9b5f87c42"
     },
     {
       "kind": "create",
@@ -2176,13 +2176,13 @@
       "kind": "create",
       "path": "internal/windowsclient/native_bootstrap_dns_windows.go",
       "overlay_path": "r0/go_overlay/internal/windowsclient/native_bootstrap_dns_windows.go",
-      "result_blob": "336cdbd75a36b7775515387e037e0aeaf7d56e66"
+      "result_blob": "955db17b6944b15f130d47f97f0a3f85da101d88"
     },
     {
       "kind": "create",
       "path": "internal/windowsclient/native_bootstrap_dns_windows_test.go",
       "overlay_path": "r0/go_overlay/internal/windowsclient/native_bootstrap_dns_windows_test.go",
-      "result_blob": "583a4bc5969a880f7ff2119e542df8a64b0350e3"
+      "result_blob": "b136315a351f33fe5f402503340da4e38b45feb3"
     },
     {
       "kind": "create",

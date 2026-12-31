@@ -1,6 +1,6 @@
 //go:build windows
 package windowsclient
-import ("context";"errors";"net/netip";"testing";"github.com/lly8666/wobuzhidao/internal/faketcp")
+import ("context";"errors";"net/netip";"testing";"time";"github.com/lly8666/wobuzhidao/internal/faketcp")
 func TestPlan029BootstrapRejectsMissingSingleDirectDNSWithoutNetwork(t *testing.T){
  for _,dns:=range []netip.Addr{{},netip.MustParseAddr("127.0.0.1"),
  netip.MustParseAddr("224.0.0.1"),netip.MustParseAddr("0.0.0.0"),
@@ -58,4 +58,42 @@ func TestPlan029OriginalPhysicalBootstrapGuestMACExactAttestedNotGlobalOverride(
  if _,e=physicalBootstrapExactGuestNextHop(c,c.Source4);!errors.Is(e,ErrServerBootstrapDNS){
   t.Fatalf("partial OS evidence accepted: %v",e)
  }
+}
+
+func TestH3356PhysicalServerCacheTTLAndScope(t *testing.T){
+ now:=time.Now()
+ key:=physicalServerCacheKey{host:"vpn.example",config:faketcp.PhysicalDNSConfig{Layer3:true,InterfaceIndex:4,
+  Source4:netip.MustParseAddr("192.0.2.2"),Resolver4:netip.MustParseAddr("192.0.2.1")}}
+ var cache physicalServerCache
+ if _,ok:=cache.lookup(key,now);ok{t.Fatal("empty cache")}
+ addr:=netip.MustParseAddr("203.0.113.1")
+ v:=PhysicalServerResolution{Selected:addr,Candidates:[]netip.Addr{addr},QueriedAt:now,ExpiresAt:now.Add(time.Second)}
+ cache.store(key,v)
+ cached,ok:=cache.lookup(key,now.Add(time.Millisecond))
+ if !ok||cached.Selected!=addr{t.Fatal("fresh result absent")}
+ cached.Candidates[0]=netip.Addr{}
+ cached,ok=cache.lookup(key,now.Add(time.Millisecond))
+ if !ok||cached.Candidates[0]!=addr{t.Fatal("caller mutated cache")}
+ if _,ok=cache.lookup(key,now.Add(time.Second));ok{t.Fatal("TTL expired")}
+ v.ExpiresAt=now
+ cache.store(key,v)
+ if _,ok=cache.lookup(key,now);ok{t.Fatal("TTL0 persisted")}
+ v.ExpiresAt=now.Add(time.Second);cache.store(key,v)
+ next:=key;next.config.InterfaceIndex++
+ if _,ok=cache.lookup(next,now);ok{t.Fatal("foreign physical NIC cache reused")}
+ if _,ok=cache.lookup(key,now);ok{t.Fatal("old path resurrected after switch")}
+}
+func TestH3356PhysicalServerFamilyBudgetAndTTLFallback(t *testing.T){
+ ctx,cancel:=context.WithTimeout(context.Background(),8*time.Second);defer cancel()
+ aCalls,aaaaCalls:=0,0
+ a:=func(c context.Context,_ faketcp.PhysicalDNSConfig,_ string)([]netip.Addr,time.Duration,error){
+  aCalls++;d,ok:=c.Deadline();if !ok||time.Until(d)>4*time.Second{t.Fatal("A budget")}
+  return nil,0,errors.New("no A")
+ }
+ aaaa:=func(c context.Context,_ faketcp.PhysicalDNSConfig,_ string)([]netip.Addr,time.Duration,error){
+  aaaaCalls++;d,ok:=c.Deadline();if !ok||time.Until(d)>4*time.Second{t.Fatal("AAAA budget")}
+  return []netip.Addr{netip.MustParseAddr("2001:db8::1")},time.Second,nil
+ }
+ ips,ttl,e:=physicalServerCandidatesTTL(ctx,faketcp.PhysicalDNSConfig{},"vpn.example",a,aaaa)
+ if e!=nil||len(ips)!=1||!ips[0].Is6()||ttl!=time.Second||aCalls!=1||aaaaCalls!=1{t.Fatalf("family fallback %v %v %v",ips,ttl,e)}
 }

@@ -89,7 +89,7 @@ func runM0NativeV4WindowsGame(
  ctx context.Context,o m0NativeV4Options,baseCfg faketcp.NpcapConfig,cold m0RustColdBudgetOutput,
  physicalMTU uint32,physicalIfIndex uint32,directSource netip.Addr,directIndex uint32,
  makePlan func(netip.Prefix,uint32)(windowsclient.NetworkPlan,error),
- pathChanged <-chan struct{},applied *bool,
+ pathChanged <-chan struct{},applied *bool,nextDNS *m0WindowsPreparedDNS,
 )(result error){
  count:=2;if o.Mode==m0WinModeGame4{count=4}
  assocs:=make([]*faketcp.ClientAssociation,0,count)
@@ -414,6 +414,7 @@ func runM0NativeV4WindowsGame(
  slot,cycle:=0,0
  var retiredLane,retiredPort int
  var runtimeErr error
+ scheduledDNSFailures:=0
  var repairAfter [4]time.Time
  rotateSelected:=func(selected int)error{
    oldPort:=packet.flows[selected].LocalPort
@@ -436,7 +437,15 @@ outer:
   case <-ctx.Done():break outer
   case <-rotation:
    if ctx.Err()!=nil{break outer}
-   if divert{runtimeErr=m0WindowsTimedRotationDue();break outer}
+   if divert{
+    if e:=m0WindowsPrepareScheduledDNS(ctx,o,nextDNS,m0WindowsResolveConfiguredPeer);e!=nil{
+     if ctx.Err()!=nil{break outer}
+     scheduledDNSFailures++
+     stopRotation();rotation,stopRotation=m0WindowsScheduledDNSRetry(o,scheduledDNSFailures,e)
+     continue
+    }
+    runtimeErr=m0WindowsTimedRotationDue();break outer
+   }
    fmt.Printf("WBD_WINDOWS_TIMER_ROTATION_DUE scope=game_slot unix_ms=%d\n",time.Now().UnixMilli())
    if retireCh!=nil{rotation=nil;continue}
    if e:=rotateSelected(slot);e!=nil{runtimeErr=e;break outer}

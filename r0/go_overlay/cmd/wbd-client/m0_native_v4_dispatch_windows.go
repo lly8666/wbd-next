@@ -56,6 +56,7 @@ type m0NativeV4Options struct {
  // Existing persisted CLI rotate-min/max: zero/zero disables. The
  // Windows native owner currently renews the whole generation.
  RotateMin,RotateMax time.Duration
+ ReconnectMin,ReconnectMax time.Duration // existing validated CLI cold retry bounds
  DisableOuterRepair bool
  Mode m0WindowsV4Mode
  FEC2Mode,FEC2Profile,FEC2AutoPolicy,FEC2AutoStartProfile string

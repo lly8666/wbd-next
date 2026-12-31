@@ -1,0 +1,38 @@
+{
+  "source": "aa86721bc093ffb0439a58320e423ebf3617c850",
+  "run": 52889485089,
+  "job": 163737740692,
+  "conclusion": "success",
+  "artifacts": [
+    {
+      "id": 18299505276,
+      "name": "h3310-windows-build-evidence",
+      "size": 67056,
+      "digest": "sha256:e71092777596935ed9227174df4c1f33c9c4da62482dfff955324338c0704290"
+    },
+    {
+      "id": 18298677275,
+      "name": "h3310-native-win-x64",
+      "size": 13997987,
+      "digest": "sha256:1be961a6becf2c51f367c37b054c3635fec90b2eaced5d9f11957df9aeb293ff"
+    }
+  ],
+  "log_extracts": [
+    "2026-12-31T02:53:26.0989137Z --- PASS: TestPlan029PhysicalDNSFrameDoesNotUseTunnelOrSystemResolver (0.00s)\r",
+    "2026-12-31T02:53:26.0992186Z --- PASS: TestPlan029PhysicalDNSRejectedOffPathAndWrongTransaction (0.00s)\r",
+    "2026-12-31T02:53:26.1008025Z --- PASS: TestPhysicalServerAAAAUsesExactQnameAndNativeAddresses (0.00s)\r",
+    "2026-12-31T02:53:26.1109769Z --- PASS: TestH3356PhysicalDNSRetriesSameOwnerAndCancellation (0.00s)\r",
+    "2026-12-31T02:53:26.1116204Z --- PASS: TestH3356PhysicalDNSTTLAndExactQuestion (0.00s)\r",
+    "2026-12-31T02:53:47.1237467Z --- PASS: TestPlan029OriginalPhysicalBootstrapGuestMACExactAttestedNotGlobalOverride (0.00s)\r",
+    "2026-12-31T02:53:47.1260348Z --- PASS: TestH3356PhysicalServerCacheTTLAndScope (0.00s)\r",
+    "2026-12-31T02:53:47.1355845Z --- PASS: TestH3356PhysicalServerFamilyBudgetAndTTLFallback (0.00s)\r",
+    "2026-12-31T02:53:47.1755907Z --- PASS: TestIPv6WindowsOriginalPhysicalDNSAPreferenceAndAAAANoFallback (0.00s)\r",
+    "2026-12-31T02:53:49.3896540Z --- PASS: TestM0WindowsNativeRotationBounds (0.00s)\r",
+    "2026-12-31T02:53:49.3900189Z --- PASS: TestH3356NativeDNSColdRetryAndReconnectBackoff (0.00s)\r",
+    "2026-12-31T02:53:49.3901905Z --- PASS: TestH3356ScheduledDNSFailureCannotAuthorizeOwnerStop (0.00s)\r",
+    "2026-12-31T02:58:52.5728066Z H3286_PACKAGED_WIN_PRODUCTION_ABI_CLOSURE_PASS 99 direct GetProcAddress\r",
+    "2026-12-31T02:59:13.3319318Z GUI self-test exit=0 source=aa86721bc093ffb0439a58320e423ebf3617c850 result=PASS checks=490\r",
+    "2026-12-31T02:59:15.8082506Z PORTABLE_ZIP WBD-Windows-x64-H3310WinXDP-WinDivert.zip bytes=14004570 sha256=68f94b7015a80305af872ff0c28d984e7ae1d3d93ed46b290133e644f43af2ef version=H3310 source=aa86721bc093ffb0439a58320e423ebf3617c850\r"
+  ],
+  "scope": "Exact original-Go donor assembly and Windows release native package; six H3356 Go unit tests plus scoped original DNS/rotation/IPv6 tests; real package GUI 490 checks; no probe exports. No physical NIC claim."
+}

@@ -1,0 +1,327 @@
+{
+  "run": 52889863210,
+  "status": "success",
+  "backend": "divert",
+  "source": "aa86721bc093ffb0439a58320e423ebf3617c850",
+  "peer": "88e947da68da48b2fc25e409e02d5d45fb155dcf",
+  "business": {
+    "backend": "divert",
+    "same_socket": true,
+    "sent": 1223,
+    "received": 1222,
+    "old_after_defer_rx": 63,
+    "new_after_ready_rx": 95,
+    "deferred": true,
+    "restored": true,
+    "new_ready": true,
+    "max_gap_ms": 4295.999999999993
+  },
+  "dns": [
+    {
+      "phase": "startup-fail",
+      "transport": "udp",
+      "source": "172.27.208.1",
+      "port": 63255,
+      "id": "380b",
+      "qtype": 1,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "startup-fail",
+      "transport": "udp",
+      "source": "172.27.208.1",
+      "port": 63255,
+      "id": "380b",
+      "qtype": 1,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "startup-fail",
+      "transport": "udp",
+      "source": "172.27.208.1",
+      "port": 63255,
+      "id": "380b",
+      "qtype": 1,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "startup-fail",
+      "transport": "udp",
+      "source": "172.27.208.1",
+      "port": 63255,
+      "id": "380b",
+      "qtype": 1,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "startup-fail",
+      "transport": "tcp",
+      "source": "172.27.208.1",
+      "port": 52389,
+      "id": "380b",
+      "qtype": 1,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "startup-fail",
+      "transport": "udp",
+      "source": "172.27.208.1",
+      "port": 63256,
+      "id": "e5a0",
+      "qtype": 28,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "startup-fail",
+      "transport": "udp",
+      "source": "172.27.208.1",
+      "port": 63256,
+      "id": "e5a0",
+      "qtype": 28,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "startup-fail",
+      "transport": "udp",
+      "source": "172.27.208.1",
+      "port": 63256,
+      "id": "e5a0",
+      "qtype": 28,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "startup-fail",
+      "transport": "udp",
+      "source": "172.27.208.1",
+      "port": 63256,
+      "id": "e5a0",
+      "qtype": 28,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "startup-fail",
+      "transport": "tcp",
+      "source": "172.27.208.1",
+      "port": 52392,
+      "id": "e5a0",
+      "qtype": 28,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "bootstrap-recover",
+      "transport": "udp",
+      "source": "172.27.208.1",
+      "port": 63257,
+      "id": "fa6f",
+      "qtype": 1,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "bootstrap-recover",
+      "transport": "udp",
+      "source": "172.27.208.1",
+      "port": 63257,
+      "id": "fa6f",
+      "qtype": 1,
+      "action": "tc",
+      "ttl": null
+    },
+    {
+      "phase": "bootstrap-recover",
+      "transport": "tcp",
+      "source": "172.27.208.1",
+      "port": 52393,
+      "id": "fa6f",
+      "qtype": 1,
+      "action": "A",
+      "ttl": 2
+    },
+    {
+      "phase": "rotation-fail",
+      "transport": "udp",
+      "source": "172.27.208.1",
+      "port": 63072,
+      "id": "8a75",
+      "qtype": 1,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "rotation-fail",
+      "transport": "udp",
+      "source": "172.27.208.1",
+      "port": 63072,
+      "id": "8a75",
+      "qtype": 1,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "rotation-fail",
+      "transport": "udp",
+      "source": "172.27.208.1",
+      "port": 63072,
+      "id": "8a75",
+      "qtype": 1,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "rotation-fail",
+      "transport": "udp",
+      "source": "172.27.208.1",
+      "port": 63072,
+      "id": "8a75",
+      "qtype": 1,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "rotation-fail",
+      "transport": "tcp",
+      "source": "172.27.208.1",
+      "port": 52613,
+      "id": "8a75",
+      "qtype": 1,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "rotation-fail",
+      "transport": "udp",
+      "source": "172.27.208.1",
+      "port": 63073,
+      "id": "4b6e",
+      "qtype": 28,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "rotation-fail",
+      "transport": "udp",
+      "source": "172.27.208.1",
+      "port": 63073,
+      "id": "4b6e",
+      "qtype": 28,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "rotation-fail",
+      "transport": "udp",
+      "source": "172.27.208.1",
+      "port": 63073,
+      "id": "4b6e",
+      "qtype": 28,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "rotation-fail",
+      "transport": "udp",
+      "source": "172.27.208.1",
+      "port": 63073,
+      "id": "4b6e",
+      "qtype": 28,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "rotation-fail",
+      "transport": "tcp",
+      "source": "172.27.208.1",
+      "port": 52614,
+      "id": "4b6e",
+      "qtype": 28,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "rotation-fail",
+      "transport": "udp",
+      "source": "172.27.208.1",
+      "port": 63074,
+      "id": "ba49",
+      "qtype": 1,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "rotation-fail",
+      "transport": "udp",
+      "source": "172.27.208.1",
+      "port": 63074,
+      "id": "ba49",
+      "qtype": 1,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "rotation-fail",
+      "transport": "udp",
+      "source": "172.27.208.1",
+      "port": 63074,
+      "id": "ba49",
+      "qtype": 1,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "rotation-recover",
+      "transport": "udp",
+      "source": "172.27.208.1",
+      "port": 63074,
+      "id": "ba49",
+      "qtype": 1,
+      "action": "tc",
+      "ttl": null
+    },
+    {
+      "phase": "rotation-recover",
+      "transport": "tcp",
+      "source": "172.27.208.1",
+      "port": 52615,
+      "id": "ba49",
+      "qtype": 1,
+      "action": "A",
+      "ttl": 2
+    }
+  ],
+  "markers": [
+    "WBD_WINDOWS_BOOTSTRAP_DNS_RETRY generation=1 attempt=1 retry_ms=1000 previous_owner_drained=1 error=windowsclient: physical server DNS bootstrap unavailable: vpn.edge.cn.example via single dns.direct 172.27.211.144: windowsclient: physical server DNS bootstrap unavailable",
+    "WBD_PLAN029_BOOTSTRAP_DNS_SELECTED generation=1 host=vpn.edge.cn.example selected4=172.27.211.144 physical_source4=172.27.208.1 physical_ifindex=22 resolver4=172.27.211.144 candidates=1 source=physical_bound_socket_dns_A prepared=false",
+    "WBD_WINDOWS_CLIENT_READY",
+    "WBD_WINDOWS_TIMER_ROTATION_DNS_DEFER attempt=1 retry_ms=1000 old_owner_preserved=1 error=windowsclient: physical server DNS bootstrap unavailable: vpn.edge.cn.example via single dns.direct 172.27.211.144: windowsclient: physical server DNS bootstrap unavailable",
+    "WBD_WINDOWS_NATIVE_DISCONNECTED_V1 wal_restored=1 rust_stopped=1",
+    "WBD_WINDOWS_TIMER_ROTATION_REAUTHORIZE generation=2 previous_native_joined=1 scope=full_generation unix_ms=1798686042333",
+    "WBD_PLAN029_BOOTSTRAP_DNS_SELECTED generation=2 host=vpn.edge.cn.example selected4=172.27.211.144 physical_source4=172.27.208.1 physical_ifindex=22 resolver4=172.27.211.144 candidates=1 source=physical_bound_socket_dns_A prepared=true",
+    "WBD_WINDOWS_CLIENT_READY",
+    "WBD_WINDOWS_NATIVE_DISCONNECTED_V1 wal_restored=1 rust_stopped=1"
+  ],
+  "stop": "PASS_BOTH_OWNED",
+  "artifacts": [
+    {
+      "id": 18299750434,
+      "name": "h3356-win-dns-rotation-divert",
+      "size": 4402,
+      "digest": "sha256:7aa48fee3914c0f0223bf6f3eaf4c091aa4a0dad69a6ed6ebcd1d568b9716209"
+    },
+    {
+      "id": 18298694812,
+      "name": "h3356-win-dns-rotation-xdp",
+      "size": 4115,
+      "digest": "sha256:6ea6bbc01eb4d867e55dec08887ec747e84f6f1e1f4e14570f8fabf2986186a3"
+    }
+  ]
+}

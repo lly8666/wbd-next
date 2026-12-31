@@ -1,6 +1,6 @@
 //go:build windows && wbd_v4_embedded_go
 package main
-import("net/netip";"time";"context";"errors";"fmt";"syscall";"testing";"unsafe";"os";"path/filepath";"github.com/lly8666/wobuzhidao/internal/faketcp";"github.com/lly8666/wobuzhidao/internal/realityfront")
+import("net/netip";"time";"context";"errors";"fmt";"syscall";"testing";"unsafe";"os";"path/filepath";"github.com/lly8666/wobuzhidao/internal/faketcp";"github.com/lly8666/wobuzhidao/internal/realityfront";"github.com/lly8666/wobuzhidao/internal/windowsclient")
 func TestM0PLAN027WindowsColdRetryRequiresAuthenticatedDeadAndNoAppliedOS(t *testing.T){
  timeout:=fmt.Errorf("original cold FakeTCP: %w",faketcp.ErrBootstrapTimeout)
  for _,e:=range []error{timeout,fmt.Errorf("network timed out: %w",context.DeadlineExceeded),syscall.ETIMEDOUT}{
@@ -585,4 +585,43 @@ func TestIPv6WindowsNoPathRetryAfterUnconfirmedStop(t *testing.T){
   t.Fatalf("incomplete previous generation authorized path retry: %v",err)
  }
  if m0WindowsOwnedStopResult(nil)!=nil{t.Fatal("clean Stop rejected")}
+}
+
+func TestH3356NativeDNSColdRetryAndReconnectBackoff(t *testing.T){
+ o:=m0NativeV4Options{ReconnectMin:time.Second,ReconnectMax:30*time.Second}
+ for i,want:=range []time.Duration{time.Second,2*time.Second,4*time.Second,8*time.Second,16*time.Second,30*time.Second,30*time.Second}{
+  if got:=m0WindowsReconnectDelay(o,i+1);got!=want{t.Fatalf("backoff %d: %v != %v",i+1,got,want)}
+ }
+ if got:=m0WindowsReconnectDelay(m0NativeV4Options{ReconnectMin:3*time.Second,ReconnectMax:7*time.Second},100000);got!=7*time.Second{t.Fatal(got)}
+ ctx,cancel:=context.WithCancel(context.Background())
+ dnsErr:=fmt.Errorf("lost physical DNS response: %w",windowsclient.ErrServerBootstrapDNS)
+ if !m0WindowsBootstrapRetryAllowed(ctx,dnsErr){t.Fatal("DNS must retry before a first owner and after authorized Stop")}
+ for _,e:=range []error{realityfront.ErrAdmissionAuth,errM0WindowsOwnedStopIncomplete,errors.Join(dnsErr,errM0WindowsOwnedStopIncomplete),errors.Join(dnsErr,realityfront.ErrAdmissionAuth)}{
+  if m0WindowsBootstrapRetryAllowed(ctx,e){t.Fatalf("forbidden retry: %v",e)}
+ }
+ cancel()
+ if m0WindowsBootstrapRetryAllowed(ctx,dnsErr)||m0WindowsWaitReconnect(ctx,time.Hour){t.Fatal("user Stop must cancel DNS backoff")}
+ timeout:=fmt.Errorf("cold FakeTCP: %w",faketcp.ErrBootstrapTimeout)
+ for i:=0;i<100;i++{if !m0WindowsRecoveryTransportRetryAllowed(true,false,timeout){t.Fatal("continuous recovery stopped")}}
+ if m0WindowsRecoveryTransportRetryAllowed(false,false,timeout)||
+  m0WindowsRecoveryTransportRetryAllowed(true,true,timeout)||
+  m0WindowsRecoveryTransportRetryAllowed(true,false,errors.Join(timeout,realityfront.ErrAdmissionAuth))||
+  m0WindowsRecoveryTransportRetryAllowed(true,false,errors.Join(timeout,errM0WindowsOwnedStopIncomplete))||
+  m0WindowsRecoveryTransportRetryAllowed(true,false,context.Canceled){t.Fatal("unsafe recovery authority")}
+}
+func TestH3356ScheduledDNSFailureCannotAuthorizeOwnerStop(t *testing.T){
+ o:=m0NativeV4Options{ServerHost:"peer.example",DirectDNS4:netip.MustParseAddr("223.5.5.5")}
+ success:=windowsclient.PhysicalServerResolution{Selected:netip.MustParseAddr("198.51.100.10"),Resolver4:o.DirectDNS4,
+  PhysicalSource4:netip.MustParseAddr("192.0.2.10"),PhysicalIfIndex:19}
+ ctx,cancel:=context.WithCancel(context.Background());defer cancel()
+ calls:=0;var prepared m0WindowsPreparedDNS
+ resolve:=func(context.Context,m0NativeV4Options)(windowsclient.PhysicalServerResolution,error){
+  calls++;if calls<3{return windowsclient.PhysicalServerResolution{},windowsclient.ErrServerBootstrapDNS};return success,nil
+ }
+ for i:=0;i<2;i++{if e:=m0WindowsPrepareScheduledDNS(ctx,o,&prepared,resolve);e==nil||prepared.result.Selected.IsValid(){t.Fatal("DNS failure must keep old owner and no stale handoff")}}
+ if e:=m0WindowsPrepareScheduledDNS(ctx,o,&prepared,resolve);e!=nil||prepared.result.Selected!=success.Selected||prepared.preparedAt.IsZero(){t.Fatalf("fresh DNS did not produce one-shot handoff: %v",e)}
+ cancel()
+ if e:=m0WindowsPrepareScheduledDNS(ctx,o,&prepared,resolve);e==nil||prepared.result.Selected.IsValid(){t.Fatal("canceled preflight can never authorize Stop")}
+ o.ServerHost=""
+ if e:=m0WindowsPrepareScheduledDNS(context.Background(),o,&prepared,resolve);e!=nil||calls!=4||prepared.result.Selected.IsValid(){t.Fatal("numeric peer must not resolve")}
 }

@@ -16,6 +16,7 @@ import (
  "strconv"
  "strings"
  "time"
+ "sync"
  "github.com/lly8666/wobuzhidao/internal/faketcp"
 )
 
@@ -28,6 +29,7 @@ type PhysicalServerResolution struct{
  PhysicalSource4 netip.Addr
  PhysicalIfIndex uint32
  QueriedAt time.Time
+ ExpiresAt time.Time
 }
 
 
@@ -118,17 +120,7 @@ func ResolveServerFromPhysicalUplink(ctx context.Context,host,alias string,
   Resolver4:resolver,InterfaceIndex:physical.InterfaceIndex}
  cfg,e=physicalBootstrapExactGuestNextHop(cfg,physical.NextHop4)
  if e!=nil{return PhysicalServerResolution{},e}
- // One shared deadline across both RR types. Close the A lookup's
- // WinXDP owner before opening AAAA on the same verified endpoint.
- lookup,cancel:=context.WithTimeout(ctx,5*time.Second)
- defer cancel()
- ips,e:=physicalServerCandidates(lookup,cfg,host,faketcp.LookupPhysicalServerA,faketcp.LookupPhysicalServerAAAA)
- if e!=nil{return PhysicalServerResolution{},fmt.Errorf("%w: %s via single dns.direct %s: %v",ErrServerBootstrapDNS,host,resolver,e)}
- return PhysicalServerResolution{
-  Selected:ips[0],Candidates:ips,Resolver4:resolver,
-  PhysicalSource4:physical.Source4,PhysicalIfIndex:physical.InterfaceIndex,
-  QueriedAt:time.Now(),
- },nil
+ return resolvePhysicalServerCached(ctx,cfg,host)
 }
 
 type physicalServerLookup func(context.Context,faketcp.PhysicalDNSConfig,string)([]netip.Addr,error)
@@ -153,9 +145,63 @@ func ResolveServerFromDivertUplink(ctx context.Context,host,alias string,resolve
  route,err:=SelectDivertPhysicalRoute(resolver,alias,uplink)
  if err!=nil{return PhysicalServerResolution{},fmt.Errorf("%w: dns.direct %s: %v",ErrServerBootstrapDNS,resolver,err)}
  cfg:=faketcp.PhysicalDNSConfig{Layer3:true,Source4:route.Source,Resolver4:resolver,InterfaceIndex:route.InterfaceIndex}
- lookup,cancel:=context.WithTimeout(ctx,5*time.Second);defer cancel()
- ips,err:=physicalServerCandidates(lookup,cfg,host,faketcp.LookupPhysicalServerA,faketcp.LookupPhysicalServerAAAA)
- if err!=nil{return PhysicalServerResolution{},fmt.Errorf("%w: %s via single dns.direct %s: %v",ErrServerBootstrapDNS,host,resolver,err)}
- return PhysicalServerResolution{Selected:ips[0],Candidates:ips,Resolver4:resolver,
-  PhysicalSource4:route.Source,PhysicalIfIndex:route.InterfaceIndex,QueriedAt:time.Now()},nil
+ return resolvePhysicalServerCached(ctx,cfg,host)
+}
+
+type physicalServerLookupTTL func(context.Context,faketcp.PhysicalDNSConfig,string)([]netip.Addr,time.Duration,error)
+type physicalServerCacheKey struct{
+ host string
+ config faketcp.PhysicalDNSConfig
+}
+type physicalServerCache struct{
+ mu sync.Mutex
+ key physicalServerCacheKey
+ value PhysicalServerResolution
+}
+var physicalBootstrapCache physicalServerCache
+
+func clonePhysicalServerResolution(v PhysicalServerResolution)PhysicalServerResolution{
+ v.Candidates=append([]netip.Addr(nil),v.Candidates...)
+ return v
+}
+func(c *physicalServerCache) lookup(key physicalServerCacheKey,now time.Time)(PhysicalServerResolution,bool){
+ c.mu.Lock();defer c.mu.Unlock()
+ if c.key!=key{c.key=key;c.value=PhysicalServerResolution{};return PhysicalServerResolution{},false}
+ if !now.Before(c.value.ExpiresAt)||!c.value.Selected.IsValid(){return PhysicalServerResolution{},false}
+ return clonePhysicalServerResolution(c.value),true
+}
+func(c *physicalServerCache) store(key physicalServerCacheKey,v PhysicalServerResolution){
+ c.mu.Lock();defer c.mu.Unlock()
+ // One most recent success; TTL=0 does not permit another lookup to reuse it.
+ if c.key==key{c.value=clonePhysicalServerResolution(v)}
+}
+func physicalServerCandidatesTTL(ctx context.Context,cfg faketcp.PhysicalDNSConfig,host string,
+ a,aaaa physicalServerLookupTTL)([]netip.Addr,time.Duration,error){
+ // Independent family budgets share the caller's absolute deadline.
+ try:=func(f physicalServerLookupTTL)([]netip.Addr,time.Duration,error){
+  q,cancel:=context.WithTimeout(ctx,4*time.Second);defer cancel()
+  return f(q,cfg,host)
+ }
+ ips,ttl,err4:=try(a)
+ if err4==nil&&len(ips)>0{return ips,ttl,nil}
+ if err:=ctx.Err();err!=nil{return nil,0,err}
+ ips,ttl,err6:=try(aaaa)
+ if err6==nil&&len(ips)>0{return ips,ttl,nil}
+ return nil,0,errors.Join(ErrServerBootstrapDNS,err4,err6)
+}
+func resolvePhysicalServerCached(ctx context.Context,cfg faketcp.PhysicalDNSConfig,host string)(PhysicalServerResolution,error){
+ if ctx==nil||ctx.Err()!=nil||host==""||len(host)>253||strings.ContainsAny(host,"/\\:@ "){
+  return PhysicalServerResolution{},ErrServerBootstrapDNS
+ }
+ key:=physicalServerCacheKey{host:strings.ToLower(strings.TrimSuffix(host,".")),config:cfg}
+ if v,ok:=physicalBootstrapCache.lookup(key,time.Now());ok{return v,nil}
+ lookup,cancel:=context.WithTimeout(ctx,8*time.Second);defer cancel()
+ ips,ttl,e:=physicalServerCandidatesTTL(lookup,cfg,host,
+  faketcp.LookupPhysicalServerAWithTTL,faketcp.LookupPhysicalServerAAAAWithTTL)
+ if e!=nil{return PhysicalServerResolution{},fmt.Errorf("%w: %s via single dns.direct %s: %v",ErrServerBootstrapDNS,host,cfg.Resolver4,e)}
+ now:=time.Now()
+ v:=PhysicalServerResolution{Selected:ips[0],Candidates:ips,Resolver4:cfg.Resolver4,
+  PhysicalSource4:cfg.Source4,PhysicalIfIndex:cfg.InterfaceIndex,QueriedAt:now,ExpiresAt:now.Add(ttl)}
+ physicalBootstrapCache.store(key,v)
+ return clonePhysicalServerResolution(v),nil
 }

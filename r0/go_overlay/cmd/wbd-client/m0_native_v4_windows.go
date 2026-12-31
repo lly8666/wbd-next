@@ -113,6 +113,79 @@ func m0WindowsInitialTransportRetryAllowed(
   !errors.Is(err,errM0OriginalColdTransportTimeout){return false}
  return mode==m0WinModeNormal||mode==m0WinModeFixed||mode==m0WinModeAuto||mode==m0WinModeGame2||mode==m0WinModeGame4
 }
+// H3356: cold-only retries use the existing user-configured delay bounds.
+// Saturate the delay, not the number of attempts; context cancellation is
+// always the authoritative owner Stop. Keep the old bounded initial TLS gate.
+func m0WindowsReconnectDelay(o m0NativeV4Options,failures int)time.Duration{
+ min,max:=o.ReconnectMin,o.ReconnectMax
+ if min<=0{min=time.Second}
+ if max<min{max=30*time.Second;if max<min{max=min}}
+ d:=min
+ for n:=1;n<failures&&d<max;n++{
+  if d>max/2{return max};d*=2
+ }
+ if d>max{return max};return d
+}
+func m0WindowsWaitReconnect(ctx context.Context,delay time.Duration)bool{
+ if ctx.Err()!=nil{return false}
+ timer:=time.NewTimer(delay);defer timer.Stop()
+ select{case <-ctx.Done():return false;case <-timer.C:return ctx.Err()==nil}
+}
+func m0WindowsRecoveryTransportRetryAllowed(authorized,applied bool,err error)bool{
+ return authorized&&!errors.Is(err,context.Canceled)&&
+  !errors.Is(err,errM0WindowsOwnedStopIncomplete)&&m0WindowsOriginalColdRetryAllowed(true,applied,0,err)
+}
+func m0WindowsBootstrapRetryAllowed(ctx context.Context,err error)bool{
+ return ctx.Err()==nil&&errors.Is(err,windowsclient.ErrServerBootstrapDNS)&&
+  !errors.Is(err,realityfront.ErrAdmissionAuth)&&!errors.Is(err,errM0WindowsOwnedStopIncomplete)
+}
+type m0WindowsPreparedDNS struct{
+ result windowsclient.PhysicalServerResolution
+ preparedAt time.Time
+}
+func m0WindowsResolveConfiguredPeer(ctx context.Context,o m0NativeV4Options)(windowsclient.PhysicalServerResolution,error){
+ uplink,e:=windowsclient.WindowsUplinkIndex(o.OuterUplinkGUID)
+ if e!=nil{return windowsclient.PhysicalServerResolution{},fmt.Errorf("%w: physical DNS uplink: %v",windowsclient.ErrServerBootstrapDNS,e)}
+ resolve:=windowsclient.ResolveServerFromPhysicalUplink
+ if m0WindowsDivertSelected(){resolve=windowsclient.ResolveServerFromDivertUplink}
+ return resolve(ctx,o.ServerHost,o.AdapterAlias,o.DirectDNS4,uplink)
+}
+// The single preflight result belongs to exactly one impending full-generation
+// rotation, not a new TTL cache. On actual path change it is never handed off.
+func m0WindowsPreparedPeer(o m0NativeV4Options,p m0WindowsPreparedDNS,now time.Time)(windowsclient.PhysicalServerResolution,bool){
+ r:=p.result
+ if !m0WindowsDivertSelected()||o.ServerHost==""||!r.Selected.IsValid()||
+  r.Resolver4!=o.DirectDNS4||p.preparedAt.IsZero()||now.Before(p.preparedAt)||
+  now.Sub(p.preparedAt)>90*time.Second{return windowsclient.PhysicalServerResolution{},false}
+ uplink,e:=windowsclient.WindowsUplinkIndex(o.OuterUplinkGUID)
+ if e!=nil{return windowsclient.PhysicalServerResolution{},false}
+ route,e:=windowsclient.SelectDivertPhysicalRoute(o.DirectDNS4,o.AdapterAlias,uplink)
+ if e!=nil||route.InterfaceIndex!=r.PhysicalIfIndex||route.Source!=r.PhysicalSource4{
+  return windowsclient.PhysicalServerResolution{},false
+ }
+ return r,true
+}
+func m0WindowsPrepareScheduledDNS(ctx context.Context,o m0NativeV4Options,out *m0WindowsPreparedDNS,
+ resolve func(context.Context,m0NativeV4Options)(windowsclient.PhysicalServerResolution,error))error{
+ *out=m0WindowsPreparedDNS{}
+ if o.ServerHost==""{return nil}
+ r,e:=resolve(ctx,o);if e!=nil{return e}
+ if ctx.Err()!=nil{return ctx.Err()}
+ if !r.Selected.IsValid()||r.Resolver4!=o.DirectDNS4||r.PhysicalIfIndex==0||!r.PhysicalSource4.Is4(){
+  return windowsclient.ErrServerBootstrapDNS
+ }
+ *out=m0WindowsPreparedDNS{result:r,preparedAt:time.Now()}
+ return nil
+}
+// The timed cold-renewal decision does not touch the active Rust/WAL owner.
+// On DNS failure, retry sooner within the same configured delay bounds.
+func m0WindowsScheduledDNSRetry(o m0NativeV4Options,failures int,err error)(<-chan time.Time,func()){
+ delay:=m0WindowsReconnectDelay(o,failures)
+ fmt.Printf("WBD_WINDOWS_TIMER_ROTATION_DNS_DEFER attempt=%d retry_ms=%d old_owner_preserved=1 error=%v\n",failures,delay.Milliseconds(),err)
+ timer:=time.NewTimer(delay)
+ return timer.C,func(){timer.Stop()}
+}
+
 // Cold record offer is resolved by Rust's versioned full-IP budget ABI.
 // No separate Windows 1400 cap or Go framing arithmetic is authoritative.
 
@@ -704,23 +777,34 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
  pathRecoveryAuthorized:=false
  rotationAuthorized:=false
  coldRetries:=0
+ dnsRetries:=0
+ var preparedDNS m0WindowsPreparedDNS
  for generation:=uint64(1);;{
   if ctx.Err()!=nil{return nil}
   if stopPathWatch==nil||o.ServerHost!=""||m0WindowsDivertSelected(){
    if stopPathWatch!=nil{stopPathWatch();stopPathWatch=nil}
    if o.ServerHost!=""{
-    uplink,e:=windowsclient.WindowsUplinkIndex(o.OuterUplinkGUID)
-    if e!=nil{return e}
-    resolve:=windowsclient.ResolveServerFromPhysicalUplink
-    dnsSource:="physical_WinXDP_dns"
-    if m0WindowsDivertSelected(){resolve=windowsclient.ResolveServerFromDivertUplink;dnsSource="physical_bound_socket_dns"}
-    resolved,e:=resolve(ctx,o.ServerHost,o.AdapterAlias,o.DirectDNS4,uplink)
-    if e!=nil{return fmt.Errorf("PLAN029 physical DNS server address: %w",e)}
+    resolved,prepared:=m0WindowsPreparedPeer(o,preparedDNS,time.Now())
+    preparedDNS=m0WindowsPreparedDNS{} // one attempted cold generation only
+    var e error
+    if !prepared{resolved,e=m0WindowsResolveConfiguredPeer(ctx,o)}
+    if e!=nil{
+     if ctx.Err()!=nil{return nil}
+     if !m0WindowsBootstrapRetryAllowed(ctx,e){return e}
+     dnsRetries++
+     delay:=m0WindowsReconnectDelay(o,dnsRetries)
+     fmt.Printf("WBD_WINDOWS_BOOTSTRAP_DNS_RETRY generation=%d attempt=%d retry_ms=%d previous_owner_drained=1 error=%v\n",generation,dnsRetries,delay.Milliseconds(),e)
+     if !m0WindowsWaitReconnect(ctx,delay){return nil}
+     continue
+    }
+    dnsRetries=0
     o.ServerIP=resolved.Selected
     version,qtype:=4,"A"
     if o.ServerIP.Is6(){version,qtype=6,"AAAA"}
-    fmt.Printf("WBD_PLAN029_BOOTSTRAP_DNS_SELECTED generation=%d host=%s selected%d=%s physical_source4=%s physical_ifindex=%d resolver4=%s candidates=%d source=%s_%s\n",
-     generation,o.ServerHost,version,o.ServerIP,resolved.PhysicalSource4,resolved.PhysicalIfIndex,resolved.Resolver4,len(resolved.Candidates),dnsSource,qtype)
+    dnsSource:="physical_WinXDP_dns"
+    if m0WindowsDivertSelected(){dnsSource="physical_bound_socket_dns"}
+    fmt.Printf("WBD_PLAN029_BOOTSTRAP_DNS_SELECTED generation=%d host=%s selected%d=%s physical_source4=%s physical_ifindex=%d resolver4=%s candidates=%d source=%s_%s prepared=%t\n",
+     generation,o.ServerHost,version,o.ServerIP,resolved.PhysicalSource4,resolved.PhysicalIfIndex,resolved.Resolver4,len(resolved.Candidates),dnsSource,qtype,prepared)
    }
    var e error
    pathChanged,stopPathWatch,e=watchM0WindowsOriginalPhysicalPath(ctx,o.ServerIP,o.AdapterAlias,o.OuterUplinkGUID)
@@ -728,10 +812,11 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
   }
   if err:=windowsclient.ValidateDedicatedDNSCapture4(ctx,o.DedicatedDNSCapture4,o.ServerIP);err!=nil{return err}
   applied:=false
+  var nextDNS m0WindowsPreparedDNS
   err:=m0WindowsRunPathScopedGeneration(ctx,pathChanged,
    func(genCtx context.Context,generationChanged <-chan struct{})error{
     return runM0NativeV4WindowsGeneration(
-     genCtx,o,generation,autoOperatorRequests,&applied,generationChanged)
+     genCtx,o,generation,autoOperatorRequests,&applied,generationChanged,&nextDNS)
    })
   // Stop errors can already be joined with an earlier path change or
   // timeout. Give them precedence before ANY authorization check.
@@ -742,6 +827,7 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
    reauthAuthorized=false
    pathRecoveryAuthorized=false
    rotationAuthorized=true
+   preparedDNS=nextDNS
    coldRetries=0
    generation++
    fmt.Printf("WBD_WINDOWS_TIMER_ROTATION_REAUTHORIZE generation=%d previous_native_joined=1 scope=full_generation unix_ms=%d\n",generation,time.Now().UnixMilli())
@@ -764,8 +850,8 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
   // never bypass TLS authentication or reuse the old Rust generation.
   initialRetry:=m0WindowsInitialTransportRetryAllowed(
    o.Mode,applied,coldRetries,err)
-  recoveryRetry:=m0WindowsColdPathRetryAllowed(
-   o.Mode,reauthAuthorized||rotationAuthorized,pathRecoveryAuthorized,applied,coldRetries,err)
+  recoveryRetry:=m0WindowsRecoveryTransportRetryAllowed(
+   reauthAuthorized||rotationAuthorized||pathRecoveryAuthorized,applied,err)
   if ctx.Err()==nil&&(initialRetry||recoveryRetry){
    coldRetries++
    authority:="authenticated_health90"
@@ -775,12 +861,9 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
     authority="initial_original_tls_transport_only"
    }
    fmt.Printf("WBD_WINDOWS_ORIGINAL_GO_TLS_COLD_RETRY generation=%d attempt=%d class=timeout authority=%s previous_owner_drained=1\n",generation,coldRetries,authority)
-   // 1-second and 2-second bounded initial backoff (3 total attempts).
-   timer:=time.NewTimer(time.Duration(coldRetries)*time.Second)
-   select{
-   case <-ctx.Done():timer.Stop();return nil
-   case <-timer.C:
-   }
+   // Recovery authorization is retained until success, explicit Stop, auth
+   // rejection, or a non-transport error; no fixed three-attempt cliff.
+   if !m0WindowsWaitReconnect(ctx,m0WindowsReconnectDelay(o,coldRetries)){return nil}
    continue
   }
   if !errors.Is(err,errM0NativeV4AuthenticatedPeerDead)||ctx.Err()!=nil{return err}
@@ -789,11 +872,7 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
   rotationAuthorized=false
   coldRetries=0
   fmt.Printf("WBD_WINDOWS_NATIVE_DEAD_RECONNECT_ARMED generation=%d old_owner_drained=1\n",generation)
-  timer:=time.NewTimer(time.Second)
-  select{
-  case <-ctx.Done():timer.Stop();return nil
-  case <-timer.C:
-  }
+  if !m0WindowsWaitReconnect(ctx,m0WindowsReconnectDelay(o,1)){return nil}
   generation++
   fmt.Printf("WBD_WINDOWS_ORIGINAL_GO_TLS_REAUTHORIZE generation=%d\n",generation)
  }
@@ -803,7 +882,7 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
 // owns GUI/stop and starts the next epoch only after this one's WAL Stop.
 func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
  generation uint64,autoOperatorRequests <-chan realityfront.FecV2Profile,applied *bool,
- pathChanged <-chan struct{},
+ pathChanged <-chan struct{},nextDNS *m0WindowsPreparedDNS,
 )(result error){
  // The selected outer family is fixed for this generation, including
  // same-interface lane renewal. Only exact Stop allows DNS to reselect.
@@ -1010,7 +1089,7 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
    },o.ServerIP,o.DedicatedDNSCapture4...)
   }
   o.SourcePort=coldSourcePort
-  return runM0NativeV4WindowsGame(ctx,o,ncfg,cold,physical,selected.ifindex,directSource,directIndex,planForGame,pathChanged,applied)
+  return runM0NativeV4WindowsGame(ctx,o,ncfg,cold,physical,selected.ifindex,directSource,directIndex,planForGame,pathChanged,applied,nextDNS)
  }
  // WinDivert starts only when explicitly selected; full-generation
  // scheduled renewal joins/cleans before a fresh cold carrier/TLS.
@@ -1429,6 +1508,7 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
  var mbb *m0WinRustNativePeer
  if normalMBB{mbb=transport.(*m0WinRustNativePeer)}
  var runtimeErr error
+ scheduledDNSFailures:=0
 waitNative:
  for{
   select{
@@ -1450,6 +1530,14 @@ waitNative:
      retireUntil=time.Now().Add(grace+5*time.Second)
     }
     stopRotation();rotation,stopRotation=m0WindowsArmRotation(o)
+    continue
+   }
+   // Only the destructive planned full-generation renewal needs DNS
+   // preflight; the existing XDP same-peer hot turn does not acquire DNS/XDP.
+   if e:=m0WindowsPrepareScheduledDNS(ctx,o,nextDNS,m0WindowsResolveConfiguredPeer);e!=nil{
+    if ctx.Err()!=nil{break waitNative}
+    scheduledDNSFailures++
+    stopRotation();rotation,stopRotation=m0WindowsScheduledDNSRetry(o,scheduledDNSFailures,e)
     continue
    }
    runtimeErr=m0WindowsTimedRotationDue()

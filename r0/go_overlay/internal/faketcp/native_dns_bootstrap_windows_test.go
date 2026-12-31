@@ -8,13 +8,14 @@ import (
  "errors"
  "net/netip"
  "testing"
+ "time"
  "golang.org/x/net/dns/dnsmessage"
 )
 
 func TestPlan029PhysicalDNSFrameDoesNotUseTunnelOrSystemResolver(t *testing.T){
  c:=PhysicalDNSConfig{
   Device:"\\Device\\NPF_{12345678-1234-1234-1234-123456789abc}",
-  SourceMAC:[6]byte{1,2,3,4,5,6},NextHopMAC:[6]byte{7,8,9,10,11,12},
+  InterfaceIndex:19,SourceMAC:[6]byte{1,2,3,4,5,6},NextHopMAC:[6]byte{7,8,9,10,11,12},
   Source4:netip.MustParseAddr("192.168.1.2"),Resolver4:netip.MustParseAddr("192.168.1.1"),
  }
  name,_:=dnsmessage.NewName("vpn.example.")
@@ -31,7 +32,7 @@ func TestPlan029PhysicalDNSFrameDoesNotUseTunnelOrSystemResolver(t *testing.T){
 
 func TestPlan029PhysicalDNSRejectedOffPathAndWrongTransaction(t *testing.T){
  c:=PhysicalDNSConfig{Device:"\\Device\\NPF_{12345678-1234-1234-1234-123456789abc}",
- SourceMAC:[6]byte{1,2,3,4,5,6},NextHopMAC:[6]byte{7,8,9,10,11,12},
+ InterfaceIndex:19,SourceMAC:[6]byte{1,2,3,4,5,6},NextHopMAC:[6]byte{7,8,9,10,11,12},
  Source4:netip.MustParseAddr("192.168.1.2"),Resolver4:netip.MustParseAddr("192.168.1.1")}
  name,_:=dnsmessage.NewName("vpn.example.")
  resp,e:=(&dnsmessage.Message{Header:dnsmessage.Header{ID:77,Response:true,RecursionAvailable:true},
@@ -61,7 +62,7 @@ func TestPlan029PhysicalDNSRejectedOffPathAndWrongTransaction(t *testing.T){
 func plan029PhysicalReplyFrame(t *testing.T,query dnsmessage.Name,answers []dnsmessage.Resource) ([]byte,PhysicalDNSConfig){
  t.Helper()
  c:=PhysicalDNSConfig{Device:"\\Device\\NPF_{12345678-1234-1234-1234-123456789abc}",
- SourceMAC:[6]byte{1,2,3,4,5,6},NextHopMAC:[6]byte{7,8,9,10,11,12},
+ InterfaceIndex:19,SourceMAC:[6]byte{1,2,3,4,5,6},NextHopMAC:[6]byte{7,8,9,10,11,12},
  Source4:netip.MustParseAddr("192.168.1.2"),Resolver4:netip.MustParseAddr("192.168.1.1")}
  resp,e:=(&dnsmessage.Message{Header:dnsmessage.Header{ID:99,Response:true,RecursionAvailable:true},
  Questions:[]dnsmessage.Question{{Name:query,Type:dnsmessage.TypeA,Class:dnsmessage.ClassINET}},
@@ -110,7 +111,7 @@ func TestPlan029PhysicalTCOnlySameValidatedSourceQuestionIDAndNoUnboundDial(t *t
  other,_:=dnsmessage.NewName("foreign.example.")
  c:=PhysicalDNSConfig{
   Device:"\\Device\\NPF_{12345678-1234-1234-1234-123456789abc}",
-  SourceMAC:[6]byte{1,2,3,4,5,6},NextHopMAC:[6]byte{7,8,9,10,11,12},
+  InterfaceIndex:19,SourceMAC:[6]byte{1,2,3,4,5,6},NextHopMAC:[6]byte{7,8,9,10,11,12},
   Source4:netip.MustParseAddr("192.168.1.2"),
   Resolver4:netip.MustParseAddr("192.168.1.1"),
  }
@@ -148,6 +149,7 @@ func TestPlan029PhysicalTCOnlySameValidatedSourceQuestionIDAndNoUnboundDial(t *t
   t.Fatal("off-path packet triggered TCP")
  }
  // No cold-selected NIC means no TCP attempt, before any dial/OS write.
+ c.InterfaceIndex=0
  if _,err:=physicalBootstrapTCPSameEndpoint(context.Background(),c,
   answer,99,name);!errors.Is(err,ErrPhysicalDNS){
   t.Fatalf("unbound TCP fallback not rejected: %v",err)
@@ -200,4 +202,53 @@ func TestH3310DivertColdIPCodecNoMAC(t *testing.T){
  if !c.valid(){t.Fatal("valid L3 DNS unexpectedly requires MAC")}
  c.Layer3=false
  if c.valid(){t.Fatal("L2 DNS no longer requires MAC")}
+}
+
+type h3356DNSTimeout struct{}
+func(h3356DNSTimeout) Error()string{return "test timeout"}
+func(h3356DNSTimeout) Timeout()bool{return true}
+func(h3356DNSTimeout) Temporary()bool{return true}
+
+func TestH3356PhysicalDNSRetriesSameOwnerAndCancellation(t *testing.T){
+ sends,reads:=0,0
+ wait:=[]time.Duration{time.Second,time.Second,time.Second,time.Second}
+ result,tc,e:=physicalDNSUDPExchange(context.Background(),wait,func()error{sends++;return nil},
+  func(time.Time)([]byte,error){reads++;if reads<=2{return nil,h3356DNSTimeout{}};return []byte{1},nil},
+  func([]byte)([]netip.Addr,bool,bool){return []netip.Addr{netip.MustParseAddr("203.0.113.1")},true,false})
+ if e!=nil||tc||len(result)!=1||sends!=3{t.Fatalf("retry failed %v %v sends=%d",result,e,sends)}
+ sends=0
+ _,tc,e=physicalDNSUDPExchange(context.Background(),wait,func()error{sends++;return nil},
+  func(time.Time)([]byte,error){return []byte{1},nil},
+  func([]byte)([]netip.Addr,bool,bool){return nil,false,true})
+ if e!=nil||!tc||sends!=1{t.Fatalf("validated TC should leave UDP immediately %v %t %d",e,tc,sends)}
+ sends=0
+ _,tc,e=physicalDNSUDPExchange(context.Background(),wait,func()error{sends++;return nil},
+  func(time.Time)([]byte,error){return nil,h3356DNSTimeout{}},
+  func([]byte)([]netip.Addr,bool,bool){t.Fatal("parse on timeout");return nil,false,false})
+ if !errors.Is(e,errPhysicalDNSUDPTimeout)||tc||sends!=4{t.Fatalf("exhaustion %v %t %d",e,tc,sends)}
+ ctx,cancel:=context.WithCancel(context.Background());sends=0
+ _,_,e=physicalDNSUDPExchange(ctx,wait,func()error{sends++;return nil},
+  func(time.Time)([]byte,error){cancel();return nil,h3356DNSTimeout{}},
+  func([]byte)([]netip.Addr,bool,bool){t.Fatal("parse after cancellation");return nil,false,false})
+ if !errors.Is(e,context.Canceled)||sends!=1{t.Fatalf("cancellation %v %d",e,sends)}
+}
+func TestH3356PhysicalDNSTTLAndExactQuestion(t *testing.T){
+ name,_:=dnsmessage.NewName("vpn.example.")
+ alias,_:=dnsmessage.NewName("edge.example.")
+ foreign,_:=dnsmessage.NewName("foreign.example.")
+ msg:=dnsmessage.Message{Header:dnsmessage.Header{ID:7,Response:true},
+  Questions:[]dnsmessage.Question{{Name:name,Type:dnsmessage.TypeA,Class:dnsmessage.ClassINET}},
+  Answers:[]dnsmessage.Resource{
+   {Header:dnsmessage.ResourceHeader{Name:name,Type:dnsmessage.TypeCNAME,Class:dnsmessage.ClassINET,TTL:3},Body:&dnsmessage.CNAMEResource{CNAME:alias}},
+   {Header:dnsmessage.ResourceHeader{Name:alias,Type:dnsmessage.TypeA,Class:dnsmessage.ClassINET,TTL:80},Body:&dnsmessage.AResource{A:[4]byte{203,0,113,1}}},
+   {Header:dnsmessage.ResourceHeader{Name:foreign,Type:dnsmessage.TypeA,Class:dnsmessage.ClassINET,TTL:0},Body:&dnsmessage.AResource{A:[4]byte{203,0,113,9}}},
+  }}
+ raw,e:=msg.Pack();if e!=nil{t.Fatal(e)}
+ ips,ok,tc,ttl:=physicalDNSAddressAnswerPayloadTTL(raw,7,name,dnsmessage.TypeA)
+ if !ok||tc||len(ips)!=1||ttl!=3*time.Second{t.Fatalf("TTL %v %t %t %v",ips,ok,tc,ttl)}
+ msg.Answers[0].Header.TTL=0
+ raw,_=msg.Pack();_,ok,_,ttl=physicalDNSAddressAnswerPayloadTTL(raw,7,name,dnsmessage.TypeA)
+ if !ok||ttl!=0{t.Fatal("zero CNAME TTL must not cache")}
+ msg.Questions=append(msg.Questions,msg.Questions[0]);raw,_=msg.Pack()
+ if _,ok,tc,_=physicalDNSAddressAnswerPayloadTTL(raw,7,name,dnsmessage.TypeA);ok||tc{t.Fatal("multiple questions admitted")}
 }

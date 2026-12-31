@@ -1,0 +1,172 @@
+{
+  "run": 52889863210,
+  "status": "success",
+  "backend": "xdp",
+  "source": "aa86721bc093ffb0439a58320e423ebf3617c850",
+  "peer": "88e947da68da48b2fc25e409e02d5d45fb155dcf",
+  "business": {
+    "backend": "xdp",
+    "same_socket": true,
+    "sent": 94,
+    "received": 94,
+    "old_after_defer_rx": 0,
+    "new_after_ready_rx": 0,
+    "deferred": false,
+    "restored": false,
+    "new_ready": false,
+    "max_gap_ms": 47.000000000025466
+  },
+  "dns": [
+    {
+      "phase": "startup-fail",
+      "transport": "udp",
+      "source": "172.22.240.1",
+      "port": 57430,
+      "id": "0501",
+      "qtype": 1,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "startup-fail",
+      "transport": "udp",
+      "source": "172.22.240.1",
+      "port": 57430,
+      "id": "0501",
+      "qtype": 1,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "startup-fail",
+      "transport": "udp",
+      "source": "172.22.240.1",
+      "port": 57430,
+      "id": "0501",
+      "qtype": 1,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "startup-fail",
+      "transport": "udp",
+      "source": "172.22.240.1",
+      "port": 57430,
+      "id": "0501",
+      "qtype": 1,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "startup-fail",
+      "transport": "tcp",
+      "source": "172.22.240.1",
+      "port": 60736,
+      "id": "0501",
+      "qtype": 1,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "startup-fail",
+      "transport": "udp",
+      "source": "172.22.240.1",
+      "port": 50581,
+      "id": "8934",
+      "qtype": 28,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "startup-fail",
+      "transport": "udp",
+      "source": "172.22.240.1",
+      "port": 50581,
+      "id": "8934",
+      "qtype": 28,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "startup-fail",
+      "transport": "udp",
+      "source": "172.22.240.1",
+      "port": 50581,
+      "id": "8934",
+      "qtype": 28,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "startup-fail",
+      "transport": "udp",
+      "source": "172.22.240.1",
+      "port": 50581,
+      "id": "8934",
+      "qtype": 28,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "startup-fail",
+      "transport": "tcp",
+      "source": "172.22.240.1",
+      "port": 60738,
+      "id": "8934",
+      "qtype": 28,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "bootstrap-recover",
+      "transport": "udp",
+      "source": "172.22.240.1",
+      "port": 56200,
+      "id": "1464",
+      "qtype": 1,
+      "action": "drop",
+      "ttl": null
+    },
+    {
+      "phase": "bootstrap-recover",
+      "transport": "udp",
+      "source": "172.22.240.1",
+      "port": 56200,
+      "id": "1464",
+      "qtype": 1,
+      "action": "tc",
+      "ttl": null
+    },
+    {
+      "phase": "bootstrap-recover",
+      "transport": "tcp",
+      "source": "172.22.240.1",
+      "port": 60739,
+      "id": "1464",
+      "qtype": 1,
+      "action": "A",
+      "ttl": 2
+    }
+  ],
+  "markers": [
+    "WBD_WINDOWS_BOOTSTRAP_DNS_RETRY generation=1 attempt=1 retry_ms=1000 previous_owner_drained=1 error=windowsclient: physical server DNS bootstrap unavailable: vpn.edge.cn.example via single dns.direct 172.22.243.220: windowsclient: physical server DNS bootstrap unavailable",
+    "WBD_PLAN029_BOOTSTRAP_DNS_SELECTED generation=1 host=vpn.edge.cn.example selected4=172.22.243.220 physical_source4=172.22.240.1 physical_ifindex=22 resolver4=172.22.243.220 candidates=1 source=physical_WinXDP_dns_A prepared=false",
+    "WBD_WINDOWS_CLIENT_READY",
+    "WBD_WINDOWS_NATIVE_DISCONNECTED_V1 wal_restored=1 rust_stopped=1"
+  ],
+  "stop": "PASS_BOTH_OWNED",
+  "artifacts": [
+    {
+      "id": 18299750434,
+      "name": "h3356-win-dns-rotation-divert",
+      "size": 4402,
+      "digest": "sha256:7aa48fee3914c0f0223bf6f3eaf4c091aa4a0dad69a6ed6ebcd1d568b9716209"
+    },
+    {
+      "id": 18298694812,
+      "name": "h3356-win-dns-rotation-xdp",
+      "size": 4115,
+      "digest": "sha256:6ea6bbc01eb4d867e55dec08887ec747e84f6f1e1f4e14570f8fabf2986186a3"
+    }
+  ]
+}
