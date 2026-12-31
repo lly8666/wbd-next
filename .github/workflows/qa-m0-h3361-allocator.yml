@@ -1,4 +1,4 @@
-name: H3361 ARM exact-zero allocator ledger diagnostic
+name: H3361 ARM exact-zero allocator ledger diagnostic (C expressions)
 on:
   push:
     branches: [experiment/m0-h3317-linux-fec-audit]

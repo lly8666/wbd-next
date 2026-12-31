@@ -173,7 +173,7 @@ def actual(root,out,source):
         # Isolated diagnostic only: no product changes, no trim, no forced garbage collection.
         def allocator_info(label):
             xml=out/("allocator-"+label+".xml")
-            g=sp.run(["gdb","-nx","-batch","-p",str(pid),"-ex","set pagination off","-ex","set scheduler-locking off","-ex",f'set $fp=(void*)fopen("{xml}","w")',"-ex","call (int)malloc_info(0,$fp)","-ex","call (int)fclose($fp)","-ex","detach"],capture_output=True,text=True,timeout=25)
+            g=sp.run(["gdb","-nx","-batch","-p",str(pid),"-ex","set pagination off","-ex","set scheduler-locking off","-ex","set language c","-ex",f'set $fp=(void*)fopen("{xml}","w")',"-ex","call (int)malloc_info(0,$fp)","-ex","call (int)fclose($fp)","-ex","detach"],capture_output=True,text=True,timeout=25)
             (out/("allocator-"+label+".gdb.log")).write_text(g.stdout+"\n"+g.stderr)
             assert g.returncode==0 and xml.exists(),g.stdout[-500:]+g.stderr[-500:]
             import xml.etree.ElementTree as ET
