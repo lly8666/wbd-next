@@ -94,7 +94,7 @@
       "kind": "replace",
       "path": "cmd/wbd-client/main_windows.go",
       "original_blob": "57f0e5a2d9d3187f36edfa77ec5da8031e9e5cbc",
-      "result_blob": "e495a9712976bc12bdc3dce8593557f12e6c4dbb",
+      "result_blob": "e217e3eb4a72e60b3e2e87cd22fef641e2d70cd2",
       "patches": [
         {
           "find": "\tflag.Parse()",
