@@ -1,0 +1,246 @@
+name: H3359D Windows final actual retry budget
+on:
+  push:
+    branches: [experiment/m0-h3317-linux-fec-audit]
+    paths: [.github/workflows/qa-m0-h3359d-win-reconnect.yml]
+permissions: {contents: read, actions: read}
+env:
+  PRODUCT_SOURCE: 0760bf35094a950e00eaf35b4efb42c98dc2c607
+  PEER_SOURCE: 06e93cd48dcad3b988f10cdafeca62bc73331cac
+jobs:
+  exact-fixture:
+    if: contains(github.event.head_commit.message, '[h3359d-win-reconnect]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', persist-credentials: false, fetch-depth: 0}
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ github.sha }}', path: qualification-harness, persist-credentials: false, fetch-depth: 1}
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          cp qualification-harness/tools/h3359_*py tools/
+          python3 -m py_compile tools/h3359_*py tools/m0_wl_public_normal_e2e.py
+  actual:
+    needs: exact-fixture
+    runs-on: windows-2025
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {backend: xdp, mode: normal, limit: '2'}
+
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: '1'
+      PACKAGE_RUN: '52908540647'
+      NATIVE_RUN: '52908123035'
+      H3310_EXPECT_BACKEND: '${{ matrix.backend }}'
+      WBD_WINDOWS_CARRIER: '${{ matrix.backend }}'
+      WBD_WL_PUBLIC_MODE: '${{ matrix.mode }}'
+      WBD_WL_PUBLIC_MODES: '${{ matrix.mode }}'
+      H3359_RECONNECT_LIMIT: '${{ matrix.limit }}'
+      WBD_H2881_UNIFIED_SHARED: '1'
+      WBD_WL_NATIVE_OUTER_MTU_REQUEST: default1460
+      WBD_WL_TUN_MTU: '1460'
+      WBD_PLAN029_NATIVE_V3_TRIAL: '0'
+      WBD_WL_OUTER_REPAIR: 'off'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', persist-credentials: false, fetch-depth: 0}
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ github.sha }}', path: qualification-harness, persist-credentials: false, fetch-depth: 1}
+      - name: Exact product and fixture binding
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if((git rev-parse HEAD).Trim() -cne $env:PRODUCT_SOURCE){throw 'product source'}
+          if((git -C qualification-harness rev-parse HEAD).Trim() -cne $env:GITHUB_SHA){throw 'harness source'}
+          foreach($k in @('WIN_PRODUCT_SOURCE','WBD_WL_BINARY_SOURCE','H2882_WIN_SOURCE')){"$k=$($env:PRODUCT_SOURCE)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8}
+          foreach($k in @('H3285_PEER_SOURCE','LINUX_BINARY_SRC','H2882_LINUX_SOURCE')){"$k=$($env:PEER_SOURCE)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8}
+          Copy-Item qualification-harness/tools/h3359_reconnect_actual.py,qualification-harness/tools/h3359_win_reconnect_fixture.py tools/
+          $harnessPath=(Resolve-Path -LiteralPath qualification-harness).Path
+          if($harnessPath -cne (Join-Path $PWD.Path "qualification-harness")){throw "harness path mismatch"}
+          Remove-Item -LiteralPath $harnessPath -Recurse -Force
+          python -m py_compile tools/h3359_reconnect_actual.py tools/h3359_win_reconnect_fixture.py
+          if($LASTEXITCODE -ne 0){throw 'fixture syntax'}
+      - name: WSL stage 1 - bounded distro inventory
+        id: wsl_inventory
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          $ErrorActionPreference='Stop'
+          New-Item -ItemType Directory -Force result,h2442-out | Out-Null
+          Write-Output 'H2476_WSL_INVENTORY_START'
+          $known=((& python tools/m0_wl_windows_bounded_cmd.py 30 wsl.exe --list --quiet 2>&1 | Out-String) -replace '[\x00]','')
+          $rc=$LASTEXITCODE
+          $known | Set-Content result/h2476-distro-list.txt
+          if($rc -ne 0){throw 'real WSL2 distro query unavailable'}
+          $need=($known -notmatch '(?im)^\s*Ubuntu\s*$')
+          "needs_import=$($need.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Output "H2476_WSL_INVENTORY_DONE needs_import=$need"
+      - name: WSL stage 2 - official pinned image download
+        if: ${{ steps.wsl_inventory.outputs.needs_import == 'true' }}
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $ErrorActionPreference='Stop'
+          $img=Join-Path $env:RUNNER_TEMP 'ubuntu-24.04.5-wsl-amd64.tar'
+          Write-Output 'H2476_WSL_DOWNLOAD_START'
+          & python tools/m0_wl_windows_bounded_cmd.py 190 curl.exe --fail --location --connect-timeout 20 --max-time 180 --output $img 'https://releases.ubuntu.com/noble/ubuntu-24.04.5-wsl-amd64.wsl'
+          if($LASTEXITCODE -ne 0){throw 'Ubuntu pinned download failed'}
+          if((Get-FileHash $img -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'bb415d824822c4b878125729af451a5d18fb13d1cf5cbed9a7393ad64ac6039e'){throw 'Ubuntu real image checksum mismatch'}
+          Write-Output 'H2476_WSL_DOWNLOAD_HASH_PASS'
+      - name: WSL stage 3 - file-backed import with one owned retry
+        if: ${{ steps.wsl_inventory.outputs.needs_import == 'true' }}
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          $ErrorActionPreference='Stop'
+          python -u tools/m0_h2476_import_wsl.py
+          if($LASTEXITCODE -ne 0){throw 'real Ubuntu WSL2 import failed'}
+      - name: WSL stage 4 - bounded guest network startup
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          $ErrorActionPreference='Stop'
+          Write-Output 'H2476_WSL_BOOT_START'
+          $lines=(& python tools/m0_wl_windows_bounded_cmd.py 35 wsl.exe -d Ubuntu -u root --exec ip -4 -o addr show dev eth0 2>&1 | Out-String)
+          $rc=$LASTEXITCODE
+          $lines | Set-Content result/h2476-guest-network.txt
+          if($rc -ne 0){throw 'real independent Linux eth0 unavailable'}
+          $m=[regex]::Match($lines,'\binet\s+(\d{1,3}(?:\.\d{1,3}){3})/')
+          if(-not $m.Success){throw 'real Linux guest does not have its own IPv4'}
+          $ip=$m.Groups[1].Value
+          if($ip -match '^(127\.|0\.)'){throw 'guest source is not a networked Linux kernel'}
+          $ip | Set-Content -Encoding ascii result/h1706-ubuntu-guest-ip.txt
+          Write-Output "H2476_WSL_BOOT_DONE ip=$ip"
+      - name: Prepare real WSL kernel tools
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          & python tools/m0_wl_windows_bounded_cmd.py 210 wsl.exe -d Ubuntu -u root --exec sh -c 'command -v iptables && command -v openssl && command -v python3 && command -v tc && command -v modprobe && command -v sudo || (apt-get update -qq && apt-get install -y -qq iproute2 iptables openssl python3 kmod sudo)'
+          if($LASTEXITCODE -ne 0){throw 'WSL prerequisites unavailable'}
+          & python tools/m0_wl_windows_bounded_cmd.py 120 wsl.exe -d Ubuntu -u root --exec sh -c 'command -v tcpdump && command -v ethtool || (apt-get update -qq && apt-get install -y -qq tcpdump ethtool)'
+          if($LASTEXITCODE -ne 0){throw 'H2480 ethtool/tcpdump prerequisites unavailable'}
+      - name: Wait for exact independently built Windows artifact
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          $ErrorActionPreference='Stop'
+          $deadline=(Get-Date).AddMinutes(19)
+          while($true){
+            $win=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:PACKAGE_RUN/artifacts" | ConvertFrom-Json
+            $lin=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:NATIVE_RUN/artifacts" | ConvertFrom-Json
+            if(@($win.artifacts|Where-Object name -eq 'h3359-native-win').Count -eq 1 -and @($lin.artifacts|Where-Object name -eq 'h3359-native-linux-x64-peer').Count -eq 1){break}
+            if($LASTEXITCODE -ne 0){throw 'cannot read exact build artifacts'}
+            if((Get-Date) -gt $deadline){throw 'exact Windows build wait exceeded bound'}
+            Start-Sleep -Seconds 10
+          }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3359-native-win, path: xdp-build-new, run-id: '${{ env.PACKAGE_RUN }}', github-token: '${{ github.token }}'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3359-native-linux-x64-peer, path: linux-build, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
+      - name: Exact no-probe Linux artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir linux-product
+          tar -xf linux-build/linux-bundle.tar -C linux-product
+          (cd linux-product && sha256sum -c SHA256SUMS)
+          python -c 'import json,os; d=json.load(open("linux-product/manifest.json")); assert d["source_sha"]==os.environ["H3285_PEER_SOURCE"] and d["production_release"] and not d["test_probe_exports"] and d["rust_features"]==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]'
+      - name: Exact stock packages and sequential owned same-backend CPU arms
+        shell: pwsh
+        timeout-minutes: 35
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $case=$env:H3310_EXPECT_BACKEND
+          $owned=$env:PRODUCT_SOURCE
+          $peer=$env:H3285_PEER_SOURCE
+          $root=Join-Path $PWD 'result/fec-quantum-evidence'
+          New-Item -ItemType Directory -Force $root | Out-Null
+          if(Get-Service npcap -ErrorAction SilentlyContinue){throw 'runner already has Npcap; no clean WinDivert proof'}
+          function Prepare-Arm([string]$tag,[string]$packageRoot,[string]$source){
+            $dir=Join-Path $PWD 'result/wl-public'
+            if(Test-Path $dir){throw 'previous actual owner tree not retired'}
+            New-Item -ItemType Directory -Force $dir | Out-Null
+            Expand-Archive (Join-Path $packageRoot 'WBD-Windows-x64-H3359-WinXDP-WinDivert.zip') $dir
+            $dll=Get-Content (Join-Path $packageRoot 'native-dll-manifest.json') -Raw | ConvertFrom-Json
+            $go=Get-Content (Join-Path $packageRoot 'native-go-manifest.json') -Raw | ConvertFrom-Json
+            $abi=Get-Content (Join-Path $packageRoot 'abi-closure.json') -Raw | ConvertFrom-Json
+            $m=Get-Content "$dir/package-manifest.json" -Raw | ConvertFrom-Json -AsHashtable
+            if($dll.source_sha -cne $source -or $go.source_sha -cne $source -or $m.source_sha -cne $source -or $dll.lab -ne $false -or $dll.probe_features -ne $false -or $dll.features -cne 'm0_v4_embedded_go,fec2_product_record,native_fec_acceleration,winxdp_native_trial'){throw 'exact native client source/features mismatch'}
+            if((Get-FileHash "$dir/wbd_engine.dll").Hash.ToLowerInvariant() -cne $dll.dll -or (Get-FileHash "$dir/wbd-client.exe").Hash.ToLowerInvariant() -cne $go.exe){throw 'actual DLL/Go bytes mismatch'}
+            if($abi.required_count -lt 99 -or $abi.get_proc_address_resolved -ne $abi.required_count -or $abi.forbidden_test_exports -ne 0 -or $abi.dll_sha256 -cne $dll.dll){throw 'production ABI closure mismatch'}
+            foreach($key in $m.files.Keys){if((Get-FileHash (Join-Path $dir $key)).Hash.ToLowerInvariant() -cne $m.files[$key]){throw "package bytes mismatch: $key"}}
+            if(!($m.windivert.optional) -or $m.windivert.version -cne '2.2.2' -or (Get-AuthenticodeSignature "$dir/drivers/windivert/WinDivert64.sys").Status -cne 'Valid' -or (Get-AuthenticodeSignature "$dir/drivers/windivert/WinDivert.dll").Status -cne 'NotSigned'){throw 'official optional stock driver proof absent'}
+            if($m.files['drivers/windivert/WinDivert.dll'] -cne 'c1e060ee19444a259b2162f8af0f3fe8c4428a1c6f694dce20de194ac8d7d9a2' -or $m.files['drivers/windivert/WinDivert64.sys'] -cne '8da085332782708d8767bcace5327a6ec7283c17cfb85e40b03cd2323a90ddc2'){throw 'official driver bytes mismatch'}
+            Copy-Item (Join-Path $packageRoot 'native-dll-manifest.json') "$dir/h3285-native-dll-manifest.json"
+            Copy-Item (Join-Path $packageRoot 'native-dll-manifest.json') "$dir/current-dll-manifest.json"
+            Copy-Item (Join-Path $packageRoot 'native-go-manifest.json') "$dir/timer-go-manifest.json"
+            Copy-Item (Join-Path $packageRoot 'abi-closure.json') "$dir/h3285-abi-closure.json"
+            Copy-Item "$dir/wbd-client.exe" "$dir/wbd-client-embedded.exe"
+            return $dir
+          }
+          $dir=Prepare-Arm 'B' 'xdp-build-new' $owned
+          $p=Start-Process "$dir/WBD.exe" -ArgumentList '--install-drivers' -WorkingDirectory $dir -Wait -PassThru
+          Get-Content "$dir/driver-install-result.txt"
+          if($p.ExitCode -ne 0){throw 'bundled driver setup failed'}
+          $guestText=(& python tools/m0_wl_windows_bounded_cmd.py 25 wsl.exe -d Ubuntu -u root -- ip -4 -o addr show dev eth0 | Out-String)
+          $guestIP=[regex]::Match($guestText,'\binet\s+(\d{1,3}(?:\.\d{1,3}){3})/').Groups[1].Value
+          $nic=@(Get-NetAdapter -IncludeHidden | Where-Object {$_.Name -match '^vEthernet \(WSL' -and $_.Status -eq 'Up'})
+          if(!$guestIP -or $nic.Count -ne 1){throw 'actual WSL endpoints absent'}
+          $idx=$nic[0].InterfaceIndex
+          $hostIP=@(Get-NetIPAddress -AddressFamily IPv4 -InterfaceIndex $idx | Where-Object {$_.IPAddress -notmatch '^169\.254\.'})
+          $creator=@(Get-NetFirewallHyperVVMCreator | Where-Object {$_.FriendlyName -eq 'WSL'})
+          if($hostIP.Count -ne 1 -or $creator.Count -ne 1){throw 'WSL endpoint ambiguity'}
+          $name='WBD-H3356-'+$env:GITHUB_RUN_ID
+          $rst=$false;$neighbor=$false
+          try {
+            & wsl.exe -d Ubuntu -u root -- iptables -I OUTPUT 1 -p tcp --tcp-flags RST RST --sport 443 -j DROP
+            if($LASTEXITCODE -ne 0){throw 'owned server RST suppression'}
+            $rst=$true
+            $ports=@(41031..41158|ForEach-Object {[string]$_})
+            New-NetFirewallHyperVRule -Name $name -DisplayName $name -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol TCP -LocalAddresses $guestIP -RemoteAddresses $hostIP[0].IPAddress -LocalPorts @('443') -RemotePorts $ports | Out-Null
+            foreach($proto in @('UDP','TCP')){
+              New-NetFirewallHyperVRule -Name ($name+'-dns-'+$proto) -DisplayName ($name+'-dns-'+$proto) -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol $proto -LocalAddresses $guestIP -RemoteAddresses $hostIP[0].IPAddress -LocalPorts @('53') | Out-Null
+              New-NetFirewallRule -Name ($name+'-app-'+$proto) -DisplayName ($name+'-app-'+$proto) -Direction Inbound -Action Allow -Protocol $proto -LocalAddress 10.66.0.2 -RemoteAddress 10.66.0.1 -LocalPort @('45901','45902','45903') | Out-Null
+            }
+            $guestLink=(& python tools/m0_wl_windows_bounded_cmd.py 25 wsl.exe -d Ubuntu -u root -- ip -j link show dev eth0 | ConvertFrom-Json)
+            $mac=[string]$guestLink.address
+            if($mac -notmatch '^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$' -or $mac -eq ([string]$nic[0].MacAddress).Replace('-',':')){throw 'actual WSL MAC invalid'}
+            $existing=@(Get-NetNeighbor -AddressFamily IPv4 -InterfaceIndex $idx -IPAddress $guestIP -ErrorAction SilentlyContinue)
+            if(@($existing|Where-Object {$_.State -eq 'Permanent'}).Count -gt 0){throw 'refuse foreign permanent neighbor'}
+            & netsh.exe interface ipv4 set neighbors "interface=$idx" "address=$guestIP" "neighbor=$($mac.Replace(':','-'))" "store=active"
+            if($LASTEXITCODE -ne 0){throw 'owned WSL MAC binding'}
+            $neighbor=$true
+            $entry=@(Get-NetNeighbor -AddressFamily IPv4 -InterfaceIndex $idx -IPAddress $guestIP)
+            if($entry.Count -ne 1 -or $entry[0].LinkLayerAddress.Replace('-',':') -ne $mac){throw 'neighbor readback'}
+            $env:WBD_PLAN024_NATIVE_VERIFIED_GUEST_MAC=$mac
+            $env:WBD_PLAN024_NATIVE_VERIFIED_GUEST_IP4=$guestIP
+            $env:WBD_PLAN024_NATIVE_VERIFIED_HOST_IP4=[string]$hostIP[0].IPAddress
+            $env:WBD_PLAN024_NATIVE_VERIFIED_IFINDEX=[string]$idx
+            python -u tools/h3359_win_reconnect_fixture.py
+            if($LASTEXITCODE -ne 0){throw 'actual native reconnect qualification failed'}
+          } finally {
+            if($neighbor){& netsh.exe interface ipv4 delete neighbors "interface=$idx" "address=$guestIP" "store=active" | Out-Null}
+            Remove-NetFirewallHyperVRule -Name $name,($name+'-dns-UDP'),($name+'-dns-TCP') -ErrorAction SilentlyContinue
+            Remove-NetFirewallRule -Name ($name+'-app-UDP'),($name+'-app-TCP') -ErrorAction SilentlyContinue
+            if($rst){& wsl.exe -d Ubuntu -u root -- iptables -D OUTPUT -p tcp --tcp-flags RST RST --sport 443 -j DROP}
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3359d-win-reconnect-${{ matrix.backend }}
+          path: |
+            result/wl-public/h3359-*.json
+            result/wl-public/client.log
+            result/wl-public/server.log
+            result/wl-public/report.json
+            result/wl-public/driver-install-result.txt
+          if-no-files-found: warn
+          retention-days: 14

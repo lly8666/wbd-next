@@ -70,6 +70,23 @@ jobs:
           echo "WBD_ANDROID_ARTIFACT_SOURCE=$PRODUCT_SOURCE" >>"$GITHUB_ENV"
       - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
         with: {distribution: temurin, java-version: '17'}
+      - name: Wait independently for exact native artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          wait_artifact() {
+            local rid="$1" name="$2"
+            for i in $(seq 1 140);do
+              if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$rid/artifacts" --jq '.artifacts[].name' | grep -Fx "$name";then return 0;fi
+              status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$rid" --jq '.status')
+              test "$status" != completed || return 1
+              sleep 8
+            done
+            return 1
+          }
+          wait_artifact "$NATIVE_RUN" "$H3261_ANDROID_ARTIFACT"
+          wait_artifact "$PEER_RUN" "$H3261_LINUX_ARTIFACT"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with: {name: '${{ env.H3261_ANDROID_ARTIFACT }}', path: android-root-native, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
