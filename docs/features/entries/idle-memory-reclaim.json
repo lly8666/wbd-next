@@ -13,7 +13,7 @@
   "defaults": {
     "Linux GNU": "Default ON unset; WBD_H3284_MEMORY_RECLAIM=0 rollback. Strict process-wide quiet25s, 5s maintenance, 1s worker samples, anon floor32MiB, connected +16MiB fast threshold, actual retirement absolute floor. H3360 low-work120s, anon floor96MiB, at least180s between slow trim calls, no-gain retry backoff up to30min, all workers fresh and no immediate hard debt. H3366 once at cold startup on both client/server fixes glibc mmap threshold at 128KiB; administrator explicit threshold wins, WBD_LINUX_GLIBC_MMAP_POLICY=0 rollback independent of idle reclaim.",
     "Android native API28+": "Default OFF after real paired M_PURGE failed sustained resident improvement; explicit WBD_H3284_MEMORY_RECLAIM=1 remains experimental; unsupported API no-op. FEC RX expiry active.",
-    "Windows": "no process heap purge; underlying FEC idle expiry only H3363 real repeated Normal MBB test now finds private heap/commit growth; H3367 diagnosis pending, no shared purge or default change.",
+    "Windows": "No process heap purge; underlying FEC idle expiry only. H3367 actual native attribution: tens of thousands of live TCP flow objects in WSL full-tunnel feedback fixture, all native allocations released on true Stop. H3369 controlled origin isolation shows bounded lane-retirement memory, no separate Windows purge.",
     "FEC receive": "original strict >150ms age; existing owner maintenance, no math/wire/profile change"
   },
   "usage": {
@@ -42,7 +42,8 @@
     "docs/devlog/M0/H3361-LONG-LIVED-SERVER-MEMORY-RESULT.md",
     "docs/devlog/M0/H3363-ARM-ALLOCATOR-ROTATION-DIAGNOSIS.md",
     "docs/devlog/M0/H3366-GLIBC-FIXED-MMAP-THRESHOLD-RESULT.md",
-    "docs/devlog/M0/H3368-GAME-OLD-LANE-RETIREMENT.md"
+    "docs/devlog/M0/H3368-GAME-OLD-LANE-RETIREMENT.md",
+    "docs/devlog/M0/H3367-H3369-WINDOWS-LIVE-FLOW-MEMORY-ATTRIBUTION.md"
   ],
   "verification": [
     {
@@ -149,6 +150,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "006c9ec8980cd25a142d930e424c96ec9be7fd84",
       "evidence": "docs/evidence/M0/H3368-GAME-LANE-RETIREMENT-ACTUAL.json"
+    },
+    {
+      "platform": "Windows x64 WinXDP/WinDivert actual WSL fixture",
+      "scope": "Diagnostic-only exact H3359: H3367B 40121 live TCP flows, 558MiB Rust actual live, final130KiB after full native Stop; H3369 isolated public origin max9/17 flows, private commit87→100/47→61MiB, 7 retirements both, 9066/9066 &9324/9324 UDP; old strict low-rate FEC applied-generation gate red. No evidence of lane leak.",
+      "status": "FAIL",
+      "source_sha": "aabe01aac30e1ebc460825b0b039239e885c3345",
+      "evidence": "docs/evidence/M0/H3369-WINDOWS-ISOLATED-ORIGIN-ACTUAL.json"
     }
   ],
   "limitations": [
@@ -159,7 +167,8 @@
     "Strict idle still requires all workers quiet; low-work tier can release already-free pages with sparse traffic after120s, no active bulk/queue pressure; no guarantee of return to cold-start RSS.",
     "API34+ strong-purge separate experiment returned 6.4–7.8MiB per actual idle call but did not attain sustained paired >=8MiB PSS/Anon goal, no default selected.",
     "H3361 four 12-minute real lifecycle runs do not prove a multi-day absence of RSS growth; transient or gradual anonymous residency remained measurable, user 184MB not reproduced. No blanket no-leak claim.",
-    "H3363 supersedes H3361 negative reproduction with proven allocator free-residency on ARM rotation. H3366 reduces observed Linux plateau but is not a generic allocator cap or proof against every future leak. Android uses Scudo, Windows System heap; H3367 Windows attribution remains separate and diagnostic only."
+    "H3363 supersedes H3361 negative reproduction with proven allocator free-residency on ARM rotation. H3366 reduces observed Linux plateau but is not a generic allocator cap or proof against every future leak. Android uses Scudo, Windows System heap; H3367 Windows attribution remains separate and diagnostic only.",
+    "Windows H3367/H3369 diagnostics establish same-host public origin feedback as the dominant extreme live flow-growth condition; real remote physical and multi-day operation not proven. No Windows heap purge or arbitrary established-TCP timeout/default hard cap selected."
   ],
   "promotion": null
 }

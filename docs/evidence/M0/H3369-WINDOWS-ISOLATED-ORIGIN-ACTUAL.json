@@ -1,0 +1,86 @@
+{
+  "run_id": 52976190920,
+  "stock_go": "0760bf35094a950e00eaf35b4efb42c98dc2c607",
+  "diagnostic_rust_source": "aabe01aac30e1ebc460825b0b039239e885c3345",
+  "diagnostic_rust_sha256": "faaab2bd234cff04c31a6c880cd1522c9ff7c4e0165993974242f3b46e819b5f",
+  "scope": "Same diagnostic binary and real Windows Normal Fixed6 WSL fixture; four planned real business lane rotations +120s no-fixture-app cooldown including further actual rotation. Owned WSL OUTPUT chain blocks public TCP origin only, allows peer/loopback/tunnel destinations, then removes chain. No production route, protocol, allocator or state-machine changes. Overall old strict applied-gen gate red; independent actual memory/UDP/owned old and full Stop observations complete.",
+  "arms": [
+    {
+      "backend": "WinDivert",
+      "artifact_id": 18335305547,
+      "artifact_sha256": "a75e89d39b7a724d6a54eba8105c28141fe19b3afede8e6a206fad974fd6393c",
+      "same_pid_count": 1,
+      "private_usage_first_peak_last_bytes": [
+        49184768,
+        64438272,
+        63815680
+      ],
+      "working_set_final_bytes": 33177600,
+      "actual_exact_old_retirements": 7,
+      "actual_udp_sent_received": [
+        9324,
+        9324
+      ],
+      "actual_udp_max_receive_gap_ms": 47.0,
+      "maximum_live_tcp_flows": 17,
+      "maximum_flow_map_capacity": 28,
+      "native_release_refcounts": {
+        "1": 9
+      },
+      "native_final_registry_count": 0,
+      "native_live_bytes_final": 71616,
+      "native_peak_requested_bytes": 20798508,
+      "server_middle_terminal_states": {
+        "Closed": 7,
+        "Established": 15,
+        "CloseWait": 2
+      },
+      "vm_complete": [
+        19,
+        19
+      ],
+      "fixture_public_tcp_reject_packets": 280,
+      "fixture_public_tcp_reject_bytes": 15700,
+      "strict_historical_postcheck_error": "signed Windows actual Rust Fixed6 applied generation missing",
+      "native_final_stop": true
+    },
+    {
+      "backend": "WinXDP",
+      "artifact_id": 18333639375,
+      "artifact_sha256": "97748187e83a057105b49be23b04e4731538711996fb2318f1320ff0e81706db",
+      "same_pid_count": 1,
+      "private_usage_first_peak_last_bytes": [
+        90935296,
+        105164800,
+        104574976
+      ],
+      "working_set_final_bytes": 66580480,
+      "actual_exact_old_retirements": 7,
+      "actual_udp_sent_received": [
+        9066,
+        9066
+      ],
+      "actual_udp_max_receive_gap_ms": 62.0,
+      "maximum_live_tcp_flows": 9,
+      "maximum_flow_map_capacity": 14,
+      "native_release_refcounts": {
+        "1": 9
+      },
+      "native_final_registry_count": 0,
+      "native_live_bytes_final": 72456,
+      "native_peak_requested_bytes": 20664233,
+      "server_middle_terminal_states": {
+        "Closed": 6,
+        "Established": 9
+      },
+      "vm_complete": [
+        18,
+        18
+      ],
+      "fixture_public_tcp_reject_packets": 196,
+      "fixture_public_tcp_reject_bytes": 10700,
+      "strict_historical_postcheck_error": "signed Windows actual Rust Fixed6 applied generation missing",
+      "native_final_stop": true
+    }
+  ]
+}
