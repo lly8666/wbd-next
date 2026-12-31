@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "idle-memory-reclaim",
   "name": "原生空闲后内存归还",
-  "summary": "Linux GNU idle return of already-free native allocator pages with strict idle and low-work recovery tiers; shared native FEC >150ms expiry. Android allocator remains explicit-only. H3361 corrects cold-association diagnostic references, cumulatively ACKed RACK history, dead XSK weak keys and listener cleanup error chains. H3363 reproduces glibc arena residency after true rotation/zero-owner cleanup; H3366 fixes the GNU large-allocation mmap threshold to 128KiB after actual same-runner paired server and client tests and strict default-on dual-ISA native verification.",
+  "summary": "Linux GNU idle return of already-free native allocator pages with strict idle and low-work recovery tiers; shared native FEC >150ms expiry. Android allocator remains explicit-only. H3361 corrects cold-association diagnostic references, cumulatively ACKed RACK history, dead XSK weak keys and listener cleanup error chains. H3363 reproduces glibc arena residency after true rotation/zero-owner cleanup; H3366 fixes the GNU large-allocation mmap threshold to 128KiB after actual same-runner paired server and client tests and strict default-on dual-ISA native verification. H3368 preserves failed old Game lane retirement ownership until exact group cleanup completes.",
   "owner": "M0 native runtime / Rust allocator",
   "stage": "experimental",
   "development_branch": "experiment/h3284-memory-reclaim-candidate",
@@ -32,7 +32,8 @@
     "crates/wbd-platform/src/linux_raw_carrier.rs",
     "r0/go_overlay/internal/faketcp/association.go",
     "r0/go_overlay/internal/v4productcli/server_cold_linux.go",
-    "r0/go_overlay/internal/v4productcli/allocator_policy_linux.go"
+    "r0/go_overlay/internal/v4productcli/allocator_policy_linux.go",
+    "r0/go_overlay/internal/realityfront/bridge_v4_linux_game_product.go"
   ],
   "doc_refs": [
     "docs/devlog/M0/H3284-FINAL-LINUX-WINDOWS-MEMORY-RESULT.md",
@@ -40,7 +41,8 @@
     "docs/devlog/M0/H3360-LINUX-LOW-WORK-MEMORY-RESULT.md",
     "docs/devlog/M0/H3361-LONG-LIVED-SERVER-MEMORY-RESULT.md",
     "docs/devlog/M0/H3363-ARM-ALLOCATOR-ROTATION-DIAGNOSIS.md",
-    "docs/devlog/M0/H3366-GLIBC-FIXED-MMAP-THRESHOLD-RESULT.md"
+    "docs/devlog/M0/H3366-GLIBC-FIXED-MMAP-THRESHOLD-RESULT.md",
+    "docs/devlog/M0/H3368-GAME-OLD-LANE-RETIREMENT.md"
   ],
   "verification": [
     {
@@ -140,6 +142,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "cd3e2c663459ffb566651e602800066ac9836217",
       "evidence": "docs/evidence/M0/H3366-LINUX-DEFAULT-MMAP-ACTUAL.json"
+    },
+    {
+      "platform": "Linux x64 RAW Game2/Game4 shared Android Go bridge",
+      "scope": "H3368 two exact fault-injection regressions and Go builds; real successful same-PID all-lane rotations, persistent UDP 182/182 +338/338, owned Stop0. Shared code for Android; no new real Android device or Win claim.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "006c9ec8980cd25a142d930e424c96ec9be7fd84",
+      "evidence": "docs/evidence/M0/H3368-GAME-LANE-RETIREMENT-ACTUAL.json"
     }
   ],
   "limitations": [

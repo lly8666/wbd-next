@@ -1,0 +1,94 @@
+{
+  "candidate_go_source": "006c9ec8980cd25a142d930e424c96ec9be7fd84",
+  "unchanged_native_source": "cd3e2c663459ffb566651e602800066ac9836217",
+  "unit_go_build_run": 52974965684,
+  "unit_go_build_artifact": 18332764725,
+  "actual_run": 52975882189,
+  "unit_tests": [
+    "TestH3363OldGameLaneRetirementRetriesExactPhases",
+    "TestH3363OldGameLaneEpochRetirementPreservesSuccessor"
+  ],
+  "both_actual_jobs": "SUCCESS",
+  "arms": [
+    {
+      "mode": "game2",
+      "artifact_id": 18334047312,
+      "artifact_sha256": "6d48b49b4b3a338a6417dc97625c1fad71e19907095f6bea8d794b154697de65",
+      "status": "PASS_REAL_GAME_LANE_ROTATION_PERSISTENT_SOCKET",
+      "source": "006c9ec8980cd25a142d930e424c96ec9be7fd84",
+      "actual_rotated_lanes": {
+        "client": [
+          "1",
+          "2"
+        ],
+        "server": [
+          "1",
+          "2"
+        ]
+      },
+      "same_client_pid": true,
+      "same_application_socket": true,
+      "business": {
+        "before": {
+          "sent": 25,
+          "exact_echo": 25
+        },
+        "rotating": {
+          "sent": 132,
+          "exact_echo": 132
+        },
+        "after": {
+          "sent": 25,
+          "exact_echo": 25
+        }
+      },
+      "actual_owned_stop": {
+        "client": 0,
+        "server": 0
+      },
+      "namespace_cleanup": true
+    },
+    {
+      "mode": "game4",
+      "artifact_id": 18333734637,
+      "artifact_sha256": "a9c35bf91e33e9cbfb1637b22d9a04cd5b700097fe13da20f5ee78224893c5f6",
+      "status": "PASS_REAL_GAME_LANE_ROTATION_PERSISTENT_SOCKET",
+      "source": "006c9ec8980cd25a142d930e424c96ec9be7fd84",
+      "actual_rotated_lanes": {
+        "client": [
+          "1",
+          "2",
+          "3",
+          "4"
+        ],
+        "server": [
+          "1",
+          "2",
+          "3",
+          "4"
+        ]
+      },
+      "same_client_pid": true,
+      "same_application_socket": true,
+      "business": {
+        "before": {
+          "sent": 25,
+          "exact_echo": 25
+        },
+        "rotating": {
+          "sent": 288,
+          "exact_echo": 288
+        },
+        "after": {
+          "sent": 25,
+          "exact_echo": 25
+        }
+      },
+      "actual_owned_stop": {
+        "client": 0,
+        "server": 0
+      },
+      "namespace_cleanup": true
+    }
+  ]
+}
