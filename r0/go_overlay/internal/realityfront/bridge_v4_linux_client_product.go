@@ -147,6 +147,8 @@ func (p *V4LinuxClientProduct) ConnectAuthenticatedPeer(
     for j:=0;j<2;j++{_,_=assoc.RepeatGameColdFinalACK(nil)}
     bridge:=&v4EmbeddedNativeBridge{}
     if err=bridge.prepareAuthenticatedClient(session,handoff,assoc.Flow());err!=nil{
+        // A failed PREPARED abort must not masquerade as no ownership.
+        if bridge.handle!=0{p.owner,p.session,p.association=bridge,session,assoc}
         return nil,fmt.Errorf("V4 genuine Go client TLS/native owner: %w",err)
     }
     p.owner=bridge
@@ -355,6 +357,10 @@ func (p *V4LinuxClientProduct) Close()error{
 }
 func (p *V4LinuxClientProduct) closeLocked()error{
     if p.stopped{return nil}
+    // Before verified TLS/native Prepare there is no per-generation
+    // owner to drain. Do not run any external/shared TUN cleanup on a
+    // candidate whose admission never acquired resources.
+    if p.owner==nil&&p.session==nil{p.stopped=true;return nil}
     if p.owner==nil||p.session==nil{return ErrAdmissionUnsupported}
     _,err:=V4StopThenCleanupNetwork(p.owner,p.cfg.CleanupOwnedNetwork)
     if err!=nil{return err}

@@ -219,6 +219,9 @@ func (p *V4LinuxGameProduct) ConnectClientGame(
         for j:=0;j<2;j++{_,_=a.RepeatGameColdFinalACK(nil)}
         bridge:=&v4EmbeddedNativeBridge{}
         if e=bridge.prepareAuthenticatedClient(session,handoff,a.Flow());e!=nil{
+            // Retain a real unconfirmed PREPARED handle instead of
+            // treating partial ownership as an empty cold product.
+            if bridge.handle!=0{p.bridges=append(p.bridges,bridge)}
             return errors.Join(fmt.Errorf("Game lane%d client Rust=%w",i+1,e),p.abortLocked())
         }
         p.clientSessions=append(p.clientSessions,session)

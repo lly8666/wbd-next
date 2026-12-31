@@ -566,6 +566,9 @@ func runGameClient(
     // Even a failed cold readback must not skip exact M4 native Stop.
     closeErr:=originalNativeStopReceipt(native.Close())
     if closeErr==nil{log.Printf("V4_PUBLIC_GAME_NATIVE_STOP_DRAINED role=client lanes=%d",n)}
+    // An unconfirmed PREPARED abort in a hot-lane attempt is distinct
+    // from a genuinely withdrawn cold lane, even after group Stop.
+    if errors.Is(err,realityfront.ErrV4NativePrepareAbortIncomplete){err=originalNativeStopReceipt(err)}
     return errors.Join(err,closeErr)
 }
 func runGameServer(ctx context.Context,c config,ifindex uint32,tun *ownedTun,leases *logicaltunnel.LeaseRegistry,epochs *realityfront.V4EpochStore,connected *bool)error{
