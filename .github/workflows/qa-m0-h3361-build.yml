@@ -42,27 +42,7 @@ jobs:
           grep -F 'h3361_ambiguous_retransmit_acks_cannot_accumulate_retired_rack_records ... ok' h3361-rack-unit.log
           export GITHUB_SHA="$PRODUCT_SOURCE"
           WBD_PRODUCT_RELEASE=1 bash tools/m0_plan029_linux_dual_native_build.sh >linux-build.log 2>&1 || { tail -n 150 linux-build.log; exit 1; }
-          (cd legacy && go test -count=1 -v ./internal/faketcp -run '^TestH3361PreDetachFaultOncePerAssociation
-          jq -e --arg sha "$PRODUCT_SOURCE" --arg arch "$WBD_PLAN029_LINUX_EXPECTED_ARCH" '.source_sha==$sha and .architecture==$arch and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' linux-plan029-public-bundle/manifest.json
-          tar -cf linux-bundle.tar -C linux-plan029-public-bundle .
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: h3361-native-linux-${{ matrix.short }}-peer
-          path: linux-bundle.tar
-          retention-days: 14
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: h3361-native-linux-${{ matrix.short }}-evidence
-          path: |
-            h3360-memory-unit.log
-            h3361-rack-unit.log
-            h3361-cold-unit.log
-            linux-build.log
-            linux-plan029-public-bundle/manifest.json
-          if-no-files-found: warn
-          retention-days: 14
-) | tee h3361-cold-unit.log
+          (cd legacy && go test -count=1 -v ./internal/faketcp -run '^TestH3361PreDetachFaultOncePerAssociation$') | tee h3361-cold-unit.log
           grep -F -- '--- PASS: TestH3361PreDetachFaultOncePerAssociation' h3361-cold-unit.log
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
           jq -e --arg sha "$PRODUCT_SOURCE" --arg arch "$WBD_PLAN029_LINUX_EXPECTED_ARCH" '.source_sha==$sha and .architecture==$arch and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' linux-plan029-public-bundle/manifest.json
@@ -78,6 +58,8 @@ jobs:
           name: h3361-native-linux-${{ matrix.short }}-evidence
           path: |
             h3360-memory-unit.log
+            h3361-rack-unit.log
+            h3361-cold-unit.log
             linux-build.log
             linux-plan029-public-bundle/manifest.json
           if-no-files-found: warn
