@@ -304,7 +304,7 @@ final class RootConnectionSettings {
             (nativeHealthSeconds!=15&&nativeHealthSeconds!=30)||
            recoveryMode<0||recoveryMode>2||
            (rotationMinutes!=0&&rotationMinutes!=5&&rotationMinutes!=15&&rotationMinutes!=30)||
-           !oneOf(cipher,"chacha20-poly1305","aes-128-gcm","aes-256-gcm")||
+           !oneOf(cipher,"chacha20-poly1305","aes-128-gcm","aes-256-gcm","xor-obfs")||
            !oneOf(padding,"off","tls","flows")||
            !oneOf(mode,"normal","fec-fixed","fec-auto","game2","game4",
                "game2-fixed","game4-fixed")||

@@ -254,8 +254,13 @@ final class OriginalGoCommandArgs {
             throw new IllegalArgumentException("TUN txqlen must be 500 or 2048");
         if(!"chacha20-poly1305".equals(recordCipher)&&
            !"aes-128-gcm".equals(recordCipher)&&
-           !"aes-256-gcm".equals(recordCipher))
+           !"aes-256-gcm".equals(recordCipher)&&
+           !"xor-obfs".equals(recordCipher))
             throw new IllegalArgumentException("unsupported original V4 record cipher");
+        if("xor-obfs".equals(recordCipher)&&
+           ("game2".equals(fecMode)||"game4".equals(fecMode)||
+            "game2-fixed".equals(fecMode)||"game4-fixed".equals(fecMode)))
+            throw new IllegalArgumentException("xor-obfs supports Normal/Fixed/Auto only; Game2/Game4 requires an AEAD record cipher");
         if(requestedOuterMTU<576||requestedOuterMTU>1500)
             throw new IllegalArgumentException("outer IPv4 IP MTU must be 576..1500");
         if(iface==null||!iface.matches("[A-Za-z0-9_.-]{1,32}")||

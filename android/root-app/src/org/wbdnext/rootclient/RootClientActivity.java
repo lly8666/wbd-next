@@ -1709,10 +1709,21 @@ public final class RootClientActivity extends Activity {
         pane=advancedTransport;
         recordCiphers=new Spinner(this);
         recordCiphers.setContentDescription("M0_RECORD_CIPHER");
-        recordCiphers.setAdapter(new ArrayAdapter<>(this,
-            android.R.layout.simple_spinner_dropdown_item,
-            new String[]{"chacha20-poly1305","aes-128-gcm","aes-256-gcm"}));
-        pane.addView(text("加密算法",14,MUTED,false));
+        ArrayAdapter<String> cipherAdapter=new ArrayAdapter<String>(this,
+            android.R.layout.simple_spinner_item,
+            new String[]{"chacha20-poly1305","aes-128-gcm","aes-256-gcm","xor-obfs"}){
+            @Override public View getView(int position,View convert,ViewGroup parent){
+                TextView row=(TextView)super.getView(position,convert,parent);
+                row.setText(RootReleaseCopy.cipher(getItem(position)));row.setTextColor(INK);return row;
+            }
+            @Override public View getDropDownView(int position,View convert,ViewGroup parent){
+                TextView row=(TextView)super.getDropDownView(position,convert,parent);
+                row.setText(RootReleaseCopy.cipher(getItem(position)));row.setTextColor(INK);return row;
+            }
+        };
+        cipherAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        recordCiphers.setAdapter(cipherAdapter);
+        pane.addView(text("记录保护方式",14,MUTED,false));
         pane.addView(recordCiphers);
         pane=section(pages[0],"传输模式","选择固定 FEC 时可调整档位。更改将在下次连接生效。");
         fecModes=new Spinner(this);
@@ -1801,7 +1812,7 @@ public final class RootClientActivity extends Activity {
         LinearLayout keepaliveCard=pane;
         pane=advancedTransport;
         TextView cipherHint=new TextView(this);
-        cipherHint.setText("默认 ChaCha20，可按设备性能选择 AES。");
+        cipherHint.setText("默认 ChaCha20-Poly1305，可按设备性能选择 AES；XOR 混淆不加密也不校验，仅用于低性能设备的 Normal 模式。");
         pane.addView(cipherHint);
         TextView padLabel=new TextView(this);
         padLabel.setText("启动填充");

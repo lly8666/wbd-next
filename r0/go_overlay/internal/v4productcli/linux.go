@@ -399,6 +399,9 @@ func parse(role string,args []string)(config,error){
         return c,fmt.Errorf("record-cipher is per authenticated client; server cannot force a global V4 cipher")
     }
     c.recordCipher=selected
+    if selected==realityfront.CipherXorObfs&&c.gameLanes!=0{
+        return c,fmt.Errorf("xor-obfs supports Normal/Fixed/Auto only; Game2/Game4 requires an AEAD record cipher")
+    }
     switch *startupPadding{
     case "off":c.startupPaddingMode=0
     case "tls":c.startupPaddingMode=1

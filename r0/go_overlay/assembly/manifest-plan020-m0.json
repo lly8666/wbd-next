@@ -94,7 +94,7 @@
       "kind": "replace",
       "path": "cmd/wbd-client/main_windows.go",
       "original_blob": "57f0e5a2d9d3187f36edfa77ec5da8031e9e5cbc",
-      "result_blob": "e217e3eb4a72e60b3e2e87cd22fef641e2d70cd2",
+      "result_blob": "d343837f102a1551afaa36f2ad19c0b1f099d62f",
       "patches": [
         {
           "find": "\tflag.Parse()",
@@ -266,7 +266,7 @@
         },
         {
           "find": "\tsuite, err := realityfront.ParseRecordCipherName(*recordCipher)\n\tif err != nil { return err }\n\trequestedPolicy, err := realityfront.PolicyForClientWithInitialAndCipher(*lanes, *fecMode, *fecParity, *fecMinParity, *fecStartParity, suite)",
-          "replace": "\tsuite, err := realityfront.ParseRecordCipherName(*recordCipher)\n\tif err != nil { return err }\n\t// The original V3 legacy carrier uses ChaCha-only semantics; native V4\n\t// deliberately supports independently negotiated AES per installation.\n\t// Legacy with parity0 already means FEC Off: use that SAME authenticated\n\t// original-Go Off policy for native AES, never substitute a cipher or\n\t// reinterpret an explicitly requested nonzero parity.\n\tcarrierFECMode := *fecMode\n\tif *nativeV4Product && carrierFECMode==\"legacy\" && *fecParity==0 &&\n\t\tsuite!=realityfront.CipherChaCha {\n\t\tcarrierFECMode=\"off\"\n\t}\n\trequestedPolicy, err := realityfront.PolicyForClientWithInitialAndCipher(*lanes, carrierFECMode, *fecParity, *fecMinParity, *fecStartParity, suite)"
+          "replace": "\tsuite, err := realityfront.ParseRecordCipherName(*recordCipher)\n\tif err != nil { return err }\n\tif *nativeV4Product && suite==realityfront.CipherXorObfs && *lanes!=1 {\n\t\treturn errors.New(\"xor-obfs supports Normal/Fixed/Auto only; Game2/Game4 requires an AEAD record cipher\")\n\t}\n\t// The original V3 legacy carrier uses ChaCha-only semantics; native V4\n\t// deliberately supports independently negotiated AES per installation.\n\t// Legacy with parity0 already means FEC Off: use that SAME authenticated\n\t// original-Go Off policy for native AES, never substitute a cipher or\n\t// reinterpret an explicitly requested nonzero parity.\n\tcarrierFECMode := *fecMode\n\tif *nativeV4Product && carrierFECMode==\"legacy\" && *fecParity==0 &&\n\t\tsuite!=realityfront.CipherChaCha {\n\t\tcarrierFECMode=\"off\"\n\t}\n\trequestedPolicy, err := realityfront.PolicyForClientWithInitialAndCipher(*lanes, carrierFECMode, *fecParity, *fecMinParity, *fecStartParity, suite)"
         },
         {
           "find": "\t\tout := map[string]string{\"derived-inner-tun-mtu\": fmt.Sprint(tunMTU)}",
@@ -491,6 +491,10 @@
         {
           "find": "Lease4:leasePrefix,AutoLease:autoLease,RecordCipher:suite,",
           "replace": "Lease4:leasePrefix,AutoLease:autoLease,RequestedLease4:requestedLease4,RecordCipher:suite,"
+        },
+        {
+          "find": "V3 protected record AEAD (not outer TLS): chacha20-poly1305, aes-128-gcm, aes-256-gcm; AES must be explicitly chosen and peer upgraded",
+          "replace": "V4 protected record cipher (not outer TLS): chacha20-poly1305, aes-128-gcm, aes-256-gcm, or xor-obfs (XOR obfuscation only, no encryption/authentication; Normal/Fixed/Auto only); AES and xor-obfs must be explicitly chosen and peer upgraded"
         }
       ]
     },
@@ -526,7 +530,7 @@
       "kind": "replace",
       "path": "windows/gui/fields.json",
       "original_blob": "eab96b7a72a2ee46175c27e0b846b9f787768a38",
-      "result_blob": "1432dd220bf3880799d7b95f1fdf3843baeca6de",
+      "result_blob": "3a55f27936318363ffac63cfe0b0513a05ef4856",
       "patches": [
         {
           "find": "  \"fec-mode\": [",
@@ -598,7 +602,7 @@
         },
         {
           "find": "默认 ChaCha20-Poly1305；AES-128/256 各自通过真实无损V3双向网络功能测试；有损/CPU及Windows原生驱动仍待最终验收。仅更改记录加密，不会改变伪装 TLS 套件",
-          "replace": "默认 ChaCha20-Poly1305；可独立选择 AES-128-GCM 或 AES-256-GCM。与外层标准 TLS 伪装不同，实际协商/应用状态须在连接后校验。"
+          "replace": "默认 ChaCha20-Poly1305；可独立选择 AES-128-GCM 或 AES-256-GCM。XOR 混淆不加密也不校验，仅适用于低性能设备的 Normal 单路。与外层标准 TLS 伪装不同，实际协商/应用状态须在连接后校验。"
         },
         {
           "find": "仅兼容、固定模式使用；自动模式必须设为关闭（0），具体由下方范围动态选档",
@@ -714,7 +718,7 @@
       "kind": "replace",
       "path": "windows/gui/MainForm.cs",
       "original_blob": "6cbb0d782122afe1a0bcb0bb3855fff7fcf7d182",
-      "result_blob": "ebdc7ffa462a3ff7ff1673ebad71f96383df4318",
+      "result_blob": "46b8122a2f64f1ccb3b4250bcc4c1d2d75e8c560",
       "patches": [
         {
           "find": "f.Key == \"fec-mode\" ||",
@@ -991,6 +995,10 @@
         {
           "find": "                if (f.Key == \"startup-padding\") c.Items.AddRange(new[] {",
           "replace": "                if (f.Key == \"client-priority\") c.Items.AddRange(new[] { new Choice(\"low\", \"低\"), new Choice(\"normal\", \"普通（默认）\"), new Choice(\"high\", \"高\") });\n                if (f.Key == \"packet-scheduler\") c.Items.AddRange(new[] { new Choice(\"flow-fair\", \"按流公平（默认）\"), new Choice(\"small-strict\", \"小流优先\") });\n                if (f.Key == \"startup-padding\") c.Items.AddRange(new[] {"
+        },
+        {
+          "find": "new Choice(\"aes-256-gcm\", \"AES-256-GCM\") });",
+          "replace": "new Choice(\"aes-256-gcm\", \"AES-256-GCM\"), new Choice(\"xor-obfs\", \"XOR 混淆（无加密，低性能设备）\") });"
         }
       ]
     },
@@ -998,7 +1006,7 @@
       "kind": "replace",
       "path": "windows/gui/GuiTests.cs",
       "original_blob": "d0e4f6d003a9381738d959fff6b7aa1e00517957",
-      "result_blob": "0c78413e6928b1f0bb799e0c7744cd4f3b9263c4",
+      "result_blob": "004d20ce90b258e6371c6d9b0c0b64ace474b2e3",
       "patches": [
         {
           "find": "{\"fec-mode\",\"legacy\"}",
@@ -1195,6 +1203,10 @@
         {
           "find": "{\"startup-padding\",\"off\"},{\"lanes\",4}",
           "replace": "{\"startup-padding\",\"off\"},{\"client-priority\",\"high\"},{\"packet-scheduler\",\"small-strict\"},{\"lanes\",4}"
+        },
+        {
+          "find": "foreach (string suite in new[] { \"chacha20-poly1305\", \"aes-128-gcm\", \"aes-256-gcm\" }) {",
+          "replace": "foreach (string suite in new[] { \"chacha20-poly1305\", \"aes-128-gcm\", \"aes-256-gcm\", \"xor-obfs\" }) {"
         }
       ]
     },
@@ -1202,7 +1214,7 @@
       "kind": "replace",
       "path": "docs/PARAMETERS.json",
       "original_blob": "49bac68aaa1b5bbce001d009db2ded16b7f09192",
-      "result_blob": "00ed0982a2bf0436beb0b4930808392aaf40f992",
+      "result_blob": "63290af20be062c7b8009d1af5976564858734e7",
       "patches": [
         {
           "find": "      \"fec-parity\": {",
@@ -1297,6 +1309,11 @@
         {
           "find": "      \"dns.tunnel\": {\n        \"type\": \"String\",\n        \"default_expression\": \"\\\"1.1.1.1\\\"\",\n        \"help\": \"exactly one tunnel DNS IPv4; no backup\",\n        \"source\": \"cmd/wbd-client/main_windows.go\",\n        \"json\": true\n      },",
           "replace": "      \"dns.tunnel\": {\n        \"type\": \"String\",\n        \"default_expression\": \"\\\"1.1.1.1\\\"\",\n        \"help\": \"exactly one tunnel DNS IPv4; no backup\",\n        \"source\": \"cmd/wbd-client/main_windows.go\",\n        \"json\": true\n      },\n      \"dns.capture4\": {\n        \"type\": \"String\",\n        \"default_expression\": \"\\\"\\\"\",\n        \"help\": \"up to four explicit dedicated IPv4 DNS targets; owned Wintun host routes; no physical-gateway/server override\",\n        \"source\": \"cmd/wbd-client/main_windows.go\",\n        \"json\": true\n      },"
+        },
+        {
+          "find": "\"help\": \"V3 protected record AEAD (not outer TLS): chacha20-poly1305, aes-128-gcm, aes-256-gcm; AES must be explicitly chosen and peer upgraded\",",
+          "replace": "\"help\": \"V4 protected record cipher (not outer TLS): chacha20-poly1305, aes-128-gcm, aes-256-gcm, or xor-obfs (XOR obfuscation only, no encryption/authentication; Normal/Fixed/Auto only); AES and xor-obfs must be explicitly chosen and peer upgraded\",",
+          "count": 2
         }
       ]
     },
@@ -1715,7 +1732,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_windows.go",
-      "result_blob": "aaca94c18dccf99fcaf1703382e1e0e3f08dfc8c"
+      "result_blob": "4a77444026037857c2d4b6a1e585ae3589c45e0b"
     },
     {
       "kind": "create",
@@ -2047,13 +2064,13 @@
       "kind": "create",
       "path": "internal/realityfront/admission_v4.go",
       "overlay_path": "r0/go_overlay/internal/realityfront/admission_v4.go",
-      "result_blob": "36dd09f45904da0a67c3745474c77d0b0371d0c9"
+      "result_blob": "d39c5b0a93b3862c4e1a1ae25e2f44aac3aac868"
     },
     {
       "kind": "create",
       "path": "internal/v4productcli/linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/linux.go",
-      "result_blob": "f2103f314453173a214e00fb5f1ea94092a59740"
+      "result_blob": "f136179a8ad1553898a63ab3b005e1a54aaf66b9"
     },
     {
       "kind": "create",
@@ -2398,7 +2415,7 @@
       "kind": "create",
       "path": "internal/v4productcli/management_snapshot_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/management_snapshot_linux.go",
-      "result_blob": "1db4936471b7d935fa3902a2a2f96f9a42ac50a3"
+      "result_blob": "88319a654526524d6edda59cdb51e7a03507cc3a"
     },
     {
       "kind": "create",

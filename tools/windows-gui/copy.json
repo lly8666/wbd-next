@@ -77,7 +77,7 @@
   "record-cipher": [
     "传输",
     "加密方式",
-    "默认 ChaCha20-Poly1305。"
+    "默认 ChaCha20-Poly1305；可按设备性能选择 AES；XOR 混淆不加密也不校验，仅用于低性能设备的 Normal 模式。"
   ],
   "fec.mode": [
     "传输",

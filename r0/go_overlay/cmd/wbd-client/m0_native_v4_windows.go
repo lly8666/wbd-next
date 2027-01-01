@@ -783,13 +783,16 @@ func runM0NativeV4Windows(o m0NativeV4Options)(result error){
  // Mode-specific original Rust capability is queried before WinXDP,
  // FakeTCP, signed Wintun or host-global mutations. Game MUST have its
  // own 2/4-lane original TLS socket group; do not run Normal by mistake.
+ if o.RecordCipher==realityfront.CipherXorObfs&&(o.Mode==m0WinModeGame2||o.Mode==m0WinModeGame4){
+  return fmt.Errorf("%w: xor-obfs supports Normal/Fixed/Auto only; Game2/Game4 requires an AEAD record cipher",windowsclient.ErrN4NativeGuard)
+ }
  if err:=m0CheckWindowsV4NativeMode(o.Mode,filepath.Join(windowsExecutableDir(),"wbd_engine.dll"));err!=nil{return err}
  if (o.ServerHost==""&&!o.ServerIP.IsValid())||o.ServerPort==0||o.SourcePort==0||
   o.ServerName==""||len(o.RouteKey)!=32||o.Username==""||o.Password==""||
   o.TunnelID==([16]byte{})||o.Installation==([16]byte{})||
   !o.Lease4.IsValid()||!o.Lease4.Addr().Is4()||o.Lease4.Bits()!=32||
   (o.AutoLease!=o.Lease4.Addr().IsUnspecified())||
-  (o.RecordCipher!=realityfront.CipherChaCha&&o.RecordCipher!=realityfront.CipherAES128&&o.RecordCipher!=realityfront.CipherAES256)||
+  (o.RecordCipher!=realityfront.CipherChaCha&&o.RecordCipher!=realityfront.CipherAES128&&o.RecordCipher!=realityfront.CipherAES256&&o.RecordCipher!=realityfront.CipherXorObfs)||
   o.TunnelMTU<576||o.TunnelMTU>1500||
   o.ConnectionMTU<576||o.ConnectionMTU>1500||o.TunnelMTU>o.ConnectionMTU{
   return windowsclient.ErrN4NativeGuard

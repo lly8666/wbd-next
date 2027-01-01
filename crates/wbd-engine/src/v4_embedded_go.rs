@@ -1157,15 +1157,21 @@ fn prepare_side(cold:&[u8],command:&[u8],server_side:bool)->Result<u64,i32>{
     #[cfg(feature="m0_fec2_owner_probe")]
     let fec2_actual_peer_rx=if handoff.negotiated_features==7{
         let (_,s2c)=data.internal_direction_keys();
-        let suite=wbd_codec::record_crypto::RecordSuite::try_from(
-            data.identity().cipher).map_err(|_|INVALID)?;
         let replay=wbd_codec::record_replay::ReplayWindowConfig{
             pn_per_second:1000,cache_horizon_ms:3000,
             fec_horizon_ms:1000,rtt_ms:500,metadata_budget_bytes:8192
         };
-        let opener=wbd_codec::record_replay::ReplayProtectedLaneRx::new_for_suite(
-            s2c,usize::from(data.identity().client_limit),suite,replay
-        ).map_err(|_|INVALID)?;
+        let opener=if data.identity().cipher==4 {
+            wbd_codec::record_replay::ReplayProtectedLaneRx::new_xor_obfs(
+                s2c,usize::from(data.identity().client_limit),replay
+            ).map_err(|_|INVALID)?
+        } else {
+            let suite=wbd_codec::record_crypto::RecordSuite::try_from(
+                data.identity().cipher).map_err(|_|INVALID)?;
+            wbd_codec::record_replay::ReplayProtectedLaneRx::new_for_suite(
+                s2c,usize::from(data.identity().client_limit),suite,replay
+            ).map_err(|_|INVALID)?
+        };
         let feedback=wbd_recovery::RxFeedbackState::new(
             wbd_recovery::RxFeedbackConfig{
                 max_retained_pages:8,max_pages_per_report:8,
@@ -1181,15 +1187,21 @@ fn prepare_side(cold:&[u8],command:&[u8],server_side:bool)->Result<u64,i32>{
     #[cfg(all(feature="m0_fec2_owner_probe",feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     let fec2_live_peer_rx=if handoff.negotiated_features==7{
         let (_,s2c)=data.internal_direction_keys();
-        let suite=wbd_codec::record_crypto::RecordSuite::try_from(
-            data.identity().cipher).map_err(|_|INVALID)?;
-        let rx=wbd_codec::record_replay::ReplayProtectedLaneRx::new_for_suite(
-            s2c,usize::from(data.identity().client_limit),suite,
-            wbd_codec::record_replay::ReplayWindowConfig{
-                pn_per_second:20000,cache_horizon_ms:200,
-                fec_horizon_ms:150,rtt_ms:100,metadata_budget_bytes:256*1024,
-            }
-        ).map_err(|_|INVALID)?;
+        let replay=wbd_codec::record_replay::ReplayWindowConfig{
+            pn_per_second:20000,cache_horizon_ms:200,
+            fec_horizon_ms:150,rtt_ms:100,metadata_budget_bytes:256*1024,
+        };
+        let rx=if data.identity().cipher==4 {
+            wbd_codec::record_replay::ReplayProtectedLaneRx::new_xor_obfs(
+                s2c,usize::from(data.identity().client_limit),replay
+            ).map_err(|_|INVALID)?
+        } else {
+            let suite=wbd_codec::record_crypto::RecordSuite::try_from(
+                data.identity().cipher).map_err(|_|INVALID)?;
+            wbd_codec::record_replay::ReplayProtectedLaneRx::new_for_suite(
+                s2c,usize::from(data.identity().client_limit),suite,replay
+            ).map_err(|_|INVALID)?
+        };
         let exact=crate::v4_fec2_live_rx::VerifiedReceiveEpoch{
             generation,epoch:data.identity().logical_epoch,
             negotiated_features:handoff.negotiated_features,
@@ -1757,17 +1769,25 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_release_client_fec2_prepare(
     })else{return INVALID};
     let id=cold.identity();
     if id.server||id.logical_epoch==[0;16]{return INVALID}
-    let Ok(suite)=wbd_codec::record_crypto::RecordSuite::try_from(id.cipher)
-        else{return INVALID};
+    let xor_obfs=id.cipher==4;
+    let suite=if xor_obfs { None } else {
+        match wbd_codec::record_crypto::RecordSuite::try_from(id.cipher){
+            Ok(s)=>Some(s),Err(_)=>return INVALID
+        }
+    };
     let (send,recv)=cold.internal_direction_keys();
     let feedback=match wbd_recovery::RxFeedbackState::new(
         wbd_recovery::RxFeedbackConfig{
             max_retained_pages:8,max_pages_per_report:8,
             retention_ns:100_000_000,srtt_ns:8_000_000,
         }){Ok(f)=>f,Err(_)=>return INVALID};
-    let feedback_tx=match wbd_codec::record_crypto::LaneTxCrypto::new_for_suite(
-        send,usize::from(id.server_limit),suite,
-    ){Ok(tx)=>tx,Err(_)=>return INVALID};
+    let feedback_tx=match (if xor_obfs {
+        wbd_codec::record_crypto::LaneTxCrypto::new_xor_obfs(
+            send,usize::from(id.server_limit))
+    } else {
+        wbd_codec::record_crypto::LaneTxCrypto::new_for_suite(
+            send,usize::from(id.server_limit),suite.unwrap())
+    }){Ok(tx)=>tx,Err(_)=>return INVALID};
     let mut r=match release_clients().lock(){Ok(v)=>v,Err(_)=>return BAD_STAGE};
     if !native_session_room(r.clients.len())||r.next==u32::MAX{return FULL}
     let generation=r.next;r.next+=1;
@@ -1778,11 +1798,19 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_release_client_fec2_prepare(
         direction_s2c:true,
     };
     let wire_max=usize::from(id.client_limit);
-    let opener=match wbd_codec::record_replay::ReplayProtectedLaneRx::new_for_suite(
-        recv,wire_max,suite,wbd_codec::record_replay::ReplayWindowConfig{
-            pn_per_second:20000,cache_horizon_ms:200,fec_horizon_ms:150,
-            rtt_ms:100,metadata_budget_bytes:256*1024,
-        }){Ok(rx)=>rx,Err(_)=>return INVALID};
+    let opener=match (if xor_obfs {
+        wbd_codec::record_replay::ReplayProtectedLaneRx::new_xor_obfs(
+            recv,wire_max,wbd_codec::record_replay::ReplayWindowConfig{
+                pn_per_second:20000,cache_horizon_ms:200,fec_horizon_ms:150,
+                rtt_ms:100,metadata_budget_bytes:256*1024,
+            })
+    } else {
+        wbd_codec::record_replay::ReplayProtectedLaneRx::new_for_suite(
+            recv,wire_max,suite.unwrap(),wbd_codec::record_replay::ReplayWindowConfig{
+                pn_per_second:20000,cache_horizon_ms:200,fec_horizon_ms:150,
+                rtt_ms:100,metadata_budget_bytes:256*1024,
+            })
+    }){Ok(rx)=>rx,Err(_)=>return INVALID};
     let rx=match crate::v4_fec2_live_rx::Fec2LiveRx::from_original_owner(
         exact,opener,wire_max){Ok(rx)=>rx,Err(_)=>return INVALID};
     let Ok(dup)=unsafe{BorrowedFd::borrow_raw(fd)}.try_clone_to_owned()
