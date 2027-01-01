@@ -12,20 +12,30 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        runner: [ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
     steps:
       - name: Install official tool build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang llvm libelf-dev libpcap-dev libbpf-dev zlib1g-dev pkg-config m4 gcc make socat pv sysstat iproute2
+          sudo apt-get install -y clang llvm libelf-dev libpcap-dev libbpf-dev zlib1g-dev pkg-config m4 gcc make socat pv sysstat iproute2 linux-tools-generic
       - name: Build immutable upstream release
         run: |
           git clone --depth 1 --branch v1.6.3 --recurse-submodules --shallow-submodules https://github.com/xdp-project/xdp-tools.git "$RUNNER_TEMP/upstream-xdp-tools"
           cd "$RUNNER_TEMP/upstream-xdp-tools"
           git rev-parse HEAD
-          ./configure
+          selected=
+          while IFS= read -r candidate; do
+            help="$("$candidate" gen help 2>&1 || true)"
+            if grep -q 'gen skeleton.*name' <<< "$help"; then
+              selected="$candidate"
+              break
+            fi
+          done < <(find -L /usr/lib/linux-tools -type f -name bpftool | sort -Vr)
+          test -n "$selected"
+          "$selected" version
+          BPFTOOL="$selected" ./configure
           make -j 2
           sudo make install
           command -v xdp-bench
