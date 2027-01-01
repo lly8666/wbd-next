@@ -3,7 +3,7 @@
 //! Pinned source: wobuzhidao@a7a82db31fe736ffedee330795a3234d358f1984
 //! internal/tlsrecord/record.go and suite.go, real six Go wire oracles.
 //! Suite-specific authentic 8B HP; no replay window or product qualification.
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 
 use aws_lc_rs::aead::{self, Aad, LessSafeKey, Nonce, UnboundKey};
 use chacha20::cipher::{Block, KeyIvInit, StreamCipher, StreamCipherSeek, StreamCipherCore, StreamCipherSeekCore};
@@ -181,6 +181,7 @@ impl Obfs {
     }
 
     #[inline]
+    #[allow(unsafe_code)]
     fn xor_in_place(&self, pn: u64, buf: &mut [u8]) {
         let base = self.packet_key(pn);
         if self.scalar {
@@ -191,39 +192,95 @@ impl Obfs {
             }
             return;
         }
+        #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+        {
+            // SAFETY: SSE2 is baseline on x86_64 and NEON is baseline on
+            // aarch64; both implementations use only in-bounds slice accesses.
+            unsafe { xor_obfs_apply(base, buf) };
+        }
+        #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
         xor_obfs_apply(base, buf);
     }
 }
 
-/// Safe-Rust XOR loop shaped so LLVM auto-vectorizes it (SSE2/AVX2 on x86_64,
-/// NEON on aarch64/armv7). `#[inline(never)]` keeps a stable symbol so the CI
-/// workflow can inspect emitted assembly for vector instructions.
-/// Block i (16B) XORs word 2i with `k` and word 2i+1 with `k + OBFS_INC`;
-/// `k` advances by 2*OBFS_INC per block.
-#[inline(never)]
-fn xor_obfs_apply(mut k: u64, buf: &mut [u8]) {
-    let mut chunks = buf.chunks_exact_mut(16);
-    for chunk in &mut chunks {
-        let (a, b) = chunk.split_at_mut(8);
-        let wa = u64::from_le_bytes(a.try_into().unwrap()) ^ k;
-        let wb = u64::from_le_bytes(b.try_into().unwrap()) ^ k.wrapping_add(OBFS_INC);
-        a.copy_from_slice(&wa.to_le_bytes());
-        b.copy_from_slice(&wb.to_le_bytes());
-        k = k.wrapping_add(OBFS_INC.wrapping_mul(2));
+/// Hardware-accelerated XOR keystream (scheme B). Block i (16B) XORs word 2i
+/// with `k` and word 2i+1 with `k + OBFS_INC`; `k` advances by 2*OBFS_INC per
+/// block. Explicit SSE2/NEON intrinsics guarantee vector instructions on the
+/// baseline targets; the CI workflow inspects the emitted assembly.
+#[inline]
+fn xor_obfs_tail(mut k: u64, rem: &mut [u8]) {
+    let m = k.to_le_bytes();
+    let n0 = rem.len().min(8);
+    for i in 0..n0 {
+        rem[i] ^= m[i];
     }
-    let rem = chunks.into_remainder();
-    if !rem.is_empty() {
+    if rem.len() > 8 {
+        k = k.wrapping_add(OBFS_INC);
         let m = k.to_le_bytes();
-        let n0 = rem.len().min(8);
-        for (dst, src) in rem[..n0].iter_mut().zip(m) {
-            *dst ^= src;
+        for i in 8..rem.len() {
+            rem[i] ^= m[i - 8];
         }
-        if rem.len() > 8 {
-            let m = k.wrapping_add(OBFS_INC).to_le_bytes();
-            for (dst, src) in rem[8..].iter_mut().zip(m) {
-                *dst ^= src;
-            }
-        }
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[inline(never)]
+#[target_feature(enable = "sse2")]
+#[allow(unsafe_code)]
+unsafe fn xor_obfs_apply(base: u64, buf: &mut [u8]) {
+    use core::arch::x86_64::*;
+    let end16 = buf.len() & !15;
+    let (head, tail) = buf.split_at_mut(end16);
+    let mut key = _mm_set_epi64x(
+        base.wrapping_add(OBFS_INC) as i64,
+        base as i64,
+    );
+    let step = _mm_set1_epi64x(OBFS_INC.wrapping_mul(2) as i64);
+    let mut offset = 0usize;
+    while offset < end16 {
+        let p = head.as_mut_ptr().add(offset) as *mut __m128i;
+        let v = _mm_loadu_si128(p);
+        _mm_storeu_si128(p, _mm_xor_si128(v, key));
+        key = _mm_add_epi64(key, step);
+        offset += 16;
+    }
+    xor_obfs_tail(
+        base.wrapping_add((end16 as u64 / 8).wrapping_mul(OBFS_INC)),
+        tail,
+    );
+}
+
+#[cfg(target_arch = "aarch64")]
+#[inline(never)]
+#[target_feature(enable = "neon")]
+#[allow(unsafe_code)]
+unsafe fn xor_obfs_apply(base: u64, buf: &mut [u8]) {
+    use core::arch::aarch64::*;
+    let end16 = buf.len() & !15;
+    let (head, tail) = buf.split_at_mut(end16);
+    let mut init = [base, base.wrapping_add(OBFS_INC)];
+    let mut key = vld1q_u64(init.as_mut_ptr());
+    let step = vdupq_n_u64(OBFS_INC.wrapping_mul(2));
+    let mut offset = 0usize;
+    while offset < end16 {
+        let p = head.as_mut_ptr().add(offset) as *mut u64;
+        let v = vld1q_u64(p);
+        vst1q_u64(p, veorq_u64(v, key));
+        key = vaddq_u64(key, step);
+        offset += 16;
+    }
+    xor_obfs_tail(
+        base.wrapping_add((end16 as u64 / 8).wrapping_mul(OBFS_INC)),
+        tail,
+    );
+}
+
+#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[inline(never)]
+fn xor_obfs_apply(base: u64, buf: &mut [u8]) {
+    for (i, byte) in buf.iter_mut().enumerate() {
+        let w = base.wrapping_add((i as u64 / 8).wrapping_mul(OBFS_INC));
+        *byte ^= (w >> ((i % 8) * 8)) as u8;
     }
 }
 
