@@ -2090,6 +2090,7 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
     if coldReauth{log.Printf("V4_PUBLIC_COLD_STAGE role=client stage=native_ready unix_ms=%d elapsed_ms=%d",time.Now().UnixMilli(),time.Since(nativeAdmissionStart).Milliseconds())}
     log.Printf("V4_PUBLIC_GO_RX_HANDOFF role=client mode=%s filtered=1 rust_ready=1 original_send_fd_open=1",c.fecMode)
     *connected=true
+    log.Printf("V4_PUBLIC_RECORD_CIPHER role=client cipher=%d suite=%s authenticated_TLS=1",c.recordCipher,recordCipherLogName(c.recordCipher))
     log.Printf("V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client Rust_owner=active real_raw_tun=1")
     if len(ready)>0&&ready[0]!=nil{
         // The only valid promotion point is after protected original TLS,
@@ -2197,6 +2198,16 @@ func originalV4ServerDecoy(c config)*realityfront.FallbackConfig{
         Target:c.decoyTarget,ServerName:c.serverName,
         DialTimeout:5*time.Second,SessionTimeout:45*time.Second,MaxBytes:64<<20,
     }
+}
+
+func recordCipherLogName(cipher uint8)string{
+    switch cipher{
+    case realityfront.CipherChaCha:return "chacha20-poly1305"
+    case realityfront.CipherAES128:return "aes-128-gcm"
+    case realityfront.CipherAES256:return "aes-256-gcm"
+    case realityfront.CipherXorObfs:return "xor-obfs"
+    }
+    return "unknown"
 }
 
 func runServer(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
@@ -2334,6 +2345,9 @@ func runServer(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
                         handoffCommitted.Store(true)
                         if coldReauth{log.Printf("V4_PUBLIC_COLD_STAGE role=server stage=native_ready unix_ms=%d elapsed_ms=%d",time.Now().UnixMilli(),time.Since(nativeAcceptStart).Milliseconds())}
                         log.Printf("V4_PUBLIC_GO_RX_HANDOFF role=server mode=%s filtered=1 rust_ready=1 original_send_fd_open=1",c.fecMode)
+                        if mi,miErr:=product.ManagementIdentity();miErr==nil{
+                            log.Printf("V4_PUBLIC_RECORD_CIPHER role=server cipher=%d suite=%s authenticated_TLS=1",mi.Cipher,recordCipherLogName(mi.Cipher))
+                        }
                         log.Printf("V4_ORIGINAL_GO_SERVER_NATIVE_READY role=server Rust_owner=active real_raw_tun=1")
                         startV3ProductTimeline(ctx,"server",product.OriginalLoopPulse,product.OriginalOuterCounters)
                     }()

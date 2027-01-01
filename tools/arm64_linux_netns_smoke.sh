@@ -119,7 +119,7 @@ if [[ "${WBD_PLAN029_LINUX_COVERAGE:-0}" == 1 ]];then
     echo PLAN029_LINUX_FEC_PADDING_NOT_WIRED >&2;exit 2
   fi
   case "${WBD_PLAN029_LINUX_CLIENT_CIPHER:-chacha20-poly1305}" in
-    chacha20-poly1305|aes-128-gcm|aes-256-gcm)
+    chacha20-poly1305|aes-128-gcm|aes-256-gcm|xor-obfs)
       client_extra+=(--record-cipher "${WBD_PLAN029_LINUX_CLIENT_CIPHER:-chacha20-poly1305}") ;;
     *) echo PLAN029_INVALID_CIPHER_CASE >&2;exit 2 ;;
   esac
@@ -439,6 +439,17 @@ if [[ "${WBD_PLAN029_LINUX_DUAL_ISA:-0}" == 1 ]];then
   done
 fi
 export WBD_V4_EXPECTED_ICMP="$count"
+# H3411: same-fixture 0-loss Normal/off max-rate CPU observation for the
+# authenticated record cipher selected by the caller (encrypted AEAD vs
+# negotiated XOR obfs). It only adds real iperf3 traffic plus /proc CPU
+# sampling to the already-established client/server pair; no mock packets.
+if [ "$(printenv WBD_ARM64_MAXRATE_CPU_AB || true)" = "1" ]; then
+  if [ "$mode" != normal ]; then echo 'ARM64_MAXRATE_CPU_AB_NORMAL_ONLY' >&2; exit 2; fi
+  command -v iperf3 >/dev/null || { echo 'ARM64_MAXRATE_CPU_AB_NO_IPERF3' >&2; exit 77; }
+  python3 "$GITHUB_WORKSPACE/tools/h3411_arm64_maxrate_cpu.py" \
+    "$client_ns" "$server_ns" "$out" "${WBD_PLAN029_LINUX_CLIENT_CIPHER:-chacha20-poly1305}" \
+    || { echo 'ARM64_MAXRATE_CPU_AB_FAILED' >&2; exit 1; }
+fi
 # One bounded, real-product capacity discovery; not codec A/B, first-arrival
 # p99, or a production rate guarantee. Do NOT repeat if capacity is insufficient.
 if [ "$(printenv WBD_ARM64_CAPACITY_TRIAL || true)" = "udp10m" ]; then

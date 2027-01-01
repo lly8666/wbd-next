@@ -1,0 +1,258 @@
+name: M0 H3411 ARM64 Linux Normal off xor-obfs vs encrypted max-rate CPU A/B
+run-name: "M0|H3411-ARM64-AB|${{ github.sha }}"
+on:
+  push:
+    branches: [experiment/h3400-xor-obfs-simd]
+    paths:
+      - ".github/workflows/qa-m0-h3411-arm64-xor-obfs-ab.yml"
+      - "tools/arm64_linux_netns_smoke.sh"
+      - "tools/h3411_arm64_maxrate_cpu.py"
+      - "tools/h3411_arm64_cipher_ab_report.py"
+      - "r0/go_overlay/internal/v4productcli/linux.go"
+      - "r0/go_overlay/internal/v4productcli/management_snapshot_linux.go"
+      - "r0/go_overlay/internal/realityfront/admission_v4.go"
+      - "r0/go_overlay/internal/realityfront/policy_v3.go"
+      - "crates/wbd-codec/src/record_crypto.rs"
+      - "crates/wbd-codec/src/record_replay.rs"
+      - "crates/wbd-engine/src/cold_v4.rs"
+      - "crates/wbd-engine/src/v4_owner_crypto.rs"
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  build-arm64-product:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 50
+    env:
+      CGO_ENABLED: "1"
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: lly8666/wobuzhidao
+          ref: a7a82db31fe736ffedee330795a3234d358f1984
+          path: legacy
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: "1.23.12", check-latest: false, cache: false}
+      - name: Assemble exact-source ARM64 Go control and Rust data plane product
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          test "$(git -C legacy rev-parse HEAD)" = a7a82db31fe736ffedee330795a3234d358f1984
+          test "$(go version | awk '{print $3}')" = go1.23.12
+          mkdir -p h3411-build arm64-public-bundle
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          m = json.load(open('r0/go_overlay/assembly/manifest-plan020-m0.json'))
+          def blob(d):
+              return hashlib.sha1(b'blob ' + str(len(d)).encode() + b'\0' + d).hexdigest()
+          touched = {
+              'internal/realityfront/admission_v4.go',
+              'internal/v4productcli/linux.go',
+              'internal/v4productcli/management_snapshot_linux.go',
+          }
+          hit = set()
+          for e in m['operations']:
+              if e['path'] in touched:
+                  e['result_blob'] = blob(Path(e['overlay_path']).read_bytes())
+                  hit.add(e['path'])
+          assert hit == touched, hit
+          json.dump(m, open('h3411-build/manifest-h3411.json', 'w'))
+          PY
+          python3 r0/go_overlay/assembly/assemble.py --legacy-root legacy --overlay-root . \
+            --manifest h3411-build/manifest-h3411.json --receipt h3411-build/assembly.json
+          python3 - <<'PY'
+          import pathlib
+          root = pathlib.Path('r0/go_overlay')
+          legacy = pathlib.Path('legacy')
+          skip = {'windowsclient', 'windowsownerlease'}
+          count = 0
+          for src in sorted((root / 'internal').rglob('*.go')):
+              rel = src.relative_to(root).as_posix()
+              if rel.split('/')[1] in skip or src.name.endswith('_test.go'):
+                  continue
+              dst = legacy / rel
+              dst.parent.mkdir(parents=True, exist_ok=True)
+              dst.write_bytes(src.read_bytes())
+              count += 1
+          for role in ('client', 'server'):
+              src = root / 'cmd' / ('wbd-v4-' + role) / 'main.go'
+              dst = legacy / 'cmd' / ('wbd-v4-' + role) / 'main.go'
+              dst.parent.mkdir(parents=True, exist_ok=True)
+              dst.write_bytes(src.read_bytes())
+              count += 1
+          print('H3411_GO_ASSEMBLY_FILES', count, flush=True)
+          PY
+          grep -n "CipherXorObfs" legacy/internal/realityfront/policy_v3.go
+          rustup toolchain install 1.85.1 --profile minimal
+          test "$(rustc --version)" = "rustc 1.85.1 (4eb161250 2025-03-15)"
+          cargo +1.85.1 build --release --locked -p wbd-engine \
+            --features m0_v4_embedded_go,fec2_product_record \
+            >h3411-build/rust-build.log 2>&1 || {
+              tail -120 h3411-build/rust-build.log >&2
+              exit 1
+            }
+          test -s target/release/libwbd_engine.so
+          cp target/release/libwbd_engine.so arm64-public-bundle/
+          export CGO_ENABLED=1 GOOS=linux GOARCH=arm64 GOTOOLCHAIN=local
+          export CGO_LDFLAGS="-L$GITHUB_WORKSPACE/target/release -lwbd_engine"
+          export LD_LIBRARY_PATH="$GITHUB_WORKSPACE/target/release:${LD_LIBRARY_PATH:-}"
+          (cd legacy && go build -trimpath -buildvcs=false \
+            -tags wbd_v4_embedded_go,wbd_v4_fec2_product \
+            -o "$GITHUB_WORKSPACE/arm64-public-bundle/wbd-v4-client" ./cmd/wbd-v4-client) \
+            >h3411-build/go-build-client.log 2>&1 || {
+              tail -120 h3411-build/go-build-client.log >&2
+              exit 1
+            }
+          (cd legacy && go build -trimpath -buildvcs=false \
+            -tags wbd_v4_embedded_go,wbd_v4_fec2_product \
+            -o "$GITHUB_WORKSPACE/arm64-public-bundle/wbd-v4-server" ./cmd/wbd-v4-server) \
+            >h3411-build/go-build-server.log 2>&1 || {
+              tail -120 h3411-build/go-build-server.log >&2
+              exit 1
+            }
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, platform, struct
+          root = pathlib.Path('arm64-public-bundle')
+          assert platform.machine() == 'aarch64'
+          sha = {}
+          for name in ('wbd-v4-client', 'wbd-v4-server', 'libwbd_engine.so'):
+              raw = (root / name).read_bytes()
+              assert raw[:4] == bytes.fromhex('7f454c46'), name
+              assert struct.unpack_from('<H', raw, 18)[0] == 183, name
+              sha[name] = hashlib.sha256(raw).hexdigest()
+          manifest = {
+              'source': os.environ['GITHUB_SHA'],
+              'source_sha': os.environ['GITHUB_SHA'],
+              'original_go_sha': 'a7a82db31fe736ffedee330795a3234d358f1984',
+              'architecture': 'aarch64',
+              'go': '1.23.12',
+              'rust': '1.85.1',
+              'features': 'm0_v4_embedded_go,fec2_product_record',
+              'sha256': sha,
+              'qualification': 'BUILD_ONLY_UNTIL_ARM64_NORMAL_OFF_CIPHER_AB',
+          }
+          (root / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+          lines = [f"{sha[n]}  {n}" for n in ('wbd-v4-client', 'wbd-v4-server', 'libwbd_engine.so')]
+          lines.append(hashlib.sha256((root / 'manifest.json').read_bytes()).hexdigest() + '  manifest.json')
+          (root / 'SHA256SUMS').write_text('\n'.join(lines) + '\n')
+          print('H3411_ARM64_PRODUCT_BUNDLE_BUILT_PASS source=' + os.environ['GITHUB_SHA'], flush=True)
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3411-arm64-bundle-${{ github.run_id }}
+          path: arm64-public-bundle/
+          retention-days: 14
+
+  smoke-arm64-xor-obfs:
+    needs: build-arm64-product
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3411-arm64-bundle-${{ github.run_id }}
+          path: arm64-public-bundle/
+      - name: Install netns and traffic tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables openssl iputils-ping iperf3
+      - name: ARM64 Linux real Go client and server Normal off with xor-obfs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p arm64-smoke-result
+          set +e
+          WBD_V4_MODE=normal \
+          WBD_PLAN029_LINUX_COVERAGE=1 \
+          WBD_PLAN029_LINUX_CLIENT_CIPHER=xor-obfs \
+          WBD_PLAN029_LINUX_STARTUP_PADDING=off \
+          WBD_PLAN029_LINUX_OUTER_REPAIR=on \
+          WBD_ARM64_FROZEN_SOURCE="$GITHUB_SHA" \
+          WBD_PLAN029_LINUX_BUNDLE="$GITHUB_WORKSPACE/arm64-public-bundle" \
+          WBD_PLAN029_LINUX_OUTPUT="$GITHUB_WORKSPACE/arm64-smoke-result" \
+          bash tools/arm64_linux_netns_smoke.sh >arm64-smoke-result/console.log 2>&1
+          rc=$?
+          set -e
+          tail -n 40 arm64-smoke-result/console.log || true
+          test "$rc" -eq 0
+          grep -q 'ARM64_NATIVE_OS_TWO_WAY_APP_STOP_PASS' arm64-smoke-result/console.log
+          grep -q 'V4_PUBLIC_RECORD_CIPHER role=client cipher=4 suite=xor-obfs' arm64-smoke-result/client.log
+          grep -q 'V4_PUBLIC_RECORD_CIPHER role=server cipher=4 suite=xor-obfs' arm64-smoke-result/server.log
+          echo "H3411_ARM64_NORMAL_OFF_XOR_OBFS_CLIENT_SERVER_SMOKE_PASS source=$GITHUB_SHA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3411-arm64-smoke-${{ github.run_id }}
+          path: arm64-smoke-result/
+          retention-days: 14
+          if-no-files-found: warn
+
+  ab-cpu-arm64:
+    needs: build-arm64-product
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3411-arm64-bundle-${{ github.run_id }}
+          path: arm64-public-bundle/
+      - name: Install netns and traffic tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables openssl iputils-ping iperf3
+      - name: ARM64 Linux Normal off 0-loss max-rate encrypted vs xor-obfs A/B
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p arm64-ab
+          for leg in 1:chacha20-poly1305 2:xor-obfs 3:xor-obfs 4:chacha20-poly1305; do
+            idx=${leg%%:*}
+            cipher=${leg##*:}
+            legout="$GITHUB_WORKSPACE/arm64-ab/leg-$idx-$cipher"
+            console="$GITHUB_WORKSPACE/arm64-ab/leg-$idx-$cipher.console.log"
+            echo "H3411_ARM64_AB_LEG_BEGIN idx=$idx cipher=$cipher"
+            set +e
+            WBD_V4_MODE=normal \
+            WBD_PLAN029_LINUX_COVERAGE=1 \
+            WBD_PLAN029_LINUX_CLIENT_CIPHER="$cipher" \
+            WBD_PLAN029_LINUX_STARTUP_PADDING=off \
+            WBD_PLAN029_LINUX_OUTER_REPAIR=on \
+            WBD_ARM64_MAXRATE_CPU_AB=1 \
+            WBD_ARM64_FROZEN_SOURCE="$GITHUB_SHA" \
+            WBD_PLAN029_LINUX_BUNDLE="$GITHUB_WORKSPACE/arm64-public-bundle" \
+            WBD_PLAN029_LINUX_OUTPUT="$legout" \
+            bash tools/arm64_linux_netns_smoke.sh >"$console" 2>&1
+            rc=$?
+            set -e
+            if [ "$rc" -ne 0 ]; then
+              tail -n 140 "$console" >&2
+              exit 1
+            fi
+            grep -q 'ARM64_NATIVE_OS_TWO_WAY_APP_STOP_PASS' "$console"
+            grep -q 'H3411_ARM64_MAXRATE_CPU_AB_RECORDED' "$console"
+            grep -q "V4_PUBLIC_RECORD_CIPHER role=client cipher=" "$legout/client.log"
+            grep -q "V4_PUBLIC_RECORD_CIPHER role=server cipher=" "$legout/server.log"
+            echo "H3411_ARM64_AB_LEG_END idx=$idx cipher=$cipher"
+          done
+          python3 tools/h3411_arm64_cipher_ab_report.py arm64-ab arm64-ab/summary.json | tee arm64-ab/report.txt
+          grep -q 'H3411_ARM64_NORMALOFF_XOR_OBFS_VS_CHACHA_CPU_AB_PASS' arm64-ab/report.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3411-arm64-ab-${{ github.run_id }}
+          path: arm64-ab/
+          retention-days: 14
+          if-no-files-found: warn
