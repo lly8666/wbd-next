@@ -684,7 +684,7 @@ mod h3400_xor_obfs {
         for (i, n) in [0usize, 1, 15, 16, 17, 31, 63, 64, 511, 512, 1200, 1399, 1400,
                        4095, 4096, 4097, MAX_WIRE_LEN - 31].into_iter().enumerate() {
             let payload: Vec<u8> = (0..n).map(|k| ((k * 37 + i * 11 + 3) & 0xff) as u8).collect();
-            let padding = i % 17;
+            let padding = if FIXED_WIRE_OVERHEAD + n + (i % 17) > MAX_WIRE_LEN { 0 } else { i % 17 };
             let kind = if i % 2 == 0 { AUTHENTICATED_LINK_KIND } else { AUTHENTICATED_HEALTH_KIND };
             let mut wire = vec![0u8; FIXED_WIRE_OVERHEAD + n + padding];
             wire[14..14 + n].copy_from_slice(&payload);
