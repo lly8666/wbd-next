@@ -59,7 +59,7 @@ impl UntrustedColdV4 {
         }
         if input[8] > 1 { return Err(ColdV4Error::BadRole); }
         if !(1..=4).contains(&input[9]) { return Err(ColdV4Error::BadLane); }
-        if !(1..=3).contains(&input[10]) { return Err(ColdV4Error::BadCipher); }
+        if !(1..=4).contains(&input[10]) { return Err(ColdV4Error::BadCipher); }
         if input[11] != 0 { return Err(ColdV4Error::BadReserved); }
         if input[12..60].chunks_exact(16).any(|chunk| chunk.iter().all(|b| *b == 0)) ||
             input[64..96].iter().all(|b| *b == 0) {
@@ -189,6 +189,16 @@ mod tests {
         assert!(matches!(UntrustedColdV4::parse(&a),Err(ColdV4Error::BadLimit)));
         let mut a=f;a[172..].copy_from_slice(&f[96..172]);
         assert!(matches!(UntrustedColdV4::parse(&a),Err(ColdV4Error::BadKeys)));
+    }
+    #[test]
+    fn h3401_cold_v4_accepts_negotiated_xor_obfs_cipher4() {
+        let mut a=fixture();a[10]=4;
+        let p=UntrustedColdV4::parse(&a).expect("cipher=4 xor-obfs is a valid negotiated suite");
+        assert_eq!(p.identity().cipher,4);
+        let mut b=fixture();b[10]=5;
+        assert_eq!(UntrustedColdV4::parse(&b).err(),Some(ColdV4Error::BadCipher));
+        let mut c=fixture();c[10]=0;
+        assert_eq!(UntrustedColdV4::parse(&c).err(),Some(ColdV4Error::BadCipher));
     }
     #[test]
     fn r0_cold_v4_real_tls_ephemeral_go_fixture() {

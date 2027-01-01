@@ -272,7 +272,7 @@ func parse(role string,args []string)(config,error){
     mode:=flags.String("mode",defaultMode,"normal, fec-fixed, fec-auto, game2, game4; server defaults shared")
     peerPersona:=flags.String("peer-persona","legacy","expected original Go TLS peer envelope: legacy or windows11 (server-only)")
     profile:=flags.Uint("fec-profile",1,"FEC2 profile 0..6 for normal fixed; auto uses strong startup")
-    cipherName:=flags.String("record-cipher","chacha20-poly1305","client authenticated V4 record AEAD: chacha20-poly1305, aes-128-gcm or aes-256-gcm")
+    cipherName:=flags.String("record-cipher","chacha20-poly1305","client authenticated V4 record cipher: chacha20-poly1305, aes-128-gcm, aes-256-gcm or xor-obfs")
     gameFec:=flags.String("game-fec","off","Game2/4 inner fixed FEC: off or fixed0..fixed6; BOTH authenticated endpoints must match; no Game Auto")
     clientPriority:=flags.String("client-priority","normal","client: low|normal|high declared in authenticated TLS")
     packetScheduler:=flags.String("packet-scheduler","flow-fair","client: flow-fair|small-strict for authenticated ready scheduling")
@@ -394,7 +394,7 @@ func parse(role string,args []string)(config,error){
     }
     if *profile>6{return c,fmt.Errorf("fec-profile must be 0..6")}
     selected,e:=realityfront.ParseRecordCipherName(*cipherName)
-    if e!=nil{return c,fmt.Errorf("record-cipher must be chacha20-poly1305, aes-128-gcm or aes-256-gcm: %w",e)}
+    if e!=nil{return c,fmt.Errorf("record-cipher must be chacha20-poly1305, aes-128-gcm, aes-256-gcm or xor-obfs: %w",e)}
     if role=="server"&&selected!=realityfront.CipherChaCha{
         return c,fmt.Errorf("record-cipher is per authenticated client; server cannot force a global V4 cipher")
     }

@@ -96,24 +96,40 @@ impl ProtectedScopedCrypto {
             return Err(ProtectedCryptoError::Scope(ColdV4Error::ScopeMismatch));
         }
         let identity = cold.identity();
-        let suite = RecordSuite::try_from(identity.cipher)
-            .map_err(|_| ProtectedCryptoError::Suite)?;
+        let xor_obfs = identity.cipher == 4;
+        let suite = if xor_obfs {
+            None
+        } else {
+            Some(RecordSuite::try_from(identity.cipher)
+                .map_err(|_| ProtectedCryptoError::Suite)?)
+        };
         let (c2s, s2c) = cold.internal_direction_keys();
         let (tx_keys, rx_keys, tx_limit, rx_limit) = if identity.server {
             (s2c, c2s, identity.client_limit, identity.server_limit)
         } else {
             (c2s, s2c, identity.server_limit, identity.client_limit)
         };
-        let tx = LaneTxCrypto::new_for_suite(tx_keys, usize::from(tx_limit), suite)
-            .map_err(|_| ProtectedCryptoError::Tx)?;
-        // Bounded high-rate envelope; real AEAD still precedes replay.
+        let tx = if xor_obfs {
+            LaneTxCrypto::new_xor_obfs(tx_keys, usize::from(tx_limit))
+                .map_err(|_| ProtectedCryptoError::Tx)?
+        } else {
+            LaneTxCrypto::new_for_suite(tx_keys, usize::from(tx_limit), suite.unwrap())
+                .map_err(|_| ProtectedCryptoError::Tx)?
+        };
+        // Bounded high-rate envelope; real AEAD (or negotiated XOR obfs) still
+        // precedes replay admission.
         let replay = ReplayWindowConfig {
             pn_per_second: 100_000, cache_horizon_ms: 3000,
             fec_horizon_ms: 0, rtt_ms: 600, metadata_budget_bytes: 256*1024,
         };
-        let rx = ReplayProtectedLaneRx::new_for_suite(
-            rx_keys, usize::from(rx_limit), suite, replay,
-        ).map_err(ProtectedCryptoError::Rx)?;
+        let rx = if xor_obfs {
+            ReplayProtectedLaneRx::new_xor_obfs(rx_keys, usize::from(rx_limit), replay)
+                .map_err(ProtectedCryptoError::Rx)?
+        } else {
+            ReplayProtectedLaneRx::new_for_suite(
+                rx_keys, usize::from(rx_limit), suite.unwrap(), replay,
+            ).map_err(ProtectedCryptoError::Rx)?
+        };
         Ok(Self {
             tx, rx:Some(rx), active:false, generation:expected.owner_generation,
             go_lane:expected.go_lane_id, epoch:identity.logical_epoch,
@@ -2019,5 +2035,72 @@ mod m0_fec2_full_mtu_repair_body_contract {
         assert!(rep.body.len()>record_budget-RECORD_RESERVATION);
         assert!(!original_fec2_repair_symbol_fits(rep.body.len()+1,record_budget));
         assert!(!original_fec2_repair_symbol_fits(1,0));
+    }
+}
+
+#[cfg(test)]
+mod h3401_xor_cipher_engine {
+    use super::*;
+    use wbd_types::{LaneKey, TunnelKey};
+
+    fn cold(server: bool, cipher: u8) -> UntrustedColdV4 {
+        let mut b = [0u8; 248];
+        b[..4].copy_from_slice(b"WBCO");
+        b[4..6].copy_from_slice(&1u16.to_be_bytes());
+        b[6..8].copy_from_slice(&248u16.to_be_bytes());
+        b[8] = server as u8; b[9] = 1; b[10] = cipher;
+        b[12..28].fill(1); b[28..44].fill(2); b[44..60].fill(3);
+        b[60..62].copy_from_slice(&1400u16.to_be_bytes());
+        b[62..64].copy_from_slice(&1400u16.to_be_bytes());
+        b[64..96].fill(4);
+        for (i, x) in b[96..248].iter_mut().enumerate() {
+            *x = (i as u8).wrapping_mul(7).wrapping_add(1);
+        }
+        UntrustedColdV4::parse(&b).unwrap()
+    }
+
+    fn scope(server: bool) -> ExpectedRustOwner {
+        ExpectedRustOwner {
+            lane: LaneKey {
+                tunnel: TunnelKey { slot: 1, generation: 7 },
+                slot: 1, generation: 9,
+            },
+            owner_generation: 9, logical_epoch: [2; 16], tunnel_id: [1; 16],
+            go_lane_id: 1, server,
+        }
+    }
+
+    #[test]
+    fn h3401_engine_cipher4_selects_xor_obfs_for_both_directions() {
+        let mut client = ProtectedScopedCrypto::prepare_from_protected_go(
+            &cold(false, 4), &scope(false)).unwrap();
+        let mut server = ProtectedScopedCrypto::prepare_from_protected_go(
+            &cold(true, 4), &scope(true)).unwrap();
+        let payload = vec![0x5au8; 700];
+        let mut wire = vec![0u8; FIXED_WIRE_OVERHEAD + payload.len()];
+        wire[14..14 + payload.len()].copy_from_slice(&payload);
+        let (pn, used) = client.tx
+            .seal_in_place(AUTHENTICATED_LINK_KIND, &mut wire, payload.len(), 0).unwrap();
+        assert_eq!(pn, 0);
+        assert_eq!(&wire[..3], &[0x17, 0x03, 0x03]);
+        assert_ne!(&wire[14..14 + payload.len()], &payload[..]);
+        let rec = server.rx.as_mut().unwrap()
+            .open_unique_in_place(&mut wire[..used]).unwrap();
+        assert_eq!(rec.kind, AUTHENTICATED_LINK_KIND);
+        assert_eq!(rec.payload, &payload[..]);
+
+        let mut back = vec![0u8; FIXED_WIRE_OVERHEAD + 64];
+        back[14..78].copy_from_slice(&[0x33u8; 64]);
+        let (pn2, used2) = server.tx
+            .seal_in_place(AUTHENTICATED_LINK_KIND, &mut back, 64, 0).unwrap();
+        assert_eq!(pn2, 0);
+        let rec2 = client.rx.as_mut().unwrap()
+            .open_unique_in_place(&mut back[..used2]).unwrap();
+        assert_eq!(rec2.payload, &[0x33u8; 64][..]);
+
+        assert!(ProtectedScopedCrypto::prepare_from_protected_go(
+            &cold(false, 5), &scope(false)).is_err());
+        assert!(ProtectedScopedCrypto::prepare_from_protected_go(
+            &cold(false, 1), &scope(false)).is_ok());
     }
 }

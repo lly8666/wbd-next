@@ -1,0 +1,96 @@
+name: M0 H3401 XOR cipher negotiation unit tests (Go control + Rust engine)
+run-name: "M0|H3401-UNIT|${{ github.sha }}"
+on:
+  push:
+    branches: [experiment/h3400-xor-obfs-simd]
+    paths:
+      - "crates/wbd-codec/src/record_crypto.rs"
+      - "crates/wbd-codec/src/record_replay.rs"
+      - "crates/wbd-engine/src/cold_v4.rs"
+      - "crates/wbd-engine/src/v4_owner_crypto.rs"
+      - "r0/go_overlay/internal/realityfront/**"
+      - "r0/go_overlay/internal/v4productcli/**"
+      - ".github/workflows/qa-m0-h3401-xor-cipher.yml"
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  go-control-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: lly8666/wobuzhidao
+          ref: a7a82db31fe736ffedee330795a3234d358f1984
+          path: legacy
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: "1.23.12", check-latest: false, cache: false}
+      - name: Assemble pinned original Go with H3401 cipher=4 overlay
+        shell: bash
+        env: {GOTOOLCHAIN: local}
+        run: |
+          set -euo pipefail
+          test "$(git -C legacy rev-parse HEAD)" = a7a82db31fe736ffedee330795a3234d358f1984
+          test "$(go version | awk '{print $3}')" = go1.23.12
+          mkdir -p h3401-go
+          python3 r0/go_overlay/assembly/assemble.py --legacy-root legacy --overlay-root . --manifest r0/go_overlay/assembly/manifest-plan020-m0.json --receipt h3401-go/assembly.json
+          # H3401: full replacement of the pinned base policy_v3.go with cipher=4 support.
+          cp r0/go_overlay/internal/realityfront/policy_v3.go legacy/internal/realityfront/policy_v3.go
+          # Copy current realityfront overlay sources and V4 test harness.
+          for src in r0/go_overlay/internal/realityfront/*.go; do
+            name="$(basename "$src")"
+            case "$name" in
+              *_test.go)
+                case "$name" in
+                  admission_v4_test.go|v4_xor_cipher_test.go) ;;
+                  *) continue ;;
+                esac ;;
+            esac
+            cp "$src" "legacy/internal/realityfront/$name"
+          done
+          for name in raw_detached_data_linux.go raw_detached_data_linux_test.go; do
+            if [ -f "r0/go_overlay/internal/faketcp/$name" ]; then
+              cp "r0/go_overlay/internal/faketcp/$name" "legacy/internal/faketcp/$name"
+            fi
+          done
+          grep -n "CipherXorObfs" legacy/internal/realityfront/policy_v3.go
+      - name: Go control tests: xor-obfs policy, real TLS client/server handshake, KDF domain separation
+        shell: bash
+        env: {GOTOOLCHAIN: local}
+        run: |
+          set -euo pipefail
+          (cd legacy && go test -count=1 -v ./internal/realityfront -run '^(TestH3401.*|TestR0V4ActualProtectedPeerHandshakeAllCiphers)$') 2>&1 | tee h3401-go/realityfront-tests.log
+          grep -q -- "--- PASS: TestH3401PolicyXorObfsNameEncodeDecode" h3401-go/realityfront-tests.log
+          grep -q -- "--- PASS: TestH3401RealTLSClientServerHandshakeXorObfs" h3401-go/realityfront-tests.log
+          grep -q -- "--- PASS: TestH3401XorObfsKdfDomainSeparatedFromAead" h3401-go/realityfront-tests.log
+          echo "H3401_GO_CONTROL_TESTS_PASS source=$GITHUB_SHA"
+  rust-unit-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - name: Install pinned Rust 1.85.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.85.1 --profile minimal
+          test "$(rustc --version)" = "rustc 1.85.1 (4eb161250 2025-03-15)"
+      - name: wbd-codec library tests (AEAD + XOR obfs explicit constructors)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p wbd-codec --lib 2>&1 | tee codec-tests.log
+          grep -E "^test result:" codec-tests.log
+      - name: wbd-engine cipher=4 cold bundle + owner crypto tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p wbd-engine --lib h3401 -- --nocapture 2>&1 | tee engine-h3401.log
+          grep -E "^test result:|test .*h3401" engine-h3401.log
+          grep -q "h3401_engine_cipher4_selects_xor_obfs_for_both_directions ... ok" engine-h3401.log
+          grep -q "h3401_cold_v4_accepts_negotiated_xor_obfs_cipher4 ... ok" engine-h3401.log
+          echo "H3401_RUST_ENGINE_TESTS_PASS source=$GITHUB_SHA"

@@ -755,6 +755,7 @@ func v4DeriveRecordKeys(exporter keyingMaterialExporter,result AdmissionResult,e
     case CipherChaCha:suite="chacha20-poly1305"
     case CipherAES128:suite="aes-128-gcm"
     case CipherAES256:suite="aes-256-gcm"
+    case CipherXorObfs:suite="xor-obfs"
     default:return empty,ErrAdmissionParams
     }
     derive:=func(dir string)(tlsrecord.Keys,error){
@@ -1358,7 +1359,7 @@ func (s V4ColdSessionSnapshot) MarshalColdBundle() ([V4ColdBundleLen]byte,error)
     var b [V4ColdBundleLen]byte
     if s.principal=="" || s.epoch==[16]byte{} || s.incarnation==[16]byte{} ||
        s.tunnelID==[16]byte{} || !validAdmissionLaneID(s.laneID) ||
-       s.cipher<CipherChaCha || s.cipher>CipherAES256 ||
+       s.cipher<CipherChaCha || s.cipher>CipherXorObfs ||
        !validRecordLimit(s.clientLimit) || !validRecordLimit(s.serverLimit) ||
        s.keys.C2S==(tlsrecord.Keys{}) || s.keys.S2C==(tlsrecord.Keys{}) ||
        s.keys.C2S==s.keys.S2C {

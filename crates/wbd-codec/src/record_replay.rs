@@ -185,6 +185,16 @@ impl ReplayProtectedLaneRx {
         Ok(Self {crypto,replay})
     }
 
+    /// H3401: explicit per-session XOR obfuscation RX selected by policy cipher=4.
+    pub fn new_xor_obfs(
+        keys: DirectionKeys, max_wire: usize, config: ReplayWindowConfig
+    ) -> Result<Self, ReplayConfigError> {
+        let replay=ReplayWindow::new(config)?;
+        let crypto=LaneRxCrypto::new_xor_obfs(keys,max_wire)
+            .map_err(ReplayConfigError::Crypto)?;
+        Ok(Self {crypto,replay})
+    }
+
     pub fn info(&self) -> ReplayWindowInfo { self.replay.info }
     pub fn stats(&self) -> ReplayStats { self.replay.stats }
     pub fn max_seen(&self) -> Option<u64> { self.replay.max_seen }

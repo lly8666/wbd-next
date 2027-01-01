@@ -339,6 +339,12 @@ impl LaneTxCrypto {
         Self::new_for_suite_mode(keys, max_wire, suite, obfs)
     }
 
+    /// H3401: explicit per-session XOR obfuscation record TX selected by the
+    /// authenticated V4 policy cipher=4 (xor-obfs). No process env needed.
+    pub fn new_xor_obfs(keys: DirectionKeys, max_wire: usize) -> Result<Self, CryptoError> {
+        Self::new_for_suite_mode(keys, max_wire, RecordSuite::ChaCha20Poly1305, Some(false))
+    }
+
     fn new_for_suite_mode(
         keys: DirectionKeys, max_wire: usize, suite: RecordSuite, obfs: Option<bool>,
     ) -> Result<Self, CryptoError> {
@@ -471,6 +477,12 @@ impl LaneRxCrypto {
     ) -> Result<Self, CryptoError> {
         let obfs = xor_obfs_enabled().then_some(false);
         Self::new_for_suite_mode(keys, max_wire, suite, obfs)
+    }
+
+    /// H3401: explicit per-session XOR obfuscation record RX selected by the
+    /// authenticated V4 policy cipher=4 (xor-obfs). No process env needed.
+    pub fn new_xor_obfs(keys: DirectionKeys, max_wire: usize) -> Result<Self, CryptoError> {
+        Self::new_for_suite_mode(keys, max_wire, RecordSuite::ChaCha20Poly1305, Some(false))
     }
 
     fn new_for_suite_mode(

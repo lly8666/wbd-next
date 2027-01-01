@@ -66,7 +66,7 @@ func(r *managedClient)applyIdentity(i realityfront.ManagementSessionIdentity){
  // the existing cold source for this mode. Runtime FEC readback still
  // supplies the other modes.
  if i.NormalFECOff{r.FEC="off"}
- switch i.Cipher{case realityfront.CipherChaCha:r.Cipher="chacha20-poly1305";case realityfront.CipherAES256:r.Cipher="aes-256-gcm";case realityfront.CipherAES128:r.Cipher="aes-128-gcm"}
+ switch i.Cipher{case realityfront.CipherChaCha:r.Cipher="chacha20-poly1305";case realityfront.CipherAES256:r.Cipher="aes-256-gcm";case realityfront.CipherAES128:r.Cipher="aes-128-gcm";case realityfront.CipherXorObfs:r.Cipher="xor-obfs"}
 }
 // Reuse the negotiated wire-record cap and the sole Rust budget ABI.
  // This is an inner upper bound, not remote OS MTU or inferred user setting.
