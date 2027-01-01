@@ -261,7 +261,12 @@ def runner(bin_dir, evidence, sha):
                     raise RuntimeError("session exited before authenticated cipher receipt")
                 time.sleep(0.2)
             else:
-                raise RuntimeError("authenticated record cipher receipt missing: " + receipt_line("client"))
+                logs = {k: logged(k) for k in ("a", "b", "server")}
+                raise RuntimeError("authenticated record cipher receipt missing: "
+                    + receipt_line("client")
+                    + " client_a=" + str(receipt_line("client") in logs["a"])
+                    + " client_b=" + str(receipt_line("client") in logs["b"])
+                    + " server_count=" + str(logs["server"].count(receipt_line("server"))))
             fec = {}
             if case_mode in ("fec-fixed", "fec-auto"):
                 expected_mode = case_mode.split("-", 1)[1]
@@ -302,6 +307,11 @@ def runner(bin_dir, evidence, sha):
     except (OSError, RuntimeError, ValueError, KeyError, IndexError, subprocess.SubprocessError) as error:
         result["result"] = "INCOMPLETE"
         result["error"] = str(error)[:400]
+        for key in ("a", "b", "server"):
+            if key in processes:
+                rows = [line for line in logged(key).splitlines()
+                        if any(mark in line for mark in ("V4_", "error", "ERROR", "FAIL", "READY", "reject"))]
+                print(f"H3411_FAILURE_LOG {key} tail=" + " | ".join(rows[-20:]), flush=True)
         if isinstance(error, subprocess.CalledProcessError):
             result["stderr"] = (error.stderr or "")[-600:]
     finally:

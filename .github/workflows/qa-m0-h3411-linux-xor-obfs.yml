@@ -148,6 +148,11 @@ jobs:
             echo "H3411_LINUX_XOR_CASE_END label=$label"
           done
           echo "H3411_LINUX_XOR_OBFS_OFF_AND_FEC_DUAL_END_PASS arch=${{ matrix.arch }} source=$GITHUB_SHA"
+      - name: Return evidence files to the runner user
+        if: always()
+        shell: bash
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" evidence 2>/dev/null || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

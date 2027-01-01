@@ -2635,6 +2635,9 @@ func runSharedMultiServer(
             return
         }
         log.Printf("V4_PUBLIC_MULTI_PEER_PERSONA role=server incoming=%d cold_syn_known=%t actual_original_TLS_Rust_M4=1",nativePersona,personaKnown)
+        if mi,miErr:=p.ManagementIdentity();miErr==nil{
+            log.Printf("V4_PUBLIC_RECORD_CIPHER role=server cipher=%d suite=%s authenticated_TLS=1",mi.Cipher,recordCipherLogName(mi.Cipher))
+        }
         lease,err:=sess.AuthenticatedLeaseIPv4()
         if err!=nil||lease==""{
             _=p.Close()
@@ -2731,6 +2734,9 @@ func runSharedMultiServer(
         if leases!=nil{autoLease=1}
         log.Printf("V4_PUBLIC_MULTI_SESSION_READY role=server one_port=%d active_detached_flows=%d auto_lease=%d original_TLS=1 Rust_M4=1",
             c.localPort,count,autoLease)
+        if actual,e:=p.OriginalFECReadback();e==nil&&actual.Mode!=realityfront.FecV2Off{
+            log.Printf("V4_PUBLIC_FEC2_READBACK role=server mode=%s requested=%d applied=%d profile=%d pending=%t",actual.Mode,actual.RequestedRevision,actual.AppliedRevision,actual.Profile,actual.Pending)
+        }
     }
     // Cold FakeTCP slots and Rust native lane slots are separate and bounded.
     // A 32-slot cap is not a claim of 32 long-lived qualified users.
