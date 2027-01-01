@@ -115,17 +115,21 @@ pub struct DirectionKeys {
     pub hp_key: [u8; 32],
 }
 
-/// H3400 experimental XOR obfuscation mode. NOT encryption, NOT authentication:
-/// it only keeps the TLS-like record shape while replacing AEAD+HP with a
-/// per-lane XOR pad so weak devices avoid ChaCha/AES/Poly1305 per packet.
+/// H3400 experimental XOR obfuscation mode (scheme B). NOT encryption, NOT
+/// authentication and NOT integrity-checked: it only keeps the TLS-like record
+/// shape while replacing AEAD+HP with a register-resident XOR keystream so weak
+/// devices avoid ChaCha/AES/Poly1305 per packet.
 /// Enabled only when process env `WBD_XOR_OBFS=1`; default AEAD path unchanged.
-/// The pad seed comes from this direction's 76B secret material, so handshake,
-/// KDF and the 248B Go->Rust cold bundle stay untouched. Wire length and outer
-/// layout are identical to AEAD records (5B outer + 8B PN + body + 16B trailer),
-/// so record_frame/MTU/FEC/replay code needs no change.
-const OBFS_PAD_WORDS: usize = 512;
-const OBFS_TWEAK: u64 = 0x9E37_79B9_7F4A_7C15;
-const OBFS_SEED_DOMAIN: u64 = 0x584F_524F_4253_0001; // "XOROBS\0\1"
+/// The per-direction 16B base key comes from this direction's 76B secret
+/// material, so handshake, KDF and the 248B Go->Rust cold bundle stay untouched.
+/// Wire length and outer layout are identical to AEAD records (5B outer + 8B PN
+/// slot + body + 16B trailer), so record_frame/MTU/FEC/replay code needs no
+/// change. The body stream is position-dependent (base + word_index*INC) with a
+/// per-packet base (key ^ pn*C), so zero padding/trailer encrypt to varying
+/// bytes and no 4KB pad table is needed.
+const OBFS_INC: u64 = 0x9E37_79B9_7F4A_7C15;
+const OBFS_PN_MUL: u64 = 0xD1B5_4A32_D192_ED03;
+const OBFS_SEED_DOMAIN: u64 = 0x584F_524F_4253_0002; // "XOROBS\0\2"
 
 fn xor_obfs_enabled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -136,7 +140,7 @@ fn xor_obfs_enabled() -> bool {
 
 #[inline]
 fn splitmix64_next(state: &mut u64) -> u64 {
-    *state = state.wrapping_add(OBFS_TWEAK);
+    *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
     let mut z = *state;
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
@@ -144,7 +148,7 @@ fn splitmix64_next(state: &mut u64) -> u64 {
 }
 
 struct Obfs {
-    pad: [u64; OBFS_PAD_WORDS],
+    key: u64,
     pn_mask: u64,
     scalar: bool,
 }
@@ -166,71 +170,61 @@ impl Obfs {
             ^ i0.rotate_left(41)
             ^ h0.rotate_left(7)
             ^ OBFS_SEED_DOMAIN;
-        let mut pad = [0u64; OBFS_PAD_WORDS];
-        for w in pad.iter_mut() {
-            *w = splitmix64_next(&mut s);
-        }
-        let pn_mask = pad[0].rotate_left(13) ^ pad[OBFS_PAD_WORDS - 1].rotate_left(37) ^ OBFS_TWEAK;
-        Self { pad, pn_mask, scalar }
+        let key = splitmix64_next(&mut s);
+        let pn_mask = splitmix64_next(&mut s);
+        Self { key, pn_mask, scalar }
     }
 
     #[inline]
-    fn tweak(pn: u64) -> u64 {
-        pn.wrapping_mul(OBFS_TWEAK) ^ pn.rotate_left(31)
+    fn packet_key(&self, pn: u64) -> u64 {
+        self.key ^ pn.wrapping_mul(OBFS_PN_MUL) ^ pn.rotate_left(31)
     }
 
     #[inline]
     fn xor_in_place(&self, pn: u64, buf: &mut [u8]) {
-        let tweak = Self::tweak(pn);
+        let base = self.packet_key(pn);
         if self.scalar {
+            // Naive reference: word j (8B LE) XOR (base + j*OBFS_INC).
             for (i, byte) in buf.iter_mut().enumerate() {
-                let m = (self.pad[(i / 8) & (OBFS_PAD_WORDS - 1)] ^ tweak).to_le_bytes();
-                *byte ^= m[i & 7];
+                let w = base.wrapping_add((i as u64 / 8).wrapping_mul(OBFS_INC));
+                *byte ^= (w >> ((i % 8) * 8)) as u8;
             }
             return;
         }
-        xor_obfs_apply(&self.pad, tweak, buf);
+        xor_obfs_apply(base, buf);
     }
 }
 
 /// Safe-Rust XOR loop shaped so LLVM auto-vectorizes it (SSE2/AVX2 on x86_64,
 /// NEON on aarch64/armv7). `#[inline(never)]` keeps a stable symbol so the CI
 /// workflow can inspect emitted assembly for vector instructions.
+/// Block i (16B) XORs word 2i with `k` and word 2i+1 with `k + OBFS_INC`;
+/// `k` advances by 2*OBFS_INC per block.
 #[inline(never)]
-fn xor_obfs_apply(pad: &[u64; OBFS_PAD_WORDS], tweak: u64, buf: &mut [u8]) {
-    const CHUNK: usize = OBFS_PAD_WORDS * 8; // 4096 bytes
-    for chunk in buf.chunks_mut(CHUNK) {
-        let words = chunk.len() / 8;
-        let (body, rem) = chunk.split_at_mut(words * 8);
-        for (j, w) in body.chunks_exact_mut(8).enumerate() {
-            let m = pad[j] ^ tweak;
-            let v = u64::from_le_bytes(w.try_into().unwrap()) ^ m;
-            w.copy_from_slice(&v.to_le_bytes());
+fn xor_obfs_apply(mut k: u64, buf: &mut [u8]) {
+    let mut chunks = buf.chunks_exact_mut(16);
+    for chunk in &mut chunks {
+        let (a, b) = chunk.split_at_mut(8);
+        let wa = u64::from_le_bytes(a.try_into().unwrap()) ^ k;
+        let wb = u64::from_le_bytes(b.try_into().unwrap()) ^ k.wrapping_add(OBFS_INC);
+        a.copy_from_slice(&wa.to_le_bytes());
+        b.copy_from_slice(&wb.to_le_bytes());
+        k = k.wrapping_add(OBFS_INC.wrapping_mul(2));
+    }
+    let rem = chunks.into_remainder();
+    if !rem.is_empty() {
+        let m = k.to_le_bytes();
+        let n0 = rem.len().min(8);
+        for (dst, src) in rem[..n0].iter_mut().zip(m) {
+            *dst ^= src;
         }
-        if !rem.is_empty() {
-            let m = (pad[words] ^ tweak).to_le_bytes();
-            for (k, byte) in rem.iter_mut().enumerate() {
-                *byte ^= m[k];
+        if rem.len() > 8 {
+            let m = k.wrapping_add(OBFS_INC).to_le_bytes();
+            for (dst, src) in rem[8..].iter_mut().zip(m) {
+                *dst ^= src;
             }
         }
     }
-}
-
-/// Cheap non-cryptographic check over the XOR-obfuscated body; detects
-/// accidental corruption only and must never be described as authentication.
-fn obfs_checksum(data: &[u8]) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    let mut it = data.chunks_exact(8);
-    for c in &mut it {
-        h = (h ^ u64::from_le_bytes(c.try_into().unwrap())).wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    let rem = it.remainder();
-    if !rem.is_empty() {
-        let mut b = [0u8; 8];
-        b[..rem.len()].copy_from_slice(rem);
-        h = (h ^ u64::from_le_bytes(b)).wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    h ^ (h >> 29)
 }
 
 /// A lane-local TX key and non-wrapping, never-rolled-back PN allocator.
@@ -420,9 +414,10 @@ impl LaneTxCrypto {
             plain[0] = kind;
             plain[1+payload_len] = INNER_MARKER;
             plain[2+payload_len..].fill(0);
-            let checksum = obfs_checksum(plain);
-            wire[plain_end..plain_end+8].copy_from_slice(&checksum.to_le_bytes());
-            wire[plain_end+8..used].fill(0);
+            // No checksum and no integrity check (scheme B): the 16B trailer
+            // stays zero in plaintext and becomes keystream bytes after XOR,
+            // so the wire keeps the exact AEAD record length/shape.
+            wire[plain_end..used].fill(0);
             obfs.xor_in_place(pn, &mut wire[CIPHER_OFFSET..used]);
             return Ok((pn, used));
         }
@@ -539,12 +534,10 @@ impl LaneRxCrypto {
                 wire[OUTER_HEADER_LEN..CIPHER_OFFSET].try_into().unwrap();
             let pn = u64::from_be_bytes(pn_bytes) ^ obfs.pn_mask;
             obfs.xor_in_place(pn, &mut wire[CIPHER_OFFSET..]);
+            // Scheme B: no checksum, no trailer validation. The last 16B are
+            // ignored keystream bytes; only structural marker/kind checks run.
             let plain_end = wire.len() - AEAD_TAG_LEN;
-            let (plain, tail) = wire[CIPHER_OFFSET..].split_at_mut(plain_end - CIPHER_OFFSET);
-            let stored = u64::from_le_bytes(tail[..8].try_into().unwrap());
-            if tail[8..].iter().any(|b| *b != 0) || obfs_checksum(plain) != stored {
-                return Err(CryptoError::Authentication);
-            }
+            let plain = &wire[CIPHER_OFFSET..plain_end];
             if plain.len() < PLAIN_FIXED_LEN { return Err(CryptoError::InvalidLength); }
             let mut marker_at = plain.len() - 1;
             while marker_at >= 1 && plain[marker_at] == 0 { marker_at -= 1; }
@@ -717,11 +710,11 @@ mod h3400_xor_obfs {
             obfs_v.xor_in_place(pn, &mut a);
             obfs_s.xor_in_place(pn, &mut b);
             assert_eq!(a, b, "len {len}");
-            let tweak = Obfs::tweak(pn);
+            let base = obfs_v.packet_key(pn);
             let mut c = src.clone();
             for (i, byte) in c.iter_mut().enumerate() {
-                let m = (obfs_v.pad[(i / 8) & (OBFS_PAD_WORDS - 1)] ^ tweak).to_le_bytes();
-                *byte ^= m[i & 7];
+                let w = base.wrapping_add((i as u64 / 8).wrapping_mul(OBFS_INC));
+                *byte ^= (w >> ((i % 8) * 8)) as u8;
             }
             assert_eq!(a, c, "naive len {len}");
             obfs_v.xor_in_place(pn, &mut a);
@@ -730,7 +723,7 @@ mod h3400_xor_obfs {
     }
 
     #[test]
-    fn h3400_xor_obfs_checksum_detects_corruption_and_wrong_key_fails_closed() {
+    fn h3400_xor_obfs_scheme_b_has_no_integrity_check() {
         let mut tx = LaneTxCrypto::from_test_pn_for_suite_obfs(
             test_keys(0x33), 2048, 0, RecordSuite::ChaCha20Poly1305, false,
         );
@@ -743,19 +736,26 @@ mod h3400_xor_obfs {
         ).unwrap();
         let mut good = wire.clone();
         assert_eq!(rx.open_in_place(&mut good).unwrap().payload, &payload[..]);
-        for pos in [5usize, 12, 13, 14, 300, used - 17, used - 16, used - 9, used - 1] {
-            let mut bad = wire.clone();
-            bad[pos] ^= 0x01;
-            assert_eq!(rx.open_in_place(&mut bad), Err(CryptoError::Authentication), "pos {pos}");
-        }
-        let wrong = LaneRxCrypto::new_for_suite_obfs(
-            test_keys(0x34), 2048, RecordSuite::ChaCha20Poly1305, false,
-        ).unwrap();
-        let mut bad = wire.clone();
-        assert!(wrong.open_in_place(&mut bad).is_err());
+        // Scheme B intentionally has no checksum/authentication: flipping a
+        // payload bit is silently accepted and surfaces as a changed payload.
+        let mut tampered = wire.clone();
+        tampered[14 + 10] ^= 0x01;
+        let rec = rx.open_in_place(&mut tampered).unwrap();
+        assert_eq!(rec.payload.len(), payload.len());
+        assert_eq!(rec.payload[10], payload[10] ^ 0x01);
+        // Outer TLS-like header is still structurally validated.
         let mut bad = wire.clone();
         bad[0] = 0x16;
         assert_eq!(rx.open_in_place(&mut bad), Err(CryptoError::InvalidHeader));
+        let mut bad = wire.clone();
+        bad[3] ^= 0x01;
+        assert_eq!(rx.open_in_place(&mut bad), Err(CryptoError::InvalidLength));
+        // A different direction/lane key produces a different keystream.
+        let wrong = LaneRxCrypto::new_for_suite_obfs(
+            test_keys(0x34), 2048, RecordSuite::ChaCha20Poly1305, false,
+        ).unwrap();
+        let mut other = wire.clone();
+        assert_ne!(wrong.open_in_place(&mut other).ok().map(|r| r.payload.to_vec()), Some(payload.clone()));
     }
 
     #[test]
