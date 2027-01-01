@@ -21,6 +21,42 @@ static void socket_probe(const char *name, int family, int type) {
         close(fd);
     }
 }
+/* Use a disposable ordinary UDP socket only. No bind/listen/send,
+ * no privileged buffer options, no global or persistent settings. */
+static void receive_buffer_readback(void) {
+    FILE *f = fopen("/proc/sys/net/core/rmem_max", "r");
+    if (f) {
+        unsigned long v = 0;
+        if (fscanf(f, "%lu", &v) == 1) printf("ROS_CAP RMEM_MAX_READONLY %lu\n", v);
+        else printf("ROS_CAP RMEM_MAX_READONLY UNAVAILABLE\n");
+        fclose(f);
+    } else {
+        printf("ROS_CAP RMEM_MAX_READONLY UNAVAILABLE errno=%d\n", errno);
+    }
+    int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) {
+        printf("ROS_CAP UDP_RCVBUF_SOCKET FAIL errno=%d\n", errno);
+        return;
+    }
+    int before = 0, after = 0, requested = 4 * 1024 * 1024;
+    socklen_t n = sizeof(before);
+    if (getsockopt(fd, SOL_SOCKET, SO_RCVBUF, &before, &n) != 0) {
+        printf("ROS_CAP UDP_RCVBUF_DEFAULT FAIL errno=%d\n", errno);
+        close(fd);
+        return;
+    }
+    int rc = setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &requested, sizeof(requested));
+    int set_error = rc < 0 ? errno : 0;
+    n = sizeof(after);
+    if (getsockopt(fd, SOL_SOCKET, SO_RCVBUF, &after, &n) == 0) {
+        printf("ROS_CAP UDP_RCVBUF default=%d request=%d effective=%d set_errno=%d\n",
+            before, requested, after, set_error);
+    } else {
+        printf("ROS_CAP UDP_RCVBUF_READBACK FAIL errno=%d\n", errno);
+    }
+    close(fd);
+}
+
 int main(void) {
     struct utsname u;
     if (uname(&u) == 0) {
@@ -40,6 +76,7 @@ int main(void) {
     }
     socket_probe("TCP_IPV4", AF_INET, SOCK_STREAM);
     socket_probe("UDP_IPV4", AF_INET, SOCK_DGRAM);
+    receive_buffer_readback();
     socket_probe("TCP_IPV6", AF_INET6, SOCK_STREAM);
     socket_probe("AF_XDP_SOCKET", AF_XDP, SOCK_RAW);
     int fd = open("/dev/net/tun", O_RDWR | O_CLOEXEC);
