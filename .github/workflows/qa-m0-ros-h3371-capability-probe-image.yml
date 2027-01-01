@@ -1,0 +1,36 @@
+name: ROS x86 read-only capability probe image
+on:
+  push:
+    branches: ['experiment/m0-routeros-server']
+    paths:
+      - '.github/workflows/qa-m0-ros-h3371-capability-probe-image.yml'
+      - 'tools/routeros-capability-probe/**'
+permissions: {contents: read}
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - name: Build non-network diagnostic image and verify it exits normally
+        run: |
+          set -euo pipefail
+          cd tools/routeros-capability-probe
+          gcc -std=c11 -O2 -static -Wall -Wextra -Werror -o ros-cap-probe probe.c
+          file ros-cap-probe | grep -F 'x86-64'
+          docker build --platform linux/amd64 --network none -t wbd-ros-capability-probe:h3371 .
+          docker run --rm --network none wbd-ros-capability-probe:h3371 | tee local-receipt.txt
+          grep -F 'ROS_CAP DONE no_packets_sent=1 no_device_created=1 no_network_config_changed=1' local-receipt.txt
+          mkdir -p delivery
+          docker save wbd-ros-capability-probe:h3371 -o delivery/ROS-x86-capability-probe.tar
+          docker image inspect wbd-ros-capability-probe:h3371 >delivery/image-manifest.json
+          cp README.md delivery/
+          cp local-receipt.txt delivery/
+          (cd delivery && sha256sum ROS-x86-capability-probe.tar >SHA256SUMS && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ros-h3371-read-only-x86-capability-probe
+          path: tools/routeros-capability-probe/delivery/
+          if-no-files-found: error
+          retention-days: 30
