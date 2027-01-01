@@ -1,0 +1,57 @@
+name: H3371 native RAW isolated flow-retirement resource regression
+on:
+  push:
+    branches: ['experiment/m0-routeros-server']
+    paths: ['.github/workflows/qa-m0-ros-h3371-raw-resource-regression.yml']
+permissions: {contents: read, actions: read}
+env:
+  PRODUCT_SOURCE: 0af1e173324824fc828619a72651c3af095c7737
+  HARNESS_SOURCE: 3019d33f51209a7cefa44213e1d80d6699f24bf1
+jobs:
+  resource:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ env.HARNESS_SOURCE }}', persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3371-ros-exact-linux-x64, path: frozen, run-id: '52999677582', github-token: '${{ github.token }}'}
+      - name: Exact frozen production binaries and unchanged isolated lifetime workload
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HARNESS_SOURCE"
+          mkdir -p bundle evidence
+          tar -xf frozen/ros-product.tar -C bundle
+          (cd bundle && sha256sum -c SHA256SUMS)
+          jq -e --arg s "$PRODUCT_SOURCE" '.source_sha==$s and .architecture=="x86_64" and .production_release==true and .test_probe_exports==false' bundle/manifest.json
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool openssl
+          # Test-only existing isolated backend selection, no product source changes.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("tools/h3370_flow_churn.py")
+          s=p.read_text()
+          previous='os.environ["GITHUB_REF"]=="refs/heads/experiment/m0-h3317-linux-fec-audit"'
+          current='os.environ["GITHUB_REF"]=="refs/heads/experiment/m0-routeros-server"'
+          assert s.count(previous)==1
+          marker='env["LD_LIBRARY_PATH"]=str(root)'
+          assert s.count(marker)==1
+          s=s.replace(previous,current).replace(marker,marker+'\n    env["WBD_M0_QOS_FIXTURE_RAW"]="1"')
+          p.write_text(s)
+          PY
+          python3 -m py_compile tools/h3370_flow_churn.py
+      - name: Actual local flow retirement, connected idle and owned Stop
+        run: |
+          set -euo pipefail
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          sudo env GITHUB_ACTIONS=true GITHUB_REF="$GITHUB_REF" GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" python3 -u tools/h3370_flow_churn.py actual bundle evidence "$PRODUCT_SOURCE" candidate | tee evidence/qualification.log
+          jq -e '.status=="PASS_REAL_TCP_FLOW_CHURN_MEMORY" and .namespace_cleanup==true and .exact_opened_and_app_closed==4608 and .post_cool_actual_echo==true' evidence/receipt.json
+          # Independently ensure neither owner silently used AF_XDP.
+          for side in client server; do
+            if grep -Eq 'WBD_M0_ARCH_L4 active=1|WBD_M0_L4_RING_OPEN' evidence/$side.log; then
+              echo "Unexpected XDP runtime $side"; exit 1
+            fi
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: h3371-raw-resource-actual, path: evidence/, if-no-files-found: warn, retention-days: 14}

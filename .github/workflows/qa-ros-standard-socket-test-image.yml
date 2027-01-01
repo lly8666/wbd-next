@@ -1,0 +1,39 @@
+name: ROS x86 standard socket bandwidth test image
+on:
+  push:
+    branches: ['experiment/m0-routeros-server']
+    paths:
+      - '.github/workflows/qa-ros-standard-socket-test-image.yml'
+      - 'tools/routeros-standard-socket-test/**'
+permissions: {contents: read}
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - name: Build ordinary standard-socket test image
+        run: |
+          set -euo pipefail
+          cd tools/routeros-standard-socket-test
+          mkdir -p delivery
+          docker pull --platform linux/amd64 alpine:3.22
+          docker image inspect alpine:3.22 >delivery/base-image-manifest.json
+          docker build --platform linux/amd64 -t ros-standard-socket-test:20270101 .
+          docker run --rm --network none --entrypoint /usr/bin/iperf3 ros-standard-socket-test:20270101 --version >delivery/runtime-version.txt
+          docker run --rm --network none -d --name ros-socket-verify ros-standard-socket-test:20270101
+          trap 'docker rm -f ros-socket-verify >/dev/null 2>&1 || true' EXIT
+          sleep 1
+          docker exec ros-socket-verify /usr/bin/iperf3 -c 127.0.0.1 -t 1 -b 10M | tee delivery/local-receipt.txt
+          grep -F 'iperf Done.' delivery/local-receipt.txt
+          docker save ros-standard-socket-test:20270101 -o delivery/ROS-x86-standard-network-test.tar
+          docker image inspect ros-standard-socket-test:20270101 >delivery/image-manifest.json
+          cp README.md delivery/
+          (cd delivery && sha256sum ROS-x86-standard-network-test.tar >SHA256SUMS && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ros-x86-standard-socket-test-image
+          path: tools/routeros-standard-socket-test/delivery/
+          if-no-files-found: error
+          retention-days: 30

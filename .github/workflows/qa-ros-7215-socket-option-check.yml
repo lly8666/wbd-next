@@ -1,0 +1,43 @@
+name: ROS 7.21.5 isolated ordinary socket option capability check
+on:
+  push:
+    branches: ['experiment/m0-routeros-server']
+    paths:
+      - '.github/workflows/qa-ros-7215-socket-option-check.yml'
+      - 'tools/routeros-socket-option-check/**'
+permissions: {contents: read}
+jobs:
+  capability:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    env:
+      QUICKCHR_ACCEL: kvm
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: {bun-version: '1.4.4'}
+      - name: Build disposable non-network test image and ordinary CI virtualization setup
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils gcc
+          bun install -g @tikoci/quickchr@0.7.0
+          echo "$HOME/.bun/bin" >>"$GITHUB_PATH"
+          test -c /dev/kvm
+          getent group kvm
+          sudo usermod -aG kvm "$(id -un)"
+          sg kvm -c 'python3 -c "import os; f=os.open(\"/dev/kvm\",os.O_RDWR); os.close(f)"'
+          mkdir -p payload evidence
+          gcc -std=c11 -static -O2 -Wall -Wextra -Werror -o tools/routeros-socket-option-check/socket-check tools/routeros-socket-option-check/probe.c
+          docker build --platform linux/amd64 --network none -t ros-socket-check:7215 tools/routeros-socket-option-check
+          docker save ros-socket-check:7215 | gzip -1 >payload/ros-socket-check.tar.gz
+          sha256sum payload/ros-socket-check.tar.gz >evidence/image-sha256.txt
+          bash -n tools/routeros-socket-option-check/chr-check.sh
+      - name: Read actual socket outcome inside the unmodified CHR container contract
+        run: |
+          set -euo pipefail
+          sg kvm -c 'bash tools/routeros-socket-option-check/chr-check.sh'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: ros-7215-socket-option-capability-evidence, path: evidence/, if-no-files-found: warn, retention-days: 14}
