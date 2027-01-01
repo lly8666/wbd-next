@@ -270,21 +270,21 @@ def runner(bin_dir, evidence, sha):
             fec = {}
             if case_mode in ("fec-fixed", "fec-auto"):
                 expected_mode = case_mode.split("-", 1)[1]
-                pattern = lambda role: re.compile(
-                    rf"V4_PUBLIC_FEC2_READBACK role={role} mode={expected_mode} "
-                    rf"requested=[0-9]+ applied=[1-9][0-9]* profile=[0-9]+ pending=false")
-                deadline = time.monotonic() + 25
+                server_ready = re.compile(
+                    rf"V4_PUBLIC_PER_CLIENT_NORMAL_FEC_READY mode={expected_mode} "
+                    rf"profile=[0-9]+ cipher={cipher_id} authenticated_TLS=1 original_Rust_M4=1")
+                deadline = time.monotonic() + 10
                 while time.monotonic() < deadline:
-                    logs = {k: logged(k) for k in ("a", "b", "server")}
-                    if all(pattern("client").search(logs[k]) for k in ("a", "b")) and \
-                       pattern("server").search(logs["server"]):
+                    if len(server_ready.findall(logged("server"))) >= 2:
                         break
                     if any(processes[k].poll() is not None for k in ("a", "b", "server")):
-                        raise RuntimeError("session exited before FEC2 applied readback")
-                    time.sleep(0.3)
+                        raise RuntimeError("session exited before authenticated per-client FEC ready")
+                    time.sleep(0.2)
                 else:
-                    raise RuntimeError("authenticated FEC2 applied readback missing: " + expected_mode)
-                fec = {"mode": expected_mode, "applied": True, "pending": False}
+                    raise RuntimeError("authenticated per-client FEC ready missing: " + expected_mode)
+                # Client applied readback is emitted on owned Stop; verified after Stop below.
+                fec = {"mode": expected_mode, "server_authenticated_ready": True,
+                       "client_applied": "PENDING_STOP"}
             cipher_verified = True
             result["h3411_record_cipher"] = {"mode": case_mode, "cipher": case_cipher,
                                              "record_cipher_verified": True, "fec_readback": fec}
@@ -321,6 +321,24 @@ def runner(bin_dir, evidence, sha):
             if key not in ("a", "b", "server"):
                 stop(key)
         result["owned_stop"] = {key: stop(key) for key in ("a", "b", "server") if key in processes}
+        if case_cipher and case_mode in ("fec-fixed", "fec-auto") and result.get("h3411_record_cipher"):
+            expected_mode = case_mode.split("-", 1)[1]
+            cipher_id = {"chacha20-poly1305": 1, "aes-128-gcm": 2,
+                         "aes-256-gcm": 3, "xor-obfs": 4}[case_cipher]
+            client_readback = re.compile(
+                rf"V4_PUBLIC_FEC2_READBACK role=client mode={expected_mode} "
+                rf"requested=[0-9]+ applied=[1-9][0-9]* profile=[0-9]+ pending=false")
+            server_ready = re.compile(
+                rf"V4_PUBLIC_PER_CLIENT_NORMAL_FEC_READY mode={expected_mode} "
+                rf"profile=[0-9]+ cipher={cipher_id} authenticated_TLS=1 original_Rust_M4=1")
+            client_ok = all(client_readback.search(logged(k)) for k in ("a", "b"))
+            server_ok = len(server_ready.findall(logged("server"))) >= 2
+            result["h3411_record_cipher"]["fec_readback"] = {
+                "mode": expected_mode, "client_applied": client_ok,
+                "server_authenticated_ready": server_ok}
+            if not (client_ok and server_ok) and result.get("result") == "PEER_PASS":
+                result["result"] = "INCOMPLETE"
+                result["error"] = "authenticated FEC2 applied readback missing: " + expected_mode
         if "s" in created:
             fw=call("iptables","-S","FORWARD",at="s",check=False)
             result["guard_removed"] = fw.returncode == 0 and "wbd-next-peer-" not in fw.stdout

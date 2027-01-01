@@ -143,7 +143,7 @@ jobs:
           assert rc["mode"] == mode and rc["cipher"] == cipher, rc
           assert rc["record_cipher_verified"] is True, rc
           if mode != "normal":
-              assert rc["fec_readback"] == {"mode": mode.split("-", 1)[1], "applied": True, "pending": False}, rc
+              assert rc["fec_readback"] == {"mode": mode.split("-", 1)[1], "client_applied": True, "server_authenticated_ready": True}, rc
           print(f"H3411_LINUX_XOR_CASE_PASS label={label} mode={mode} cipher={cipher} leases={r['leases']}")
           PY
             echo "H3411_LINUX_XOR_CASE_END label=$label"
