@@ -12,8 +12,11 @@ import (
 // V4 admission request/reply, and exported to Rust via WBCO byte 10.
 func TestH3401PolicyXorObfsNameEncodeDecode(t *testing.T) {
     c, err := ParseRecordCipherName("xor-obfs")
-    if err != nil || c != CipherXorObfs || c != 4 {
+    if err != nil || c != CipherXorObfs {
         t.Fatalf("ParseRecordCipherName(xor-obfs)=%d,%v", c, err)
+    }
+    if c != 4 {
+        t.Fatalf("xor-obfs wire value=%d want 4", c)
     }
     p := v4TestPolicy(1, CipherXorObfs)
     if err := p.Validate(); err != nil {

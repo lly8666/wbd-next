@@ -2043,7 +2043,7 @@ mod h3401_xor_cipher_engine {
     use super::*;
     use wbd_types::{LaneKey, TunnelKey};
 
-    fn cold(server: bool, cipher: u8) -> UntrustedColdV4 {
+    fn cold_bytes(server: bool, cipher: u8) -> [u8; 248] {
         let mut b = [0u8; 248];
         b[..4].copy_from_slice(b"WBCO");
         b[4..6].copy_from_slice(&1u16.to_be_bytes());
@@ -2056,7 +2056,11 @@ mod h3401_xor_cipher_engine {
         for (i, x) in b[96..248].iter_mut().enumerate() {
             *x = (i as u8).wrapping_mul(7).wrapping_add(1);
         }
-        UntrustedColdV4::parse(&b).unwrap()
+        b
+    }
+
+    fn cold(server: bool, cipher: u8) -> UntrustedColdV4 {
+        UntrustedColdV4::parse(&cold_bytes(server, cipher)).unwrap()
     }
 
     fn scope(server: bool) -> ExpectedRustOwner {
@@ -2098,8 +2102,8 @@ mod h3401_xor_cipher_engine {
             .open_unique_in_place(&mut back[..used2]).unwrap();
         assert_eq!(rec2.payload, &[0x33u8; 64][..]);
 
-        assert!(ProtectedScopedCrypto::prepare_from_protected_go(
-            &cold(false, 5), &scope(false)).is_err());
+        assert_eq!(UntrustedColdV4::parse(&cold_bytes(false, 5)).err(),
+            Some(ColdV4Error::BadCipher));
         assert!(ProtectedScopedCrypto::prepare_from_protected_go(
             &cold(false, 1), &scope(false)).is_ok());
     }
