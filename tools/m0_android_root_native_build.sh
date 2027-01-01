@@ -55,6 +55,8 @@ for f in r0/go_overlay/internal/realityfront/*.go; do
         *_test.go) continue ;;
         tls.go)
             test "$(git -C "$legacy" hash-object internal/realityfront/tls.go)" = 518a18104803baf75c703fd8b038f2126beb8d64 ;;
+        policy_v3.go)
+            test "$(git -C "$legacy" hash-object internal/realityfront/policy_v3.go)" = 465fc76796f0893de2aa6d0481338bae789a4d13 ;;
         *)
             test ! -e "$legacy/internal/realityfront/$name" ;;
     esac

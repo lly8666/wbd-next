@@ -50,6 +50,10 @@ for f in r0/go_overlay/internal/realityfront/*.go; do
       test "$(git -C legacy hash-object internal/realityfront/tls.go)" = 518a18104803baf75c703fd8b038f2126beb8d64
       cp "$f" legacy/internal/realityfront/tls.go
       continue ;;
+    policy_v3.go)
+      test "$(git -C legacy hash-object internal/realityfront/policy_v3.go)" = 465fc76796f0893de2aa6d0481338bae789a4d13
+      cp "$f" legacy/internal/realityfront/policy_v3.go
+      continue ;;
   esac
   dst="legacy/internal/realityfront/$name"
   test ! -e "$dst" || { echo "refusing foreign source collision: $dst" >&2; exit 1; }

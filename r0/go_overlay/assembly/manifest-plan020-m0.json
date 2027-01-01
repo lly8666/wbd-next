@@ -2067,6 +2067,13 @@
       "result_blob": "d39c5b0a93b3862c4e1a1ae25e2f44aac3aac868"
     },
     {
+      "kind": "replace",
+      "path": "internal/realityfront/policy_v3.go",
+      "overlay_path": "r0/go_overlay/internal/realityfront/policy_v3.go",
+      "original_blob": "465fc76796f0893de2aa6d0481338bae789a4d13",
+      "result_blob": "d9c7be995970ec23280d49677b4af71af6823ca4"
+    },
+    {
       "kind": "create",
       "path": "internal/v4productcli/linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/linux.go",

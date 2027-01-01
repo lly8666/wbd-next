@@ -1095,6 +1095,12 @@ jobs:
                 }
                 cp "$f" legacy/internal/realityfront/tls.go
                 continue ;;
+              policy_v3.go)
+                test "$(git -C legacy hash-object internal/realityfront/policy_v3.go)" = 465fc76796f0893de2aa6d0481338bae789a4d13 || {
+                  echo "original Go policy_v3 donor source mismatch" >&2; exit 1;
+                }
+                cp "$f" legacy/internal/realityfront/policy_v3.go
+                continue ;;
             esac
             dst="legacy/internal/realityfront/$name"
             test ! -e "$dst" || { echo "refused overwrite of original Go: $dst" >&2; exit 1; }
