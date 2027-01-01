@@ -12,36 +12,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04-arm]
+        runner: [ubuntu-24.04]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
     steps:
       - name: Install official tool build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang llvm libelf-dev libpcap-dev libbpf-dev zlib1g-dev pkg-config m4 gcc make socat pv sysstat iproute2 linux-tools-generic
+          sudo apt-get install -y clang llvm libelf-dev libpcap-dev libbpf-dev zlib1g-dev pkg-config m4 gcc make socat pv sysstat iproute2
       - name: Build immutable upstream release
         run: |
           git clone --depth 1 --branch v1.6.3 --recurse-submodules --shallow-submodules https://github.com/xdp-project/xdp-tools.git "$RUNNER_TEMP/upstream-xdp-tools"
           cd "$RUNNER_TEMP/upstream-xdp-tools"
           git rev-parse HEAD
-          selected=
-          while IFS= read -r candidate; do
-            help="$("$candidate" gen help 2>&1 || true)"
-            if grep -q 'gen skeleton.*name' <<< "$help"; then
-              selected="$candidate"
-              break
-            fi
-          done < <(find -L /usr/lib/linux-tools -type f -name bpftool | sort -Vr)
-          test -n "$selected"
-          "$selected" version
-          BPFTOOL="$selected" ./configure
+          ./configure
           make -j 2
           sudo make install
           command -v xdp-bench
           xdp-bench xsk-drop --help || test "$?" = 1
-      - name: Fixed offered UDP reference within each runner
-        timeout-minutes: 4
+      - name: Representative bounded standard UDP references
+        timeout-minutes: 5
         run: |
           set -euo pipefail
           unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY all_proxy
@@ -69,40 +59,53 @@ jobs:
             sudo ip -n xr-sender -s link show xr-tx
             sudo ip -n xr-receiver -s link show xr-rx
             sudo ip netns exec xr-receiver nstat -az UdpInDatagrams UdpInErrors UdpRcvbufErrors UdpNoPorts
+            sudo ip netns exec xr-sender nstat -az UdpOutDatagrams UdpSndbufErrors
+            sudo ip netns exec xr-sender tc -s qdisc show dev xr-tx
           }
           run_case() {
-            mode="$1"
+            profile="$1"
+            mode="$2"
+            size="$3"
+            rate="$4"
             setup
-            echo "BEGIN_REFERENCE mode=$mode"
+            if [ "$profile" = impaired ]; then
+              sudo ip netns exec xr-sender tc qdisc replace dev xr-tx root netem limit 10000 delay 40ms loss 2%
+            fi
+            echo "BEGIN_REFERENCE profile=$profile mode=$mode size=$size rate=$rate"
             if [ "$mode" = socket ]; then
-              sudo ip netns exec xr-receiver timeout 12s socat -u -b 1200 UDP4-RECV:5555 OPEN:/dev/null >"$RUNNER_TEMP/xr-$mode.log" 2>&1 &
+              sudo ip netns exec xr-receiver timeout 12s socat -u -b 1200 UDP4-RECV:5555 OPEN:/dev/null >"$RUNNER_TEMP/xr-$profile-$mode.log" 2>&1 &
             else
-              sudo ip netns exec xr-receiver timeout 18s xdp-bench xsk-drop --copy-mode copy --attach-mode native --poll --duration 12 --interval 1 xr-rx >"$RUNNER_TEMP/xr-$mode.log" 2>&1 &
+              sudo ip netns exec xr-receiver timeout 18s xdp-bench xsk-drop --copy-mode copy --attach-mode native --poll --duration 12 --interval 1 xr-rx >"$RUNNER_TEMP/xr-$profile-$mode.log" 2>&1 &
             fi
             receiver=$!
             sleep 2
             if ! kill -0 "$receiver" 2>/dev/null; then
-              cat "$RUNNER_TEMP/xr-$mode.log"
+              cat "$RUNNER_TEMP/xr-$profile-$mode.log"
               wait "$receiver"
               return 1
             fi
-            echo "BEFORE_COUNTERS mode=$mode"
+            echo "BEFORE_COUNTERS profile=$profile mode=$mode"
             counters
-            mpstat -P ALL 1 8 >"$RUNNER_TEMP/xr-$mode-cpu.log" &
+            mpstat -P ALL 1 8 >"$RUNNER_TEMP/xr-$profile-$mode-cpu.log" &
             sampler=$!
+            pidstat -u -C "pv|socat|xdp-bench" 1 8 >"$RUNNER_TEMP/xr-$profile-$mode-process.log" &
+            process_sampler=$!
             set +e
-            sudo ip netns exec xr-sender timeout 8s bash -o pipefail -c 'pv -q -L 50m -B 1200 /dev/zero | socat -u -b 1200 STDIN UDP4-DATAGRAM:192.0.2.2:5555'
+            sudo ip netns exec xr-sender timeout 8s bash -o pipefail -c 'pv -q -L "$1" -B "$2" /dev/zero | socat -u -b "$2" STDIN UDP4-DATAGRAM:192.0.2.2:5555' _ "$rate" "$size"
             sender_rc=$?
             wait "$sampler"
             sampler_rc=$?
+            wait "$process_sampler"
+            process_sampler_rc=$?
             wait "$receiver"
             receiver_rc=$?
             set -e
-            cat "$RUNNER_TEMP/xr-$mode.log"
-            cat "$RUNNER_TEMP/xr-$mode-cpu.log"
-            echo "AFTER_COUNTERS mode=$mode"
+            cat "$RUNNER_TEMP/xr-$profile-$mode.log"
+            cat "$RUNNER_TEMP/xr-$profile-$mode-cpu.log"
+            cat "$RUNNER_TEMP/xr-$profile-$mode-process.log"
+            echo "AFTER_COUNTERS profile=$profile mode=$mode"
             counters
-            echo "REFERENCE_EXIT mode=$mode sender=$sender_rc receiver=$receiver_rc sampler=$sampler_rc"
+            echo "REFERENCE_EXIT profile=$profile mode=$mode sender=$sender_rc receiver=$receiver_rc sampler=$sampler_rc process_sampler=$process_sampler_rc"
             test "$sender_rc" = 124
             test "$sampler_rc" = 0
             if [ "$mode" = socket ]; then test "$receiver_rc" = 124; else test "$receiver_rc" = 0; fi
@@ -111,5 +114,9 @@ jobs:
           uname -a
           lscpu | head -25
           echo "REFERENCE: identical stock UDP sender at bounded offered byte rate; fresh private links, no external destination; xsk explicit copy + native + poll; 8s CPU samples include whole VM."
-          run_case socket
-          run_case xsk
+          run_case small socket 128 8m
+          run_case small xsk 128 8m
+          run_case large socket 1200 50m
+          run_case large xsk 1200 50m
+          run_case impaired socket 1200 50m
+          run_case impaired xsk 1200 50m
