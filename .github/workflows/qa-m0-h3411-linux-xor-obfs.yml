@@ -133,6 +133,7 @@ jobs:
               H3411_MODE="$mode" H3411_CIPHER="$cipher" \
               python3 -u tools/h3129_private_peer_ipv4.py \
                 linux-plan029-public-bundle "evidence/$label" "$GITHUB_SHA"
+            sudo -n chown -R "$(id -u):$(id -g)" "evidence/$label"
             python3 - "$label" "$mode" "$cipher" <<'PY'
           import json, pathlib, sys
           label, mode, cipher = sys.argv[1:4]
