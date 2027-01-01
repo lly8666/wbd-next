@@ -57,7 +57,7 @@ jobs:
             fi
           done
           grep -n "CipherXorObfs" legacy/internal/realityfront/policy_v3.go
-      - name: Go control tests: xor-obfs policy, real TLS client/server handshake, KDF domain separation
+      - name: Go control tests - xor-obfs policy, real TLS client/server handshake, KDF domain separation
         shell: bash
         env: {GOTOOLCHAIN: local}
         run: |
