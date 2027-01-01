@@ -9,13 +9,17 @@ permissions:
   contents: read
 jobs:
   reference:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
     steps:
       - name: Install official tool build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang llvm libelf-dev libpcap-dev libbpf-dev zlib1g-dev pkg-config m4 gcc make socat sysstat iproute2
+          sudo apt-get install -y clang llvm libelf-dev libpcap-dev libbpf-dev zlib1g-dev pkg-config m4 gcc make socat pv sysstat iproute2
       - name: Build immutable upstream release
         run: |
           git clone --depth 1 --branch v1.6.3 --recurse-submodules --shallow-submodules https://github.com/xdp-project/xdp-tools.git "$RUNNER_TEMP/upstream-xdp-tools"
@@ -26,48 +30,76 @@ jobs:
           sudo make install
           command -v xdp-bench
           xdp-bench xsk-drop --help || test "$?" = 1
-      - name: Run bounded private-only UDP receive reference
-        timeout-minutes: 3
+      - name: Fixed offered UDP reference within each runner
+        timeout-minutes: 4
         run: |
           set -euo pipefail
           unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY all_proxy
-          trap 'sudo ip netns del xr-sender 2>/dev/null || true; sudo ip netns del xr-receiver 2>/dev/null || true' EXIT
-          sudo ip netns add xr-sender
-          sudo ip netns add xr-receiver
-          sudo ip link add xr-tx type veth peer name xr-rx
-          sudo ip link set xr-tx netns xr-sender
-          sudo ip link set xr-rx netns xr-receiver
-          sudo ip -n xr-sender addr add 192.0.2.1/30 dev xr-tx
-          sudo ip -n xr-receiver addr add 192.0.2.2/30 dev xr-rx
-          sudo ip -n xr-sender link set xr-tx up
-          sudo ip -n xr-receiver link set xr-rx up
-          sudo ip -n xr-sender route show
-          sudo ip -n xr-receiver route show
-          sudo ip netns exec xr-sender ping -c 1 -W 2 192.0.2.2
+          clean() {
+            sudo ip netns del xr-sender 2>/dev/null || true
+            sudo ip netns del xr-receiver 2>/dev/null || true
+          }
+          trap clean EXIT
+          setup() {
+            clean
+            sudo ip netns add xr-sender
+            sudo ip netns add xr-receiver
+            sudo ip link add xr-tx type veth peer name xr-rx
+            sudo ip link set xr-tx netns xr-sender
+            sudo ip link set xr-rx netns xr-receiver
+            sudo ip -n xr-sender addr add 192.0.2.1/30 dev xr-tx
+            sudo ip -n xr-receiver addr add 192.0.2.2/30 dev xr-rx
+            sudo ip -n xr-sender link set xr-tx up
+            sudo ip -n xr-receiver link set xr-rx up
+            sudo ip -n xr-sender route show
+            sudo ip -n xr-receiver route show
+            sudo ip netns exec xr-sender ping -c 1 -W 2 192.0.2.2
+          }
+          counters() {
+            sudo ip -n xr-sender -s link show xr-tx
+            sudo ip -n xr-receiver -s link show xr-rx
+            sudo ip netns exec xr-receiver nstat -az UdpInDatagrams UdpInErrors UdpRcvbufErrors UdpNoPorts
+          }
+          run_case() {
+            mode="$1"
+            setup
+            echo "BEGIN_REFERENCE mode=$mode"
+            if [ "$mode" = socket ]; then
+              sudo ip netns exec xr-receiver timeout 12s socat -u -b 1200 UDP4-RECV:5555 OPEN:/dev/null >"$RUNNER_TEMP/xr-$mode.log" 2>&1 &
+            else
+              sudo ip netns exec xr-receiver timeout 18s xdp-bench xsk-drop --copy-mode copy --attach-mode native --poll --duration 12 --interval 1 xr-rx >"$RUNNER_TEMP/xr-$mode.log" 2>&1 &
+            fi
+            receiver=$!
+            sleep 2
+            if ! kill -0 "$receiver" 2>/dev/null; then
+              cat "$RUNNER_TEMP/xr-$mode.log"
+              wait "$receiver"
+              return 1
+            fi
+            echo "BEFORE_COUNTERS mode=$mode"
+            counters
+            mpstat -P ALL 1 8 >"$RUNNER_TEMP/xr-$mode-cpu.log" &
+            sampler=$!
+            set +e
+            sudo ip netns exec xr-sender timeout 8s bash -o pipefail -c 'pv -q -L 50m -B 1200 /dev/zero | socat -u -b 1200 STDIN UDP4-DATAGRAM:192.0.2.2:5555'
+            sender_rc=$?
+            wait "$sampler"
+            sampler_rc=$?
+            wait "$receiver"
+            receiver_rc=$?
+            set -e
+            cat "$RUNNER_TEMP/xr-$mode.log"
+            cat "$RUNNER_TEMP/xr-$mode-cpu.log"
+            echo "AFTER_COUNTERS mode=$mode"
+            counters
+            echo "REFERENCE_EXIT mode=$mode sender=$sender_rc receiver=$receiver_rc sampler=$sampler_rc"
+            test "$sender_rc" = 124
+            test "$sampler_rc" = 0
+            if [ "$mode" = socket ]; then test "$receiver_rc" = 124; else test "$receiver_rc" = 0; fi
+            clean
+          }
           uname -a
           lscpu | head -25
-          echo "REFERENCE: native attach and explicit copy mode; no zero-copy claim; no application A/B."
-          sudo ip netns exec xr-receiver timeout 18s xdp-bench xsk-drop --copy-mode copy --attach-mode native --duration 12 --interval 1 xr-rx >"$RUNNER_TEMP/xr-rx.log" 2>&1 &
-          receiver=$!
-          sleep 2
-          if ! kill -0 "$receiver" 2>/dev/null; then
-            cat "$RUNNER_TEMP/xr-rx.log"
-            wait "$receiver"
-            exit 1
-          fi
-          mpstat -P ALL 1 8 >"$RUNNER_TEMP/xr-cpu.log" &
-          sampler=$!
-          set +e
-          sudo ip netns exec xr-sender timeout 8s socat -u -b 1200 OPEN:/dev/zero,rdonly UDP4-DATAGRAM:192.0.2.2:5555
-          sender_rc=$?
-          wait "$sampler"
-          wait "$receiver"
-          receiver_rc=$?
-          set -e
-          cat "$RUNNER_TEMP/xr-rx.log"
-          cat "$RUNNER_TEMP/xr-cpu.log"
-          echo "REFERENCE_EXIT sender=$sender_rc receiver=$receiver_rc"
-          sudo ip -n xr-sender -s link show xr-tx
-          sudo ip -n xr-receiver -s link show xr-rx
-          test "$sender_rc" = 124
-          test "$receiver_rc" = 0
+          echo "REFERENCE: identical stock UDP sender at bounded offered byte rate; fresh private links, no external destination; xsk explicit copy + native + poll; 8s CPU samples include whole VM."
+          run_case socket
+          run_case xsk
