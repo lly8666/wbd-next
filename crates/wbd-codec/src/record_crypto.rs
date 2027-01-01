@@ -3,7 +3,7 @@
 //! Pinned source: wobuzhidao@a7a82db31fe736ffedee330795a3234d358f1984
 //! internal/tlsrecord/record.go and suite.go, real six Go wire oracles.
 //! Suite-specific authentic 8B HP; no replay window or product qualification.
-#![deny(unsafe_code)]
+#![forbid(unsafe_code)]
 
 use aws_lc_rs::aead::{self, Aad, LessSafeKey, Nonce, UnboundKey};
 use chacha20::cipher::{Block, KeyIvInit, StreamCipher, StreamCipherSeek, StreamCipherCore, StreamCipherSeekCore};
@@ -181,7 +181,6 @@ impl Obfs {
     }
 
     #[inline]
-    #[allow(unsafe_code)]
     fn xor_in_place(&self, pn: u64, buf: &mut [u8]) {
         let base = self.packet_key(pn);
         if self.scalar {
@@ -192,95 +191,30 @@ impl Obfs {
             }
             return;
         }
-        #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
-        {
-            // SAFETY: SSE2 is baseline on x86_64 and NEON is baseline on
-            // aarch64; both implementations use only in-bounds slice accesses.
-            unsafe { xor_obfs_apply(base, buf) };
-        }
-        #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
         xor_obfs_apply(base, buf);
     }
 }
 
-/// Hardware-accelerated XOR keystream (scheme B). Block i (16B) XORs word 2i
-/// with `k` and word 2i+1 with `k + OBFS_INC`; `k` advances by 2*OBFS_INC per
-/// block. Explicit SSE2/NEON intrinsics guarantee vector instructions on the
-/// baseline targets; the CI workflow inspects the emitted assembly.
-#[inline]
-fn xor_obfs_tail(mut k: u64, rem: &mut [u8]) {
-    let m = k.to_le_bytes();
-    let n0 = rem.len().min(8);
-    for i in 0..n0 {
-        rem[i] ^= m[i];
-    }
-    if rem.len() > 8 {
-        k = k.wrapping_add(OBFS_INC);
-        let m = k.to_le_bytes();
-        for i in 8..rem.len() {
-            rem[i] ^= m[i - 8];
-        }
-    }
-}
-
-#[cfg(target_arch = "x86_64")]
-#[inline(never)]
-#[target_feature(enable = "sse2")]
-#[allow(unsafe_code)]
-unsafe fn xor_obfs_apply(base: u64, buf: &mut [u8]) {
-    use core::arch::x86_64::*;
-    let end16 = buf.len() & !15;
-    let (head, tail) = buf.split_at_mut(end16);
-    let mut key = _mm_set_epi64x(
-        base.wrapping_add(OBFS_INC) as i64,
-        base as i64,
-    );
-    let step = _mm_set1_epi64x(OBFS_INC.wrapping_mul(2) as i64);
-    let mut offset = 0usize;
-    while offset < end16 {
-        let p = head.as_mut_ptr().add(offset) as *mut __m128i;
-        let v = _mm_loadu_si128(p);
-        _mm_storeu_si128(p, _mm_xor_si128(v, key));
-        key = _mm_add_epi64(key, step);
-        offset += 16;
-    }
-    xor_obfs_tail(
-        base.wrapping_add((end16 as u64 / 8).wrapping_mul(OBFS_INC)),
-        tail,
-    );
-}
-
-#[cfg(target_arch = "aarch64")]
-#[inline(never)]
-#[target_feature(enable = "neon")]
-#[allow(unsafe_code)]
-unsafe fn xor_obfs_apply(base: u64, buf: &mut [u8]) {
-    use core::arch::aarch64::*;
-    let end16 = buf.len() & !15;
-    let (head, tail) = buf.split_at_mut(end16);
-    let mut init = [base, base.wrapping_add(OBFS_INC)];
-    let mut key = vld1q_u64(init.as_mut_ptr());
-    let step = vdupq_n_u64(OBFS_INC.wrapping_mul(2));
-    let mut offset = 0usize;
-    while offset < end16 {
-        let p = head.as_mut_ptr().add(offset) as *mut u64;
-        let v = vld1q_u64(p);
-        vst1q_u64(p, veorq_u64(v, key));
-        key = vaddq_u64(key, step);
-        offset += 16;
-    }
-    xor_obfs_tail(
-        base.wrapping_add((end16 as u64 / 8).wrapping_mul(OBFS_INC)),
-        tail,
-    );
-}
-
-#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+/// Safe-Rust XOR loop shaped so LLVM auto-vectorizes it (SSE2/AVX2 on x86_64,
+/// NEON on aarch64/armv7). Word j (8B LE) is XORed with `base + j*OBFS_INC`;
+/// `#[inline(never)]` keeps a stable symbol so the CI workflow can inspect the
+/// emitted assembly for vector instructions.
 #[inline(never)]
 fn xor_obfs_apply(base: u64, buf: &mut [u8]) {
-    for (i, byte) in buf.iter_mut().enumerate() {
-        let w = base.wrapping_add((i as u64 / 8).wrapping_mul(OBFS_INC));
-        *byte ^= (w >> ((i % 8) * 8)) as u8;
+    let words = buf.len() / 8;
+    let (body, rem) = buf.split_at_mut(words * 8);
+    for (j, w) in body.chunks_exact_mut(8).enumerate() {
+        let m = base.wrapping_add((j as u64).wrapping_mul(OBFS_INC));
+        let v = u64::from_le_bytes(w.try_into().unwrap()) ^ m;
+        w.copy_from_slice(&v.to_le_bytes());
+    }
+    if !rem.is_empty() {
+        let m = base
+            .wrapping_add((words as u64).wrapping_mul(OBFS_INC))
+            .to_le_bytes();
+        for (dst, src) in rem.iter_mut().zip(m) {
+            *dst ^= src;
+        }
     }
 }
 
@@ -787,7 +721,7 @@ mod h3400_xor_obfs {
         let payload: Vec<u8> = (0..700).map(|i| ((i * 13 + 5) & 0xff) as u8).collect();
         let mut wire = vec![0u8; FIXED_WIRE_OVERHEAD + 700];
         wire[14..714].copy_from_slice(&payload);
-        let (_, used) = tx.seal_in_place(AUTHENTICATED_LINK_KIND, &mut wire, 700, 0).unwrap();
+        let _ = tx.seal_in_place(AUTHENTICATED_LINK_KIND, &mut wire, 700, 0).unwrap();
         let rx = LaneRxCrypto::new_for_suite_obfs(
             test_keys(0x33), 2048, RecordSuite::ChaCha20Poly1305, false,
         ).unwrap();
