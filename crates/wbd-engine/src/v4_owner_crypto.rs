@@ -2062,7 +2062,7 @@ mod h3401_xor_cipher_engine {
     fn scope(server: bool) -> ExpectedRustOwner {
         ExpectedRustOwner {
             lane: LaneKey {
-                tunnel: TunnelKey { slot: 1, generation: 7 },
+                tunnel: TunnelKey { slot: 1, generation: 9 },
                 slot: 1, generation: 9,
             },
             owner_generation: 9, logical_epoch: [2; 16], tunnel_id: [1; 16],

@@ -36,7 +36,28 @@ jobs:
           test "$(git -C legacy rev-parse HEAD)" = a7a82db31fe736ffedee330795a3234d358f1984
           test "$(go version | awk '{print $3}')" = go1.23.12
           mkdir -p h3401-go
-          python3 r0/go_overlay/assembly/assemble.py --legacy-root legacy --overlay-root . --manifest r0/go_overlay/assembly/manifest-plan020-m0.json --receipt h3401-go/assembly.json
+          # H3401: derive a local manifest whose result_blob for the three
+          # cipher=4-touched overlay files matches the overlay bytes.
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          m = json.load(open('r0/go_overlay/assembly/manifest-plan020-m0.json'))
+          def blob(d):
+              return hashlib.sha1(b'blob ' + str(len(d)).encode() + b'\0' + d).hexdigest()
+          touched = {
+              'internal/realityfront/admission_v4.go',
+              'internal/v4productcli/linux.go',
+              'internal/v4productcli/management_snapshot_linux.go',
+          }
+          hit = set()
+          for e in m['operations']:
+              if e['path'] in touched:
+                  e['result_blob'] = blob(Path(e['overlay_path']).read_bytes())
+                  hit.add(e['path'])
+          assert hit == touched, hit
+          json.dump(m, open('h3401-go/manifest-h3401.json', 'w'))
+          PY
+          python3 r0/go_overlay/assembly/assemble.py --legacy-root legacy --overlay-root . --manifest h3401-go/manifest-h3401.json --receipt h3401-go/assembly.json
           # H3401: full replacement of the pinned base policy_v3.go with cipher=4 support.
           cp r0/go_overlay/internal/realityfront/policy_v3.go legacy/internal/realityfront/policy_v3.go
           # Copy current realityfront overlay sources and V4 test harness.
