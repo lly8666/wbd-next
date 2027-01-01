@@ -25,7 +25,7 @@ jobs:
           make -j 2
           sudo make install
           command -v xdp-bench
-          xdp-bench xsk-drop --help
+          xdp-bench xsk-drop --help || test "$?" = 1
       - name: Run bounded private-only UDP receive reference
         timeout-minutes: 3
         run: |
