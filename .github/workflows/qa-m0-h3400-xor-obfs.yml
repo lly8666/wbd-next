@@ -1,0 +1,99 @@
+name: M0 H3400 experimental XOR obfuscation codec tests and benchmark
+on:
+  push:
+    branches: [experiment/h3400-xor-obfs-simd]
+    paths:
+      - "crates/wbd-codec/src/record_crypto.rs"
+      - ".github/workflows/qa-m0-h3400-xor-obfs.yml"
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  codec-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - name: Install pinned Rust 1.85.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.85.1 --profile minimal
+          test "$(rustc --version)" = "rustc 1.85.1 (4eb161250 2025-03-15)"
+      - name: wbd-codec library tests (default AEAD plus H3400 XOR obfs)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p wbd-codec --lib 2>&1 | tee codec-lib.log
+          grep -E "^test result:" codec-lib.log
+          grep -q "h3400_xor_obfs_roundtrip" codec-lib.log
+          echo "H3400_CODEC_LIB_TESTS_PASS source=$GITHUB_SHA"
+      - name: Inspect release assembly of XOR loop for SIMD instructions
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo rustc --locked -p wbd-codec --release --lib -- --emit asm
+          asm="$(ls -t target/release/deps/wbd_codec-*.s | head -1)"
+          echo "asm=$asm"
+          line="$(grep -n "xor_obfs_apply.*:" "$asm" | head -1 | cut -d: -f1 || true)"
+          echo "xor_obfs_apply_line=${line:-missing}"
+          if [ -n "${line:-}" ]; then
+            sed -n "${line},$((line+220))p" "$asm" > xor-asm.txt
+          else
+            cp "$asm" xor-asm.txt
+          fi
+          echo "xor_asm_lines=$(wc -l < xor-asm.txt)"
+          echo "--- vector instruction histogram (x86_64) ---"
+          grep -Eio "v?pxor[a-z]*|xorps|xmm[0-9]+|ymm[0-9]+|zmm[0-9]+" xor-asm.txt | sort | uniq -c || true
+          if grep -Eiq "pxor|vpxor|xorps|xmm|ymm|zmm" xor-asm.txt; then
+            echo "H3400_SIMD_X86=YES"
+          else
+            echo "H3400_SIMD_X86=NO"
+          fi
+          sed -n '1,90p' xor-asm.txt
+  benchmark-x86_64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - name: Install pinned Rust 1.85.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.85.1 --profile minimal
+          rustc --version
+          lscpu | grep -E "Model name|Flags" | head -2 || true
+      - name: Release microbenchmark baseline (default x86_64 SSE2 target)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked --release -p wbd-codec --lib h3400_xor_obfs_microbenchmark -- --ignored --nocapture 2>&1 | tee bench-baseline.log
+          grep "H3400_BENCH" bench-baseline.log
+      - name: Release microbenchmark native CPU features (AVX2/AVX-512 when available)
+        shell: bash
+        env:
+          RUSTFLAGS: "-C target-cpu=native"
+        run: |
+          set -euo pipefail
+          cargo test --locked --release -p wbd-codec --lib h3400_xor_obfs_microbenchmark -- --ignored --nocapture 2>&1 | tee bench-native.log
+          grep "H3400_BENCH" bench-native.log
+  benchmark-arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - name: Install pinned Rust 1.85.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.85.1 --profile minimal
+          rustc --version
+          uname -m
+      - name: Release microbenchmark on ARM64 (NEON)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked --release -p wbd-codec --lib h3400_xor_obfs_microbenchmark -- --ignored --nocapture 2>&1 | tee bench-arm64.log
+          grep "H3400_BENCH" bench-arm64.log

@@ -115,6 +115,124 @@ pub struct DirectionKeys {
     pub hp_key: [u8; 32],
 }
 
+/// H3400 experimental XOR obfuscation mode. NOT encryption, NOT authentication:
+/// it only keeps the TLS-like record shape while replacing AEAD+HP with a
+/// per-lane XOR pad so weak devices avoid ChaCha/AES/Poly1305 per packet.
+/// Enabled only when process env `WBD_XOR_OBFS=1`; default AEAD path unchanged.
+/// The pad seed comes from this direction's 76B secret material, so handshake,
+/// KDF and the 248B Go->Rust cold bundle stay untouched. Wire length and outer
+/// layout are identical to AEAD records (5B outer + 8B PN + body + 16B trailer),
+/// so record_frame/MTU/FEC/replay code needs no change.
+const OBFS_PAD_WORDS: usize = 512;
+const OBFS_TWEAK: u64 = 0x9E37_79B9_7F4A_7C15;
+const OBFS_SEED_DOMAIN: u64 = 0x584F_524F_4253_0001; // "XOROBS\0\1"
+
+fn xor_obfs_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var_os("WBD_XOR_OBFS").as_deref() == Some(std::ffi::OsStr::new("1"))
+    })
+}
+
+#[inline]
+fn splitmix64_next(state: &mut u64) -> u64 {
+    *state = state.wrapping_add(OBFS_TWEAK);
+    let mut z = *state;
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+struct Obfs {
+    pad: [u64; OBFS_PAD_WORDS],
+    pn_mask: u64,
+    scalar: bool,
+}
+
+impl Obfs {
+    fn new(keys: &DirectionKeys) -> Self {
+        let scalar = std::env::var_os("WBD_XOR_OBFS_SCALAR").as_deref()
+            == Some(std::ffi::OsStr::new("1"));
+        Self::new_with_scalar(keys, scalar)
+    }
+
+    fn new_with_scalar(keys: &DirectionKeys, scalar: bool) -> Self {
+        let k0 = u64::from_le_bytes(keys.aead_key[0..8].try_into().unwrap());
+        let k1 = u64::from_le_bytes(keys.aead_key[8..16].try_into().unwrap());
+        let i0 = u64::from_le_bytes(keys.iv[0..8].try_into().unwrap());
+        let h0 = u64::from_le_bytes(keys.hp_key[0..8].try_into().unwrap());
+        let mut s = k0
+            ^ k1.rotate_left(23)
+            ^ i0.rotate_left(41)
+            ^ h0.rotate_left(7)
+            ^ OBFS_SEED_DOMAIN;
+        let mut pad = [0u64; OBFS_PAD_WORDS];
+        for w in pad.iter_mut() {
+            *w = splitmix64_next(&mut s);
+        }
+        let pn_mask = pad[0].rotate_left(13) ^ pad[OBFS_PAD_WORDS - 1].rotate_left(37) ^ OBFS_TWEAK;
+        Self { pad, pn_mask, scalar }
+    }
+
+    #[inline]
+    fn tweak(pn: u64) -> u64 {
+        pn.wrapping_mul(OBFS_TWEAK) ^ pn.rotate_left(31)
+    }
+
+    #[inline]
+    fn xor_in_place(&self, pn: u64, buf: &mut [u8]) {
+        let tweak = Self::tweak(pn);
+        if self.scalar {
+            for (i, byte) in buf.iter_mut().enumerate() {
+                let m = (self.pad[(i / 8) & (OBFS_PAD_WORDS - 1)] ^ tweak).to_le_bytes();
+                *byte ^= m[i & 7];
+            }
+            return;
+        }
+        xor_obfs_apply(&self.pad, tweak, buf);
+    }
+}
+
+/// Safe-Rust XOR loop shaped so LLVM auto-vectorizes it (SSE2/AVX2 on x86_64,
+/// NEON on aarch64/armv7). `#[inline(never)]` keeps a stable symbol so the CI
+/// workflow can inspect emitted assembly for vector instructions.
+#[inline(never)]
+fn xor_obfs_apply(pad: &[u64; OBFS_PAD_WORDS], tweak: u64, buf: &mut [u8]) {
+    const CHUNK: usize = OBFS_PAD_WORDS * 8; // 4096 bytes
+    for chunk in buf.chunks_mut(CHUNK) {
+        let words = chunk.len() / 8;
+        let (body, rem) = chunk.split_at_mut(words * 8);
+        for (j, w) in body.chunks_exact_mut(8).enumerate() {
+            let m = pad[j] ^ tweak;
+            let v = u64::from_le_bytes(w.try_into().unwrap()) ^ m;
+            w.copy_from_slice(&v.to_le_bytes());
+        }
+        if !rem.is_empty() {
+            let m = (pad[words] ^ tweak).to_le_bytes();
+            for (k, byte) in rem.iter_mut().enumerate() {
+                *byte ^= m[k];
+            }
+        }
+    }
+}
+
+/// Cheap non-cryptographic check over the XOR-obfuscated body; detects
+/// accidental corruption only and must never be described as authentication.
+fn obfs_checksum(data: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut it = data.chunks_exact(8);
+    for c in &mut it {
+        h = (h ^ u64::from_le_bytes(c.try_into().unwrap())).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    let rem = it.remainder();
+    if !rem.is_empty() {
+        let mut b = [0u8; 8];
+        b[..rem.len()].copy_from_slice(rem);
+        h = (h ^ u64::from_le_bytes(b)).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h ^ (h >> 29)
+}
+
 /// A lane-local TX key and non-wrapping, never-rolled-back PN allocator.
 /// Calling seal burns a PN even when capacity or validation later fails.
 pub struct LaneTxCrypto {
@@ -124,6 +242,7 @@ pub struct LaneTxCrypto {
     max_wire: usize,
     next_pn: u64,
     exhausted: bool,
+    obfs: Option<Obfs>,
 }
 
 /// Lane-local authenticated record opener. Replay/epoch detection belongs
@@ -133,6 +252,7 @@ pub struct LaneRxCrypto {
     iv: [u8; 12],
     hp: HeaderProtection,
     max_wire: usize,
+    obfs: Option<Obfs>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -230,10 +350,18 @@ impl LaneTxCrypto {
     pub fn new_for_suite(
         keys: DirectionKeys, max_wire: usize, suite: RecordSuite,
     ) -> Result<Self, CryptoError> {
+        let obfs = xor_obfs_enabled().then_some(false);
+        Self::new_for_suite_mode(keys, max_wire, suite, obfs)
+    }
+
+    fn new_for_suite_mode(
+        keys: DirectionKeys, max_wire: usize, suite: RecordSuite, obfs: Option<bool>,
+    ) -> Result<Self, CryptoError> {
         let max_wire = validated_limit(max_wire)?;
+        let obfs = obfs.map(|scalar| Obfs::new_with_scalar(&keys, scalar));
         Ok(Self { aead:new_aead(suite, &keys.aead_key)?, iv:keys.iv,
             hp:HeaderProtection::new(suite,&keys.hp_key),
-            max_wire, next_pn:0, exhausted:false })
+            max_wire, next_pn:0, exhausted:false, obfs })
     }
 
     /// Input: OWNED unique wire buffer whose business bytes already occupy
@@ -284,11 +412,24 @@ impl LaneTxCrypto {
         let header = crate::record_frame::outer_header_for_body(body_len,self.max_wire)
             .map_err(|_|CryptoError::InvalidLength)?;
         wire[..OUTER_HEADER_LEN].copy_from_slice(&header);
+        let plain_end = used - AEAD_TAG_LEN;
+        if let Some(obfs) = self.obfs.as_ref() {
+            wire[OUTER_HEADER_LEN..CIPHER_OFFSET]
+                .copy_from_slice(&(pn ^ obfs.pn_mask).to_be_bytes());
+            let plain = &mut wire[CIPHER_OFFSET..plain_end];
+            plain[0] = kind;
+            plain[1+payload_len] = INNER_MARKER;
+            plain[2+payload_len..].fill(0);
+            let checksum = obfs_checksum(plain);
+            wire[plain_end..plain_end+8].copy_from_slice(&checksum.to_le_bytes());
+            wire[plain_end+8..used].fill(0);
+            obfs.xor_in_place(pn, &mut wire[CIPHER_OFFSET..used]);
+            return Ok((pn, used));
+        }
         wire[OUTER_HEADER_LEN..CIPHER_OFFSET].copy_from_slice(&pn.to_be_bytes());
         let mut aad = [0u8; AAD_LEN];
         aad.copy_from_slice(&wire[..AAD_LEN]);
 
-        let plain_end = used - AEAD_TAG_LEN;
         let plain = &mut wire[CIPHER_OFFSET..plain_end];
         plain[0] = kind;
         plain[1+payload_len] = INNER_MARKER;
@@ -323,6 +464,15 @@ impl LaneTxCrypto {
         tx.next_pn = pn;
         tx
     }
+
+    #[cfg(test)]
+    pub(crate) fn from_test_pn_for_suite_obfs(
+        keys: DirectionKeys, max_wire: usize, pn: u64, suite: RecordSuite, scalar: bool,
+    ) -> Self {
+        let mut tx = Self::new_for_suite_mode(keys, max_wire, suite, Some(scalar)).unwrap();
+        tx.next_pn = pn;
+        tx
+    }
 }
 
 impl LaneRxCrypto {
@@ -333,9 +483,24 @@ impl LaneRxCrypto {
     pub fn new_for_suite(
         keys: DirectionKeys, max_wire: usize, suite: RecordSuite,
     ) -> Result<Self, CryptoError> {
+        let obfs = xor_obfs_enabled().then_some(false);
+        Self::new_for_suite_mode(keys, max_wire, suite, obfs)
+    }
+
+    fn new_for_suite_mode(
+        keys: DirectionKeys, max_wire: usize, suite: RecordSuite, obfs: Option<bool>,
+    ) -> Result<Self, CryptoError> {
         let max_wire = validated_limit(max_wire)?;
+        let obfs = obfs.map(|scalar| Obfs::new_with_scalar(&keys, scalar));
         Ok(Self { aead:new_aead(suite, &keys.aead_key)?, iv:keys.iv,
-            hp:HeaderProtection::new(suite,&keys.hp_key), max_wire })
+            hp:HeaderProtection::new(suite,&keys.hp_key), max_wire, obfs })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn new_for_suite_obfs(
+        keys: DirectionKeys, max_wire: usize, suite: RecordSuite, scalar: bool,
+    ) -> Result<Self, CryptoError> {
+        Self::new_for_suite_mode(keys, max_wire, suite, Some(scalar))
     }
 
     /// Opens EXACTLY one record in place, only returns bytes after real AEAD
@@ -368,6 +533,30 @@ impl LaneRxCrypto {
         let declared = u16::from_be_bytes([wire[3],wire[4]]) as usize;
         if declared + OUTER_HEADER_LEN != wire.len() {
             return Err(CryptoError::InvalidLength);
+        }
+        if let Some(obfs) = self.obfs.as_ref() {
+            let pn_bytes: [u8; PROTECTED_PN_LEN] =
+                wire[OUTER_HEADER_LEN..CIPHER_OFFSET].try_into().unwrap();
+            let pn = u64::from_be_bytes(pn_bytes) ^ obfs.pn_mask;
+            obfs.xor_in_place(pn, &mut wire[CIPHER_OFFSET..]);
+            let plain_end = wire.len() - AEAD_TAG_LEN;
+            let (plain, tail) = wire[CIPHER_OFFSET..].split_at_mut(plain_end - CIPHER_OFFSET);
+            let stored = u64::from_le_bytes(tail[..8].try_into().unwrap());
+            if tail[8..].iter().any(|b| *b != 0) || obfs_checksum(plain) != stored {
+                return Err(CryptoError::Authentication);
+            }
+            if plain.len() < PLAIN_FIXED_LEN { return Err(CryptoError::InvalidLength); }
+            let mut marker_at = plain.len() - 1;
+            while marker_at >= 1 && plain[marker_at] == 0 { marker_at -= 1; }
+            if marker_at < 1 || plain[marker_at] != INNER_MARKER {
+                return Err(CryptoError::InvalidInnerMarker);
+            }
+            let kind = plain[0];
+            if kind != AUTHENTICATED_LINK_KIND && kind != AUTHENTICATED_HEALTH_KIND
+                && !(allow_fec2 && matches!(kind, 2 | 3)) {
+                return Err(CryptoError::InvalidKind);
+            }
+            return Ok(OpenedRecord { pn, kind, payload: &plain[1..marker_at] });
         }
         let mask = self.hp.mask(&wire[CIPHER_OFFSET..])?;
         let mut pn_bytes = [0u8; PROTECTED_PN_LEN];
@@ -460,6 +649,250 @@ mod h2437_hp_counter_boundary {
         for (counter,expected) in [(0u32,[0x10,0x3a,0xf1,0x11,0xc1,0x8b,0x54,0x9d]),(1,[0x89,0xfb,0x08,0x00,0x29,0x17,0xa5,0x40]),(u32::MAX-1,[0x76,0xe8,0x8a,0x6c,0x6c,0x8e,0x86,0xc7]),(u32::MAX,[0x14,0xee,0xd1,0x49,0xcd,0x60,0xa4,0x56])] {
             let mut sample=[0u8;16];sample[..4].copy_from_slice(&counter.to_le_bytes());sample[4..].copy_from_slice(&nonce);
             assert_eq!(chacha_hp_mask(&key,&sample).unwrap(),expected,"counter {counter:#x}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod h3400_xor_obfs {
+    use super::*;
+
+    fn test_keys(tag: u8) -> DirectionKeys {
+        let mut aead_key = [0u8; 32];
+        let mut iv = [0u8; 12];
+        let mut hp_key = [0u8; 32];
+        for (i, b) in aead_key.iter_mut().enumerate() {
+            *b = tag.wrapping_mul(31).wrapping_add((i as u8).wrapping_mul(7)).wrapping_add(1);
+        }
+        for (i, b) in iv.iter_mut().enumerate() {
+            *b = tag.wrapping_mul(17).wrapping_add((i as u8).wrapping_mul(13)).wrapping_add(3);
+        }
+        for (i, b) in hp_key.iter_mut().enumerate() {
+            *b = tag.wrapping_mul(29).wrapping_add((i as u8).wrapping_mul(11)).wrapping_add(5);
+        }
+        DirectionKeys { aead_key, iv, hp_key }
+    }
+
+    #[test]
+    fn h3400_xor_obfs_roundtrip_boundaries_and_tls_like_wire() {
+        let rx = LaneRxCrypto::new_for_suite_obfs(
+            test_keys(0x11), MAX_WIRE_LEN, RecordSuite::ChaCha20Poly1305, false,
+        ).unwrap();
+        let mut tx = LaneTxCrypto::from_test_pn_for_suite_obfs(
+            test_keys(0x11), MAX_WIRE_LEN, 0, RecordSuite::ChaCha20Poly1305, false,
+        );
+        for (i, n) in [0usize, 1, 15, 16, 17, 31, 63, 64, 511, 512, 1200, 1399, 1400,
+                       4095, 4096, 4097, MAX_WIRE_LEN - 31].into_iter().enumerate() {
+            let payload: Vec<u8> = (0..n).map(|k| ((k * 37 + i * 11 + 3) & 0xff) as u8).collect();
+            let padding = i % 17;
+            let kind = if i % 2 == 0 { AUTHENTICATED_LINK_KIND } else { AUTHENTICATED_HEALTH_KIND };
+            let mut wire = vec![0u8; FIXED_WIRE_OVERHEAD + n + padding];
+            wire[14..14 + n].copy_from_slice(&payload);
+            let (pn, used) = tx.seal_in_place(kind, &mut wire, n, padding).unwrap();
+            assert_eq!(pn, i as u64);
+            assert_eq!(used, wire.len());
+            let body = (used - OUTER_HEADER_LEN) as u16;
+            assert_eq!(&wire[..5], &[OUTER_TYPE, OUTER_VERSION[0], OUTER_VERSION[1], (body >> 8) as u8, body as u8]);
+            assert!(wire[used - 16..used].iter().any(|b| *b != 0), "trailer must not be plaintext zeros");
+            let mut opened_wire = wire.clone();
+            let rec = rx.open_in_place(&mut opened_wire).unwrap();
+            assert_eq!(rec.pn, pn);
+            assert_eq!(rec.kind, kind);
+            assert_eq!(rec.payload, &payload[..]);
+        }
+    }
+
+    #[test]
+    fn h3400_xor_obfs_scalar_and_vector_paths_are_byte_identical() {
+        let keys = test_keys(0x22);
+        let obfs_v = Obfs::new_with_scalar(&keys, false);
+        let obfs_s = Obfs::new_with_scalar(&keys, true);
+        let mut rng = 0x1234_5678_9abc_def0u64;
+        let mut next = || { rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17; rng };
+        for len in [0usize, 1, 7, 8, 9, 31, 32, 4095, 4096, 4097, 8192, 12000, 16640] {
+            let src: Vec<u8> = (0..len).map(|_| next() as u8).collect();
+            let pn = next();
+            let mut a = src.clone();
+            let mut b = src.clone();
+            obfs_v.xor_in_place(pn, &mut a);
+            obfs_s.xor_in_place(pn, &mut b);
+            assert_eq!(a, b, "len {len}");
+            let tweak = Obfs::tweak(pn);
+            let mut c = src.clone();
+            for (i, byte) in c.iter_mut().enumerate() {
+                let m = (obfs_v.pad[(i / 8) & (OBFS_PAD_WORDS - 1)] ^ tweak).to_le_bytes();
+                *byte ^= m[i & 7];
+            }
+            assert_eq!(a, c, "naive len {len}");
+            obfs_v.xor_in_place(pn, &mut a);
+            assert_eq!(a, src);
+        }
+    }
+
+    #[test]
+    fn h3400_xor_obfs_checksum_detects_corruption_and_wrong_key_fails_closed() {
+        let mut tx = LaneTxCrypto::from_test_pn_for_suite_obfs(
+            test_keys(0x33), 2048, 0, RecordSuite::ChaCha20Poly1305, false,
+        );
+        let payload: Vec<u8> = (0..700).map(|i| ((i * 13 + 5) & 0xff) as u8).collect();
+        let mut wire = vec![0u8; FIXED_WIRE_OVERHEAD + 700];
+        wire[14..714].copy_from_slice(&payload);
+        let (_, used) = tx.seal_in_place(AUTHENTICATED_LINK_KIND, &mut wire, 700, 0).unwrap();
+        let rx = LaneRxCrypto::new_for_suite_obfs(
+            test_keys(0x33), 2048, RecordSuite::ChaCha20Poly1305, false,
+        ).unwrap();
+        let mut good = wire.clone();
+        assert_eq!(rx.open_in_place(&mut good).unwrap().payload, &payload[..]);
+        for pos in [5usize, 12, 13, 14, 300, used - 17, used - 16, used - 9, used - 1] {
+            let mut bad = wire.clone();
+            bad[pos] ^= 0x01;
+            assert_eq!(rx.open_in_place(&mut bad), Err(CryptoError::Authentication), "pos {pos}");
+        }
+        let wrong = LaneRxCrypto::new_for_suite_obfs(
+            test_keys(0x34), 2048, RecordSuite::ChaCha20Poly1305, false,
+        ).unwrap();
+        let mut bad = wire.clone();
+        assert!(wrong.open_in_place(&mut bad).is_err());
+        let mut bad = wire.clone();
+        bad[0] = 0x16;
+        assert_eq!(rx.open_in_place(&mut bad), Err(CryptoError::InvalidHeader));
+    }
+
+    #[test]
+    fn h3400_xor_obfs_direction_and_lane_key_separation() {
+        let payload: Vec<u8> = (0..256).map(|i| i as u8).collect();
+        let seal = |k: DirectionKeys| {
+            let mut tx = LaneTxCrypto::from_test_pn_for_suite_obfs(
+                k, 1024, 0, RecordSuite::ChaCha20Poly1305, false,
+            );
+            let mut w = vec![0u8; FIXED_WIRE_OVERHEAD + payload.len()];
+            w[14..14 + payload.len()].copy_from_slice(&payload);
+            tx.seal_in_place(AUTHENTICATED_LINK_KIND, &mut w, payload.len(), 0).unwrap();
+            w
+        };
+        let c2s = seal(test_keys(0x41));
+        let s2c = seal(test_keys(0x42));
+        let lane2 = seal(test_keys(0x43));
+        assert_ne!(&c2s[13..], &s2c[13..]);
+        assert_ne!(&c2s[13..], &lane2[13..]);
+    }
+
+    #[test]
+    fn h3400_xor_obfs_pn_exhaustion_and_fec2_kind_gate() {
+        let mut tx = LaneTxCrypto::from_test_pn_for_suite_obfs(
+            test_keys(0x55), MAX_WIRE_LEN, u64::MAX - 1, RecordSuite::ChaCha20Poly1305, false,
+        );
+        let rx = LaneRxCrypto::new_for_suite_obfs(
+            test_keys(0x55), MAX_WIRE_LEN, RecordSuite::ChaCha20Poly1305, false,
+        ).unwrap();
+        for expect in [u64::MAX - 1, u64::MAX] {
+            let mut w = [0u8; FIXED_WIRE_OVERHEAD];
+            assert_eq!(tx.seal_in_place(AUTHENTICATED_LINK_KIND, &mut w, 0, 0).unwrap().0, expect);
+            assert_eq!(rx.open_in_place(&mut w).unwrap().pn, expect);
+        }
+        assert_eq!(tx.seal_in_place(AUTHENTICATED_LINK_KIND, &mut [0u8; FIXED_WIRE_OVERHEAD], 0, 0), Err(CryptoError::PnExhausted));
+
+        let mut tx2 = LaneTxCrypto::from_test_pn_for_suite_obfs(
+            test_keys(0x56), MAX_WIRE_LEN, 0, RecordSuite::ChaCha20Poly1305, false,
+        );
+        let rx2 = LaneRxCrypto::new_for_suite_obfs(
+            test_keys(0x56), MAX_WIRE_LEN, RecordSuite::ChaCha20Poly1305, false,
+        ).unwrap();
+        let mut w = vec![0u8; FIXED_WIRE_OVERHEAD + 4];
+        w[14..18].copy_from_slice(b"fec2");
+        let (_, used) = tx2.seal_fec2_after_admission_in_place(2, &mut w, 4, 0).unwrap();
+        let mut old = w[..used].to_vec();
+        assert_eq!(rx2.open_in_place(&mut old), Err(CryptoError::InvalidKind));
+        let mut v2 = w[..used].to_vec();
+        let rec = rx2.open_with_fec2_after_admission_in_place(&mut v2).unwrap();
+        assert_eq!((rec.kind, rec.payload), (2, &b"fec2"[..]));
+    }
+
+    #[test]
+    #[ignore = "release microbenchmark; run explicitly"]
+    fn h3400_xor_obfs_microbenchmark() {
+        use std::hint::black_box;
+        use std::time::Instant;
+        let sizes = [64usize, 512, 1400];
+        for round in 0..3u32 {
+            for &n in &sizes {
+                let iters: usize = if n <= 64 { 120_000 } else if n <= 512 { 60_000 } else { 30_000 };
+                let payload: Vec<u8> = (0..n).map(|i| ((i * 31 + 7) & 0xff) as u8).collect();
+                let total = FIXED_WIRE_OVERHEAD + n;
+                for (label, suite) in [("aead_chacha20_poly1305", RecordSuite::ChaCha20Poly1305),
+                                       ("aead_aes128_gcm", RecordSuite::Aes128Gcm)] {
+                    let mut tx = LaneTxCrypto::from_test_pn_for_suite(test_keys(0x5a), MAX_WIRE_LEN, 0, suite);
+                    let mut buf = vec![0u8; total];
+                    let t = Instant::now();
+                    let mut sink = 0u64;
+                    for _ in 0..iters {
+                        buf[14..14 + n].copy_from_slice(&payload);
+                        let (pn, used) = tx.seal_in_place(AUTHENTICATED_LINK_KIND, &mut buf, n, 0).unwrap();
+                        sink ^= pn ^ used as u64;
+                    }
+                    black_box(sink);
+                    eprintln!("H3400_BENCH round={} mode={} op=seal payload={} iters={} ns_per_packet={:.1}",
+                        round, label, n, iters, t.elapsed().as_nanos() as f64 / iters as f64);
+                }
+                for (label, scalar) in [("xor_obfs_vec", false), ("xor_obfs_scalar", true)] {
+                    let mut tx = LaneTxCrypto::from_test_pn_for_suite_obfs(
+                        test_keys(0x5a), MAX_WIRE_LEN, 0, RecordSuite::ChaCha20Poly1305, scalar,
+                    );
+                    let mut buf = vec![0u8; total];
+                    let t = Instant::now();
+                    let mut sink = 0u64;
+                    for _ in 0..iters {
+                        buf[14..14 + n].copy_from_slice(&payload);
+                        let (pn, used) = tx.seal_in_place(AUTHENTICATED_LINK_KIND, &mut buf, n, 0).unwrap();
+                        sink ^= pn ^ used as u64;
+                    }
+                    black_box(sink);
+                    eprintln!("H3400_BENCH round={} mode={} op=seal payload={} iters={} ns_per_packet={:.1}",
+                        round, label, n, iters, t.elapsed().as_nanos() as f64 / iters as f64);
+                }
+                {
+                    let mut tx = LaneTxCrypto::from_test_pn_for_suite(test_keys(0x5a), MAX_WIRE_LEN, 0, RecordSuite::ChaCha20Poly1305);
+                    let mut wire = vec![0u8; total];
+                    wire[14..14 + n].copy_from_slice(&payload);
+                    let (_, used) = tx.seal_in_place(AUTHENTICATED_LINK_KIND, &mut wire, n, 0).unwrap();
+                    let wire = &wire[..used];
+                    let rx = LaneRxCrypto::new(test_keys(0x5a), MAX_WIRE_LEN).unwrap();
+                    let mut scratch = vec![0u8; used];
+                    let t = Instant::now();
+                    let mut sink = 0u64;
+                    for _ in 0..iters {
+                        scratch.copy_from_slice(wire);
+                        let rec = rx.open_in_place(&mut scratch).unwrap();
+                        sink ^= rec.pn ^ rec.payload.len() as u64;
+                    }
+                    black_box(sink);
+                    eprintln!("H3400_BENCH round={} mode=aead_chacha20_poly1305 op=open payload={} iters={} ns_per_packet={:.1}",
+                        round, n, iters, t.elapsed().as_nanos() as f64 / iters as f64);
+                }
+                {
+                    let mut tx = LaneTxCrypto::from_test_pn_for_suite_obfs(
+                        test_keys(0x5a), MAX_WIRE_LEN, 0, RecordSuite::ChaCha20Poly1305, false,
+                    );
+                    let mut wire = vec![0u8; total];
+                    wire[14..14 + n].copy_from_slice(&payload);
+                    let (_, used) = tx.seal_in_place(AUTHENTICATED_LINK_KIND, &mut wire, n, 0).unwrap();
+                    let wire = &wire[..used];
+                    let rx = LaneRxCrypto::new_for_suite_obfs(
+                        test_keys(0x5a), MAX_WIRE_LEN, RecordSuite::ChaCha20Poly1305, false,
+                    ).unwrap();
+                    let mut scratch = vec![0u8; used];
+                    let t = Instant::now();
+                    let mut sink = 0u64;
+                    for _ in 0..iters {
+                        scratch.copy_from_slice(wire);
+                        let rec = rx.open_in_place(&mut scratch).unwrap();
+                        sink ^= rec.pn ^ rec.payload.len() as u64;
+                    }
+                    black_box(sink);
+                    eprintln!("H3400_BENCH round={} mode=xor_obfs_vec op=open payload={} iters={} ns_per_packet={:.1}",
+                        round, n, iters, t.elapsed().as_nanos() as f64 / iters as f64);
+                }
+            }
         }
     }
 }
