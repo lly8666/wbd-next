@@ -1,0 +1,73 @@
+name: Independent standard XSK capability reference
+on:
+  push:
+    branches:
+      - experiment/m0-h3317-linux-fec-audit
+    paths:
+      - .github/workflows/independent-xsk-reference.yml
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Install official tool build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang llvm libelf-dev libpcap-dev libbpf-dev zlib1g-dev pkg-config m4 gcc make socat sysstat iproute2
+      - name: Build immutable upstream release
+        run: |
+          git clone --depth 1 --branch v1.6.3 --recurse-submodules --shallow-submodules https://github.com/xdp-project/xdp-tools.git "$RUNNER_TEMP/upstream-xdp-tools"
+          cd "$RUNNER_TEMP/upstream-xdp-tools"
+          git rev-parse HEAD
+          ./configure
+          make -j 2
+          sudo make install
+          command -v xdp-bench
+          xdp-bench xsk-drop --help
+      - name: Run bounded private-only UDP receive reference
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY all_proxy
+          trap 'sudo ip netns del xr-sender 2>/dev/null || true; sudo ip netns del xr-receiver 2>/dev/null || true' EXIT
+          sudo ip netns add xr-sender
+          sudo ip netns add xr-receiver
+          sudo ip link add xr-tx type veth peer name xr-rx
+          sudo ip link set xr-tx netns xr-sender
+          sudo ip link set xr-rx netns xr-receiver
+          sudo ip -n xr-sender addr add 192.0.2.1/30 dev xr-tx
+          sudo ip -n xr-receiver addr add 192.0.2.2/30 dev xr-rx
+          sudo ip -n xr-sender link set xr-tx up
+          sudo ip -n xr-receiver link set xr-rx up
+          sudo ip -n xr-sender route show
+          sudo ip -n xr-receiver route show
+          sudo ip netns exec xr-sender ping -c 1 -W 2 192.0.2.2
+          uname -a
+          lscpu | head -25
+          echo "REFERENCE: native attach and explicit copy mode; no zero-copy claim; no application A/B."
+          sudo ip netns exec xr-receiver timeout 18s xdp-bench xsk-drop --copy-mode copy --attach-mode native --duration 12 --interval 1 xr-rx >"$RUNNER_TEMP/xr-rx.log" 2>&1 &
+          receiver=$!
+          sleep 2
+          if ! kill -0 "$receiver" 2>/dev/null; then
+            cat "$RUNNER_TEMP/xr-rx.log"
+            wait "$receiver"
+            exit 1
+          fi
+          mpstat -P ALL 1 8 >"$RUNNER_TEMP/xr-cpu.log" &
+          sampler=$!
+          set +e
+          sudo ip netns exec xr-sender timeout 8s socat -u -b 1200 OPEN:/dev/zero,rdonly UDP4-DATAGRAM:192.0.2.2:5555
+          sender_rc=$?
+          wait "$sampler"
+          wait "$receiver"
+          receiver_rc=$?
+          set -e
+          cat "$RUNNER_TEMP/xr-rx.log"
+          cat "$RUNNER_TEMP/xr-cpu.log"
+          echo "REFERENCE_EXIT sender=$sender_rc receiver=$receiver_rc"
+          sudo ip -n xr-sender -s link show xr-tx
+          sudo ip -n xr-receiver -s link show xr-rx
+          test "$sender_rc" = 124
+          test "$receiver_rc" = 0
