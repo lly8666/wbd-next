@@ -21,7 +21,8 @@ GW, FIXED = "10.67.0.1", "10.67.0.42"
 SCRIPT = Path(__file__).resolve()
 READY = "V4_ORIGINAL_GO_CLIENT_NATIVE_READY"
 LEASE = re.compile(r"V4_PUBLIC_LEASE_APPLIED role=client .*?os_readback=(10\.(?:66|67)\.[0-9]+\.[0-9]+)/32")
-SIGNALS = ("READY", "LEASE_APPLIED", "RESET_NO_FLOW", "STOP", "SYNACK", "TLS_RESULT")
+SIGNALS = ("READY", "LEASE_APPLIED", "RESET_NO_FLOW", "STOP", "SYNACK", "TLS_RESULT",
+           "V4_PUBLIC_RECORD_CIPHER", "V4_PUBLIC_FEC2_READBACK", "V4_PUBLIC_NATIVE_STOP_DRAINED")
 
 
 def endpoint(address, name):
@@ -85,7 +86,14 @@ def app_probe(src, dst, name):
 
 def runner(bin_dir, evidence, sha):
     evidence.mkdir(parents=True, exist_ok=True)
-    result = {"product_source": sha, "tests": {}, "phase": "setup", "peer_tcp_opt_in_flags_used": False}
+    case_mode = os.environ.get("H3411_MODE", "normal")
+    case_cipher = os.environ.get("H3411_CIPHER", "")
+    if case_mode not in ("normal", "fec-fixed", "fec-auto"):
+        raise SystemExit("H3411_MODE must be normal, fec-fixed or fec-auto")
+    if case_cipher not in ("", "chacha20-poly1305", "aes-128-gcm", "aes-256-gcm", "xor-obfs"):
+        raise SystemExit("H3411_CIPHER unsupported")
+    result = {"product_source": sha, "tests": {}, "phase": "setup", "peer_tcp_opt_in_flags_used": False,
+              "h3411_mode": case_mode, "h3411_cipher": case_cipher or None}
     tag = secrets.token_hex(3)
     space = {name: "wp-" + name + "-" + tag for name in ("hub", "s", "a", "b")}
     tun = {"s": "wpeer0", "a": "wpeer1", "b": "wpeer2"}
@@ -182,7 +190,8 @@ def runner(bin_dir, evidence, sha):
               "--lease-pool", "10.66.0.0/16", "--users-file", tmp / "users.json",
               "--server-name", SITE, "--route-key-hex-file", route_key,
               "--tls-cert", tmp / "tls.crt", "--tls-key", tmp / "tls.key",
-              "--mode", "normal", "--full-cone=false")
+              "--mode", case_mode, "--full-cone=false",
+              *(["--fec-profile", "1"] if case_mode == "fec-fixed" else []))
         wait_for("server", lambda t: "V4_PUBLIC_MULTI_SERVER_READY role=server" in t)
         addresses = {"s": GW}
         for name, user in (("a", "alice"), ("b", "bob")):
@@ -191,7 +200,9 @@ def runner(bin_dir, evidence, sha):
                   "--tun-name", tun[name], "--server-name", SITE, "--route-key-hex-file", route_key,
                   "--tls-ca-pem", tmp / "tls.crt", "--tls-verify-server",
                   "--username", user, "--password-file", tmp / (user + ".pw"),
-                  "--mode", "normal", "--auto-ip", "--installation-id-file", tmp / (name + ".install"),
+                  "--mode", case_mode, "--auto-ip", "--installation-id-file", tmp / (name + ".install"),
+                  *(["--fec-profile", "1"] if case_mode == "fec-fixed" else []),
+                  *(["--record-cipher", case_cipher] if case_cipher else []),
                   *(["--request-lease4", FIXED] if name == "b" else []))
             wait_for(name, lambda t: READY in t and bool(LEASE.search(t)))
             addresses[name] = LEASE.search(logged(name)).group(1)
@@ -231,6 +242,47 @@ def runner(bin_dir, evidence, sha):
                         at=origin, timeout=13)
             result["tests"][route] = json.loads(rows.stdout)
             print(route + " " + json.dumps(result["tests"][route]), flush=True)
+        cipher_verified = None
+        if case_cipher:
+            cipher_id, suite = {"chacha20-poly1305": (1, "chacha20-poly1305"),
+                                "aes-128-gcm": (2, "aes-128-gcm"),
+                                "aes-256-gcm": (3, "aes-256-gcm"),
+                                "xor-obfs": (4, "xor-obfs")}[case_cipher]
+            receipt_line = lambda role: (
+                f"V4_PUBLIC_RECORD_CIPHER role={role} cipher={cipher_id} "
+                f"suite={suite} authenticated_TLS=1")
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline:
+                logs = {k: logged(k) for k in ("a", "b", "server")}
+                if all(receipt_line("client") in logs[k] for k in ("a", "b")) and \
+                   logs["server"].count(receipt_line("server")) >= 2:
+                    break
+                if any(processes[k].poll() is not None for k in ("a", "b", "server")):
+                    raise RuntimeError("session exited before authenticated cipher receipt")
+                time.sleep(0.2)
+            else:
+                raise RuntimeError("authenticated record cipher receipt missing: " + receipt_line("client"))
+            fec = {}
+            if case_mode in ("fec-fixed", "fec-auto"):
+                expected_mode = case_mode.split("-", 1)[1]
+                pattern = lambda role: re.compile(
+                    rf"V4_PUBLIC_FEC2_READBACK role={role} mode={expected_mode} "
+                    rf"requested=[0-9]+ applied=[1-9][0-9]* profile=[0-9]+ pending=false")
+                deadline = time.monotonic() + 25
+                while time.monotonic() < deadline:
+                    logs = {k: logged(k) for k in ("a", "b", "server")}
+                    if all(pattern("client").search(logs[k]) for k in ("a", "b")) and \
+                       pattern("server").search(logs["server"]):
+                        break
+                    if any(processes[k].poll() is not None for k in ("a", "b", "server")):
+                        raise RuntimeError("session exited before FEC2 applied readback")
+                    time.sleep(0.3)
+                else:
+                    raise RuntimeError("authenticated FEC2 applied readback missing: " + expected_mode)
+                fec = {"mode": expected_mode, "applied": True, "pending": False}
+            cipher_verified = True
+            result["h3411_record_cipher"] = {"mode": case_mode, "cipher": case_cipher,
+                                             "record_cipher_verified": True, "fec_readback": fec}
         result["http_peer_addresses_preserved"] = all(
             f"HTTP_DELIVERED {dest} src={addresses[origin]}" in logged("app-" + dest)
             for origin,dest in (("a","b"),("b","a")))
@@ -242,6 +294,7 @@ def runner(bin_dir, evidence, sha):
         baseline = all(result["tests"][r]["udp"] == "PASS" for r in ("a_to_s", "b_to_s"))
         result["result"] = ("PEER_PASS" if baseline and result["sessions_still_ready"] and
                             result["http_peer_addresses_preserved"] and result["guard_before_stop"] and
+                            (cipher_verified is True if case_cipher else True) and
                             all(v == "PASS" for row in ("a_to_b", "b_to_a")
                                 for v in result["tests"][row].values()) else
                             "BASELINE_FAILED" if not baseline or not result["sessions_still_ready"]

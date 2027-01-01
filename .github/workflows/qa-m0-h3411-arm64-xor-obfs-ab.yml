@@ -1,21 +1,9 @@
 name: M0 H3411 ARM64 Linux Normal off xor-obfs vs encrypted max-rate CPU A/B
 run-name: "M0|H3411-ARM64-AB|${{ github.sha }}"
+# Dispatch-only: the legacy manual-IP smoke fixture predates the current
+# lease/auto-IP startup contract; functional Linux xor-obfs off/FEC coverage
+# lives in qa-m0-h3411-linux-xor-obfs.yml (mature lease-contract fixture).
 on:
-  push:
-    branches: [experiment/h3400-xor-obfs-simd]
-    paths:
-      - ".github/workflows/qa-m0-h3411-arm64-xor-obfs-ab.yml"
-      - "tools/arm64_linux_netns_smoke.sh"
-      - "tools/h3411_arm64_maxrate_cpu.py"
-      - "tools/h3411_arm64_cipher_ab_report.py"
-      - "r0/go_overlay/internal/v4productcli/linux.go"
-      - "r0/go_overlay/internal/v4productcli/management_snapshot_linux.go"
-      - "r0/go_overlay/internal/realityfront/admission_v4.go"
-      - "r0/go_overlay/internal/realityfront/policy_v3.go"
-      - "crates/wbd-codec/src/record_crypto.rs"
-      - "crates/wbd-codec/src/record_replay.rs"
-      - "crates/wbd-engine/src/cold_v4.rs"
-      - "crates/wbd-engine/src/v4_owner_crypto.rs"
   workflow_dispatch:
 permissions: {contents: read}
 jobs:
