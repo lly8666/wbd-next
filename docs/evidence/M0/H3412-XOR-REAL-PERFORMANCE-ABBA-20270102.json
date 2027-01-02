@@ -1,0 +1,2713 @@
+{
+  "run_id": 53262268835,
+  "run_url": "https://github.com/lly8666/wbd-next/actions/runs/53262268835",
+  "source_sha": "9aec5f7ddf6bfac02e4e54e5a82affeb94490b58",
+  "parent_source_sha": "1f0c3ff57bcffb1b7466e9ccd75af3c9f745e814",
+  "product_files_changed_from_parent": false,
+  "qualification": "PASS_SCOPED_REAL_LINUX_SIMULATION",
+  "action_conclusion": "success",
+  "production_builds": 2,
+  "performance_jobs": 8,
+  "completed_legs": 32,
+  "completed_workloads": 128,
+  "test_scope": {
+    "isolation": "four actual native Linux network namespaces client/router/server/origin; two WBD endpoints, actual production Go/Rust bundle",
+    "ncpu_affinity": 4,
+    "design": "same runner ABBA within each scenario; same exact source, cipher A=ChaCha20-Poly1305, B=XOR obfs; no between-runner causal comparison",
+    "durations": "12s per business workload; preflight byte/hash separate; actual TLS receipt and owned Stop each leg",
+    "scenarios": [
+      "healthy Normal/Off: no added netem, 300 Mbps offered UDP",
+      "RTT 200 ms, 2% random per-direction netem, 100 Mbps offered UDP: Normal/Off, Fixed6, Auto"
+    ],
+    "workloads": "TCP four flows each direction, 1200B UDP each direction, concurrent 80B/20ms real-application UDP echo",
+    "caveats": [
+      "12s per workload not long soak; no physical handset, Windows, Android or explicit CPU-quota measurements.",
+      "Product CPU seconds/GiB uses observed WBD process ticks and actual receive bytes; same-host origin/router scheduling can affect throughput. Product CPU is distinct from host CPU.",
+      "UDP iperf3 sender/receiver windows differ due RTT (especially reverse mode). The summary's udp_missing_pct is a sender-receiver byte-window difference, not packet loss. Use udp_receiver_reported_loss_pct_per_leg and independent voice echo counts.",
+      "Weak Normal/Off TCP shows overlapping legs and lower mean throughput in three cells; preserve measured negatives, no definitive cause from short ABBA. No default/config changes selected.",
+      "CPU model varies among scenario jobs; percent comparisons exclusively within each runner. Architecture medians are descriptive summaries of equally weighted individual paired effects."
+    ]
+  },
+  "bundles": [
+    {
+      "id": 18450968653,
+      "name": "h3412-linux-bundle-x86_64-53262268835",
+      "digest": "sha256:9e0e7dbd75f39b77f51b2ccf6a6fb1d1caa3e6debbd84abbd4fe3568fe6b1c84"
+    },
+    {
+      "id": 18450853748,
+      "name": "h3412-linux-bundle-aarch64-53262268835",
+      "digest": "sha256:9c2964deb7d9fdde9a2a81db448f1e47bfcdbfe3d2cb6946ada2a351c2fd7dec"
+    }
+  ],
+  "result_overview": {
+    "cpu_per_gib_positive_cells": 31,
+    "cpu_per_gib_total_cells": 32,
+    "arm64": {
+      "positive": 16,
+      "total": 16,
+      "min_pct_saved": 8.907,
+      "max_pct_saved": 29.769,
+      "median_pct_saved": 17.3365
+    },
+    "x86_64": {
+      "positive": 15,
+      "total": 16,
+      "min_pct_saved": -0.196,
+      "max_pct_saved": 12.307,
+      "median_pct_saved": 6.417
+    },
+    "tcp_goodput_positive_cells": 13,
+    "tcp_total_cells": 16,
+    "udp_goodput_delta_min_pct": -0.054,
+    "udp_goodput_delta_max_pct": 0.019,
+    "voice": {
+      "A_sent": 38400,
+      "A_missing": 266,
+      "B_sent": 38400,
+      "B_missing": 249
+    }
+  },
+  "scenarios": [
+    {
+      "arch": "aarch64",
+      "profile": "healthy-normal",
+      "runner_cpu": "Neoverse-V3",
+      "vcpu_affinity": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "kernel": "7.0.0-1020-azure",
+      "iperf": "iperf 3.16 (cJSON 1.7.15)",
+      "cpu_max": null,
+      "job_id": 164945890921,
+      "artifact": {
+        "id": 18452290097,
+        "name": "h3412-real-aarch64-healthy-normal",
+        "digest": "sha256:a54f90dd81d975cfce319b8a4b76fa3e16622bc75580cdf8c0f2cd31894efd70"
+      },
+      "result": {
+        "profile": "healthy-normal",
+        "order": "ABBA",
+        "source": "9aec5f7ddf6bfac02e4e54e5a82affeb94490b58",
+        "complete_legs": 4,
+        "workloads": {
+          "tcp-down": {
+            "A": {
+              "goodput_mbps": 1499.3431,
+              "cpu_total_s_per_gib": 15.6512,
+              "cpu_client_s_per_gib": 9.0727,
+              "cpu_server_s_per_gib": 6.5785,
+              "cpu_client_one_core_pct": 157.1675,
+              "cpu_server_one_core_pct": 113.958,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                3.181,
+                3.566
+              ],
+              "voice_mean_leg_p99_ms": 3.3735,
+              "legs": [
+                {
+                  "goodput_mbps": 1498.3825,
+                  "cpu_total_s_per_gib": 15.6302,
+                  "cpu_client_s_per_gib": 9.0523,
+                  "cpu_server_s_per_gib": 6.5779
+                },
+                {
+                  "goodput_mbps": 1500.3037,
+                  "cpu_total_s_per_gib": 15.6722,
+                  "cpu_client_s_per_gib": 9.0932,
+                  "cpu_server_s_per_gib": 6.579
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 1765.5732,
+              "cpu_total_s_per_gib": 12.7282,
+              "cpu_client_s_per_gib": 7.0169,
+              "cpu_server_s_per_gib": 5.7112,
+              "cpu_client_one_core_pct": 143.1695,
+              "cpu_server_one_core_pct": 116.5635,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                1.853,
+                1.587
+              ],
+              "voice_mean_leg_p99_ms": 1.72,
+              "legs": [
+                {
+                  "goodput_mbps": 1727.74,
+                  "cpu_total_s_per_gib": 12.9422,
+                  "cpu_client_s_per_gib": 7.1795,
+                  "cpu_server_s_per_gib": 5.7627
+                },
+                {
+                  "goodput_mbps": 1803.4063,
+                  "cpu_total_s_per_gib": 12.5142,
+                  "cpu_client_s_per_gib": 6.8544,
+                  "cpu_server_s_per_gib": 5.6598
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": 17.756,
+              "cpu_per_gib_saved_pct": 18.676,
+              "client_cpu_per_gib_saved_pct": 22.659,
+              "server_cpu_per_gib_saved_pct": 13.184,
+              "voice_loss_change_pct_points": 0
+            }
+          },
+          "tcp-up": {
+            "A": {
+              "goodput_mbps": 1281.0691,
+              "cpu_total_s_per_gib": 13.6418,
+              "cpu_client_s_per_gib": 8.2597,
+              "cpu_server_s_per_gib": 5.3822,
+              "cpu_client_one_core_pct": 122.5715,
+              "cpu_server_one_core_pct": 79.8665,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                0.606,
+                0.618
+              ],
+              "voice_mean_leg_p99_ms": 0.612,
+              "legs": [
+                {
+                  "goodput_mbps": 1279.9308,
+                  "cpu_total_s_per_gib": 13.7378,
+                  "cpu_client_s_per_gib": 8.2561,
+                  "cpu_server_s_per_gib": 5.4818
+                },
+                {
+                  "goodput_mbps": 1282.2073,
+                  "cpu_total_s_per_gib": 13.5458,
+                  "cpu_client_s_per_gib": 8.2632,
+                  "cpu_server_s_per_gib": 5.2827
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 1606.3102,
+              "cpu_total_s_per_gib": 11.0739,
+              "cpu_client_s_per_gib": 6.8077,
+              "cpu_server_s_per_gib": 4.2661,
+              "cpu_client_one_core_pct": 126.627,
+              "cpu_server_one_core_pct": 79.353,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                0.488,
+                0.765
+              ],
+              "voice_mean_leg_p99_ms": 0.6265,
+              "legs": [
+                {
+                  "goodput_mbps": 1610.6983,
+                  "cpu_total_s_per_gib": 11.0325,
+                  "cpu_client_s_per_gib": 6.7868,
+                  "cpu_server_s_per_gib": 4.2456
+                },
+                {
+                  "goodput_mbps": 1601.922,
+                  "cpu_total_s_per_gib": 11.1153,
+                  "cpu_client_s_per_gib": 6.8285,
+                  "cpu_server_s_per_gib": 4.2867
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": 25.388,
+              "cpu_per_gib_saved_pct": 18.824,
+              "client_cpu_per_gib_saved_pct": 17.579,
+              "server_cpu_per_gib_saved_pct": 20.737,
+              "voice_loss_change_pct_points": 0
+            }
+          },
+          "udp-down": {
+            "A": {
+              "goodput_mbps": 300.3597,
+              "cpu_total_s_per_gib": 10.9623,
+              "cpu_client_s_per_gib": 4.2776,
+              "cpu_server_s_per_gib": 6.6846,
+              "cpu_client_one_core_pct": 14.8285,
+              "cpu_server_one_core_pct": 23.1715,
+              "udp_missing_pct": 0.2167,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                0.238,
+                1.819
+              ],
+              "voice_mean_leg_p99_ms": 1.0285,
+              "legs": [
+                {
+                  "goodput_mbps": 300.3656,
+                  "cpu_total_s_per_gib": 11.0095,
+                  "cpu_client_s_per_gib": 4.3132,
+                  "cpu_server_s_per_gib": 6.6962
+                },
+                {
+                  "goodput_mbps": 300.3538,
+                  "cpu_total_s_per_gib": 10.9151,
+                  "cpu_client_s_per_gib": 4.2421,
+                  "cpu_server_s_per_gib": 6.673
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 300.3596,
+              "cpu_total_s_per_gib": 7.9238,
+              "cpu_client_s_per_gib": 2.5976,
+              "cpu_server_s_per_gib": 5.3262,
+              "cpu_client_one_core_pct": 8.9865,
+              "cpu_server_one_core_pct": 18.426,
+              "udp_missing_pct": 0.2165,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                0.963,
+                0.451
+              ],
+              "voice_mean_leg_p99_ms": 0.707,
+              "legs": [
+                {
+                  "goodput_mbps": 300.3658,
+                  "cpu_total_s_per_gib": 7.9354,
+                  "cpu_client_s_per_gib": 2.6213,
+                  "cpu_server_s_per_gib": 5.3141
+                },
+                {
+                  "goodput_mbps": 300.3535,
+                  "cpu_total_s_per_gib": 7.9122,
+                  "cpu_client_s_per_gib": 2.5739,
+                  "cpu_server_s_per_gib": 5.3384
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": 0,
+              "cpu_per_gib_saved_pct": 27.718,
+              "client_cpu_per_gib_saved_pct": 39.274,
+              "server_cpu_per_gib_saved_pct": 20.321,
+              "voice_loss_change_pct_points": 0
+            }
+          },
+          "udp-up": {
+            "A": {
+              "goodput_mbps": 298.9558,
+              "cpu_total_s_per_gib": 12.0864,
+              "cpu_client_s_per_gib": 6.8128,
+              "cpu_server_s_per_gib": 5.2736,
+              "cpu_client_one_core_pct": 23.573,
+              "cpu_server_one_core_pct": 18.247,
+              "udp_missing_pct": 0,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                2.306,
+                2.418
+              ],
+              "voice_mean_leg_p99_ms": 2.362,
+              "legs": [
+                {
+                  "goodput_mbps": 298.9568,
+                  "cpu_total_s_per_gib": 12.0984,
+                  "cpu_client_s_per_gib": 6.8009,
+                  "cpu_server_s_per_gib": 5.2975
+                },
+                {
+                  "goodput_mbps": 298.9549,
+                  "cpu_total_s_per_gib": 12.0745,
+                  "cpu_client_s_per_gib": 6.8247,
+                  "cpu_server_s_per_gib": 5.2498
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 298.9547,
+              "cpu_total_s_per_gib": 8.9485,
+              "cpu_client_s_per_gib": 5.3452,
+              "cpu_server_s_per_gib": 3.6033,
+              "cpu_client_one_core_pct": 18.4945,
+              "cpu_server_one_core_pct": 12.4675,
+              "udp_missing_pct": 0,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                2.505,
+                2.95
+              ],
+              "voice_mean_leg_p99_ms": 2.7275,
+              "legs": [
+                {
+                  "goodput_mbps": 298.9462,
+                  "cpu_total_s_per_gib": 8.9485,
+                  "cpu_client_s_per_gib": 5.3452,
+                  "cpu_server_s_per_gib": 3.6033
+                },
+                {
+                  "goodput_mbps": 298.9631,
+                  "cpu_total_s_per_gib": 8.9485,
+                  "cpu_client_s_per_gib": 5.3452,
+                  "cpu_server_s_per_gib": 3.6033
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": 0,
+              "cpu_per_gib_saved_pct": 25.962,
+              "client_cpu_per_gib_saved_pct": 21.542,
+              "server_cpu_per_gib_saved_pct": 31.673,
+              "voice_loss_change_pct_points": 0
+            }
+          }
+        }
+      },
+      "udp_receiver_reported_loss_pct_per_leg": {
+        "udp-down": {
+          "A": [
+            0.21233848721451237,
+            0.21260424251765944
+          ],
+          "B": [
+            0.21233848721451237,
+            0.21233848721451237
+          ]
+        },
+        "udp-up": {
+          "A": [
+            0,
+            0
+          ],
+          "B": [
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "arch": "aarch64",
+      "profile": "weak-auto",
+      "runner_cpu": "Neoverse-N2",
+      "vcpu_affinity": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "kernel": "7.0.0-1020-azure",
+      "iperf": "iperf 3.16 (cJSON 1.7.15)",
+      "cpu_max": null,
+      "job_id": 164945890946,
+      "artifact": {
+        "id": 18450723915,
+        "name": "h3412-real-aarch64-weak-auto",
+        "digest": "sha256:ae67eedf7ce8b06a67b0e17a095497dafc4b9f9e7fec6e1b48295c049c2e35a0"
+      },
+      "result": {
+        "profile": "weak-auto",
+        "order": "ABBA",
+        "source": "9aec5f7ddf6bfac02e4e54e5a82affeb94490b58",
+        "complete_legs": 4,
+        "workloads": {
+          "tcp-down": {
+            "A": {
+              "goodput_mbps": 329.8002,
+              "cpu_total_s_per_gib": 57.1463,
+              "cpu_client_s_per_gib": 29.952,
+              "cpu_server_s_per_gib": 27.1944,
+              "cpu_client_one_core_pct": 101.136,
+              "cpu_server_one_core_pct": 91.8305,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                220.479,
+                219.154
+              ],
+              "voice_mean_leg_p99_ms": 219.8165,
+              "legs": [
+                {
+                  "goodput_mbps": 331.1483,
+                  "cpu_total_s_per_gib": 56.9117,
+                  "cpu_client_s_per_gib": 29.6771,
+                  "cpu_server_s_per_gib": 27.2346
+                },
+                {
+                  "goodput_mbps": 328.452,
+                  "cpu_total_s_per_gib": 57.381,
+                  "cpu_client_s_per_gib": 30.2269,
+                  "cpu_server_s_per_gib": 27.1541
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 394.8533,
+              "cpu_total_s_per_gib": 40.1347,
+              "cpu_client_s_per_gib": 18.9704,
+              "cpu_server_s_per_gib": 21.1643,
+              "cpu_client_one_core_pct": 77.019,
+              "cpu_server_one_core_pct": 85.9085,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                219.129,
+                219.107
+              ],
+              "voice_mean_leg_p99_ms": 219.118,
+              "legs": [
+                {
+                  "goodput_mbps": 394.7667,
+                  "cpu_total_s_per_gib": 37.932,
+                  "cpu_client_s_per_gib": 16.7902,
+                  "cpu_server_s_per_gib": 21.1418
+                },
+                {
+                  "goodput_mbps": 394.94,
+                  "cpu_total_s_per_gib": 42.3374,
+                  "cpu_client_s_per_gib": 21.1506,
+                  "cpu_server_s_per_gib": 21.1868
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": 19.725,
+              "cpu_per_gib_saved_pct": 29.769,
+              "client_cpu_per_gib_saved_pct": 36.664,
+              "server_cpu_per_gib_saved_pct": 22.174,
+              "voice_loss_change_pct_points": 0
+            }
+          },
+          "tcp-up": {
+            "A": {
+              "goodput_mbps": 266.3029,
+              "cpu_total_s_per_gib": 60.745,
+              "cpu_client_s_per_gib": 34.7076,
+              "cpu_server_s_per_gib": 26.0373,
+              "cpu_client_one_core_pct": 96.9375,
+              "cpu_server_one_core_pct": 72.722,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                217.64,
+                213.903
+              ],
+              "voice_mean_leg_p99_ms": 215.7715,
+              "legs": [
+                {
+                  "goodput_mbps": 266.221,
+                  "cpu_total_s_per_gib": 60.7879,
+                  "cpu_client_s_per_gib": 34.7284,
+                  "cpu_server_s_per_gib": 26.0595
+                },
+                {
+                  "goodput_mbps": 266.3847,
+                  "cpu_total_s_per_gib": 60.702,
+                  "cpu_client_s_per_gib": 34.6868,
+                  "cpu_server_s_per_gib": 26.0151
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 309.688,
+              "cpu_total_s_per_gib": 49.8852,
+              "cpu_client_s_per_gib": 29.7427,
+              "cpu_server_s_per_gib": 20.1425,
+              "cpu_client_one_core_pct": 96.64,
+              "cpu_server_one_core_pct": 65.447,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                209.406,
+                217.783
+              ],
+              "voice_mean_leg_p99_ms": 213.5945,
+              "legs": [
+                {
+                  "goodput_mbps": 309.3326,
+                  "cpu_total_s_per_gib": 49.4787,
+                  "cpu_client_s_per_gib": 29.6055,
+                  "cpu_server_s_per_gib": 19.8731
+                },
+                {
+                  "goodput_mbps": 310.0433,
+                  "cpu_total_s_per_gib": 50.2918,
+                  "cpu_client_s_per_gib": 29.8799,
+                  "cpu_server_s_per_gib": 20.4119
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": 16.292,
+              "cpu_per_gib_saved_pct": 17.878,
+              "client_cpu_per_gib_saved_pct": 14.305,
+              "server_cpu_per_gib_saved_pct": 22.64,
+              "voice_loss_change_pct_points": 0
+            }
+          },
+          "udp-down": {
+            "A": {
+              "goodput_mbps": 99.9956,
+              "cpu_total_s_per_gib": 44.9175,
+              "cpu_client_s_per_gib": 15.4617,
+              "cpu_server_s_per_gib": 29.4558,
+              "cpu_client_one_core_pct": 16.1725,
+              "cpu_server_one_core_pct": 30.8105,
+              "udp_missing_pct": 1.6468,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                214.18,
+                213.933
+              ],
+              "voice_mean_leg_p99_ms": 214.0565,
+              "legs": [
+                {
+                  "goodput_mbps": 99.9959,
+                  "cpu_total_s_per_gib": 45.2396,
+                  "cpu_client_s_per_gib": 15.3901,
+                  "cpu_server_s_per_gib": 29.8495
+                },
+                {
+                  "goodput_mbps": 99.9953,
+                  "cpu_total_s_per_gib": 44.5954,
+                  "cpu_client_s_per_gib": 15.5332,
+                  "cpu_server_s_per_gib": 29.0621
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 99.9978,
+              "cpu_total_s_per_gib": 38.0799,
+              "cpu_client_s_per_gib": 12.1326,
+              "cpu_server_s_per_gib": 25.9473,
+              "cpu_client_one_core_pct": 12.692,
+              "cpu_server_one_core_pct": 27.144,
+              "udp_missing_pct": 1.6433,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                217.227,
+                216.826
+              ],
+              "voice_mean_leg_p99_ms": 217.0265,
+              "legs": [
+                {
+                  "goodput_mbps": 99.9938,
+                  "cpu_total_s_per_gib": 38.3678,
+                  "cpu_client_s_per_gib": 12.312,
+                  "cpu_server_s_per_gib": 26.0557
+                },
+                {
+                  "goodput_mbps": 100.0018,
+                  "cpu_total_s_per_gib": 37.7921,
+                  "cpu_client_s_per_gib": 11.9532,
+                  "cpu_server_s_per_gib": 25.8389
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": 0.002,
+              "cpu_per_gib_saved_pct": 15.223,
+              "client_cpu_per_gib_saved_pct": 21.531,
+              "server_cpu_per_gib_saved_pct": 11.911,
+              "voice_loss_change_pct_points": 0
+            }
+          },
+          "udp-up": {
+            "A": {
+              "goodput_mbps": 98.3464,
+              "cpu_total_s_per_gib": 53.2614,
+              "cpu_client_s_per_gib": 32.6083,
+              "cpu_server_s_per_gib": 20.6531,
+              "cpu_client_one_core_pct": 34.082,
+              "cpu_server_one_core_pct": 21.5865,
+              "udp_missing_pct": 0,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                213.831,
+                213.825
+              ],
+              "voice_mean_leg_p99_ms": 213.828,
+              "legs": [
+                {
+                  "goodput_mbps": 98.3468,
+                  "cpu_total_s_per_gib": 53.333,
+                  "cpu_client_s_per_gib": 32.5725,
+                  "cpu_server_s_per_gib": 20.7605
+                },
+                {
+                  "goodput_mbps": 98.346,
+                  "cpu_total_s_per_gib": 53.1898,
+                  "cpu_client_s_per_gib": 32.6441,
+                  "cpu_server_s_per_gib": 20.5457
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 98.3377,
+              "cpu_total_s_per_gib": 44.316,
+              "cpu_client_s_per_gib": 27.9928,
+              "cpu_server_s_per_gib": 16.3232,
+              "cpu_client_one_core_pct": 28.474,
+              "cpu_server_one_core_pct": 16.6045,
+              "udp_missing_pct": 0.0068,
+              "voice_sent": 1200,
+              "voice_not_returned": 1,
+              "voice_loss_pct": 0.0833,
+              "voice_leg_p99_ms": [
+                213.838,
+                213.723
+              ],
+              "voice_mean_leg_p99_ms": 213.7805,
+              "legs": [
+                {
+                  "goodput_mbps": 98.3444,
+                  "cpu_total_s_per_gib": 43.8834,
+                  "cpu_client_s_per_gib": 27.7045,
+                  "cpu_server_s_per_gib": 16.1789
+                },
+                {
+                  "goodput_mbps": 98.3311,
+                  "cpu_total_s_per_gib": 44.7486,
+                  "cpu_client_s_per_gib": 28.2811,
+                  "cpu_server_s_per_gib": 16.4675
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": -0.009,
+              "cpu_per_gib_saved_pct": 16.795,
+              "client_cpu_per_gib_saved_pct": 14.154,
+              "server_cpu_per_gib_saved_pct": 20.965,
+              "voice_loss_change_pct_points": 0.083
+            }
+          }
+        }
+      },
+      "udp_receiver_reported_loss_pct_per_leg": {
+        "udp-down": {
+          "A": [
+            0,
+            0
+          ],
+          "B": [
+            0,
+            0
+          ]
+        },
+        "udp-up": {
+          "A": [
+            0,
+            0
+          ],
+          "B": [
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "arch": "aarch64",
+      "profile": "weak-fixed6",
+      "runner_cpu": "Neoverse-N2",
+      "vcpu_affinity": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "kernel": "7.0.0-1020-azure",
+      "iperf": "iperf 3.16 (cJSON 1.7.15)",
+      "cpu_max": null,
+      "job_id": 164945890907,
+      "artifact": {
+        "id": 18450708847,
+        "name": "h3412-real-aarch64-weak-fixed6",
+        "digest": "sha256:c7f1c40de812e6fdbeac95a94fd6ac1011b2615b8d31d070f126b3314ee4a96f"
+      },
+      "result": {
+        "profile": "weak-fixed6",
+        "order": "ABBA",
+        "source": "9aec5f7ddf6bfac02e4e54e5a82affeb94490b58",
+        "complete_legs": 4,
+        "workloads": {
+          "tcp-down": {
+            "A": {
+              "goodput_mbps": 330.0654,
+              "cpu_total_s_per_gib": 54.882,
+              "cpu_client_s_per_gib": 28.4443,
+              "cpu_server_s_per_gib": 26.4377,
+              "cpu_client_one_core_pct": 96.142,
+              "cpu_server_one_core_pct": 89.361,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                218.667,
+                219.991
+              ],
+              "voice_mean_leg_p99_ms": 219.329,
+              "legs": [
+                {
+                  "goodput_mbps": 326.5244,
+                  "cpu_total_s_per_gib": 55.3294,
+                  "cpu_client_s_per_gib": 28.695,
+                  "cpu_server_s_per_gib": 26.6344
+                },
+                {
+                  "goodput_mbps": 333.6064,
+                  "cpu_total_s_per_gib": 54.4345,
+                  "cpu_client_s_per_gib": 28.1935,
+                  "cpu_server_s_per_gib": 26.241
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 421.1128,
+              "cpu_total_s_per_gib": 43.7644,
+              "cpu_client_s_per_gib": 22.7476,
+              "cpu_server_s_per_gib": 21.0168,
+              "cpu_client_one_core_pct": 98.482,
+              "cpu_server_one_core_pct": 91.008,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                219.471,
+                217.548
+              ],
+              "voice_mean_leg_p99_ms": 218.5095,
+              "legs": [
+                {
+                  "goodput_mbps": 415.9874,
+                  "cpu_total_s_per_gib": 44.1002,
+                  "cpu_client_s_per_gib": 23.1427,
+                  "cpu_server_s_per_gib": 20.9575
+                },
+                {
+                  "goodput_mbps": 426.2381,
+                  "cpu_total_s_per_gib": 43.4287,
+                  "cpu_client_s_per_gib": 22.3525,
+                  "cpu_server_s_per_gib": 21.0762
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": 27.585,
+              "cpu_per_gib_saved_pct": 20.257,
+              "client_cpu_per_gib_saved_pct": 20.028,
+              "server_cpu_per_gib_saved_pct": 20.504,
+              "voice_loss_change_pct_points": 0
+            }
+          },
+          "tcp-up": {
+            "A": {
+              "goodput_mbps": 276.666,
+              "cpu_total_s_per_gib": 58.1166,
+              "cpu_client_s_per_gib": 33.3542,
+              "cpu_server_s_per_gib": 24.7623,
+              "cpu_client_one_core_pct": 96.565,
+              "cpu_server_one_core_pct": 71.689,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                218.655,
+                217.502
+              ],
+              "voice_mean_leg_p99_ms": 218.0785,
+              "legs": [
+                {
+                  "goodput_mbps": 274.0652,
+                  "cpu_total_s_per_gib": 58.6278,
+                  "cpu_client_s_per_gib": 33.6187,
+                  "cpu_server_s_per_gib": 25.009
+                },
+                {
+                  "goodput_mbps": 279.2667,
+                  "cpu_total_s_per_gib": 57.6055,
+                  "cpu_client_s_per_gib": 33.0898,
+                  "cpu_server_s_per_gib": 24.5157
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 325.7409,
+              "cpu_total_s_per_gib": 47.1788,
+              "cpu_client_s_per_gib": 28.0804,
+              "cpu_server_s_per_gib": 19.0984,
+              "cpu_client_one_core_pct": 95.662,
+              "cpu_server_one_core_pct": 65.0485,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                216.21,
+                215.029
+              ],
+              "voice_mean_leg_p99_ms": 215.6195,
+              "legs": [
+                {
+                  "goodput_mbps": 320.1599,
+                  "cpu_total_s_per_gib": 48.2128,
+                  "cpu_client_s_per_gib": 28.5502,
+                  "cpu_server_s_per_gib": 19.6626
+                },
+                {
+                  "goodput_mbps": 331.3219,
+                  "cpu_total_s_per_gib": 46.1449,
+                  "cpu_client_s_per_gib": 27.6106,
+                  "cpu_server_s_per_gib": 18.5343
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": 17.738,
+              "cpu_per_gib_saved_pct": 18.82,
+              "client_cpu_per_gib_saved_pct": 15.812,
+              "server_cpu_per_gib_saved_pct": 22.873,
+              "voice_loss_change_pct_points": 0
+            }
+          },
+          "udp-down": {
+            "A": {
+              "goodput_mbps": 99.9941,
+              "cpu_total_s_per_gib": 40.9447,
+              "cpu_client_s_per_gib": 14.7459,
+              "cpu_server_s_per_gib": 26.1989,
+              "cpu_client_one_core_pct": 15.4285,
+              "cpu_server_one_core_pct": 27.4115,
+              "udp_missing_pct": 1.6468,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                213.643,
+                213.569
+              ],
+              "voice_mean_leg_p99_ms": 213.606,
+              "legs": [
+                {
+                  "goodput_mbps": 99.9941,
+                  "cpu_total_s_per_gib": 41.1594,
+                  "cpu_client_s_per_gib": 14.9606,
+                  "cpu_server_s_per_gib": 26.1989
+                },
+                {
+                  "goodput_mbps": 99.994,
+                  "cpu_total_s_per_gib": 40.73,
+                  "cpu_client_s_per_gib": 14.5311,
+                  "cpu_server_s_per_gib": 26.1989
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 99.993,
+              "cpu_total_s_per_gib": 35.2899,
+              "cpu_client_s_per_gib": 11.5247,
+              "cpu_server_s_per_gib": 23.7652,
+              "cpu_client_one_core_pct": 12.0575,
+              "cpu_server_one_core_pct": 24.8635,
+              "udp_missing_pct": 1.6472,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                213.617,
+                213.754
+              ],
+              "voice_mean_leg_p99_ms": 213.6855,
+              "legs": [
+                {
+                  "goodput_mbps": 99.9925,
+                  "cpu_total_s_per_gib": 35.7911,
+                  "cpu_client_s_per_gib": 11.8111,
+                  "cpu_server_s_per_gib": 23.98
+                },
+                {
+                  "goodput_mbps": 99.9934,
+                  "cpu_total_s_per_gib": 34.7887,
+                  "cpu_client_s_per_gib": 11.2383,
+                  "cpu_server_s_per_gib": 23.5504
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": -0.001,
+              "cpu_per_gib_saved_pct": 13.811,
+              "client_cpu_per_gib_saved_pct": 21.845,
+              "server_cpu_per_gib_saved_pct": 9.289,
+              "voice_loss_change_pct_points": 0
+            }
+          },
+          "udp-up": {
+            "A": {
+              "goodput_mbps": 98.346,
+              "cpu_total_s_per_gib": 46.1026,
+              "cpu_client_s_per_gib": 27.5971,
+              "cpu_server_s_per_gib": 18.5055,
+              "cpu_client_one_core_pct": 28.1345,
+              "cpu_server_one_core_pct": 18.869,
+              "udp_missing_pct": 0,
+              "voice_sent": 1200,
+              "voice_not_returned": 1,
+              "voice_loss_pct": 0.0833,
+              "voice_leg_p99_ms": [
+                205.757,
+                214.009
+              ],
+              "voice_mean_leg_p99_ms": 209.883,
+              "legs": [
+                {
+                  "goodput_mbps": 98.3465,
+                  "cpu_total_s_per_gib": 46.1742,
+                  "cpu_client_s_per_gib": 27.5614,
+                  "cpu_server_s_per_gib": 18.6129
+                },
+                {
+                  "goodput_mbps": 98.3454,
+                  "cpu_total_s_per_gib": 46.031,
+                  "cpu_client_s_per_gib": 27.6329,
+                  "cpu_server_s_per_gib": 18.3981
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 98.293,
+              "cpu_total_s_per_gib": 40.0537,
+              "cpu_client_s_per_gib": 25.199,
+              "cpu_server_s_per_gib": 14.8545,
+              "cpu_client_one_core_pct": 26.2995,
+              "cpu_server_one_core_pct": 15.5035,
+              "udp_missing_pct": 0.0004,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                213.677,
+                213.893
+              ],
+              "voice_mean_leg_p99_ms": 213.785,
+              "legs": [
+                {
+                  "goodput_mbps": 98.3462,
+                  "cpu_total_s_per_gib": 41.1631,
+                  "cpu_client_s_per_gib": 25.7717,
+                  "cpu_server_s_per_gib": 15.3914
+                },
+                {
+                  "goodput_mbps": 98.2398,
+                  "cpu_total_s_per_gib": 38.9442,
+                  "cpu_client_s_per_gib": 24.6264,
+                  "cpu_server_s_per_gib": 14.3177
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": -0.054,
+              "cpu_per_gib_saved_pct": 13.121,
+              "client_cpu_per_gib_saved_pct": 8.69,
+              "server_cpu_per_gib_saved_pct": 19.729,
+              "voice_loss_change_pct_points": -0.083
+            }
+          }
+        }
+      },
+      "udp_receiver_reported_loss_pct_per_leg": {
+        "udp-down": {
+          "A": [
+            0,
+            0
+          ],
+          "B": [
+            0.0007868130138872497,
+            0
+          ]
+        },
+        "udp-up": {
+          "A": [
+            0,
+            0
+          ],
+          "B": [
+            0,
+            0.0008000576041474986
+          ]
+        }
+      }
+    },
+    {
+      "arch": "aarch64",
+      "profile": "weak-normal",
+      "runner_cpu": "Neoverse-N2",
+      "vcpu_affinity": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "kernel": "7.0.0-1020-azure",
+      "iperf": "iperf 3.16 (cJSON 1.7.15)",
+      "cpu_max": null,
+      "job_id": 164945890930,
+      "artifact": {
+        "id": 18452260497,
+        "name": "h3412-real-aarch64-weak-normal",
+        "digest": "sha256:30e35d82381a911d39e000f92706d366a72449e60f8df9d98ec182e0d5c906ff"
+      },
+      "result": {
+        "profile": "weak-normal",
+        "order": "ABBA",
+        "source": "9aec5f7ddf6bfac02e4e54e5a82affeb94490b58",
+        "complete_legs": 4,
+        "workloads": {
+          "tcp-down": {
+            "A": {
+              "goodput_mbps": 554.2268,
+              "cpu_total_s_per_gib": 24.3736,
+              "cpu_client_s_per_gib": 11.1369,
+              "cpu_server_s_per_gib": 13.2368,
+              "cpu_client_one_core_pct": 60.371,
+              "cpu_server_one_core_pct": 71.703,
+              "voice_sent": 1200,
+              "voice_not_returned": 38,
+              "voice_loss_pct": 3.1667,
+              "voice_leg_p99_ms": [
+                424.784,
+                426.627
+              ],
+              "voice_mean_leg_p99_ms": 425.7055,
+              "legs": [
+                {
+                  "goodput_mbps": 490.3616,
+                  "cpu_total_s_per_gib": 25.6328,
+                  "cpu_client_s_per_gib": 11.6778,
+                  "cpu_server_s_per_gib": 13.955
+                },
+                {
+                  "goodput_mbps": 618.092,
+                  "cpu_total_s_per_gib": 23.1145,
+                  "cpu_client_s_per_gib": 10.5961,
+                  "cpu_server_s_per_gib": 12.5185
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 522.6422,
+              "cpu_total_s_per_gib": 22.2026,
+              "cpu_client_s_per_gib": 9.6562,
+              "cpu_server_s_per_gib": 12.5465,
+              "cpu_client_one_core_pct": 48.735,
+              "cpu_server_one_core_pct": 62.98,
+              "voice_sent": 1200,
+              "voice_not_returned": 35,
+              "voice_loss_pct": 2.9167,
+              "voice_leg_p99_ms": [
+                426.403,
+                430.434
+              ],
+              "voice_mean_leg_p99_ms": 428.4185,
+              "legs": [
+                {
+                  "goodput_mbps": 416.9785,
+                  "cpu_total_s_per_gib": 24.6515,
+                  "cpu_client_s_per_gib": 10.5748,
+                  "cpu_server_s_per_gib": 14.0768
+                },
+                {
+                  "goodput_mbps": 628.306,
+                  "cpu_total_s_per_gib": 19.7538,
+                  "cpu_client_s_per_gib": 8.7377,
+                  "cpu_server_s_per_gib": 11.0161
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": -5.699,
+              "cpu_per_gib_saved_pct": 8.907,
+              "client_cpu_per_gib_saved_pct": 13.295,
+              "server_cpu_per_gib_saved_pct": 5.215,
+              "voice_loss_change_pct_points": -0.25
+            }
+          },
+          "tcp-up": {
+            "A": {
+              "goodput_mbps": 356.0475,
+              "cpu_total_s_per_gib": 30.6929,
+              "cpu_client_s_per_gib": 19.2287,
+              "cpu_server_s_per_gib": 11.4642,
+              "cpu_client_one_core_pct": 69.088,
+              "cpu_server_one_core_pct": 41.1905,
+              "voice_sent": 1200,
+              "voice_not_returned": 38,
+              "voice_loss_pct": 3.1667,
+              "voice_leg_p99_ms": [
+                421.661,
+                425.108
+              ],
+              "voice_mean_leg_p99_ms": 423.3845,
+              "legs": [
+                {
+                  "goodput_mbps": 357.4878,
+                  "cpu_total_s_per_gib": 31.0223,
+                  "cpu_client_s_per_gib": 19.443,
+                  "cpu_server_s_per_gib": 11.5793
+                },
+                {
+                  "goodput_mbps": 354.6071,
+                  "cpu_total_s_per_gib": 30.3635,
+                  "cpu_client_s_per_gib": 19.0143,
+                  "cpu_server_s_per_gib": 11.3492
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 358.6028,
+              "cpu_total_s_per_gib": 27.6848,
+              "cpu_client_s_per_gib": 17.8736,
+              "cpu_server_s_per_gib": 9.8112,
+              "cpu_client_one_core_pct": 63.533,
+              "cpu_server_one_core_pct": 34.869,
+              "voice_sent": 1200,
+              "voice_not_returned": 39,
+              "voice_loss_pct": 3.25,
+              "voice_leg_p99_ms": [
+                428.533,
+                421.274
+              ],
+              "voice_mean_leg_p99_ms": 424.9035,
+              "legs": [
+                {
+                  "goodput_mbps": 379.6384,
+                  "cpu_total_s_per_gib": 27.3684,
+                  "cpu_client_s_per_gib": 17.6839,
+                  "cpu_server_s_per_gib": 9.6845
+                },
+                {
+                  "goodput_mbps": 337.5672,
+                  "cpu_total_s_per_gib": 28.0011,
+                  "cpu_client_s_per_gib": 18.0632,
+                  "cpu_server_s_per_gib": 9.9379
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": 0.718,
+              "cpu_per_gib_saved_pct": 9.801,
+              "client_cpu_per_gib_saved_pct": 7.047,
+              "server_cpu_per_gib_saved_pct": 14.419,
+              "voice_loss_change_pct_points": 0.083
+            }
+          },
+          "udp-down": {
+            "A": {
+              "goodput_mbps": 98.8672,
+              "cpu_total_s_per_gib": 25.9184,
+              "cpu_client_s_per_gib": 8.4343,
+              "cpu_server_s_per_gib": 17.484,
+              "cpu_client_one_core_pct": 8.261,
+              "cpu_server_one_core_pct": 17.1245,
+              "udp_missing_pct": 2.7546,
+              "voice_sent": 1200,
+              "voice_not_returned": 25,
+              "voice_loss_pct": 2.0833,
+              "voice_leg_p99_ms": [
+                410.516,
+                422.724
+              ],
+              "voice_mean_leg_p99_ms": 416.62,
+              "legs": [
+                {
+                  "goodput_mbps": 98.831,
+                  "cpu_total_s_per_gib": 26.5794,
+                  "cpu_client_s_per_gib": 8.6908,
+                  "cpu_server_s_per_gib": 17.8886
+                },
+                {
+                  "goodput_mbps": 98.9033,
+                  "cpu_total_s_per_gib": 25.2574,
+                  "cpu_client_s_per_gib": 8.1779,
+                  "cpu_server_s_per_gib": 17.0795
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 98.8859,
+              "cpu_total_s_per_gib": 22.1497,
+              "cpu_client_s_per_gib": 6.4784,
+              "cpu_server_s_per_gib": 15.6713,
+              "cpu_client_one_core_pct": 6.3465,
+              "cpu_server_one_core_pct": 15.3515,
+              "udp_missing_pct": 2.7378,
+              "voice_sent": 1200,
+              "voice_not_returned": 28,
+              "voice_loss_pct": 2.3333,
+              "voice_leg_p99_ms": [
+                427.297,
+                424.268
+              ],
+              "voice_mean_leg_p99_ms": 425.7825,
+              "legs": [
+                {
+                  "goodput_mbps": 98.8886,
+                  "cpu_total_s_per_gib": 22.149,
+                  "cpu_client_s_per_gib": 6.5144,
+                  "cpu_server_s_per_gib": 15.6346
+                },
+                {
+                  "goodput_mbps": 98.8831,
+                  "cpu_total_s_per_gib": 22.1503,
+                  "cpu_client_s_per_gib": 6.4424,
+                  "cpu_server_s_per_gib": 15.7079
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": 0.019,
+              "cpu_per_gib_saved_pct": 14.541,
+              "client_cpu_per_gib_saved_pct": 23.19,
+              "server_cpu_per_gib_saved_pct": 10.368,
+              "voice_loss_change_pct_points": 0.25
+            }
+          },
+          "udp-up": {
+            "A": {
+              "goodput_mbps": 97.2122,
+              "cpu_total_s_per_gib": 31.8299,
+              "cpu_client_s_per_gib": 18.6127,
+              "cpu_server_s_per_gib": 13.2171,
+              "cpu_client_one_core_pct": 18.2205,
+              "cpu_server_one_core_pct": 12.9385,
+              "udp_missing_pct": 1.1541,
+              "voice_sent": 1200,
+              "voice_not_returned": 24,
+              "voice_loss_pct": 2,
+              "voice_leg_p99_ms": [
+                410.964,
+                429.147
+              ],
+              "voice_mean_leg_p99_ms": 420.0555,
+              "legs": [
+                {
+                  "goodput_mbps": 97.2762,
+                  "cpu_total_s_per_gib": 32.4245,
+                  "cpu_client_s_per_gib": 18.8901,
+                  "cpu_server_s_per_gib": 13.5343
+                },
+                {
+                  "goodput_mbps": 97.1482,
+                  "cpu_total_s_per_gib": 31.2353,
+                  "cpu_client_s_per_gib": 18.3353,
+                  "cpu_server_s_per_gib": 12.8999
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 97.2165,
+              "cpu_total_s_per_gib": 27.4113,
+              "cpu_client_s_per_gib": 16.8378,
+              "cpu_server_s_per_gib": 10.5734,
+              "cpu_client_one_core_pct": 16.4515,
+              "cpu_server_one_core_pct": 10.33,
+              "udp_missing_pct": 1.1501,
+              "voice_sent": 1200,
+              "voice_not_returned": 28,
+              "voice_loss_pct": 2.3333,
+              "voice_leg_p99_ms": [
+                410.458,
+                203.06
+              ],
+              "voice_mean_leg_p99_ms": 306.759,
+              "legs": [
+                {
+                  "goodput_mbps": 97.2039,
+                  "cpu_total_s_per_gib": 27.3061,
+                  "cpu_client_s_per_gib": 16.8762,
+                  "cpu_server_s_per_gib": 10.4299
+                },
+                {
+                  "goodput_mbps": 97.2291,
+                  "cpu_total_s_per_gib": 27.5165,
+                  "cpu_client_s_per_gib": 16.7995,
+                  "cpu_server_s_per_gib": 10.7169
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": 0.004,
+              "cpu_per_gib_saved_pct": 13.882,
+              "client_cpu_per_gib_saved_pct": 9.536,
+              "server_cpu_per_gib_saved_pct": 20.002,
+              "voice_loss_change_pct_points": 0.333
+            }
+          }
+        }
+      },
+      "udp_receiver_reported_loss_pct_per_leg": {
+        "udp-down": {
+          "A": [
+            1.1511074393170464,
+            1.0724261379283213
+          ],
+          "B": [
+            1.0881623982060664,
+            1.09288327628939
+          ]
+        },
+        "udp-up": {
+          "A": [
+            1.0888783992447457,
+            1.2192877887207878
+          ],
+          "B": [
+            1.1624836988263154,
+            1.1376819130977431
+          ]
+        }
+      }
+    },
+    {
+      "arch": "x86_64",
+      "profile": "healthy-normal",
+      "runner_cpu": "AMD EPYC 7763 64-Core Processor",
+      "vcpu_affinity": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "kernel": "7.0.0-1020-azure",
+      "iperf": "iperf 3.16 (cJSON 1.7.15)",
+      "cpu_max": null,
+      "job_id": 164945890910,
+      "artifact": {
+        "id": 18450708820,
+        "name": "h3412-real-x86_64-healthy-normal",
+        "digest": "sha256:d6f538e60a069ddf8379434658c3144aba15bdf5e0f89a037b20386f5367c1b6"
+      },
+      "result": {
+        "profile": "healthy-normal",
+        "order": "ABBA",
+        "source": "9aec5f7ddf6bfac02e4e54e5a82affeb94490b58",
+        "complete_legs": 4,
+        "workloads": {
+          "tcp-down": {
+            "A": {
+              "goodput_mbps": 515.4242,
+              "cpu_total_s_per_gib": 45.9732,
+              "cpu_client_s_per_gib": 23.8115,
+              "cpu_server_s_per_gib": 22.1617,
+              "cpu_client_one_core_pct": 141.336,
+              "cpu_server_one_core_pct": 131.5595,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                4.158,
+                3.036
+              ],
+              "voice_mean_leg_p99_ms": 3.597,
+              "legs": [
+                {
+                  "goodput_mbps": 526.2581,
+                  "cpu_total_s_per_gib": 44.6527,
+                  "cpu_client_s_per_gib": 23.054,
+                  "cpu_server_s_per_gib": 21.5987
+                },
+                {
+                  "goodput_mbps": 504.5902,
+                  "cpu_total_s_per_gib": 47.2937,
+                  "cpu_client_s_per_gib": 24.5689,
+                  "cpu_server_s_per_gib": 22.7248
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 533.9451,
+              "cpu_total_s_per_gib": 44.3362,
+              "cpu_client_s_per_gib": 22.4167,
+              "cpu_server_s_per_gib": 21.9195,
+              "cpu_client_one_core_pct": 138.145,
+              "cpu_server_one_core_pct": 135.088,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                2.821,
+                3.206
+              ],
+              "voice_mean_leg_p99_ms": 3.0135,
+              "legs": [
+                {
+                  "goodput_mbps": 526.6031,
+                  "cpu_total_s_per_gib": 44.6775,
+                  "cpu_client_s_per_gib": 22.631,
+                  "cpu_server_s_per_gib": 22.0465
+                },
+                {
+                  "goodput_mbps": 541.2871,
+                  "cpu_total_s_per_gib": 43.9948,
+                  "cpu_client_s_per_gib": 22.2024,
+                  "cpu_server_s_per_gib": 21.7924
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": 3.593,
+              "cpu_per_gib_saved_pct": 3.561,
+              "client_cpu_per_gib_saved_pct": 5.858,
+              "server_cpu_per_gib_saved_pct": 1.093,
+              "voice_loss_change_pct_points": 0
+            }
+          },
+          "tcp-up": {
+            "A": {
+              "goodput_mbps": 448.661,
+              "cpu_total_s_per_gib": 42.7746,
+              "cpu_client_s_per_gib": 23.4171,
+              "cpu_server_s_per_gib": 19.3575,
+              "cpu_client_one_core_pct": 121.484,
+              "cpu_server_one_core_pct": 100.399,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                1.334,
+                1.329
+              ],
+              "voice_mean_leg_p99_ms": 1.3315,
+              "legs": [
+                {
+                  "goodput_mbps": 441.1104,
+                  "cpu_total_s_per_gib": 43.301,
+                  "cpu_client_s_per_gib": 23.5556,
+                  "cpu_server_s_per_gib": 19.7454
+                },
+                {
+                  "goodput_mbps": 456.2115,
+                  "cpu_total_s_per_gib": 42.2481,
+                  "cpu_client_s_per_gib": 23.2786,
+                  "cpu_server_s_per_gib": 18.9695
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 459.8928,
+              "cpu_total_s_per_gib": 42.8586,
+              "cpu_client_s_per_gib": 22.8931,
+              "cpu_server_s_per_gib": 19.9654,
+              "cpu_client_one_core_pct": 121.7245,
+              "cpu_server_one_core_pct": 106.159,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                1.184,
+                1.232
+              ],
+              "voice_mean_leg_p99_ms": 1.208,
+              "legs": [
+                {
+                  "goodput_mbps": 456.5467,
+                  "cpu_total_s_per_gib": 43.0197,
+                  "cpu_client_s_per_gib": 23,
+                  "cpu_server_s_per_gib": 20.0197
+                },
+                {
+                  "goodput_mbps": 463.239,
+                  "cpu_total_s_per_gib": 42.6974,
+                  "cpu_client_s_per_gib": 22.7863,
+                  "cpu_server_s_per_gib": 19.9111
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": 2.503,
+              "cpu_per_gib_saved_pct": -0.196,
+              "client_cpu_per_gib_saved_pct": 2.238,
+              "server_cpu_per_gib_saved_pct": -3.14,
+              "voice_loss_change_pct_points": 0
+            }
+          },
+          "udp-down": {
+            "A": {
+              "goodput_mbps": 300.3877,
+              "cpu_total_s_per_gib": 31.1329,
+              "cpu_client_s_per_gib": 10.878,
+              "cpu_server_s_per_gib": 20.2548,
+              "cpu_client_one_core_pct": 37.734,
+              "cpu_server_one_core_pct": 70.261,
+              "udp_missing_pct": 0.2238,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                2.568,
+                2.013
+              ],
+              "voice_mean_leg_p99_ms": 2.2905,
+              "legs": [
+                {
+                  "goodput_mbps": 300.4178,
+                  "cpu_total_s_per_gib": 30.9025,
+                  "cpu_client_s_per_gib": 10.96,
+                  "cpu_server_s_per_gib": 19.9425
+                },
+                {
+                  "goodput_mbps": 300.3577,
+                  "cpu_total_s_per_gib": 31.3633,
+                  "cpu_client_s_per_gib": 10.796,
+                  "cpu_server_s_per_gib": 20.5672
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 300.3643,
+              "cpu_total_s_per_gib": 29.2519,
+              "cpu_client_s_per_gib": 10.0207,
+              "cpu_server_s_per_gib": 19.2312,
+              "cpu_client_one_core_pct": 34.769,
+              "cpu_server_one_core_pct": 66.7265,
+              "udp_missing_pct": 0.2208,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                2.395,
+                1.149
+              ],
+              "voice_mean_leg_p99_ms": 1.772,
+              "legs": [
+                {
+                  "goodput_mbps": 300.3615,
+                  "cpu_total_s_per_gib": 29.2403,
+                  "cpu_client_s_per_gib": 10.0327,
+                  "cpu_server_s_per_gib": 19.2076
+                },
+                {
+                  "goodput_mbps": 300.3671,
+                  "cpu_total_s_per_gib": 29.2635,
+                  "cpu_client_s_per_gib": 10.0087,
+                  "cpu_server_s_per_gib": 19.2548
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": -0.008,
+              "cpu_per_gib_saved_pct": 6.042,
+              "client_cpu_per_gib_saved_pct": 7.881,
+              "server_cpu_per_gib_saved_pct": 5.054,
+              "voice_loss_change_pct_points": 0
+            }
+          },
+          "udp-up": {
+            "A": {
+              "goodput_mbps": 298.9411,
+              "cpu_total_s_per_gib": 30.7945,
+              "cpu_client_s_per_gib": 17.6701,
+              "cpu_server_s_per_gib": 13.1244,
+              "cpu_client_one_core_pct": 61.147,
+              "cpu_server_one_core_pct": 45.4165,
+              "udp_missing_pct": 0,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                3.413,
+                3.938
+              ],
+              "voice_mean_leg_p99_ms": 3.6755,
+              "legs": [
+                {
+                  "goodput_mbps": 298.9509,
+                  "cpu_total_s_per_gib": 30.6155,
+                  "cpu_client_s_per_gib": 17.4912,
+                  "cpu_server_s_per_gib": 13.1244
+                },
+                {
+                  "goodput_mbps": 298.9312,
+                  "cpu_total_s_per_gib": 30.9735,
+                  "cpu_client_s_per_gib": 17.8491,
+                  "cpu_server_s_per_gib": 13.1244
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 298.943,
+              "cpu_total_s_per_gib": 28.6252,
+              "cpu_client_s_per_gib": 16.5857,
+              "cpu_server_s_per_gib": 12.0395,
+              "cpu_client_one_core_pct": 57.521,
+              "cpu_server_one_core_pct": 41.7545,
+              "udp_missing_pct": 0.0095,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                3.746,
+                4.894
+              ],
+              "voice_mean_leg_p99_ms": 4.32,
+              "legs": [
+                {
+                  "goodput_mbps": 298.9568,
+                  "cpu_total_s_per_gib": 28.3249,
+                  "cpu_client_s_per_gib": 16.4175,
+                  "cpu_server_s_per_gib": 11.9074
+                },
+                {
+                  "goodput_mbps": 298.9293,
+                  "cpu_total_s_per_gib": 28.9255,
+                  "cpu_client_s_per_gib": 16.7539,
+                  "cpu_server_s_per_gib": 12.1716
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": 0.001,
+              "cpu_per_gib_saved_pct": 7.044,
+              "client_cpu_per_gib_saved_pct": 6.137,
+              "server_cpu_per_gib_saved_pct": 8.266,
+              "voice_loss_change_pct_points": 0
+            }
+          }
+        }
+      },
+      "udp_receiver_reported_loss_pct_per_leg": {
+        "udp-down": {
+          "A": [
+            0.2125646993803739,
+            0.2178950277417572
+          ],
+          "B": [
+            0.21444344353122186,
+            0.21552010502286745
+          ]
+        },
+        "udp-up": {
+          "A": [
+            0,
+            0
+          ],
+          "B": [
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "arch": "x86_64",
+      "profile": "weak-auto",
+      "runner_cpu": "AMD EPYC 9V45 96-Core Processor",
+      "vcpu_affinity": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "kernel": "7.0.0-1020-azure",
+      "iperf": "iperf 3.16 (cJSON 1.7.15)",
+      "cpu_max": null,
+      "job_id": 164945890927,
+      "artifact": {
+        "id": 18451551700,
+        "name": "h3412-real-x86_64-weak-auto",
+        "digest": "sha256:ea3f0df2867a871396cc07094242c58bdeb710900699ee5d88dc17290d1f8bb6"
+      },
+      "result": {
+        "profile": "weak-auto",
+        "order": "ABBA",
+        "source": "9aec5f7ddf6bfac02e4e54e5a82affeb94490b58",
+        "complete_legs": 4,
+        "workloads": {
+          "tcp-down": {
+            "A": {
+              "goodput_mbps": 391.5802,
+              "cpu_total_s_per_gib": 43.3949,
+              "cpu_client_s_per_gib": 21.6004,
+              "cpu_server_s_per_gib": 21.7945,
+              "cpu_client_one_core_pct": 85.2225,
+              "cpu_server_one_core_pct": 85.985,
+              "voice_sent": 1200,
+              "voice_not_returned": 1,
+              "voice_loss_pct": 0.0833,
+              "voice_leg_p99_ms": [
+                219.175,
+                217.325
+              ],
+              "voice_mean_leg_p99_ms": 218.25,
+              "legs": [
+                {
+                  "goodput_mbps": 383.4978,
+                  "cpu_total_s_per_gib": 44.6836,
+                  "cpu_client_s_per_gib": 22.1925,
+                  "cpu_server_s_per_gib": 22.4911
+                },
+                {
+                  "goodput_mbps": 399.6626,
+                  "cpu_total_s_per_gib": 42.1062,
+                  "cpu_client_s_per_gib": 21.0083,
+                  "cpu_server_s_per_gib": 21.0979
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 447.0247,
+              "cpu_total_s_per_gib": 38.0545,
+              "cpu_client_s_per_gib": 19.4558,
+              "cpu_server_s_per_gib": 18.5988,
+              "cpu_client_one_core_pct": 89.0915,
+              "cpu_server_one_core_pct": 85.165,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                220.159,
+                220.739
+              ],
+              "voice_mean_leg_p99_ms": 220.449,
+              "legs": [
+                {
+                  "goodput_mbps": 446.6677,
+                  "cpu_total_s_per_gib": 39.1171,
+                  "cpu_client_s_per_gib": 20.2076,
+                  "cpu_server_s_per_gib": 18.9095
+                },
+                {
+                  "goodput_mbps": 447.3817,
+                  "cpu_total_s_per_gib": 36.992,
+                  "cpu_client_s_per_gib": 18.704,
+                  "cpu_server_s_per_gib": 18.288
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": 14.159,
+              "cpu_per_gib_saved_pct": 12.307,
+              "client_cpu_per_gib_saved_pct": 9.929,
+              "server_cpu_per_gib_saved_pct": 14.663,
+              "voice_loss_change_pct_points": -0.083
+            }
+          },
+          "tcp-up": {
+            "A": {
+              "goodput_mbps": 344.8763,
+              "cpu_total_s_per_gib": 43.3716,
+              "cpu_client_s_per_gib": 25.8396,
+              "cpu_server_s_per_gib": 17.532,
+              "cpu_client_one_core_pct": 93.2695,
+              "cpu_server_one_core_pct": 63.2825,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                217.126,
+                216.723
+              ],
+              "voice_mean_leg_p99_ms": 216.9245,
+              "legs": [
+                {
+                  "goodput_mbps": 343.8144,
+                  "cpu_total_s_per_gib": 42.8901,
+                  "cpu_client_s_per_gib": 25.5298,
+                  "cpu_server_s_per_gib": 17.3603
+                },
+                {
+                  "goodput_mbps": 345.9382,
+                  "cpu_total_s_per_gib": 43.8531,
+                  "cpu_client_s_per_gib": 26.1494,
+                  "cpu_server_s_per_gib": 17.7037
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 368.0102,
+              "cpu_total_s_per_gib": 40.3257,
+              "cpu_client_s_per_gib": 23.8751,
+              "cpu_server_s_per_gib": 16.4506,
+              "cpu_client_one_core_pct": 91.8415,
+              "cpu_server_one_core_pct": 63.2855,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                218.412,
+                215.224
+              ],
+              "voice_mean_leg_p99_ms": 216.818,
+              "legs": [
+                {
+                  "goodput_mbps": 361.8339,
+                  "cpu_total_s_per_gib": 40.9503,
+                  "cpu_client_s_per_gib": 24.2827,
+                  "cpu_server_s_per_gib": 16.6676
+                },
+                {
+                  "goodput_mbps": 374.1864,
+                  "cpu_total_s_per_gib": 39.7011,
+                  "cpu_client_s_per_gib": 23.4674,
+                  "cpu_server_s_per_gib": 16.2337
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": 6.708,
+              "cpu_per_gib_saved_pct": 7.023,
+              "client_cpu_per_gib_saved_pct": 7.603,
+              "server_cpu_per_gib_saved_pct": 6.168,
+              "voice_loss_change_pct_points": 0
+            }
+          },
+          "udp-down": {
+            "A": {
+              "goodput_mbps": 99.9962,
+              "cpu_total_s_per_gib": 29.4192,
+              "cpu_client_s_per_gib": 9.7348,
+              "cpu_server_s_per_gib": 19.6844,
+              "cpu_client_one_core_pct": 9.919,
+              "cpu_server_one_core_pct": 20.0545,
+              "udp_missing_pct": 1.6441,
+              "voice_sent": 1200,
+              "voice_not_returned": 1,
+              "voice_loss_pct": 0.0833,
+              "voice_leg_p99_ms": [
+                216.366,
+                216.488
+              ],
+              "voice_mean_leg_p99_ms": 216.427,
+              "legs": [
+                {
+                  "goodput_mbps": 99.9984,
+                  "cpu_total_s_per_gib": 29.2755,
+                  "cpu_client_s_per_gib": 9.6631,
+                  "cpu_server_s_per_gib": 19.6124
+                },
+                {
+                  "goodput_mbps": 99.994,
+                  "cpu_total_s_per_gib": 29.563,
+                  "cpu_client_s_per_gib": 9.8066,
+                  "cpu_server_s_per_gib": 19.7564
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 99.9978,
+              "cpu_total_s_per_gib": 27.9885,
+              "cpu_client_s_per_gib": 8.6256,
+              "cpu_server_s_per_gib": 19.3629,
+              "cpu_client_one_core_pct": 8.8035,
+              "cpu_server_one_core_pct": 19.759,
+              "udp_missing_pct": 1.6391,
+              "voice_sent": 1200,
+              "voice_not_returned": 1,
+              "voice_loss_pct": 0.0833,
+              "voice_leg_p99_ms": [
+                213.348,
+                213.347
+              ],
+              "voice_mean_leg_p99_ms": 213.3475,
+              "legs": [
+                {
+                  "goodput_mbps": 99.9961,
+                  "cpu_total_s_per_gib": 27.7737,
+                  "cpu_client_s_per_gib": 8.5898,
+                  "cpu_server_s_per_gib": 19.1839
+                },
+                {
+                  "goodput_mbps": 99.9995,
+                  "cpu_total_s_per_gib": 28.2032,
+                  "cpu_client_s_per_gib": 8.6614,
+                  "cpu_server_s_per_gib": 19.5418
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": 0.002,
+              "cpu_per_gib_saved_pct": 4.863,
+              "client_cpu_per_gib_saved_pct": 11.394,
+              "server_cpu_per_gib_saved_pct": 1.633,
+              "voice_loss_change_pct_points": 0
+            }
+          },
+          "udp-up": {
+            "A": {
+              "goodput_mbps": 98.348,
+              "cpu_total_s_per_gib": 30.6398,
+              "cpu_client_s_per_gib": 18.5771,
+              "cpu_server_s_per_gib": 12.0626,
+              "cpu_client_one_core_pct": 18.964,
+              "cpu_server_one_core_pct": 12.3155,
+              "udp_missing_pct": 0.0004,
+              "voice_sent": 1200,
+              "voice_not_returned": 1,
+              "voice_loss_pct": 0.0833,
+              "voice_leg_p99_ms": [
+                213.422,
+                213.298
+              ],
+              "voice_mean_leg_p99_ms": 213.36,
+              "legs": [
+                {
+                  "goodput_mbps": 98.3481,
+                  "cpu_total_s_per_gib": 31.3558,
+                  "cpu_client_s_per_gib": 18.971,
+                  "cpu_server_s_per_gib": 12.3848
+                },
+                {
+                  "goodput_mbps": 98.3479,
+                  "cpu_total_s_per_gib": 29.9238,
+                  "cpu_client_s_per_gib": 18.1833,
+                  "cpu_server_s_per_gib": 11.7404
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 98.3484,
+              "cpu_total_s_per_gib": 30.0312,
+              "cpu_client_s_per_gib": 18.5771,
+              "cpu_server_s_per_gib": 11.454,
+              "cpu_client_one_core_pct": 19.4015,
+              "cpu_server_one_core_pct": 11.9625,
+              "udp_missing_pct": 0,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                213.947,
+                213.564
+              ],
+              "voice_mean_leg_p99_ms": 213.7555,
+              "legs": [
+                {
+                  "goodput_mbps": 98.3489,
+                  "cpu_total_s_per_gib": 29.7806,
+                  "cpu_client_s_per_gib": 18.5413,
+                  "cpu_server_s_per_gib": 11.2393
+                },
+                {
+                  "goodput_mbps": 98.3478,
+                  "cpu_total_s_per_gib": 30.2817,
+                  "cpu_client_s_per_gib": 18.6129,
+                  "cpu_server_s_per_gib": 11.6688
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": 0,
+              "cpu_per_gib_saved_pct": 1.986,
+              "client_cpu_per_gib_saved_pct": 0,
+              "server_cpu_per_gib_saved_pct": 5.045,
+              "voice_loss_change_pct_points": -0.083
+            }
+          }
+        }
+      },
+      "udp_receiver_reported_loss_pct_per_leg": {
+        "udp-down": {
+          "A": [
+            0,
+            0
+          ],
+          "B": [
+            0,
+            0
+          ]
+        },
+        "udp-up": {
+          "A": [
+            0.0008000576041474986,
+            0
+          ],
+          "B": [
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "arch": "x86_64",
+      "profile": "weak-fixed6",
+      "runner_cpu": "AMD EPYC 9V45 96-Core Processor",
+      "vcpu_affinity": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "kernel": "7.0.0-1020-azure",
+      "iperf": "iperf 3.16 (cJSON 1.7.15)",
+      "cpu_max": null,
+      "job_id": 164945890922,
+      "artifact": {
+        "id": 18452056142,
+        "name": "h3412-real-x86_64-weak-fixed6",
+        "digest": "sha256:03dd62271c32dc8d7d5657ea65b8d8700286022216d38a5402dde7e7f0d1c87c"
+      },
+      "result": {
+        "profile": "weak-fixed6",
+        "order": "ABBA",
+        "source": "9aec5f7ddf6bfac02e4e54e5a82affeb94490b58",
+        "complete_legs": 4,
+        "workloads": {
+          "tcp-down": {
+            "A": {
+              "goodput_mbps": 322.6606,
+              "cpu_total_s_per_gib": 52.2621,
+              "cpu_client_s_per_gib": 25.5098,
+              "cpu_server_s_per_gib": 26.7524,
+              "cpu_client_one_core_pct": 84.7785,
+              "cpu_server_one_core_pct": 88.907,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                220.558,
+                219.698
+              ],
+              "voice_mean_leg_p99_ms": 220.128,
+              "legs": [
+                {
+                  "goodput_mbps": 324.1577,
+                  "cpu_total_s_per_gib": 52.2433,
+                  "cpu_client_s_per_gib": 25.5476,
+                  "cpu_server_s_per_gib": 26.6958
+                },
+                {
+                  "goodput_mbps": 321.1636,
+                  "cpu_total_s_per_gib": 52.2808,
+                  "cpu_client_s_per_gib": 25.4719,
+                  "cpu_server_s_per_gib": 26.809
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 365.6696,
+              "cpu_total_s_per_gib": 46.8634,
+              "cpu_client_s_per_gib": 23.2898,
+              "cpu_server_s_per_gib": 23.5736,
+              "cpu_client_one_core_pct": 87.4285,
+              "cpu_server_one_core_pct": 88.53,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                220.468,
+                222.008
+              ],
+              "voice_mean_leg_p99_ms": 221.238,
+              "legs": [
+                {
+                  "goodput_mbps": 376.7796,
+                  "cpu_total_s_per_gib": 45.5196,
+                  "cpu_client_s_per_gib": 22.4558,
+                  "cpu_server_s_per_gib": 23.0637
+                },
+                {
+                  "goodput_mbps": 354.5595,
+                  "cpu_total_s_per_gib": 48.2072,
+                  "cpu_client_s_per_gib": 24.1238,
+                  "cpu_server_s_per_gib": 24.0834
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": 13.329,
+              "cpu_per_gib_saved_pct": 10.33,
+              "client_cpu_per_gib_saved_pct": 8.703,
+              "server_cpu_per_gib_saved_pct": 11.882,
+              "voice_loss_change_pct_points": 0
+            }
+          },
+          "tcp-up": {
+            "A": {
+              "goodput_mbps": 277.4995,
+              "cpu_total_s_per_gib": 55.0403,
+              "cpu_client_s_per_gib": 32.576,
+              "cpu_server_s_per_gib": 22.4642,
+              "cpu_client_one_core_pct": 94.733,
+              "cpu_server_one_core_pct": 65.327,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                209.799,
+                213.456
+              ],
+              "voice_mean_leg_p99_ms": 211.6275,
+              "legs": [
+                {
+                  "goodput_mbps": 280.7253,
+                  "cpu_total_s_per_gib": 54.2213,
+                  "cpu_client_s_per_gib": 32.1024,
+                  "cpu_server_s_per_gib": 22.1189
+                },
+                {
+                  "goodput_mbps": 274.2736,
+                  "cpu_total_s_per_gib": 55.8592,
+                  "cpu_client_s_per_gib": 33.0496,
+                  "cpu_server_s_per_gib": 22.8096
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 299.778,
+              "cpu_total_s_per_gib": 51.3017,
+              "cpu_client_s_per_gib": 30.3912,
+              "cpu_server_s_per_gib": 20.9104,
+              "cpu_client_one_core_pct": 93.925,
+              "cpu_server_one_core_pct": 64.624,
+              "voice_sent": 1200,
+              "voice_not_returned": 1,
+              "voice_loss_pct": 0.0833,
+              "voice_leg_p99_ms": [
+                217.577,
+                220.154
+              ],
+              "voice_mean_leg_p99_ms": 218.8655,
+              "legs": [
+                {
+                  "goodput_mbps": 294.4797,
+                  "cpu_total_s_per_gib": 51.9272,
+                  "cpu_client_s_per_gib": 30.8511,
+                  "cpu_server_s_per_gib": 21.076
+                },
+                {
+                  "goodput_mbps": 305.0763,
+                  "cpu_total_s_per_gib": 50.6762,
+                  "cpu_client_s_per_gib": 29.9314,
+                  "cpu_server_s_per_gib": 20.7448
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": 8.028,
+              "cpu_per_gib_saved_pct": 6.792,
+              "client_cpu_per_gib_saved_pct": 6.707,
+              "server_cpu_per_gib_saved_pct": 6.917,
+              "voice_loss_change_pct_points": 0.083
+            }
+          },
+          "udp-down": {
+            "A": {
+              "goodput_mbps": 99.9983,
+              "cpu_total_s_per_gib": 39.1914,
+              "cpu_client_s_per_gib": 13.2786,
+              "cpu_server_s_per_gib": 25.9129,
+              "cpu_client_one_core_pct": 13.891,
+              "cpu_server_one_core_pct": 27.1075,
+              "udp_missing_pct": 1.6402,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                213.693,
+                213.797
+              ],
+              "voice_mean_leg_p99_ms": 213.745,
+              "legs": [
+                {
+                  "goodput_mbps": 99.9986,
+                  "cpu_total_s_per_gib": 37.7235,
+                  "cpu_client_s_per_gib": 12.67,
+                  "cpu_server_s_per_gib": 25.0536
+                },
+                {
+                  "goodput_mbps": 99.998,
+                  "cpu_total_s_per_gib": 40.6593,
+                  "cpu_client_s_per_gib": 13.8872,
+                  "cpu_server_s_per_gib": 26.7722
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 99.9981,
+              "cpu_total_s_per_gib": 36.8645,
+              "cpu_client_s_per_gib": 12.0973,
+              "cpu_server_s_per_gib": 24.7672,
+              "cpu_client_one_core_pct": 12.6555,
+              "cpu_server_one_core_pct": 25.9095,
+              "udp_missing_pct": 1.6429,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                213.411,
+                213.96
+              ],
+              "voice_mean_leg_p99_ms": 213.6855,
+              "legs": [
+                {
+                  "goodput_mbps": 99.9971,
+                  "cpu_total_s_per_gib": 36.4351,
+                  "cpu_client_s_per_gib": 11.8826,
+                  "cpu_server_s_per_gib": 24.5525
+                },
+                {
+                  "goodput_mbps": 99.9991,
+                  "cpu_total_s_per_gib": 37.294,
+                  "cpu_client_s_per_gib": 12.312,
+                  "cpu_server_s_per_gib": 24.982
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": 0,
+              "cpu_per_gib_saved_pct": 5.937,
+              "client_cpu_per_gib_saved_pct": 8.896,
+              "server_cpu_per_gib_saved_pct": 4.421,
+              "voice_loss_change_pct_points": 0
+            }
+          },
+          "udp-up": {
+            "A": {
+              "goodput_mbps": 98.3457,
+              "cpu_total_s_per_gib": 40.6268,
+              "cpu_client_s_per_gib": 24.0897,
+              "cpu_server_s_per_gib": 16.5371,
+              "cpu_client_one_core_pct": 24.5775,
+              "cpu_server_one_core_pct": 16.877,
+              "udp_missing_pct": 0.0016,
+              "voice_sent": 1200,
+              "voice_not_returned": 1,
+              "voice_loss_pct": 0.0833,
+              "voice_leg_p99_ms": [
+                213.608,
+                213.745
+              ],
+              "voice_mean_leg_p99_ms": 213.6765,
+              "legs": [
+                {
+                  "goodput_mbps": 98.3462,
+                  "cpu_total_s_per_gib": 39.3021,
+                  "cpu_client_s_per_gib": 23.4094,
+                  "cpu_server_s_per_gib": 15.8927
+                },
+                {
+                  "goodput_mbps": 98.3453,
+                  "cpu_total_s_per_gib": 41.9515,
+                  "cpu_client_s_per_gib": 24.77,
+                  "cpu_server_s_per_gib": 17.1815
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 98.3479,
+              "cpu_total_s_per_gib": 39.7313,
+              "cpu_client_s_per_gib": 23.9819,
+              "cpu_server_s_per_gib": 15.7493,
+              "cpu_client_one_core_pct": 24.9835,
+              "cpu_server_one_core_pct": 16.407,
+              "udp_missing_pct": 0,
+              "voice_sent": 1200,
+              "voice_not_returned": 0,
+              "voice_loss_pct": 0,
+              "voice_leg_p99_ms": [
+                213.51,
+                213.688
+              ],
+              "voice_mean_leg_p99_ms": 213.599,
+              "legs": [
+                {
+                  "goodput_mbps": 98.3483,
+                  "cpu_total_s_per_gib": 39.3734,
+                  "cpu_client_s_per_gib": 23.7672,
+                  "cpu_server_s_per_gib": 15.6062
+                },
+                {
+                  "goodput_mbps": 98.3475,
+                  "cpu_total_s_per_gib": 40.0892,
+                  "cpu_client_s_per_gib": 24.1967,
+                  "cpu_server_s_per_gib": 15.8925
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": 0.002,
+              "cpu_per_gib_saved_pct": 2.204,
+              "client_cpu_per_gib_saved_pct": 0.447,
+              "server_cpu_per_gib_saved_pct": 4.764,
+              "voice_loss_change_pct_points": -0.083
+            }
+          }
+        }
+      },
+      "udp_receiver_reported_loss_pct_per_leg": {
+        "udp-down": {
+          "A": [
+            0,
+            0
+          ],
+          "B": [
+            0,
+            0.0007868749262304757
+          ]
+        },
+        "udp-up": {
+          "A": [
+            0.0008000576041474986,
+            0.002400172812442496
+          ],
+          "B": [
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "arch": "x86_64",
+      "profile": "weak-normal",
+      "runner_cpu": "Intel(R) Xeon(R) 6973P-C",
+      "vcpu_affinity": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "kernel": "7.0.0-1020-azure",
+      "iperf": "iperf 3.16 (cJSON 1.7.15)",
+      "cpu_max": null,
+      "job_id": 164945890964,
+      "artifact": {
+        "id": 18451299204,
+        "name": "h3412-real-x86_64-weak-normal",
+        "digest": "sha256:0e1aabcba4a5038753832976c9a0a9aecdf067b96118e5e3dec41ceb3c66c1a8"
+      },
+      "result": {
+        "profile": "weak-normal",
+        "order": "ABBA",
+        "source": "9aec5f7ddf6bfac02e4e54e5a82affeb94490b58",
+        "complete_legs": 4,
+        "workloads": {
+          "tcp-down": {
+            "A": {
+              "goodput_mbps": 622.7739,
+              "cpu_total_s_per_gib": 19.5557,
+              "cpu_client_s_per_gib": 8.7948,
+              "cpu_server_s_per_gib": 10.7609,
+              "cpu_client_one_core_pct": 54.343,
+              "cpu_server_one_core_pct": 66.5065,
+              "voice_sent": 1200,
+              "voice_not_returned": 27,
+              "voice_loss_pct": 2.25,
+              "voice_leg_p99_ms": [
+                422.665,
+                429.492
+              ],
+              "voice_mean_leg_p99_ms": 426.0785,
+              "legs": [
+                {
+                  "goodput_mbps": 572.4829,
+                  "cpu_total_s_per_gib": 19.9049,
+                  "cpu_client_s_per_gib": 8.9647,
+                  "cpu_server_s_per_gib": 10.9402
+                },
+                {
+                  "goodput_mbps": 673.0648,
+                  "cpu_total_s_per_gib": 19.2065,
+                  "cpu_client_s_per_gib": 8.6248,
+                  "cpu_server_s_per_gib": 10.5816
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 584.3838,
+              "cpu_total_s_per_gib": 17.6311,
+              "cpu_client_s_per_gib": 7.8531,
+              "cpu_server_s_per_gib": 9.7779,
+              "cpu_client_one_core_pct": 44.8495,
+              "cpu_server_one_core_pct": 55.802,
+              "voice_sent": 1200,
+              "voice_not_returned": 33,
+              "voice_loss_pct": 2.75,
+              "voice_leg_p99_ms": [
+                424.136,
+                203.586
+              ],
+              "voice_mean_leg_p99_ms": 313.861,
+              "legs": [
+                {
+                  "goodput_mbps": 620.6546,
+                  "cpu_total_s_per_gib": 17.2536,
+                  "cpu_client_s_per_gib": 7.7272,
+                  "cpu_server_s_per_gib": 9.5264
+                },
+                {
+                  "goodput_mbps": 548.1131,
+                  "cpu_total_s_per_gib": 18.0086,
+                  "cpu_client_s_per_gib": 7.9791,
+                  "cpu_server_s_per_gib": 10.0294
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": -6.164,
+              "cpu_per_gib_saved_pct": 9.842,
+              "client_cpu_per_gib_saved_pct": 10.707,
+              "server_cpu_per_gib_saved_pct": 9.135,
+              "voice_loss_change_pct_points": 0.5
+            }
+          },
+          "tcp-up": {
+            "A": {
+              "goodput_mbps": 401.9547,
+              "cpu_total_s_per_gib": 24.0305,
+              "cpu_client_s_per_gib": 15.4064,
+              "cpu_server_s_per_gib": 8.6242,
+              "cpu_client_one_core_pct": 62.564,
+              "cpu_server_one_core_pct": 34.999,
+              "voice_sent": 1200,
+              "voice_not_returned": 43,
+              "voice_loss_pct": 3.5833,
+              "voice_leg_p99_ms": [
+                203.744,
+                421.549
+              ],
+              "voice_mean_leg_p99_ms": 312.6465,
+              "legs": [
+                {
+                  "goodput_mbps": 418.2419,
+                  "cpu_total_s_per_gib": 23.3192,
+                  "cpu_client_s_per_gib": 15.0414,
+                  "cpu_server_s_per_gib": 8.2778
+                },
+                {
+                  "goodput_mbps": 385.6675,
+                  "cpu_total_s_per_gib": 24.7419,
+                  "cpu_client_s_per_gib": 15.7714,
+                  "cpu_server_s_per_gib": 8.9705
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 348.088,
+              "cpu_total_s_per_gib": 23.7392,
+              "cpu_client_s_per_gib": 15.4018,
+              "cpu_server_s_per_gib": 8.3374,
+              "cpu_client_one_core_pct": 54.2455,
+              "cpu_server_one_core_pct": 29.4175,
+              "voice_sent": 1200,
+              "voice_not_returned": 36,
+              "voice_loss_pct": 3,
+              "voice_leg_p99_ms": [
+                205.544,
+                203.875
+              ],
+              "voice_mean_leg_p99_ms": 204.7095,
+              "legs": [
+                {
+                  "goodput_mbps": 305.7769,
+                  "cpu_total_s_per_gib": 25.1672,
+                  "cpu_client_s_per_gib": 16.4024,
+                  "cpu_server_s_per_gib": 8.7648
+                },
+                {
+                  "goodput_mbps": 390.3991,
+                  "cpu_total_s_per_gib": 22.3112,
+                  "cpu_client_s_per_gib": 14.4012,
+                  "cpu_server_s_per_gib": 7.91
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": -13.401,
+              "cpu_per_gib_saved_pct": 1.212,
+              "client_cpu_per_gib_saved_pct": 0.03,
+              "server_cpu_per_gib_saved_pct": 3.326,
+              "voice_loss_change_pct_points": -0.583
+            }
+          },
+          "udp-down": {
+            "A": {
+              "goodput_mbps": 98.8898,
+              "cpu_total_s_per_gib": 18.312,
+              "cpu_client_s_per_gib": 6.0436,
+              "cpu_server_s_per_gib": 12.2684,
+              "cpu_client_one_core_pct": 5.941,
+              "cpu_server_one_core_pct": 12.0605,
+              "udp_missing_pct": 2.7322,
+              "voice_sent": 1200,
+              "voice_not_returned": 31,
+              "voice_loss_pct": 2.5833,
+              "voice_leg_p99_ms": [
+                410.362,
+                202.729
+              ],
+              "voice_mean_leg_p99_ms": 306.5455,
+              "legs": [
+                {
+                  "goodput_mbps": 98.8609,
+                  "cpu_total_s_per_gib": 17.666,
+                  "cpu_client_s_per_gib": 5.7197,
+                  "cpu_server_s_per_gib": 11.9463
+                },
+                {
+                  "goodput_mbps": 98.9187,
+                  "cpu_total_s_per_gib": 18.9581,
+                  "cpu_client_s_per_gib": 6.3676,
+                  "cpu_server_s_per_gib": 12.5905
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 98.8948,
+              "cpu_total_s_per_gib": 16.5746,
+              "cpu_client_s_per_gib": 5.2836,
+              "cpu_server_s_per_gib": 11.2911,
+              "cpu_client_one_core_pct": 5.194,
+              "cpu_server_one_core_pct": 11.099,
+              "udp_missing_pct": 2.7256,
+              "voice_sent": 1200,
+              "voice_not_returned": 25,
+              "voice_loss_pct": 2.0833,
+              "voice_leg_p99_ms": [
+                421.991,
+                427.833
+              ],
+              "voice_mean_leg_p99_ms": 424.912,
+              "legs": [
+                {
+                  "goodput_mbps": 98.8923,
+                  "cpu_total_s_per_gib": 15.8509,
+                  "cpu_client_s_per_gib": 5.0665,
+                  "cpu_server_s_per_gib": 10.7844
+                },
+                {
+                  "goodput_mbps": 98.8973,
+                  "cpu_total_s_per_gib": 17.2984,
+                  "cpu_client_s_per_gib": 5.5008,
+                  "cpu_server_s_per_gib": 11.7977
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": 0.005,
+              "cpu_per_gib_saved_pct": 9.488,
+              "client_cpu_per_gib_saved_pct": 12.575,
+              "server_cpu_per_gib_saved_pct": 7.966,
+              "voice_loss_change_pct_points": -0.5
+            }
+          },
+          "udp-up": {
+            "A": {
+              "goodput_mbps": 97.2233,
+              "cpu_total_s_per_gib": 19.4796,
+              "cpu_client_s_per_gib": 11.7312,
+              "cpu_server_s_per_gib": 7.7484,
+              "cpu_client_one_core_pct": 11.526,
+              "cpu_server_one_core_pct": 7.613,
+              "udp_missing_pct": 1.1421,
+              "voice_sent": 1200,
+              "voice_not_returned": 35,
+              "voice_loss_pct": 2.9167,
+              "voice_leg_p99_ms": [
+                432.967,
+                410.287
+              ],
+              "voice_mean_leg_p99_ms": 421.627,
+              "legs": [
+                {
+                  "goodput_mbps": 97.2099,
+                  "cpu_total_s_per_gib": 19.3375,
+                  "cpu_client_s_per_gib": 11.7329,
+                  "cpu_server_s_per_gib": 7.6047
+                },
+                {
+                  "goodput_mbps": 97.2366,
+                  "cpu_total_s_per_gib": 19.6217,
+                  "cpu_client_s_per_gib": 11.7296,
+                  "cpu_server_s_per_gib": 7.8921
+                }
+              ]
+            },
+            "B": {
+              "goodput_mbps": 97.1962,
+              "cpu_total_s_per_gib": 17.4571,
+              "cpu_client_s_per_gib": 10.8291,
+              "cpu_server_s_per_gib": 6.6279,
+              "cpu_client_one_core_pct": 10.522,
+              "cpu_server_one_core_pct": 6.44,
+              "udp_missing_pct": 1.1709,
+              "voice_sent": 1200,
+              "voice_not_returned": 22,
+              "voice_loss_pct": 1.8333,
+              "voice_leg_p99_ms": [
+                428.026,
+                410.385
+              ],
+              "voice_mean_leg_p99_ms": 419.2055,
+              "legs": [
+                {
+                  "goodput_mbps": 97.1763,
+                  "cpu_total_s_per_gib": 17.1709,
+                  "cpu_client_s_per_gib": 10.6503,
+                  "cpu_server_s_per_gib": 6.5206
+                },
+                {
+                  "goodput_mbps": 97.2161,
+                  "cpu_total_s_per_gib": 17.7432,
+                  "cpu_client_s_per_gib": 11.008,
+                  "cpu_server_s_per_gib": 6.7352
+                }
+              ]
+            },
+            "xor_vs_chacha": {
+              "goodput_change_pct": -0.028,
+              "cpu_per_gib_saved_pct": 10.383,
+              "client_cpu_per_gib_saved_pct": 7.69,
+              "server_cpu_per_gib_saved_pct": 14.461,
+              "voice_loss_change_pct_points": -1.083
+            }
+          }
+        }
+      },
+      "udp_receiver_reported_loss_pct_per_leg": {
+        "udp-down": {
+          "A": [
+            1.1141272276643455,
+            1.0566898776505764
+          ],
+          "B": [
+            1.0826547071088555,
+            1.0827398984931345
+          ]
+        },
+        "udp-up": {
+          "A": [
+            1.1560832379931356,
+            1.128081221847973
+          ],
+          "B": [
+            1.1912857725756254,
+            1.150482834764103
+          ]
+        }
+      }
+    }
+  ]
+}
