@@ -69,6 +69,7 @@ assert reports,logs
 r=json.loads(reports[-1])
 (out/"fd-report.json").write_text(json.dumps(r,indent=2)+"\n")
 assert r["uid"]>=10000 and r["sdk"]==36 and r["type"]=="user",r
+assert r.get("runner_control_before") is True,("ordinary control not yet passed",r)
 assert r["shell_control"]["verdict"]=="LOCAL_VIRTUAL_LINK_PASS_UPSTREAM_UNTESTED",r
 assert r["tap_cleanup"]["tap_removed"] is True,r
 assert r["tap_setup"]["shell_uid"]==2000 and r["tap_setup"]["virtual_tether"]=="STARTED",r
