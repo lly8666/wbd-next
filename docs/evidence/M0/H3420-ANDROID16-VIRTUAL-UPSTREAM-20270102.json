@@ -1,0 +1,117 @@
+{
+  "date": "2027-01-02",
+  "scope": "H3420 independently isolated Android16 non-root virtual tether upstream; no WBD transport or physical phone tests",
+  "branch": "experiment/h3420-android16-upstream-probe",
+  "base": "4e3b3abd6c8d267c5d0df9fa107068fb3e1a95b9",
+  "tested": {
+    "stock_google_play_avd": "google/sdk_gphone64_x86_64/emu64xa:16/BE2A.250530.026.D1/13818094:user/release-keys",
+    "identity": {
+      "uid": 2000,
+      "CapEff": "0000000000000000",
+      "CapPrm": "0000000000000000",
+      "selinux": "u:r:shell:s0",
+      "permissions": {
+        "MANAGE_TEST_NETWORKS": true,
+        "NETWORK_SETTINGS": true,
+        "TETHER_PRIVILEGED": true,
+        "NETWORK_STACK": false
+      }
+    }
+  },
+  "default_avd": {
+    "run": 53318284522,
+    "artifact": 18473883194,
+    "source": "59c37b7c7d8f19335077ab829c33b9724f1a8955",
+    "verdict": "DEFAULT_AVD_UPSTREAM_UDP_PASS",
+    "control_socket_pass": true,
+    "dhcp_dora": {
+      "offer_ack": "10.153.66.125",
+      "gateway": "10.153.66.144",
+      "mask": "255.255.255.0",
+      "lease_seconds": 3599
+    },
+    "upstream_callback_network": 100,
+    "default_network": 100,
+    "upstream": "wlan0 10.0.2.16/24",
+    "destination": "10.0.2.2:34320 (runner host loopback alias)",
+    "runner_local": "127.0.0.1:34320",
+    "tether_runner_peer": "127.0.0.1:38415",
+    "control_runner_peer": "127.0.0.1:42231",
+    "distinct_request_ids": [
+      0,
+      1,
+      2
+    ],
+    "runner_receive_and_reply": 3,
+    "downstream_matched_replies": 3,
+    "shutdown": {
+      "stop_confirmed_no_tethered_iface": true,
+      "tap_present_after_stop_before_close": true,
+      "fd_close": "OK",
+      "tap_removed": true,
+      "logcat_no_prior_interface_cleanup_error": true
+    }
+  },
+  "synthetic_cts_upstream": {
+    "run": 53318722340,
+    "artifact": 18473733151,
+    "source": "6e86ee62a87e702aa992bba2e49676da6ceb37b6",
+    "verdict": "SIMULATED_CTS_UPSTREAM_UDP_PASS",
+    "dhcp_dora": {
+      "offer_ack": "10.61.59.17",
+      "gateway": "10.61.59.48",
+      "mask": "255.255.255.0",
+      "lease_seconds": 3600
+    },
+    "upstream_callback_network": 100,
+    "exact_test_upstream_selected": true,
+    "downstream": "testtap0",
+    "upstream": "testtun1 198.51.100.1/24",
+    "destination": "198.51.100.2:34320 (synthetic RFC5737 endpoint)",
+    "test_tun_receive_and_reply": 3,
+    "translated_source": "198.51.100.1:38320",
+    "original_downstream_source": "10.61.59.17:38320",
+    "observed_forwarded_ttl": 63,
+    "original_ttl": 64,
+    "downstream_matched_replies": 3,
+    "shutdown": {
+      "stop_confirmed_no_tethered_iface": true,
+      "tap_present_after_stop_before_close": true,
+      "test_preference_restored": true,
+      "test_network_teardown": "SENT",
+      "test_tun_close": "OK",
+      "test_tun_removed": true,
+      "fd_close": "OK",
+      "tap_removed": true
+    }
+  },
+  "earlier_runs": [
+    {
+      "run": 53317924528,
+      "artifact": 18474071889,
+      "source": "87300e87e3d6fb0756fbafd358e975f484ebec56",
+      "result": "default AVD 3/3 UDP echo, actual wlan0 logged; default socket control not ready during initial boot; immediate TAP close caused asynchronous interface cleanup errors, fixed in later run"
+    },
+    {
+      "run": 53318156469,
+      "source": "4757af78c4c1cffa67538cc3575d9b030b087d29",
+      "result": "simulated fixture compilation failed at SDK constructor boundary, corrected"
+    },
+    {
+      "run": 53318359325,
+      "artifact": 18473932084,
+      "source": "97f0c6ba9f32f456a2810f8b30e98c3cb31acbc1",
+      "result": "diagnostic completed but forwarding not tested; createTunInterface(List) was incorrect overload, corrected to documented Collection and array fallback"
+    }
+  ],
+  "boundaries": [
+    "Normal UDP forwarding only; no TCP-like, TLS-like, WBD, raw physical socket or no-HOL qualification",
+    "Default AVD Wi-Fi uses own host alias, not public Internet or physical handsets",
+    "CTS synthetic test network only in isolated disposable AVD and cleaned up; not a product configuration",
+    "No app/system permission grants or changes, hidden API exemption, operator entitlement changes, or direct global route/forwarding changes"
+  ],
+  "references": [
+    "https://android.googlesource.com/platform/frameworks/libs/net/+/e22cd536d40844a438aa638d51ae33e85a371823/common/testutils/devicetests/com/android/testutils/TestNetworkTracker.kt",
+    "https://android.googlesource.com/platform/packages/modules/Connectivity/+/refs/heads/main/Tethering/tests/integration/base/android/net/EthernetTetheringTestBase.java"
+  ]
+}
