@@ -1,0 +1,78 @@
+name: H3448 same-engine opaque virtual cold registry actual ownership
+on:
+  push:
+    branches: [experiment/h3448-engine-virtual-cold-registry]
+    paths:
+      - '.github/workflows/qa-m0-h3448-virtual-cold.yml'
+      - 'crates/wbd-engine/src/android_virtual_cold*.rs'
+      - 'tools/h3448-virtual-cold/**'
+      - 'r0/go_overlay/internal/faketcp/virtual_cold*.go'
+      - 'tools/m0_install_virtual_cold_gate.py'
+permissions:
+  contents: read
+jobs:
+  actual-registry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Pinned source and ordinary private TAP tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq; sudo apt-get install -y -qq dnsmasq-base iproute2
+          rustup toolchain install 1.85.1 --profile minimal
+          LEGACY=a7a82db31fe736ffedee330795a3234d358f1984
+          git init --quiet legacy;git -C legacy remote add origin https://github.com/lly8666/wobuzhidao.git
+          git -C legacy fetch --quiet --depth 1 --no-tags origin "$LEGACY";git -C legacy checkout --quiet --detach FETCH_HEAD
+      - name: Actual engine feature-on and real TAP registry test
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          git rev-parse HEAD > reports/SOURCE
+          features=m0_v4_embedded_go,fec2_product_record,virtual_lan_m4_experiment
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features "$features" --no-run --message-format=json > "$RUNNER_TEMP/test-build.json"
+          actor=$(python3 - "$RUNNER_TEMP/test-build.json" <<'PY'
+          import json,sys
+          for l in open(sys.argv[1]):
+              try:r=json.loads(l)
+              except ValueError:continue
+              if r.get("reason")=="compiler-artifact" and r.get("target",{}).get("name")=="wbd_engine" and r.get("executable"):print(r["executable"])
+          PY
+          )
+          test -x "$actor"
+          for mode in normal cancel; do sudo unshare --net -- python3 tools/h3448-virtual-cold/fixture.py "$actor" rust "$mode" 2>&1 | tee "reports/rust-$mode.txt"; done
+          cargo +1.85.1 build --locked -p wbd-engine --release --features "$features"
+          nm -D --defined-only target/release/libwbd_engine.so | grep 'wbd_m0_android_virtual_cold_' | tee reports/exports.txt
+          test "$(wc -l < reports/exports.txt)" = 11
+      - name: Actual pinned Go assembly and dynamic same-engine linked ownership
+        run: |
+          set -euo pipefail
+          export GOTOOLCHAIN=local
+          origin="$(realpath legacy)"; stage="$(mktemp -d)";go_source=a7a82db31fe736ffedee330795a3234d358f1984
+          python3 - "$stage/assemble.sh" <<'PY'
+          import sys
+          from pathlib import Path
+          s=Path("tools/m0_android_root_native_build.sh").read_text()
+          Path(sys.argv[1]).write_text(s[s.index('legacy="$stage/original-go"'):s.index('# Android prepares the rooted share outside the unchanged transport entry.')])
+          PY
+          source "$stage/assemble.sh"
+          python3 tools/m0_install_virtual_cold_gate.py "$legacy"
+          cp tools/h3448-virtual-cold/virtual_registry_test.go "$legacy/internal/faketcp/"
+          export CGO_ENABLED=1 CGO_LDFLAGS="-L$PWD/target/release -lwbd_engine" LD_LIBRARY_PATH="$PWD/target/release"
+          (cd "$legacy";go test -race -tags wbd_v4_embedded_go,wbd_v4_fec2_product,wbd_virtual_lan_m4_experiment -c ./internal/faketcp -o "$stage/go-actor")
+          for mode in normal cancel;do sudo env LD_LIBRARY_PATH="$PWD/target/release" unshare --net -- python3 tools/h3448-virtual-cold/fixture.py "$stage/go-actor" go "$mode" 2>&1 | tee "reports/go-$mode.txt";done
+      - name: Original feature-off export fence
+        run: |
+          cargo +1.85.1 build --locked -p wbd-engine --release --features m0_v4_embedded_go,fec2_product_record
+          if nm -D --defined-only target/release/libwbd_engine.so | grep 'wbd_m0_android_virtual_cold_';then exit 1;fi
+          echo "H3448_FEATURE_OFF_EXPORTS_ABSENT" | tee reports/default.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3448-real-same-engine-registry
+          path: reports/
+          if-no-files-found: warn
+          retention-days: 14
