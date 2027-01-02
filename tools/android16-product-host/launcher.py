@@ -61,7 +61,7 @@ def ephemeral_profile(session:Session):
         adb("shell","mkdir","-p","/sdcard/Download");adb("push",local,remote,timeout=20)
         try:yield token,name
         finally:adb("shell","rm","-f",remote)
-SAFE_PREFIX=("H3452_PROFILE_IMPORTED ","H3452_SHIZUKU_CONSENT_GRANTED ","H3452_VPN_CONSENT_GRANTED","H3452_OUTER_ACQUIRED ","WBD_ANDROID_VIRTUAL_AUTH_LEASE ","V4_ORIGINAL_GO_CLIENT_NATIVE_READY ","WBD_DUAL_RUST_TCP_SELECTED ","WBD_DUAL_RUST_TCP_OWNER_START ","WBD_DUAL_RUST_TCP_OWNER_STOP ","V4_PUBLIC_SHARED_TUN_STOP ","V4_PUBLIC_NATIVE_STOP_DRAINED ","H3452_OS_VPN_READBACK ","H3452_NATIVE_TERMINAL ","H3452_OUTER_CLEANUP ")
+SAFE_PREFIX=("H3452_NATIVE_SESSION_RETURN ","H3452_NATIVE_SESSION_ERROR ","H3452_PROFILE_IMPORTED ","H3452_SHIZUKU_CONSENT_GRANTED ","H3452_VPN_CONSENT_GRANTED","H3452_OUTER_ACQUIRED ","WBD_ANDROID_VIRTUAL_AUTH_LEASE ","V4_ORIGINAL_GO_CLIENT_NATIVE_READY ","WBD_DUAL_RUST_TCP_SELECTED ","WBD_DUAL_RUST_TCP_OWNER_START ","WBD_DUAL_RUST_TCP_OWNER_STOP ","V4_PUBLIC_SHARED_TUN_STOP ","V4_PUBLIC_NATIVE_STOP_DRAINED ","H3452_OS_VPN_READBACK ","H3452_NATIVE_TERMINAL ","H3452_OUTER_CLEANUP ")
 def actual_logs(out,attach_pattern=None):
     # Actual final wrapper routes only safe original native receipts into these tags.
     raw=adb("logcat","-v","raw","-d","-s","H3452Host:I","H3452Native:I","*:S",timeout=15)
@@ -149,6 +149,7 @@ def integrate_real_session(session:Session,apk:pathlib.Path,manifest:pathlib.Pat
         except Exception as e:drained=False;(out/"host-stop-error.txt").write_text(type(e).__name__+"\n")
         (out/"host-stop-verdict.txt").write_text("DRAINED\n" if drained else "STOP_INCOMPLETE_OR_UNCONFIRMED\n")
         if drained:adb("uninstall",BUSINESS_PACKAGE);adb("uninstall",PACKAGE)
+        else:raise RuntimeError("actual host Stop incomplete or unconfirmed; isolated fixture disposed without claiming recovery")
         # Unconfirmed active owner: retain. Disposable lab destruction later
         # is not a successful product Stop.
 if __name__=="__main__":

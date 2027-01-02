@@ -1,0 +1,214 @@
+name: H3452 actual ordinary stock Android16 Normal Off integration
+on:
+  push:
+    branches: [experiment/h3452-android16-product-host]
+    paths:
+      - '.github/workflows/qa-m0-h3452-android16-product-host.yml'
+      - 'tools/android16-product-host/**'
+      - 'r0/go_overlay/internal/v4productcli/android_virtual_entry_android.go'
+      - 'crates/wbd-engine/src/android_virtual_cold.rs'
+permissions: {contents: read}
+jobs:
+  android-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: amd64, abi: x86_64}
+          - {arch: arm64, abi: arm64-v8a}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GOTOOLCHAIN: local
+      WBD_ANDROID_NATIVE_PROFILE: release
+      RUSTUP_TOOLCHAIN: '1.85.1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: lly8666/wobuzhidao
+          ref: a7a82db31fe736ffedee330795a3234d358f1984
+          path: legacy-input
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Actual pinned Bionic same-DSO original release build
+        run: |
+          set -euo pipefail
+          mkdir -p reports native-out
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends make gcc nasm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;27.2.12479018'
+          rustup toolchain install 1.85.1 --profile minimal
+          rustup target add --toolchain 1.85.1 aarch64-linux-android x86_64-linux-android
+          export WBD_ANDROID_NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          bash tools/android16-product-host/build_native.sh "${{ matrix.arch }}" "$PWD/legacy-input" "$PWD/native-out" 2>&1 | tee reports/native-build.log
+          (cd native-out && sha256sum -c SHA256SUMS)
+          jq -e --arg sha "$GITHUB_SHA" '.source_sha==$sha and .production_release and .test_probe_exports==false and .native_exports_verified and .go_engine_dependency_verified' native-out/manifest.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success()
+        with:
+          name: h3452-native-${{ matrix.abi }}
+          path: native-out/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3452-build-log-${{ matrix.abi }}
+          path: reports/
+          if-no-files-found: warn
+          retention-days: 14
+  linux-peer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      PRODUCT_SOURCE: f331a891593953a43bf372c6ae3057174a416f69
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: x86_64
+      WBD_RUST_TOOLCHAIN: '1.85.1'
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: f331a891593953a43bf372c6ae3057174a416f69,persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Exact original unchanged release peer
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends autoconf automake libtool make gcc g++ nasm python3 iproute2 iptables nftables openssl ethtool jq
+          export GITHUB_SHA="$PRODUCT_SOURCE"
+          WBD_PRODUCT_RELEASE=1 bash tools/m0_plan029_linux_dual_native_build.sh 2>&1 | tee reports/peer-build.log
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          jq -e --arg sha "$PRODUCT_SOURCE" '.source_sha==$sha and .production_release and .test_probe_exports==false' linux-plan029-public-bundle/manifest.json
+          tar -cf original-peer.tar -C linux-plan029-public-bundle .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success()
+        with:
+          name: h3452-original-peer
+          path: original-peer.tar
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3452-peer-build-log
+          path: reports/
+          if-no-files-found: warn
+          retention-days: 14
+  package:
+    needs: android-native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin,java-version: '17'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3452-native-x86_64,path: native/x86_64}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3452-native-arm64-v8a,path: native/arm64-v8a}
+      - name: Package same-source normal release fixture and separate ordinary witness
+        run: |
+          set -euo pipefail
+          mkdir -p dist reports
+          sdk="$ANDROID_HOME"; bt="$sdk/build-tools/35.0.0"; app="$PWD/tools/android16-product-host"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0'
+          for abi in x86_64 arm64-v8a; do
+            (cd "native/$abi"; sha256sum -c SHA256SUMS)
+            jq -e --arg sha "$GITHUB_SHA" '.source_sha==$sha and .production_release and .native_exports_verified and .go_engine_dependency_verified' "native/$abi/manifest.json"
+            mkdir -p "$app/app/src/main/jniLibs/$abi"
+            cp "native/$abi/libwbd_engine.so" "native/$abi/libwbd_go.so" "$app/app/src/main/jniLibs/$abi/"
+          done
+          ver=8.10.2
+          curl -fL --retry 3 "https://services.gradle.org/distributions/gradle-$ver-bin.zip" -o "$RUNNER_TEMP/gradle.zip"
+          curl -fL --retry 3 "https://services.gradle.org/distributions/gradle-$ver-bin.zip.sha256" -o "$RUNNER_TEMP/gradle.sha"
+          echo "$(cat "$RUNNER_TEMP/gradle.sha")  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          (cd "$app"; "$RUNNER_TEMP/gradle-$ver/bin/gradle" --no-daemon assembleRelease) 2>&1 | tee reports/gradle.log
+          "$bt/zipalign" -P 16 -f 4 "$app/app/build/outputs/apk/release/app-release-unsigned.apk" "$RUNNER_TEMP/fixture-aligned.apk"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/fixture.jks" -storepass diagnostic-only -keypass diagnostic-only -alias fixture -keyalg RSA -keysize 3072 -validity 30 -dname "CN=H3452 Private Diagnostic"
+          "$bt/apksigner" sign --ks "$RUNNER_TEMP/fixture.jks" --ks-pass pass:diagnostic-only --key-pass pass:diagnostic-only --out dist/H3452-private-fixture.apk "$RUNNER_TEMP/fixture-aligned.apk"
+          "$bt/apksigner" verify --verbose --print-certs dist/H3452-private-fixture.apk > reports/signature.txt
+          "$bt/aapt2" dump badging dist/H3452-private-fixture.apk > reports/badging.txt
+          "$bt/aapt2" dump xmltree dist/H3452-private-fixture.apk --file AndroidManifest.xml > reports/manifest.txt
+          ! grep -E 'android:(testOnly|debuggable).*0xffffffff' reports/manifest.txt
+          mkdir -p work/classes work/dex
+          javac -source 8 -target 8 -encoding UTF-8 -classpath "$sdk/platforms/android-35/android.jar" -d work/classes tools/android16-ordinary-business-harness/BusinessTraffic.java
+          jar cf work/classes.jar -C work/classes .
+          "$bt/d8" --min-api 28 --lib "$sdk/platforms/android-35/android.jar" --output work/dex work/classes.jar
+          "$bt/aapt2" link -o work/unsigned.apk -I "$sdk/platforms/android-35/android.jar" --manifest tools/android16-ordinary-business-harness/AndroidManifest.xml --min-sdk-version 28 --target-sdk-version 35
+          (cd work/dex; zip -q ../unsigned.apk classes.dex)
+          "$bt/zipalign" -f 4 work/unsigned.apk work/aligned.apk
+          "$bt/apksigner" sign --ks "$RUNNER_TEMP/fixture.jks" --ks-pass pass:diagnostic-only --key-pass pass:diagnostic-only --out dist/H3452-ordinary-witness.apk work/aligned.apk
+          "$bt/apksigner" verify dist/H3452-ordinary-witness.apk
+          python3 - <<'PY'
+          import json,os,zipfile,hashlib,pathlib
+          p=pathlib.Path("dist/H3452-private-fixture.apk")
+          h={}
+          with zipfile.ZipFile(p) as z:
+              for abi in ("x86_64","arm64-v8a"):
+                  n=json.load(open("native/"+abi+"/manifest.json"));assert n["source_sha"]==os.environ["GITHUB_SHA"]
+                  h[abi]={}
+                  for lib in ("libwbd_engine.so","libwbd_go.so"):
+                      name="lib/"+abi+"/"+lib;assert z.namelist().count(name)==1
+                      digest=hashlib.sha256(z.read(name)).hexdigest();assert digest==n["sha256"][lib];h[abi][lib]=digest
+              assert not any(n.endswith("libh3431tap.so") or "password" in n or "route-key.hex" in n or "fixture-profile" in n for n in z.namelist())
+          m={"native_abi_frozen":True,"actual_product_entry":True,"fixture_only":True,"product_base":"f331a891593953a43bf372c6ae3057174a416f69","legacy_pin":"a7a82db31fe736ffedee330795a3234d358f1984","applicationId":"org.wbdnext.android.lab.h3452","combined_source_sha":os.environ["GITHUB_SHA"],"apk_sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"normal_release_non_debuggable":True,"engine_single_dso":True,"same_engine_registry":True,"native_exports_verified":True,"go_engine_dependency_verified":True,"native_sha256":h,"component_source_pins":{"H3441":"6eb3d04d73f7e8d8cfb400ebdf5a4f12db705bcd","H3444":"84421a8adf73734298977fff3bce896b92ff22ea","H3447":"7a81a3c801964a347eee0d14652c39da1bdbab4d","H3448":"71b38bc02b114140f06fb90e31532fe6fbbf9243","H3449":"884faa0e15056a2409469b50fd0f1e38514ced46"},"actual_native_tcp_attach_receipt_pattern":r"WBD_DUAL_RUST_TCP_OWNER_START generation=\d+ server=false mtu=\d+ carrier=normal","scope":"same source Android package; actual product runtime pending"}
+          pathlib.Path("dist/manifest.json").write_text(json.dumps(m,indent=2)+"\n")
+          PY
+          (cd dist; sha256sum *.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success()
+        with:
+          name: h3452-same-source-private-fixture
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3452-package-log
+          path: reports/
+          if-no-files-found: warn
+          retention-days: 14
+  actual-x86:
+    needs: [package,linux-peer]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3452-same-source-private-fixture,path: dist}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3452-original-peer,path: peer-artifact}
+      - name: Stock Play actual x86_64 private original peer fixture
+        run: |
+          set -euo pipefail
+          mkdir -p reports peer
+          tar -xf peer-artifact/original-peer.tar -C peer
+          (cd peer; sha256sum -c SHA256SUMS)
+          (cd dist; sha256sum -c SHA256SUMS)
+          jq -e --arg sha "$GITHUB_SHA" '.combined_source_sha==$sha' dist/manifest.json
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends dnsmasq-base tcpdump iproute2 iptables nftables ethtool openssl jq
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install platform-tools emulator 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-36;google_apis_playstore;x86_64'
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          curl -fL --retry 3 'https://github.com/RikkaApps/Shizuku/releases/download/v13.6.0/shizuku-v13.6.0.r1086.2650830c-release.apk' -o "$RUNNER_TEMP/shizuku.apk"
+          test "$(stat -c %s "$RUNNER_TEMP/shizuku.apk")" = 2571773
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          adb start-server
+          test -s "$HOME/.android/adbkey.pub"
+          python3 -u tools/android16-product-host/run_fixture.py --out reports --bundle peer --apk dist/H3452-private-fixture.apk --manifest dist/manifest.json --shizuku "$RUNNER_TEMP/shizuku.apk" --business dist/H3452-ordinary-witness.apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3452-actual-stock-x86-report
+          path: reports/
+          if-no-files-found: error
+          retention-days: 14

@@ -43,7 +43,7 @@ const (
 )
 type evidence struct{mu sync.Mutex;paired,owner,drained,stopped bool;gen string}
 var freshOwner=regexp.MustCompile(`^WBD_DUAL_RUST_TCP_OWNER_START generation=([0-9]+) server=false mtu=[0-9]+ carrier=normal$`)
-var ownerStop=regexp.MustCompile(`^WBD_DUAL_RUST_TCP_OWNER_STOP generation=([0-9]+)(?: .*)?$`)
+var ownerStop=regexp.MustCompile(`^WBD_DUAL_RUST_TCP_OWNER_STOP generation=([0-9]+)( .*)?$`)
 func(e *evidence)observe(line string){
  e.mu.Lock();defer e.mu.Unlock()
  if strings.Contains(line,"WBD_DUAL_RUST_TCP_SELECTED role=client paired=1"){e.paired=true}
@@ -103,10 +103,9 @@ func current(t C.uint64_t)*hostSession{sessions.Lock();defer sessions.Unlock();i
 func clear(s *hostSession){sessions.Lock();defer sessions.Unlock();if sessions.s==s{sessions.s=nil}}
 func(s *hostSession)erase(){for i:=range s.opts.RouteKey{s.opts.RouteKey[i]=0};s.opts.Password="";s.opts.TLSRoots=nil}
 func(s *hostSession)finish(mask int){
- if mask&incomplete==0{s.erase()}
- rc:=C.h3452_terminal(s.cb,C.uint64_t(s.ticket),C.int(mask))
- if mask&incomplete!=0||rc!=0{return}
- if C.h3452_release(s.cb)==0{clear(s)}
+ if mask&incomplete==0{s.erase();clear(s)}
+ _=C.h3452_terminal(s.cb,C.uint64_t(s.ticket),C.int(mask))
+ if mask&incomplete==0{_ = C.h3452_release(s.cb)}
 }
 //export wbd_h3452_abort
 func wbd_h3452_abort(t C.uint64_t)C.int{
@@ -131,21 +130,23 @@ func wbd_h3452_submit(t C.uint64_t,fd C.int,name *C.char,kind *C.char)C.int{
  go s.coordinate(int(fd),n,k)
  return 0
 }
-type runResult struct{exit v4productcli.AndroidVirtualClientExit;released bool;err error}
+type runResult struct{exit v4productcli.AndroidVirtualClientExit;released bool;err error;stage string}
 func(s *hostSession)run(fd int,name,kind string,ready chan<- struct{})(r runResult){
+ r.stage="outer_open"
  if kind!="VIRTUAL_7"||!strings.HasPrefix(name,"testtap"){
   ce:=unix.Close(fd);r.err=fmt.Errorf("unowned carrier");if ce==nil{r.released=s.platform.Close()==nil};return
  }
  var mac [6]byte;var xid [4]byte
  if _,err:=rand.Read(mac[:]);err!=nil{ce:=unix.Close(fd);r.err=err;if ce==nil{r.released=s.platform.Close()==nil};return}
  mac[0]=(mac[0]&0xfe)|2
- if _,err:=rand.Read(xid[:]);err!=nil{_=unix.Close(fd);r.err=err;r.released=s.platform.Close()==nil;return}
+ if _,err:=rand.Read(xid[:]);err!=nil{ce:=unix.Close(fd);r.err=err;if ce==nil{r.released=s.platform.Close()==nil};return}
  ep,err:=faketcp.OpenVirtualColdEndpoint(s.ctx,fd,name,1500,mac,xid);s.ep=ep
  if err!=nil{
   r.err=err
   if ep!=nil{return r} // actual token retained; do not close platform/Shell
   r.released=s.platform.Close()==nil;return
  }
+ r.stage="original_run"
  r.exit,r.err=v4productcli.RunAndroidVirtualClient(s.ctx,s.opts,ep,s.platform,ready)
  if !r.exit.Adopted{
   // Original entry rejected before its ownership gate; this wrapper still owns both.
@@ -156,8 +157,8 @@ func(s *hostSession)run(fd int,name,kind string,ready chan<- struct{})(r runResu
 func(s *hostSession)coordinate(fd int,name,kind string){
  cap,err:=beginCapture()
  if err!=nil{
-  _=unix.Close(fd);s.cancel()
-  if s.platform.Close()==nil{s.finish(releasedBefore|joined|outerClosed|innerClosed|registryReleased)}else{s.finish(incomplete|joined)}
+  ce:=unix.Close(fd);s.cancel()
+  if ce==nil&&s.platform.Close()==nil{s.finish(releasedBefore|joined|outerClosed|innerClosed|registryReleased)}else{s.finish(incomplete|joined)}
   return
  }
  s.capture=cap
@@ -182,7 +183,7 @@ func(s *hostSession)coordinate(fd int,name,kind string){
  if r.exit.Closed{mask|=closed|outerClosed|innerClosed|registryReleased}
  if r.released{mask|=releasedBefore|outerClosed|innerClosed|registryReleased}
  if r.exit.StopIncomplete||(!r.exit.Closed&&!r.released){mask|=incomplete}
- if r.err!=nil{emit("H3452_NATIVE_SESSION_RETURN error_present=1");detail:=strings.ReplaceAll(r.err.Error(),s.opts.Password,"[redacted]");emit("H3452_NATIVE_SESSION_ERROR "+detail)}else{emit("H3452_NATIVE_SESSION_RETURN error_present=0")}
+ if r.err!=nil{emit("H3452_NATIVE_SESSION_RETURN error_present=1");emit(fmt.Sprintf("H3452_NATIVE_SESSION_ERROR stage=%s type=%T",r.stage,r.err))}else{emit("H3452_NATIVE_SESSION_RETURN error_present=0")}
  // If owner retained, keep original capture and actual resources in place.
  if mask&incomplete==0{if !cap.close(){mask|=incomplete}}
  _,owner,stop:=cap.proof.read()
