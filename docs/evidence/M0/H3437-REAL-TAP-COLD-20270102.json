@@ -1,0 +1,72 @@
+{
+  "id": "H3437",
+  "date": "2027-01-02",
+  "source_sha": "eeb9b478cc7b43833cedf1f2528b2713117240b3",
+  "base_h3431": "5b2a0d1d8b56f06b0ac75d70f6f4aa7b46f83a48",
+  "legacy": "a7a82db31fe736ffedee330795a3234d358f1984",
+  "go": "1.23.12",
+  "rust": "1.85.1",
+  "actions": 53324507599,
+  "job": 165140636786,
+  "artifact": 18475817983,
+  "race": true,
+  "scope": "Actual isolated Linux TAP, real DHCP+ARP, original Go real AF_PACKET/IPPROTO_RAW server peer and original Go client association over single Rust H3431 cold/steady ownership; both in same root process UID0. Protected server commit callback only injects a local test early marker, not authentic M4 production data.",
+  "all_real_server_commit": true,
+  "all_snapshot_match": true,
+  "all_frozen_ack": true,
+  "all_stop": true,
+  "all_lease": {
+    "guest": "192.0.2.9",
+    "gateway": "192.0.2.1"
+  },
+  "result": [
+    {
+      "gate": false,
+      "weak": false,
+      "tls_end": 21343,
+      "detach": 21369,
+      "early_len": 26,
+      "steady_retained": false,
+      "rx": 7,
+      "tx": 9
+    },
+    {
+      "gate": false,
+      "weak": true,
+      "tls_end": 21117,
+      "detach": 21143,
+      "early_len": 26,
+      "steady_retained": false,
+      "rx": 10,
+      "tx": 12,
+      "actual_retry": true
+    },
+    {
+      "gate": true,
+      "weak": false,
+      "tls_end": 21445,
+      "detach": 21445,
+      "early_len": 26,
+      "steady_retained": true,
+      "rx": 6,
+      "tx": 8
+    },
+    {
+      "gate": true,
+      "weak": true,
+      "tls_end": 21388,
+      "detach": 21388,
+      "early_len": 26,
+      "steady_retained": true,
+      "rx": 9,
+      "tx": 11,
+      "actual_retry": true
+    }
+  ],
+  "limitations": [
+    "No ordinary App/Linux nonroot claim for this same-process root fixture",
+    "Private TAP no OS NAT/physical Android upstream",
+    "Marker/result receipt only; not actual M4 authentication, data traffic or performance",
+    "Exact UID logged; numeric capability masks were not captured in this source"
+  ]
+}
