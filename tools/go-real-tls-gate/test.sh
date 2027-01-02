@@ -18,6 +18,8 @@ end=s.index('# Android prepares the rooted share outside the unchanged transport
 Path(sys.argv[1]).write_text(s[start:end])
 PY
 source "$stage/assemble.sh"
+# These pinned existing test companions track the original-Go overlay MSS.
+cp r0/go_overlay/internal/realityfront/{tls_test.go,wire_qualification_test.go} "$legacy/internal/realityfront/"
 python3 tools/go-real-tls-gate/stage_hooks.py "$legacy"
 cp tools/go-real-tls-gate/real_tls_gate_test.go "$legacy/internal/realityfront/"
 mkdir -p reports
