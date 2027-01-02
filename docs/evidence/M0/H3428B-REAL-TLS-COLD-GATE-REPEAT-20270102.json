@@ -1,0 +1,29 @@
+{
+  "id": "H3428B-repeat",
+  "date": "2027-01-02",
+  "source_sha": "1ecd57df4ae1af610505baab752f8d4c8e829bea",
+  "actions_run": 53322979711,
+  "job": 165135793829,
+  "artifact": 18475158819,
+  "go_race": true,
+  "counts": {
+    "real_tls_arms": 40,
+    "baseline_healthy": 10,
+    "baseline_weak": 10,
+    "candidate_healthy": 10,
+    "candidate_weak": 10,
+    "all_actual_server_commit": 40,
+    "all_actual_snapshot_match": 40,
+    "all_frozen_ack_pass": 40,
+    "all_stop": 40,
+    "baseline_early_consumed": 20,
+    "baseline_boundary_delta_bytes": 26,
+    "candidate_early_retained": 20,
+    "candidate_boundary_delta_bytes": 0,
+    "weak_actual_retransmit": 20,
+    "armed_cancel_join_no_server_commit": 10,
+    "race_reports": 0,
+    "failed": 0
+  },
+  "limits": "In-process local actual original TLS and dual Go associations; isolated test marker not M4. H3437 separately actual TAP."
+}
