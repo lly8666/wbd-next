@@ -1,0 +1,104 @@
+name: H3419 independent stock Ethernet fixture comparison
+on:
+  push:
+    branches: [experiment/h3419-legacy-ethernet-fixture]
+    paths:
+      - '.github/workflows/qa-m0-h3419-legacy-ethernet-fixture.yml'
+      - 'tools/android-rootless-legacy-probe/**'
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { label: '29-auto', api: 29, image: 'android-29;android-automotive-playstore;x86' }
+          - { label: '30-auto', api: 30, image: 'android-30;android-automotive-playstore;x86_64' }
+          - { label: '30-google', api: 30, image: 'android-30;google_apis;x86_64' }
+          - { label: '31-tv', api: 31, image: 'android-31;android-tv;x86' }
+          - { label: '31-google', api: 31, image: 'android-31;google_apis;x86_64' }
+          - { label: '33-tv', api: 33, image: 'android-33;android-tv;x86' }
+          - { label: '33-auto', api: 33, image: 'android-33;android-automotive;x86_64' }
+          - { label: '34-tv', api: 34, image: 'android-34;android-tv;x86' }
+          - { label: '34-auto', api: 34, image: 'android-34-ext9;android-automotive-playstore;x86_64' }
+          - { label: '35-auto', api: 35, image: 'android-35-ext15;android-automotive-playstore;x86_64' }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Install unmodified official TV/automotive or comparison phone image
+        env:
+          API: ${{ matrix.api }}
+          IMAGE: ${{ matrix.image }}
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME"
+          mkdir -p reports
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' "system-images;$IMAGE" 2>&1 | tee reports/sdk-install.log
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+      - name: Compile isolated CTS-style capability diagnostic
+        run: bash tools/android-rootless-legacy-probe/build.sh dist
+      - name: Actual Shell UID2000 in isolated unmodified AVD (build type recorded)
+        env:
+          API: ${{ matrix.api }}
+          IMAGE: ${{ matrix.image }}
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME"
+          mkdir -p reports
+          export PATH="$sdk/platform-tools:$sdk/emulator:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/h3419-avd"
+          mkdir -p "$ANDROID_AVD_HOME" "$HOME/.android"
+          echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd --force --name h3419 --path "$ANDROID_AVD_HOME/h3419.avd" --package "system-images;$IMAGE"
+          test -f "$ANDROID_AVD_HOME/h3419.ini"
+          emulator -list-avds | grep -x h3419
+          adb start-server
+          test -s "$HOME/.android/adbkey.pub"
+          emulator -avd h3419 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 > reports/emulator.log 2>&1 &
+          emu=$!
+          trap 'adb emu kill >/dev/null 2>&1 || true; kill "$emu" 2>/dev/null || true' EXIT
+          for i in $(seq 1 180); do
+            if adb devices | grep -qE "^emulator-[0-9]+[[:space:]]+device"; then break; fi
+            if ! kill -0 "$emu" 2>/dev/null; then tail -80 reports/emulator.log; exit 1; fi
+            sleep 1
+          done
+          for i in $(seq 1 150); do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == "1" ]]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          adb shell wm dismiss-keyguard || true
+          adb shell id | tee reports/uid.txt
+          grep -F 'uid=2000(shell)' reports/uid.txt
+          adb shell getprop ro.build.type | tee reports/build-type.txt
+          adb shell getenforce | tee reports/selinux.txt
+          adb shell pm list features > reports/features.txt
+          adb shell service list > reports/service-list.txt
+          adb shell getprop > reports/properties.txt
+          adb shell cat /proc/self/status | grep -E 'CapPrm:|CapEff:' | tee reports/capabilities.txt
+          adb shell dumpsys ethernet > reports/ethernet-before.txt || true
+          adb shell dumpsys tethering > reports/tethering-before.txt || true
+          adb shell ip link > reports/interfaces-before.txt
+          adb shell pm list packages --apex-only --show-versioncode > reports/apex-modules.txt || true
+          adb push dist/wbd-legacy-ethernet-probe.jar /data/local/tmp/wbd-legacy-ethernet-probe.jar
+          adb shell chmod 444 /data/local/tmp/wbd-legacy-ethernet-probe.jar
+          timeout 150 adb shell 'CLASSPATH=/data/local/tmp/wbd-legacy-ethernet-probe.jar app_process /system/bin org.wbdnext.rootlessprobe.LegacyProbe --isolated-avd' | tee reports/probe.log
+          adb shell rm /data/local/tmp/wbd-legacy-ethernet-probe.jar
+          adb shell dumpsys ethernet > reports/ethernet-after.txt || true
+          adb shell dumpsys tethering > reports/tethering-after.txt || true
+          adb shell ip link > reports/interfaces-after.txt
+          adb logcat -d -s EthernetTracker EthernetServiceImpl Tethering TetheringService IpServer TetheringManager > reports/network-logcat.txt || true
+          python3 tools/android-rootless-legacy-probe/verify_fixture.py reports "$API" "$GITHUB_SHA" "$IMAGE"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3419-fixture-${{ matrix.label }}
+          path: |
+            dist/
+            reports/
+          if-no-files-found: error
+          retention-days: 14
