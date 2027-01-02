@@ -79,9 +79,10 @@ def snapshot(label):
     (out/(label+"-link.txt")).write_text(link)
     (out/(label+"-tether.txt")).write_text(tether)
     (out/(label+"-ps.txt")).write_text(ps)
-    d={"label":label,"iface":iface,"link_present":bool(re.search(r"^\\d+: "+re.escape(iface)+r":",link,re.M)),
-       "app_pid_present":bool(re.search(r"^\\S+\\s+"+str(apppid)+r"\\s",ps,re.M)),
-       "shell_pid_present":bool(re.search(r"^\\S+\\s+"+str(shellpid)+r"\\s",ps,re.M)),
+    d={"label":label,"iface":iface,"link_present":any(x.split()[1]==iface+":" for x in link.splitlines() if len(x.split())>=2 and x.split()[0].endswith(":")),
+       "app_pid_present":any(len(x.split())>=2 and x.split()[1]==str(apppid) for x in ps.splitlines()),
+       "shell_pid_present":any(len(x.split())>=2 and x.split()[1]==str(shellpid) for x in ps.splitlines()),
+       "tether_current":any(x.strip().startswith(iface+" - TetheredState") for x in tether.splitlines()),
        "tether_lines":[x.strip() for x in tether.splitlines() if iface in x]}
     print(json.dumps(d));return d
 snap=[snapshot("before")]
