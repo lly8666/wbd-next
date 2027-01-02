@@ -5,6 +5,10 @@ on:
     paths:
       - '.github/workflows/qa-m0-h3448-virtual-cold.yml'
       - 'crates/wbd-engine/src/android_virtual_cold*.rs'
+      - 'crates/wbd-engine/src/v4_owner_crypto.rs'
+      - 'crates/wbd-engine/src/v4_embedded_go.rs'
+      - 'crates/wbd-platform/src/virtual_lan.rs'
+      - 'crates/wbd-platform/src/linux_virtual_tap.rs'
       - 'tools/h3448-virtual-cold/**'
       - 'r0/go_overlay/internal/faketcp/virtual_cold*.go'
       - 'tools/m0_install_virtual_cold_gate.py'
