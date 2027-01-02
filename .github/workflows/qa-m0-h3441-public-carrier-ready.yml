@@ -1,0 +1,22 @@
+name: H3441 public Normal carrier-ready compile regression
+on:
+  push:
+    branches: [experiment/h3441-public-carrier-ready]
+    paths: ['crates/wbd-engine/src/v4_embedded_go.rs', '.github/workflows/qa-m0-h3441-public-carrier-ready.yml']
+permissions:
+  contents: read
+jobs:
+  engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - name: Existing feature-off and feature-on owner regression
+        run: |
+          set -euxo pipefail
+          cargo check --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record,m1_rtrb
+          cargo test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record,m1_rtrb,virtual_lan_m4_experiment --lib h3441_virtual_budget_ceilings_are_original_frame_derivation
+          cargo test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record,m1_rtrb,virtual_lan_m4_experiment --lib jumbo
+          cargo test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record,m1_rtrb,virtual_lan_m4_experiment --lib m0_tx_turn_completion_preserves_prefix_tail_and_typed_path
+          cargo test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record,m1_rtrb,virtual_lan_m4_experiment --lib h2270_original_linux_presentation_ack_restores_one_shot_repair_without_m2_receipt
