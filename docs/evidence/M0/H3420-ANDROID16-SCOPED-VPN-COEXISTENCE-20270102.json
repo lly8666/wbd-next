@@ -1,0 +1,68 @@
+{
+  "date": "2027-01-02",
+  "scope": "H3420 scoped VpnService own-app coexistence with virtual TAP standard UDP, stock Google Play emulator; no WBD protocol",
+  "run": 53319953138,
+  "artifact": 18474389330,
+  "source": "56040be85333b55cd6c8914511013c8e726cfaf1",
+  "actions_conclusion": "failure",
+  "data_plane_result": "POSITIVE_SCOPED_DUAL_PATH",
+  "shutdown_result": "TAP clean; VPN_CLOSED receipt not observed; job disposable emulator terminated, explicit VPN app lifecycle not yet qualified",
+  "identity": {
+    "vpn_app_uid": 10217,
+    "shell_uid": 2000,
+    "shell_CapEff": "0000000000000000",
+    "shell_CapPrm": "0000000000000000",
+    "system_vpn_consent": "com.android.vpndialogs.ConfirmDialog, user-equivalent positive UI action, CONSENT_GRANTED callback",
+    "inner_allowed_package": "org.wbdnext.vpncoexistence",
+    "inner_route": "10.0.2.2/32",
+    "target_udp": "10.0.2.2:34320 (runner host alias)",
+    "inner_vpn_network": "101",
+    "outer_upstream_network": "100",
+    "outer_upstream": "wlan0 10.0.2.16/24"
+  },
+  "inner": {
+    "app_tun_rx": 120,
+    "app_socket_echo": 120,
+    "outer_token_recaptured": 0
+  },
+  "outer": {
+    "tap_name": "testtap0",
+    "dhcp_offer_ack": "10.192.140.41",
+    "gateway": "10.192.140.74",
+    "gateway_arp": "ca27c5952f94",
+    "control_socket_pass": true,
+    "runner_udp_receipts": 3,
+    "tap_echo_matches": 3,
+    "inner_tokens_seen_by_runner": 0,
+    "runner_first_receipt_epoch": 1798905046.0826392,
+    "runner_last_receipt_epoch": 1798905048.4953966,
+    "inner_app_echo_ids_in_outer_window": [
+      15,
+      16,
+      17,
+      18,
+      19
+    ],
+    "stop_confirmed_no_tethered_iface": true,
+    "tap_present_after_stop_before_close": true,
+    "fd_close": "OK",
+    "tap_removed": true
+  },
+  "prior_failures": [
+    {
+      "run": 53318884329,
+      "artifact": 18474816365,
+      "stage": "consent activity duplicated after AVD config changes; no consent callback; no data path"
+    },
+    {
+      "run": 53319370166,
+      "artifact": 18474281928,
+      "stage": "actual consent callback and ordinary UID VPN established; missing normal ACCESS_NETWORK_STATE declaration prevented app readiness observation, no data path"
+    }
+  ],
+  "limitations": [
+    "Scoped own-app, exact destination route only; not all-device VPN.",
+    "No physical handset, Internet host, WBD transport, TCP-like/TLS-like, or no-HOL evidence.",
+    "No permissions/AppOps/system policy/entitlement changes, no root; VPN established via actual user-facing confirmation."
+  ]
+}
