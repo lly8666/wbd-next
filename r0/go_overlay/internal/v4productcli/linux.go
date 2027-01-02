@@ -2092,7 +2092,7 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
             return fmt.Errorf("Normal client Rust M4 started without FakeTCP detach")
         }
         if virtual {
-            if e:=virtualCarrier.StartLateGuard(ctx,assoc);e!=nil{return e}
+            if e:=virtualCarrier.StartLateGuard(ctx,assoc,startOriginalDetachedTLSFinalACK);e!=nil{return e}
             handoffCommitted.Store(true)
             return nil
         }

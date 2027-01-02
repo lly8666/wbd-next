@@ -126,8 +126,10 @@ func (p *V4LinuxClientProduct) ConnectAuthenticatedPeer(
     p.mu.Lock()
     defer p.mu.Unlock()
     if p.owner!=nil||p.session!=nil||p.stopped{return nil,ErrAdmissionUnsupported}
-    conn:=assoc.BootstrapConn()
-    if conn==nil{return nil,ErrAdmissionParams}
+    bootstrap:=assoc.BootstrapConn()
+    if bootstrap==nil{return nil,ErrAdmissionParams}
+    var conn net.Conn=bootstrap
+    if p.cfg.VirtualCarrier!=nil{conn=p.cfg.VirtualCarrier.bootstrapConn(conn)}
     // One TLS exporter binds the requested FEC mode to the same
     // original-Go V4 Rust owner, never a legacy V3 separate FEC stream.
     mode:=p.cfg.FECMode

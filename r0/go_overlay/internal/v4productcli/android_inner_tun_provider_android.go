@@ -30,6 +30,9 @@ type AndroidInnerTunProvider struct {
  budget func(netip.Prefix,uint16,uint16,uint16)(int,error)
  inspect func(context.Context,*os.File,netip.Prefix,int)(string,error)
  file *os.File
+ appliedLease string
+ appliedName string
+ appliedMTU int
  closed bool
 }
 
@@ -56,7 +59,15 @@ func (p *AndroidInnerTunProvider) AcquireAuthenticatedTun(ctx context.Context, a
  if name==""||len(name)>15{return fail(fmt.Errorf("invalid Android inner TUN name"))}
  if err=ctx.Err();err!=nil{return fail(err)}
  // Go retains this descriptor; native shared-reader/owner receives its own clone.
+ p.appliedLease,p.appliedName,p.appliedMTU=lease.String(),name,mtu
  return p.file,name,nil
+}
+
+// Receipt exists only after exact FD-derived name and OS readback matched.
+func (p *AndroidInnerTunProvider) Receipt()(lease,name string,mtu int,ok bool){
+ p.mu.Lock();defer p.mu.Unlock()
+ if p.file==nil||p.closed{return "","",0,false}
+ return p.appliedLease,p.appliedName,p.appliedMTU,true
 }
 
 // Close is installed as CleanupOwnedNetwork after the original owner Stop.
