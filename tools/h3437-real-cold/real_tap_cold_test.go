@@ -9,7 +9,6 @@ import (
  "crypto/tls"
  "crypto/x509"
  "crypto/x509/pkix"
- "fmt"
  "math/big"
  "net"
  "net/netip"
@@ -55,6 +54,7 @@ func h3428bCert(t *testing.T)(tls.Certificate,*x509.CertPool){
 }
 
 func TestH3437ActualTapCold(t *testing.T){
+ t.Logf("H3437_FIXTURE_IDENTITY uid=%d real_go_peer_and_tap_client_same_process=true",os.Geteuid())
  gate:=os.Getenv("H3437_GATE")=="1"
  weak:=os.Getenv("H3437_WEAK")=="1"
  fd,e:=strconv.Atoi(os.Getenv("H3437_FD")); if e!=nil||fd<3{t.Fatal("authorized real TAP fd absent")}
