@@ -49,6 +49,11 @@ pub unsafe extern "C" fn h3437_tx(t:*mut TxAuthority,ip:*const u8,n:usize)->i32{
  submitted(t.send_ipv4(std::slice::from_raw_parts(ip,n)))
 }
 #[no_mangle]
+pub unsafe extern "C" fn h3437_wait_write(t:*mut TxAuthority,ms:u16)->i32{
+ let Some(t)=t.as_mut()else{return -1};
+ match t.wait_write(ms){Ready::Events{writable:true,error:false,hangup:false,invalid:false,..}=>1,Ready::Timeout|Ready::Interrupted=>0,_=>-2}
+}
+#[no_mangle]
 pub unsafe extern "C" fn h3437_into_steady(c:*mut Cold)->*mut Steady{
  if c.is_null()||(*c).arp.is_some(){return std::ptr::null_mut()}
  let Cold{rx,buf,arp} = *Box::from_raw(c);
