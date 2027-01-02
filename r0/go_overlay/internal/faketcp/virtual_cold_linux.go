@@ -86,9 +86,14 @@ func OpenVirtualColdEndpoint(ctx context.Context,ownedFD int,name string,maxL3 u
     close(done);<-watch
     if rc!=0||ctx.Err()!=nil||stopped.Load(){
         if !stopped.Load(){stopErr=ep.Close()}
-        return nil,errors.Join(fmt.Errorf("virtual DORA/ARP establish=%d",int(rc)),ctx.Err(),stopErr)
+        result:=errors.Join(fmt.Errorf("virtual DORA/ARP establish=%d",int(rc)),ctx.Err(),stopErr)
+        if stopErr!=nil{return ep,result} // actual token still owned; caller must retry Stop
+        return nil,result
     }
-    if info.version!=1||info.size!=C.uint32_t(unsafe.Sizeof(info)){return nil,errors.Join(fmt.Errorf("virtual info ABI mismatch"),ep.Close())}
+    if info.version!=1||info.size!=C.uint32_t(unsafe.Sizeof(info)){
+        closeErr:=ep.Close();result:=errors.Join(fmt.Errorf("virtual info ABI mismatch"),closeErr)
+        if closeErr!=nil{return ep,result};return nil,result
+    }
     for i:=0;i<4;i++{ep.info.Guest[i]=byte(info.guest[i]);ep.info.Gateway[i]=byte(info.gateway[i]);ep.info.Mask[i]=byte(info.mask[i]);ep.info.Server[i]=byte(info.server[i])}
     ep.info.LeaseSeconds=uint32(info.lease_seconds);ep.info.HostIfIndex=uint32(info.host_ifindex);ep.info.HostMTU=uint32(info.host_mtu)
     ep.info.ConsumerCap=uint32(info.consumer_cap);ep.info.CarrierID=uint64(info.carrier_id)
