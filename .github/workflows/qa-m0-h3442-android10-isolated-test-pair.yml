@@ -102,6 +102,8 @@ jobs:
           inlab adb emu gsm data unregistered | tee reports/emulated-no-mobile-data.txt
           inlab adb emu gsm voice unregistered | tee reports/emulated-no-mobile-voice.txt
           inlab adb emu gsm status | tee reports/emulated-radio-status.txt
+          inlab python3 tools/android10-isolated-test-pair/radio_ui.py reports || true
+          ui=$(cat reports/airplane-ui-confirmed.txt)
           for i in $(seq 1 25); do
             inlab adb shell dumpsys connectivity > reports/no-default-network-check.txt
             if grep -E -i 'Active default network: (none|null)' reports/no-default-network-check.txt; then break; fi
@@ -115,7 +117,7 @@ jobs:
           token=$(python3 -c 'import secrets;print(secrets.token_hex(16))')
           inlab adb push dist/qpair.jar /data/local/tmp/qpair.jar
           inlab adb shell chmod 444 /data/local/tmp/qpair.jar
-          inlab adb shell "CLASSPATH=/data/local/tmp/qpair.jar app_process /system/bin org.wbdnext.rootlessprobe.QPair $token" | tee reports/probe.log
+          inlab adb shell "CLASSPATH=/data/local/tmp/qpair.jar app_process /system/bin org.wbdnext.rootlessprobe.QPair $token $ui" | tee reports/probe.log
           inlab adb shell rm /data/local/tmp/qpair.jar
           inlab adb shell ip link > reports/guest-after-links.txt
           inlab adb shell dumpsys connectivity > reports/guest-after-connectivity.txt

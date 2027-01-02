@@ -14,7 +14,7 @@ import org.json.*;
 /** NMS pair diagnostic: only a disposable stock Q instance with no external host uplink. */
 public final class QPair {
     final JSONObject out=new JSONObject();
-    final String nonce;
+    final String nonce;final boolean uiConfirmed;
     Context ctx;ConnectivityManager cm;Object nms,test;Class<?> api;
     final ArrayList<Owned> owned=new ArrayList<>();
     final ArrayList<String[]> pairs=new ArrayList<>();
@@ -22,7 +22,7 @@ public final class QPair {
     Map<String,String> pre,prePair;
     String preRoute,routeBeforePair;
     static final byte[] A={(byte)198,18,70,2},B={(byte)198,18,71,2};
-    QPair(String n){nonce=n;}
+    QPair(String n,boolean u){nonce=n;uiConfirmed=u;}
     static String err(Throwable x){while(x instanceof InvocationTargetException&&x.getCause()!=null)x=x.getCause();return x.getClass().getName()+": "+String.valueOf(x.getMessage());}
     static String read(String path)throws Exception{try(BufferedReader r=new BufferedReader(new FileReader(path))){StringBuilder b=new StringBuilder();for(String s;(s=r.readLine())!=null;)b.append(s).append("\n");return b.toString().trim();}}
     static String command(String...args)throws Exception{
@@ -115,7 +115,7 @@ public final class QPair {
         cm=(ConnectivityManager)ctx.getSystemService(Context.CONNECTIVITY_SERVICE);test=ctx.getSystemService("test_network");
         IBinder b=(IBinder)Class.forName("android.os.ServiceManager").getMethod("getService",String.class).invoke(null,"network_management");
         api=Class.forName("android.os.INetworkManagementService");nms=Class.forName("android.os.INetworkManagementService$Stub").getMethod("asInterface",IBinder.class).invoke(null,b);
-        inventory("before");need(!forwarding()&&idle()&&cm.getActiveNetwork()==null,"existing forwarding/sharing/default network");
+        inventory("before");int airplane=android.provider.Settings.Global.getInt(ctx.getContentResolver(),android.provider.Settings.Global.AIRPLANE_MODE_ON,0);put("airplane_mode_ui_confirmed",uiConfirmed);put("airplane_mode_readback",airplane);need(uiConfirmed&&airplane==1,"ordinary airplane mode UI not confirmed");need(!forwarding()&&idle()&&cm.getActiveNetwork()==null,"existing forwarding/sharing/default network");
         pre=sysctl();put("before_sysctl",new JSONObject(pre));need(off(pre)&&redirectsAtBaseline(pre),"initial forward/redirect state not suitable");
         preRoute=routes();put("before_routes",preRoute);baselineKnown=true;
         Owned a=make("198.18.70.1/24"),z=make("198.18.71.1/24");need(!a.name.equals(z.name)&&!a.network.equals(z.network),"same owned network");
@@ -156,5 +156,5 @@ public final class QPair {
         if(baselineKnown){try{Map<String,String> now=sysctl();String rr=routes();put("after_sysctl",new JSONObject(now));put("after_routes",rr);put("initial_sysctl_restored",pre.equals(now));put("initial_routes_restored",preRoute.equals(rr));stateOK &= pre.equals(now)&&preRoute.equals(rr)&&!forwarding()&&idle()&&cm.getActiveNetwork()==null;}catch(Throwable t){stateOK=false;errors.put(err(t));}}
         put("cleanup_errors",errors);put("resource_state_restored",stateOK&&baselineKnown);
     }
-    public static void main(String[] args){QPair q=new QPair(args.length==1?args[0]:"");try{q.execute();}catch(Throwable t){try{q.put("gate_or_trial_error",err(t));}catch(Exception ignored){}}finally{try{q.cleanup();}catch(Throwable t){try{q.put("cleanup_error",err(t));}catch(Exception ignored){}}}System.out.println("H3442_JSON="+q.out);System.out.flush();System.exit(0);}
+    public static void main(String[] args){QPair q=new QPair(args.length>0?args[0]:"",args.length==2&&"CONFIRMED".equals(args[1]));try{q.execute();}catch(Throwable t){try{q.put("gate_or_trial_error",err(t));}catch(Exception ignored){}}finally{try{q.cleanup();}catch(Throwable t){try{q.put("cleanup_error",err(t));}catch(Exception ignored){}}}System.out.println("H3442_JSON="+q.out);System.out.flush();System.exit(0);}
 }
