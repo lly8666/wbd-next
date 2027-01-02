@@ -15,6 +15,7 @@ import android.content.pm.ApplicationInfo;
 import java.io.FileDescriptor;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.nio.charset.StandardCharsets;
 
 public final class ProbeActivity extends Activity {
     static native int nativeStart(int inFd,int outFd);
@@ -32,6 +33,10 @@ public final class ProbeActivity extends Activity {
         status.setText("Running local ABI probe");
         setContentView(status);
         new Thread(this::runProbe,"abi-test").start();
+    }
+
+    static String readLocal(String path)throws Exception{
+        return new String(Files.readAllBytes(Paths.get(path)),StandardCharsets.UTF_8);
     }
 
     static void require(boolean check,String message){
@@ -75,6 +80,7 @@ public final class ProbeActivity extends Activity {
             System.loadLibrary("native_probe_go");
             System.loadLibrary("native_probe_jni");
             require(uid==nativeGoUID()&&uid==nativeRustUID()&&uid==nativeJNIUID(),"UID mismatch");
+            Log.i(TAG,"H3422_UID java="+uid+" go="+nativeGoUID()+" rust="+nativeRustUID()+" jni="+nativeJNIUID());
             int total=0;
             long worstStop=0;
             for(int run=0;run<3;run++){
@@ -111,24 +117,26 @@ public final class ProbeActivity extends Activity {
                     StructPollfd check=new StructPollfd();
                     check.fd=outgoing[0].getFileDescriptor();check.events=(short)OsConstants.POLLHUP;
                     require(Os.poll(new StructPollfd[]{check},1000)==1&&(check.revents&OsConstants.POLLHUP)!=0,"native FD still open");
+                    Log.i(TAG,"H3422_CYCLE="+(run+1)+" bytes="+processed+" stop_ms="+ms+" eof=true");
                 }finally{
                     if(active)nativeStop();
                     for(ParcelFileDescriptor p:incoming)try{p.close();}catch(Exception ignored){}
                     for(ParcelFileDescriptor p:outgoing)try{p.close();}catch(Exception ignored){}
                 }
             }
-            String context=Files.readString(Paths.get("/proc/self/attr/current")).trim();
-            String statusText=Files.readString(Paths.get("/proc/self/status"));
+            String context=readLocal("/proc/self/attr/current").trim();
+            String statusText=readLocal("/proc/self/status");
             require(context.startsWith("u:r:untrusted_app"),"app SELinux context "+context);
             require(statusText.matches("(?s).*CapEff:\\s*0000000000000000[\\r\\n].*"),"effective caps");
             require(statusText.matches("(?s).*CapPrm:\\s*0000000000000000[\\r\\n].*"),"permitted caps");
-            String maps=Files.readString(Paths.get("/proc/self/maps"));
+            String maps=readLocal("/proc/self/maps");
             for(String name:new String[]{"rust","go","jni"}){
                 boolean found=false;
                 for(String line:maps.split("\n"))if(line.contains("libnative_probe_"+name+".so")&&(line.contains("/data/app/")||line.contains("base.apk")))found=true;
                 // With direct APK mmap, Linux may only show base.apk, not member names.
                 if(!found)require(maps.contains(getApplicationInfo().sourceDir),"APK mapping missing");
             }
+            Log.i(TAG,"H3422_PAGE_SIZE="+Os.sysconf(OsConstants._SC_PAGESIZE));
             String result="H3422_PASS uid="+uid+" java=go=rust=jni app_user=true debug=false"
                     +" cycles=3 exchanges=12 matched_bytes="+total+" max_stop_ms="+worstStop
                     +" fd_eof=3 capeff=0 capprm=0 selinux="+context+" abi="+Build.SUPPORTED_ABIS[0]
