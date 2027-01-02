@@ -39,7 +39,7 @@ Shizuku：仅负责实际 UID2000 下的虚拟网络建立、绑定归属、系�
 
 现有 Android Root 外层 RX 为独立 AF_PACKET sockets，Go 冷链与 Rust M4 稳态当前有各自接收器。TAP FD 不同，复制同一 FD 不产生包副本，多个直接读者会竞争消费一个帧。不能照搬原模式。
 
-新 virtual-link owner 是单个 TAP 的唯一 reader/writer，生命周期覆盖冷链及当前代际。它管理正常的 Ethernet/L3 边界和 guest 网络状态。Go 原 ColdRawEndpoint 使用局部冷控制通道读取/提交原有数据；在完成真实 TLS 和受保护的原有 detach/commit 后，后续 packet ownership 交给同一 Rust M4，原有业务 inner TUN、会话密钥、PN、FEC 等不再复制到 Go。使用现有已验证的 Go 冷链结果绑定新 carrier，不允许 native 自行推断序列状态。需要为最终冷控制包和已接管业务数据建立明确、原子的归属边界；多代际/多 lane 的 tuple demux 归属于一个外层 reader，不能用多个 fd 消费者竞争处理。Go 只处理冷控制，不加入热路径。
+新 virtual-link owner 是单个 TAP 的资源/包归属所有者，生命周期覆盖冷链及当前代际。这里的单 reader/writer 是所有权约束，不强制另起一个 CPU 线程；首个 Normal 单 lane 可保持现有 RX/TX worker 分工，只允许一个持有明确 RX 权限的 reader 和一个 TX 提交者。可以合法地为读、写各持有同一文件描述的专属引用，但绝不允许两个 reader 竞争 TAP 队列。多 lane/代际时再在同一 RX owner 内做真实 tuple demux，不提前为全部模式新增常态队列。它管理正常的 Ethernet/L3 边界和 guest 网络状态。Go 原 ColdRawEndpoint 使用局部冷控制通道读取/提交原有数据；在完成真实 TLS 和受保护的原有 detach/commit 后，后续 packet ownership 交给同一 Rust M4，原有业务 inner TUN、会话密钥、PN、FEC 等不再复制到 Go。使用现有已验证的 Go 冷链结果绑定新 carrier，不允许 native 自行推断序列状态。需要为最终冷控制包和已接管业务数据建立明确、原子的归属边界；多代际/多 lane 的 tuple demux 归属于一个外层 reader，不能用多个 fd 消费者竞争处理。Go 只处理冷控制，不加入热路径。
 
 具体源码边界（生产基线）：
 - `r0/go_overlay/internal/faketcp/raw_detached_data_linux.go`：ColdRawEndpoint 合同；新增明确 virtual endpoint，保留既有 raw endpoint。
@@ -47,7 +47,7 @@ Shizuku：仅负责实际 UID2000 下的虚拟网络建立、绑定归属、系�
 - `r0/go_overlay/internal/v4productcli/linux.go`：Run 的 Android Root UID 检查和 runClient 的 Root RST/physical path。增加独立且明确的 Rootless 入口，而不放宽旧入口。
 - `r0/go_overlay/internal/v4productcli/system_vpn_session_linux.go` 与 `RootDeviceVpnService.java`：现有开发版 system VPN 已演示“原 TLS 验证 lease/record budget→用户授权 OS VpnService→原 TUN FD→Rust”。现实现限制 Root、Normal、AUTO lease、verified TLS、无轮换；Rootless 首阶段复用并保持其真实租约/MTU顺序，不把该既有开发版误称已支持非Root或Game。
 - `r0/go_overlay/internal/realityfront/bridge_v4_linux_client_product.go`：真正 EstablishClientV4、ColdSnapshot、assoc.Detach、bridge.prepareAuthenticatedClient、authenticated lease/TUN、carrier attach、loop start。保留这些提交步骤。仅新增 virtual carrier attach 与生命周期合同。
-- `crates/wbd-engine/src/v4_embedded_go.rs` 及 `v4_game_public_kernel.rs`：当前 Entry/loop 紧耦合 ScopedRawIpv4Rx/Tx，故不是只替换一个 syscall。新 carrier 适配在 M4边界，原 protected owner、FEC、Middle/Local、QoS 不改变。
+- `crates/wbd-engine/src/v4_embedded_go.rs` 及 `v4_game_public_kernel.rs`：当前 Entry/loop 紧耦合 ScopedRawIpv4Rx/Tx，故不是只替换一个 syscall。新 carrier 适配在 M4边界，原 protected owner、FEC、Middle/Local、QoS 不改变。可参考现有 Windows carrier 的 WinRx/WinTx enum 做最小实际后端分派，勿将 TAP 塞进伪造的 raw socket 状态。真实物理路径的 AF_XDP/socket credit、sndbuf/outq 指标与 TAP 的 read/write 结果应分别报告。
 - `crates/wbd-platform/src/linux_raw_carrier.rs` 与 `linux_raw_rx_contract.rs`：现有物理 RX 验证真实 AF_PACKET metadata 和 exact tuple；新 TAP adapter 要明确使用真实 virtual-interface provenance，复用通用 L3/tuple/校验/认证逻辑，不伪造 AF_PACKET 元数据、不让虚拟路径削弱原始校验。
 
 TX/RX 合同：按完整独立 IP 数据包处理；TAP 读写反馈只报告真实长度和确定完成的前缀。虚拟 TAP 是字符设备，不可假定 sendmmsg/recvmmsg 或 AF_XDP 批量总能使用。可采用既有 buffer/headroom 和单次每包提交，尽量避免额外复制与热路径 Binder；不声称具备物理 raw 基于批量 socket 的相同性能。
