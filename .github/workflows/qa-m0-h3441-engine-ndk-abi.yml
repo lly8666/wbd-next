@@ -73,13 +73,14 @@ jobs:
           chmod 0755 "$RUNNER_TEMP/android-linker"
           key=${TARGET//-/_}
           export "CARGO_TARGET_${key^^}_LINKER=$RUNNER_TEMP/android-linker" "CC_$key=$cc" "AR_$key=$tool/llvm-ar"
-          export CARGO_TARGET_DIR="$RUNNER_TEMP/target"
           baseline="$RUNNER_TEMP/h3433-base"
           git worktree add --detach "$baseline" "$BASE_SOURCE"
           test "$(git -C "$baseline" rev-parse HEAD)" = "$BASE_SOURCE"
           features="m0_v4_embedded_go,fec2_product_record,native_fec_acceleration"
           build_engine(){
             local tree="$1" label="$2" feats="$3"
+            # Different checkout roots must never share a path-crate artifact cache.
+            export CARGO_TARGET_DIR="$RUNNER_TEMP/target-$label"
             (cd "$tree"; cargo +1.85.1 build --locked --release --target "$TARGET" -p wbd-engine --features "$feats")
             local so="$CARGO_TARGET_DIR/$TARGET/release/libwbd_engine.so"
             test -s "$so"
