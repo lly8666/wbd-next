@@ -33,7 +33,18 @@ jobs:
           mkdir -p reports
           git rev-parse HEAD > reports/SOURCE
           features=m0_v4_embedded_go,fec2_product_record,virtual_lan_m4_experiment
-          cargo +1.85.1 test --locked -p wbd-engine --lib --features "$features" --no-run --message-format=json > "$RUNNER_TEMP/test-build.json"
+          if ! cargo +1.85.1 test --locked -p wbd-engine --lib --features "$features" --no-run --message-format=json > "$RUNNER_TEMP/test-build.json"; then
+            python3 - "$RUNNER_TEMP/test-build.json" <<'PY'
+          import json,sys
+          for l in open(sys.argv[1]):
+              try:r=json.loads(l)
+              except ValueError:continue
+              if r.get("reason")=="compiler-message" and r.get("message",{}).get("level")=="error":
+                  print(r["message"].get("rendered"))
+          PY
+            cp "$RUNNER_TEMP/test-build.json" reports/compile-failure.json
+            exit 1
+          fi
           actor=$(python3 - "$RUNNER_TEMP/test-build.json" <<'PY'
           import json,sys
           for l in open(sys.argv[1]):
