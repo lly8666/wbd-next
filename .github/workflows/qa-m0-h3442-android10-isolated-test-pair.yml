@@ -1,0 +1,111 @@
+name: H3442 Android10 isolated owned test-network pair capability
+on:
+  push:
+    branches: [experiment/h3442-android10-isolated-test-pair]
+    paths:
+      - '.github/workflows/qa-m0-h3442-android10-isolated-test-pair.yml'
+      - 'tools/android10-isolated-test-pair/**'
+permissions: {contents: read}
+jobs:
+  q-pair:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Install official stock Q emulator
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install platform-tools emulator 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-29;google_apis_playstore;x86_64'
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+      - name: Build exact owned capability diagnostic
+        run: |
+          set -euo pipefail
+          mkdir -p dist/classes dist/dex
+          javac -encoding UTF-8 -source 8 -target 8 -classpath "$ANDROID_HOME/platforms/android-35/android.jar" -d dist/classes tools/android-rootless-probe/Probe.java tools/android10-isolated-test-pair/QPair.java
+          jar cf dist/classes.jar -C dist/classes .
+          "$ANDROID_HOME/build-tools/35.0.0/d8" --min-api 28 --lib "$ANDROID_HOME/platforms/android-35/android.jar" --output dist/dex dist/classes.jar
+          (cd dist/dex; zip -q ../qpair.jar classes.dex)
+      - name: No-uplink host network namespace, fresh nonroot stock API29
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/h3442-avd"
+          mkdir -p "$ANDROID_AVD_HOME" "$HOME/.android"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name h3442 --path "$ANDROID_AVD_HOME/h3442.avd" --package 'system-images;android-29;google_apis_playstore;x86_64' --device pixel_6
+          ns=h3442-only
+          ! sudo ip netns list | grep -q "^$ns "
+          sudo ip netns add "$ns"
+          inlab() { sudo -n ip netns exec "$ns" runuser -u "$(id -un)" -- env HOME="$HOME" PATH="$PATH" ANDROID_HOME="$ANDROID_HOME" ANDROID_SDK_ROOT="$ANDROID_HOME" ANDROID_AVD_HOME="$ANDROID_AVD_HOME" "$@"; }
+          cleanup() {
+            inlab adb emu kill >/dev/null 2>&1 || true
+            inlab adb kill-server >/dev/null 2>&1 || true
+            if [[ -n "${emu:-}" ]]; then for i in $(seq 1 20); do if ! kill -0 "$emu" 2>/dev/null; then wait "$emu" 2>/dev/null || true; break; fi; sleep 1; done; fi
+            if [[ -n "$(sudo ip netns pids "$ns")" ]]; then
+              sudo ip netns pids "$ns" | xargs -r sudo kill -TERM || true
+              sleep 1
+            fi
+            if [[ -z "$(sudo ip netns pids "$ns")" ]]; then
+              sudo ip netns del "$ns"
+              printf '%s\n' REMOVED > reports/host-cleanup.txt
+            else
+              printf '%s\n' PIDS_REMAIN > reports/host-cleanup.txt
+            fi
+          }
+          trap cleanup EXIT
+          sudo ip -n "$ns" link set lo up
+          for tap in q3442eth q3442wifi; do
+            sudo ip netns exec "$ns" ip tuntap add dev "$tap" mode tap user "$(id -u)"
+            sudo ip -n "$ns" link set "$tap" up
+          done
+          sudo ip -n "$ns" -j link show > reports/host-links.json
+          sudo ip -n "$ns" -j -4 route show table all > reports/host-route4.json
+          sudo ip -n "$ns" -j -6 route show table all > reports/host-route6.json
+          python3 - <<'PY'
+          import json
+          links=json.load(open("reports/host-links.json"))
+          assert {x["ifname"] for x in links}=={"lo","q3442eth","q3442wifi"}
+          assert all("master" not in x for x in links)
+          for name in ("host-route4.json","host-route6.json"):
+              assert all(x.get("dst")!="default" for x in json.load(open("reports/"+name)))
+          PY
+          echo NO_UPLINK_TWO_OWNED_TAPS_LOOPBACK_ONLY > reports/host-isolation.txt
+          inlab adb start-server
+          test -s "$HOME/.android/adbkey.pub"
+          inlab emulator -avd h3442 -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -gpu swiftshader_indirect -memory 2048 -net-tap q3442eth -wifi-tap q3442wifi -feature VirtioWifi,-WiFiPacketStream > reports/emulator.log 2>&1 &
+          emu=$!
+          for i in $(seq 1 180); do
+            if inlab adb devices | grep -qE "^emulator-[0-9]+[[:space:]]+device"; then break; fi
+            if ! kill -0 "$emu" 2>/dev/null; then tail -50 reports/emulator.log; exit 1; fi
+            sleep 1
+          done
+          for i in $(seq 1 120); do
+            if [[ "$(inlab adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then break; fi
+            sleep 2
+          done
+          test "$(inlab adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          inlab adb shell id > reports/uid.txt
+          grep -F 'uid=2000(shell)' reports/uid.txt
+          inlab adb shell getprop ro.build.type | grep -x user
+          inlab adb shell ip link > reports/guest-before-links.txt
+          inlab adb shell dumpsys connectivity > reports/guest-before-connectivity.txt
+          token=$(python3 -c 'import secrets;print(secrets.token_hex(16))')
+          inlab adb push dist/qpair.jar /data/local/tmp/qpair.jar
+          inlab adb shell chmod 444 /data/local/tmp/qpair.jar
+          inlab adb shell "CLASSPATH=/data/local/tmp/qpair.jar app_process /system/bin org.wbdnext.rootlessprobe.QPair $token" | tee reports/probe.log
+          inlab adb shell rm /data/local/tmp/qpair.jar
+          inlab adb shell ip link > reports/guest-after-links.txt
+          inlab adb shell dumpsys connectivity > reports/guest-after-connectivity.txt
+          trap - EXIT
+          cleanup
+          python3 tools/android10-isolated-test-pair/verify.py reports "$GITHUB_SHA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3442-api29-isolated-test-pair
+          path: reports/
+          if-no-files-found: error
+          retention-days: 14
