@@ -2,9 +2,10 @@
 import subprocess,sys,time,re,xml.etree.ElementTree as ET,pathlib
 out=pathlib.Path(sys.argv[1]);nonce=sys.argv[2]
 def adb(*a):
-    return subprocess.check_output(["adb",*a],stderr=subprocess.STDOUT,text=True)
+    return subprocess.check_output(["adb",*a],stderr=subprocess.STDOUT,text=True,timeout=15)
 adb("shell","am","start","-n","org.wbdnext.rootlessprobe.h3447/org.wbdnext.fullvpn.ConsentActivity","--es","nonce",nonce)
-for trial in range(35):
+deadline=time.monotonic()+90
+while time.monotonic()<deadline:
     time.sleep(1)
     try:
         logs=adb("logcat","-v","epoch","-d","-s","H3451VPN")
@@ -25,5 +26,8 @@ for trial in range(35):
             adb("shell","input","tap",str((bounds[0]+bounds[2])//2),str((bounds[1]+bounds[3])//2))
             with (out/"consent-click.txt").open("a") as fp:fp.write(str(node.attrib)+"\n")
             break
-    except (subprocess.CalledProcessError,ET.ParseError): pass
-raise RuntimeError("system VPN consent dialog not confirmed")
+    except (subprocess.CalledProcessError,subprocess.TimeoutExpired,ET.ParseError): pass
+for cmd,name in [(("shell","dumpsys","activity","activities"),"consent-activities.txt"),(("shell","dumpsys","window"),"consent-window.txt")]:
+    try:(out/name).write_text(adb(*cmd))
+    except Exception:pass
+raise RuntimeError("system VPN consent dialog not confirmed within bounded isolated UI test")

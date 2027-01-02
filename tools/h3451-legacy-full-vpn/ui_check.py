@@ -60,6 +60,7 @@ await_log("H3451VPN","APP_ECHO fullvpn/"+token+"/A/","vpn-before.txt")
 adb("shell","am","start","-W","-n","org.wbdnext.fullvpnclient/.ClientActivity","--es","nonce",token)
 await_log("H3451CLIENT","CLIENT_ECHO fullvpn/"+token+"/B/","client-before.txt")
 (out/"connectivity-before.txt").write_text(adb("shell","dumpsys","connectivity"))
+(out/"routes-before.txt").write_text(adb("shell","ip","route","show","table","all",check=False))
 adb("shell","am","start","-n",package+"/org.wbdnext.rootlessprobe.MainActivity","--es","runner_nonce",token)
 click(wait_node("buttons","实际检测",package))
 click(wait_node("active-consent","开始检测",package))
@@ -72,8 +73,8 @@ while time.monotonic()<end:
         click(grant);time.sleep(2)
     logs=adb("logcat","-v","epoch","-d","-s","WBDRootlessProbe:I","*:S",check=False)
     (out/"probe-log.txt").write_text(logs)
-    if "H3451_CARRIER_READY" in logs and not (out/"tether-during.txt").exists():
-        (out/"tether-during.txt").write_text(adb("shell","dumpsys","tethering"))
+    if "H3451_CARRIER_READY" in logs and not "RESULT uid=" in logs:
+        with (out/"tether-during.txt").open("a") as fp:fp.write(adb("shell","dumpsys","tethering")+"\n")
         (out/"connectivity-during.txt").write_text(adb("shell","dumpsys","connectivity"))
     if "RESULT uid=" in logs:break
     if "FAILED " in logs:raise RuntimeError(logs)

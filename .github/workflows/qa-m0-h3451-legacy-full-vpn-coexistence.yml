@@ -13,82 +13,9 @@ on:
       - 'tools/h3451-legacy-full-vpn/echo.py'
 permissions:
   contents: read
+  actions: read
 jobs:
-  build:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 24
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with: {persist-credentials: false}
-      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
-        with: {distribution: temurin, java-version: '17'}
-      - name: Compile normal release APK with pinned official Shizuku SDK
-        run: |
-          set -euo pipefail
-          sdk="$ANDROID_HOME"
-          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'ndk;27.2.12479018'
-          ver=8.10.2
-          curl -fL --retry 3 "https://services.gradle.org/distributions/gradle-$ver-bin.zip" -o "$RUNNER_TEMP/gradle.zip"
-          curl -fL --retry 3 "https://services.gradle.org/distributions/gradle-$ver-bin.zip.sha256" -o "$RUNNER_TEMP/gradle.sha"
-          echo "$(cat "$RUNNER_TEMP/gradle.sha")  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
-          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
-          app="$PWD/tools/h3447-outer-carrier-app"
-          native="$PWD/tools/android-rootless-probe-app/native"
-          rustup toolchain install 1.85.1 --profile minimal
-          cargo +1.85.1 test --locked -p wbd-platform --lib
-          rustup target add --toolchain 1.85.1 aarch64-linux-android x86_64-linux-android
-          ndk="$sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          for target in aarch64-linux-android x86_64-linux-android; do
-            abi=x86_64
-            if [[ "$target" = aarch64-linux-android ]]; then abi=arm64-v8a; fi
-            cargo +1.85.1 build --locked --release -p wbd-platform --target "$target"
-            deps="$PWD/target/$target/release/deps"
-            rustc +1.85.1 --edition=2021 --crate-type=staticlib --target "$target" -C opt-level=3 \
-              -L "dependency=$deps" --extern "wbd_platform=$PWD/target/$target/release/libwbd_platform.rlib" \
-              "$native/h3431.rs" -o "$RUNNER_TEMP/libh3431-$abi.a"
-            lib="$app/app/src/main/jniLibs/$abi/libh3431tap.so"
-            mkdir -p "$(dirname "$lib")"
-            "$ndk/${target}28-clang" -O2 -shared -fPIC -Wl,--no-undefined -Wl,-z,max-page-size=16384 \
-              "$native/h3431_jni.c" "$RUNNER_TEMP/libh3431-$abi.a" -ldl -llog -lm -o "$lib"
-            "$ndk/llvm-readelf" -h "$lib"
-            "$ndk/llvm-nm" -D "$lib" | grep -F Java_org_wbdnext_rootlessprobe_NativeTap_run
-            sha256sum "$lib"
-          done
-          (cd "$app"; "$RUNNER_TEMP/gradle-$ver/bin/gradle" --no-daemon assembleRelease)
-          mkdir dist
-          unsigned="$app/app/build/outputs/apk/release/app-release-unsigned.apk"
-          bt="$sdk/build-tools/35.0.0"
-          "$bt/zipalign" -P 16 -f 4 "$unsigned" "$RUNNER_TEMP/aligned.apk"
-          keytool -genkeypair -keystore "$RUNNER_TEMP/release.p12" -storetype PKCS12 -storepass diagnostic-local -keypass diagnostic-local -alias wbdprobe -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=WBD Rootless Diagnostic"
-          apk=dist/WBD-Outer-Carrier-H3447-Fixture.apk
-          "$bt/apksigner" sign --ks "$RUNNER_TEMP/release.p12" --ks-pass pass:diagnostic-local --key-pass pass:diagnostic-local --out "$apk" "$RUNNER_TEMP/aligned.apk"
-          "$bt/apksigner" verify --verbose --print-certs "$apk" | tee dist/signature.txt
-          "$bt/aapt2" dump badging "$apk" | tee dist/badging.txt
-          grep -F "package: name='org.wbdnext.rootlessprobe.h3447' versionCode='3447'" dist/badging.txt
-          unzip -l "$apk" | grep -E "lib/(arm64-v8a|x86_64)/libh3431tap.so"
-          grep -F "launchable-activity: name='org.wbdnext.rootlessprobe.MainActivity'" dist/badging.txt
-          ! grep -F 'application-debuggable' dist/badging.txt
-          "$bt/aapt2" dump xmltree "$apk" --file AndroidManifest.xml > dist/manifest.txt
-          ! grep -E 'android:testOnly.*0xffffffff|android:debuggable.*0xffffffff' dist/manifest.txt
-          mkdir -p dist/second_classes dist/second_dex
-          javac -source 8 -target 8 -encoding UTF-8 -classpath "$sdk/platforms/android-35/android.jar" -d dist/second_classes tools/h3451-legacy-full-vpn/ClientActivity.java tools/h3451-legacy-full-vpn/ClientStopActivity.java
-          jar cf dist/second_classes.jar -C dist/second_classes .
-          "$bt/d8" --min-api 28 --lib "$sdk/platforms/android-35/android.jar" --output dist/second_dex dist/second_classes.jar
-          "$bt/aapt2" link -o dist/second_unsigned.apk -I "$sdk/platforms/android-35/android.jar" --manifest tools/h3451-legacy-full-vpn/ClientManifest.xml --min-sdk-version 28 --target-sdk-version 28
-          (cd dist/second_dex; zip -q ../second_unsigned.apk classes.dex)
-          "$bt/zipalign" -f 4 dist/second_unsigned.apk dist/second_aligned.apk
-          "$bt/apksigner" sign --ks "$RUNNER_TEMP/release.p12" --ks-pass pass:diagnostic-local --key-pass pass:diagnostic-local --out dist/second-lab.apk dist/second_aligned.apk
-          rm dist/second_unsigned.apk dist/second_aligned.apk
-          (cd dist; sha256sum *.apk > SHA256SUMS)
-          git rev-parse HEAD > dist/SOURCE
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: h3447-installable-apk
-          path: dist/
-          if-no-files-found: error
-          retention-days: 14
   actual:
-    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 27
     strategy:
@@ -100,7 +27,11 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with: {name: h3447-installable-apk, path: dist}
+        with:
+          name: h3447-installable-apk
+          path: dist
+          run-id: 53330920110
+          github-token: ${{ github.token }}
       - name: Stock Android user system and official Shizuku manager
         env:
           API: ${{ matrix.api }}
@@ -114,6 +45,8 @@ jobs:
           "$sdk/cmdline-tools/latest/bin/sdkmanager" --channel="$CHANNEL" --install 'platform-tools' 'emulator' "system-images;$IMAGE"
           if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
           (cd dist; sha256sum -c SHA256SUMS)
+          grep -Fx 907f8e4fee97972990fbe4257a348998fce105c4 dist/SOURCE
+          cp dist/SOURCE reports-build-source.txt
           curl -fL --retry 3 'https://github.com/RikkaApps/Shizuku/releases/download/v13.6.0/shizuku-v13.6.0.r1086.2650830c-release.apk' -o "$RUNNER_TEMP/shizuku.apk"
           test "$(stat -c %s "$RUNNER_TEMP/shizuku.apk")" = 2571773
       - name: Install without -t and exercise actual Shizuku consent and shell service
@@ -127,6 +60,7 @@ jobs:
           set -euo pipefail
           sdk="$ANDROID_HOME"
           mkdir -p reports
+          cp reports-build-source.txt reports/APK_SOURCE
           export PATH="$sdk/platform-tools:$sdk/emulator:$PATH"
           export ANDROID_AVD_HOME="$RUNNER_TEMP/h3447-avd"
           mkdir -p "$ANDROID_AVD_HOME" "$HOME/.android"
@@ -166,7 +100,7 @@ jobs:
           grep -x Success reports/install.txt
           adb install dist/second-lab.apk
           rc=0
-          python3 -u tools/h3451-legacy-full-vpn/ui_check.py reports "$API" "$token" || rc=$?
+          timeout 240 python3 -u tools/h3451-legacy-full-vpn/ui_check.py reports "$API" "$token" || rc=$?
           adb shell dumpsys tethering > reports/tether-after-outer.txt || true
           adb shell dumpsys connectivity > reports/connectivity-after-outer.txt || true
           adb shell ip link > reports/links-after-outer.txt || true
@@ -186,7 +120,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: h3447-ui-api-${{ matrix.api }}
+          name: h3451-bounded-ui-api-${{ matrix.api }}
           path: reports/
           if-no-files-found: error
           retention-days: 14

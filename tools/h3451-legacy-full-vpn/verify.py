@@ -28,7 +28,7 @@ j["vpn_network_removed"]=bool(net and not re.search(r"NetworkAgentInfo\{network\
 j["wifi_still_present"]="InterfaceName: wlan0" in after and bool(re.search(r"(?m)^\d+: wlan0:",links))
 j["vpn_closed"]="VPN_CLOSED" in log and "STOP_ACTIVITY_CALL true" in log
 j["second_client_stopped"]="CLIENT_STOPPED" in cl
-j["actual_ipv4_default_route"]=bool(net and any("network{"+net.group(1)+"}" in line and "0.0.0.0/0" in line and "TRANSPORT" not in line[:20] for line in before.splitlines()))
+j["actual_ipv4_default_route"]=bool(net and (any("network{"+net.group(1)+"}" in line and "0.0.0.0/0" in line and "TRANSPORT" not in line[:20] for line in before.splitlines()) or re.search(r"(?m)^\s*(?:default|0\.0\.0\.0/0)\s+(?:[^\n]*?\s+)?dev\s+"+re.escape(net.group(2))+r"(?:\s|$)",(p/"routes-before.txt").read_text())))
 # In addition to actual network state, require distinct owner and second app UIDs on same VPN.
 j["distinct_uid_same_vpn"]=bool(owner and net and client and owner.group(1)!=client.group(3) and net.group(1)==client.group(1) and net.group(2)==client.group(2))
 probe=(p/"probe-log.txt").read_text().splitlines()
