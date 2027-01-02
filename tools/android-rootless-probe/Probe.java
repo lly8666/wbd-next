@@ -198,7 +198,7 @@ public final class Probe {
         while((sum>>>16)!=0)sum=(sum&65535)+(sum>>>16);
         return (int)(~sum)&65535;
     }
-    private static boolean dhcp(ParcelFileDescriptor fd)throws Exception{
+    static boolean dhcp(ParcelFileDescriptor fd)throws Exception{
         byte[] mac=new byte[6], xid=new byte[4];SecureRandom rand=new SecureRandom();rand.nextBytes(mac);rand.nextBytes(xid);
         mac[0]=(byte)((mac[0]&0xfc)|2);
         byte[] b=new byte[14+20+8+300];
@@ -228,6 +228,88 @@ public final class Probe {
         }
         return false;
     }
+
+    /** Isolated, consented local TAP lease. No forwarding test or general network proxy. */
+    static final class TapSession {
+        private final Probe p=new Probe();
+        private ParcelFileDescriptor fd;
+        private String name;
+        private Object tether;
+        private Method stopper;
+        private boolean requested;
+        ParcelFileDescriptor open() throws Exception {
+            p.put("shell_uid",Process.myUid());
+            p.put("shell_pid",Process.myPid());
+            p.put("shell_selinux",read("/proc/self/attr/current"));
+            if(Process.myUid()!=2000)throw new SecurityException("not authorized ADB shell");
+            Context ctx=p.shellContext();
+            String op=(String)Context.class.getMethod("getOpPackageName").invoke(ctx);
+            String[] own=ctx.getPackageManager().getPackagesForUid(Process.myUid());
+            if(own==null||!Arrays.asList(own).contains(op))throw new SecurityException("unexpected attribution");
+            p.put("op_package",op);
+            Object test=ctx.getSystemService("test_network");
+            tether=ctx.getSystemService("tethering");
+            if(test==null||tether==null)throw new IllegalStateException("services unavailable");
+            Class<?> tc=tether.getClass();
+            int type=tc.getField("TETHERING_VIRTUAL").getInt(null);
+            if(type!=7)throw new IllegalStateException("unexpected virtual type");
+            Method existing;
+            try{existing=tc.getMethod("getTetheredIfaces");}
+            catch(NoSuchMethodException e){existing=tc.getMethod("getTetheredInterfaces");}
+            if(!empty(existing.invoke(tether)))throw new IllegalStateException("existing tethering not touched");
+            Class<?> builder=Class.forName("android.net.TetheringManager$TetheringRequest$Builder");
+            Class<?> req=Class.forName("android.net.TetheringManager$TetheringRequest");
+            Class<?> cb=Class.forName("android.net.TetheringManager$StartTetheringCallback");
+            Method start=tc.getMethod("startTethering",req,Executor.class,cb);
+            stopper=tc.getMethod("stopTethering",int.class);
+            Object tap=test.getClass().getMethod("createTapInterface").invoke(test);
+            fd=(ParcelFileDescriptor)call(tap,"getFileDescriptor",new Class<?>[]{});
+            name=(String)call(tap,"getInterfaceName",new Class<?>[]{});
+            p.put("tap_name",name);
+            if(fd==null||!fd.getFileDescriptor().valid()||name==null||NetworkInterface.getByName(name)==null)
+                throw new IllegalStateException("missing owned TAP");
+            p.put("tap","CREATED");
+            Object b=builder.getConstructor(int.class).newInstance(type);
+            builder.getMethod("setInterfaceName",String.class).invoke(b,name);
+            Object request=builder.getMethod("build").invoke(b);
+            CountDownLatch latch=new CountDownLatch(1);
+            AtomicReference<String> result=new AtomicReference<>("NO_CALLBACK");
+            Object callback=Proxy.newProxyInstance(cb.getClassLoader(),new Class<?>[]{cb},(proxy,method,args)->{
+                String m=method.getName();
+                if(m.equals("onTetheringStarted")){result.set("STARTED");latch.countDown();}
+                else if(m.equals("onTetheringFailed")){result.set("FAILED:"+Arrays.toString(args));latch.countDown();}
+                else if(m.equals("hashCode"))return System.identityHashCode(proxy);
+                else if(m.equals("equals"))return proxy==args[0];
+                else if(m.equals("toString"))return "WBD3421Callback";
+                return null;
+            });
+            start.invoke(tether,request,(Executor)Runnable::run,callback);
+            requested=true;
+            latch.await(15,TimeUnit.SECONDS);
+            p.put("virtual_tether",result.get());
+            if(!"STARTED".equals(result.get()))throw new IllegalStateException("virtual tether did not start");
+            ParcelFileDescriptor transfer=ParcelFileDescriptor.dup(fd.getFileDescriptor());
+            p.put("shell_dup","OK");
+            return transfer;
+        }
+        void error(Throwable t){try{p.put("shell_error",describe(t));}catch(Exception ignored){}}
+        String close() {
+            try {
+                if(requested){try{stopper.invoke(tether,7);p.put("stop_request","SENT");}
+                    catch(Throwable t){p.put("stop_request",describe(t));}requested=false;}
+                if(fd!=null){try{fd.close();p.put("shell_fd_close","OK");}
+                    catch(Throwable t){p.put("shell_fd_close",describe(t));}fd=null;}
+                if(name!=null){
+                    long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(8);
+                    while(NetworkInterface.getByName(name)!=null&&System.nanoTime()<end)Thread.sleep(100);
+                    p.put("tap_removed",NetworkInterface.getByName(name)==null);
+                }
+            }catch(Throwable t){error(t);}
+            return p.out.toString();
+        }
+        String info(){return p.out.toString();}
+    }
+
     static JSONObject report(boolean active, Context context) {
         Probe p=new Probe();
         try{p.run(active,context);}

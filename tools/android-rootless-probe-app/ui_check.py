@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """UI acceptance on an isolated, user-authorized non-root emulator."""
-import pathlib, re, subprocess, sys, time, xml.etree.ElementTree as ET
+import json, pathlib, re, subprocess, sys, time, xml.etree.ElementTree as ET
 out=pathlib.Path(sys.argv[1]); api=int(sys.argv[2])
 out.mkdir(parents=True,exist_ok=True)
-package="org.wbdnext.rootlessprobe.app"
+package="org.wbdnext.rootlessprobe.fdboundary"
 manager="moe.shizuku.privileged.api"
 def adb(*args,check=True,timeout=45):
     p=subprocess.run(["adb",*args],capture_output=True,text=True,timeout=timeout)
@@ -11,8 +11,8 @@ def adb(*args,check=True,timeout=45):
     return p.stdout+p.stderr
 def dump(label):
     try:
-        adb("shell","uiautomator","dump","/sdcard/window-h3418.xml",timeout=15)
-        s=adb("shell","cat","/sdcard/window-h3418.xml",timeout=10)
+        adb("shell","uiautomator","dump","/sdcard/window-h3421.xml",timeout=15)
+        s=adb("shell","cat","/sdcard/window-h3421.xml",timeout=10)
         root=ET.fromstring(s)
         (out/(label+".xml")).write_text(s)
         return list(root.iter("node"))
@@ -64,11 +64,16 @@ while time.monotonic()<end:
 else:raise RuntimeError("No finished UI result")
 lines=[x for x in logs.splitlines() if "RESULT uid=" in x]
 last=lines[-1]
-assert "uid=2000" in last and f"sdk={api}" in last and "tap=CREATED" in last and "removed=true" in last and "attribution=true" in last,last
-if api==36:
-    assert "verdict=LOCAL_VIRTUAL_LINK_PASS_UPSTREAM_UNTESTED" in last and "virtual_tether=STARTED" in last and "dhcp=PASS_MATCHED_OFFER" in last,last
-else:
-    assert "verdict=TAP_ONLY_VIRTUAL_API_OR_PERMISSION_UNAVAILABLE" in last,last
+reports=[x.split("H3421_JSON=",1)[1] for x in logs.splitlines() if "H3421_JSON=" in x]
+assert reports,logs
+r=json.loads(reports[-1])
+(out/"fd-report.json").write_text(json.dumps(r,indent=2)+"\n")
+assert r["uid"]>=10000 and r["sdk"]==36 and r["type"]=="user",r
+assert r["shell_control"]["verdict"]=="LOCAL_VIRTUAL_LINK_PASS_UPSTREAM_UNTESTED",r
+assert r["tap_cleanup"]["tap_removed"] is True,r
+assert r["tap_setup"]["shell_uid"]==2000 and r["tap_setup"]["virtual_tether"]=="STARTED",r
+# A denied FD transfer/read/write is a measured capability result, not a fixture failure.
+print(json.dumps(r,indent=2))
 final_nodes=dump("result")
 assert find(final_nodes,text="复制报告",pkg=package) is not None,final_nodes
 assert find(final_nodes,text="分享报告",pkg=package) is not None,final_nodes
