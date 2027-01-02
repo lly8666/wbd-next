@@ -57,6 +57,12 @@ the actual tracker record and kernel TAP removal. Restore OFF only if
 this live owner changed a proven OFF baseline and no other resource now
 exists. Originally ON is left unchanged.
 
+## App owner compile correction
+
+The app-owner JSON diagnostic status literals were corrected for Java
+compilation (source 7a81a3c8). This has no behavior change to the product
+or the original Root default; no new feature is activated.
+
 ## Test scope
 
 The separate ordinary installable H3447 fixture uses the exact provider
