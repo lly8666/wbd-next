@@ -1,0 +1,174 @@
+{
+  "evidence_id": "H3445",
+  "date_utc": "2027-01-02",
+  "source": "7aafd47f1d6199f5ecd9c79adc96ce328e5ed573",
+  "run": 53326138036,
+  "job": 165145785620,
+  "artifact": 18477665277,
+  "outcome": "diagnostic green; actual named virtual inaccessible (negative)",
+  "reason": "official late API35 Automotive image previously tested only for Ethernet, not named virtual",
+  "actual": {
+    "sdk_package": "system-images;android-35-ext15;android-automotive-playstore;x86_64",
+    "revision": 5,
+    "firmware": "AAI5.260516.001.A7/17031200",
+    "security_patch": "2025-12-05",
+    "runtime_fingerprint": "google/sdk_gcar_x86_64/emulator_car64_x86_64:15/AAI5.260516.001.A7/17031200:user/release-keys",
+    "extensions": {
+      "r": 15,
+      "s": 15,
+      "t": 15,
+      "u": 15,
+      "v": 15,
+      "ad_services": 15
+    },
+    "apex_tethering": {
+      "package": "com.google.android.tethering",
+      "version": 352090000
+    },
+    "apex_sdkext": {
+      "package": "com.google.android.sdkext",
+      "version": 352090000
+    },
+    "selinux": "Enforcing",
+    "h3439_probe": {
+      "schema": 2,
+      "uid": 2000,
+      "pid": 3271,
+      "execution": "SHELL_UID",
+      "sdk": 35,
+      "release": "15",
+      "type": "user",
+      "fingerprint": "google/sdk_gcar_x86_64/emulator_car64_x86_64:15/AAI5.260516.001.A7/17031200:user/release-keys",
+      "model": "Car on x86_64 emulator",
+      "selinux_context": "u:r:shell:s0",
+      "CapPrm": "0000000000000000",
+      "CapEff": "0000000000000000",
+      "CapBnd": "00000000008000c0",
+      "mode": "isolated_active",
+      "upstream_forwarding": "NOT_TESTED",
+      "wbd_transport": "NOT_TESTED",
+      "dhcp_roundtrip": "NOT_RUN",
+      "tap": "NOT_RUN",
+      "virtual_tether": "NOT_RUN",
+      "context_factory": "OWN_UID_APP_CONTEXT",
+      "context": "OK",
+      "context_package": "com.android.shell",
+      "uid_packages": [
+        "com.android.shell"
+      ],
+      "op_package": "com.android.shell",
+      "caller_attribution_matches_uid": true,
+      "context_package_uid": 2000,
+      "permissions": {
+        "MANAGE_TEST_NETWORKS": true,
+        "NETWORK_SETTINGS": true,
+        "TETHER_PRIVILEGED": true,
+        "NETWORK_STACK": false,
+        "CONNECTIVITY_INTERNAL": true,
+        "MAINLINE_NETWORK_STACK": false
+      },
+      "legacy": {
+        "scope": "READ_ONLY",
+        "active_probe": "NOT_RUN",
+        "nms_policy": "NMS_TETHER_OPERATIONS_UNSUPPORTED_V_PLUS",
+        "feature_ethernet": false,
+        "feature_usb_host": false,
+        "nms_service": "AVAILABLE",
+        "netd_service": "ABSENT",
+        "nms_legacy_method_present": false,
+        "ethernet_service": "ABSENT",
+        "ethernet_type": 5,
+        "ethernet_tether_api": "AVAILABLE",
+        "legacy_candidate": false,
+        "legacy_verdict": "LEGACY_API_OR_PERMISSION_UNAVAILABLE"
+      },
+      "test_network": "AVAILABLE",
+      "tethering": "AVAILABLE",
+      "tap_api": "AVAILABLE",
+      "virtual_type": 7,
+      "virtual_api": "java.lang.NoSuchMethodException: android.net.TetheringManager$TetheringRequest$Builder.setInterfaceName [class java.lang.String]",
+      "verdict": "NO_NAMED_VIRTUAL_INVENTORY_ONLY"
+    },
+    "h3445_probe": {
+      "schema": 1,
+      "uid": 2000,
+      "pid": 3463,
+      "execution": "SHELL_UID",
+      "sdk": 35,
+      "release": "15",
+      "type": "user",
+      "fingerprint": "google/sdk_gcar_x86_64/emulator_car64_x86_64:15/AAI5.260516.001.A7/17031200:user/release-keys",
+      "model": "Car on x86_64 emulator",
+      "selinux_context": "u:r:shell:s0",
+      "CapPrm": "0000000000000000",
+      "CapEff": "0000000000000000",
+      "CapBnd": "00000000008000c0",
+      "mode": "ISOLATED_AVD_LOCAL_RUNNER",
+      "upstream_forwarding": "NOT_TESTED",
+      "wbd_transport": "NOT_TESTED",
+      "dhcp_roundtrip": "NOT_RUN",
+      "tap": "NOT_RUN",
+      "virtual_tether": "NOT_RUN",
+      "context_factory": "OWN_UID_APP_CONTEXT",
+      "context": "OK",
+      "context_package": "com.android.shell",
+      "uid_packages": [
+        "com.android.shell"
+      ],
+      "op_package": "com.android.shell",
+      "caller_attribution_matches_uid": true,
+      "context_package_uid": 2000,
+      "permissions": {
+        "MANAGE_TEST_NETWORKS": true,
+        "NETWORK_SETTINGS": true,
+        "TETHER_PRIVILEGED": true,
+        "NETWORK_STACK": false
+      },
+      "default_network": "100",
+      "default_link_properties": "{InterfaceName: wlan0 LinkAddresses: [ fe80::fd30:d3d2:6ac1:f2a5/64,10.0.2.16/24,fec0::3800:d806:8452:d807/64,fec0::3683:cbce:3ac5:7b7a/64 ] DnsAddresses: [ /10.0.2.3 ] Domains: null MTU: 0 ServerAddress: /10.0.2.2 TcpBufferSizes: 524288,1048576,2097152,262144,524288,1048576 Routes: [ fe80::/64 -> :: wlan0 mtu 0,::/0 -> fe80::2 wlan0 mtu 0,fec0::/64 -> :: wlan0 mtu 0,10.0.2.0/24 -> 0.0.0.0 wlan0 mtu 0,0.0.0.0/0 -> 10.0.2.2 wlan0 mtu 0 ]}",
+      "default_capabilities": "[ Transports: WIFI Capabilities: NOT_METERED&INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&VALIDATED&NOT_ROAMING&FOREGROUND&NOT_CONGESTED&NOT_SUSPENDED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED LinkUpBandwidth>=12000Kbps LinkDnBandwidth>=30000Kbps TransportInfo: <SSID: <unknown ssid>, BSSID: 02:00:00:00:00:00, MAC: 02:00:00:00:00:00, IP: /10.0.2.16, Security type: 0, Supplicant state: COMPLETED, Wi-Fi standard: legacy, RSSI: -50, Link speed: 1Mbps, Tx Link speed: 1Mbps, Max Supported Tx Link speed: 54Mbps, Rx Link speed: 2Mbps, Max Supported Rx Link speed: 54Mbps, Frequency: 2437MHz, Net ID: -1, Metered hint: false, score: 60, isUsable: true, CarrierMerged: false, SubscriptionId: -1, IsPrimary: 1, Trusted: true, Restricted: false, Ephemeral: false, OEM paid: false, OEM private: false, OSU AP: false, FQDN: <none>, Provider friendly name: <none>, Requesting package name: <none><none>MLO Information: , Is TID-To-Link negotiation supported by the AP: false, AP MLD Address: <none>, AP MLO Link Id: <none>, AP MLO Affiliated links: <none>, Vendor Data: <none>> SignalStrength: -50 SSID: \"AndroidWifi\" UnderlyingNetworks: Null]",
+      "test_network": "AVAILABLE",
+      "tethering": "AVAILABLE",
+      "tap_api": "AVAILABLE",
+      "virtual_type": 7,
+      "virtual_api": "java.lang.NoSuchMethodException: android.net.TetheringManager$TetheringRequest$Builder.setInterfaceName [class java.lang.String]",
+      "verdict": "NAMED_VIRTUAL_UNAVAILABLE_IN_STOCK_BUILD"
+    },
+    "runner_events": [
+      "bound 127.0.0.1:34320; no control or business nonces sent"
+    ],
+    "kernel_link_snapshots_sha256": "4907b9f40cbbc3c8e5bc77f3a16c42d812eed9a4bfab2942441fa9d839dd9ea",
+    "link_before_after_and_after_h3439_identical": true
+  },
+  "archive_inventory": {
+    "official_catalog": "https://dl.google.com/android/repository/addons_list-5.xml",
+    "method": "SDK XML all categories; HTTP HEAD archive metadata; read only ZIP tail central directory and selected external build.prop entry with Range; deflate and CRC validation. Archive build.prop dev-keys is not actual runtime verified release-keys.",
+    "phone_x64_ext14_ext15_ps16k": "Previously actual runtime old 2024-09-05, no named API; not repeated",
+    "phone_arm_ext15": "AE3A.240806.046.B2/13139635 2024-09-05 user/dev-keys archive",
+    "phone_arm_ext14": "AE3A.240806.022.A3/12542020 2024-09-05 user/dev-keys archive",
+    "phone_arm_ps16k": "AE3A.240806.041/12890756 2024-09-05 user/dev-keys archive",
+    "tablet_playstore_x64_arm64": "AE3A.240806.046.T1/13135149 2024-09-05 user/dev-keys archive, x64 r9 archive April 2025 not firmware patch",
+    "googleapis_tablet": "same old 2024-09-05 firmware, userdebug",
+    "wear_ext15_x64_arm64": "AP4A.241205.004.F4/12888870 2024-12-05 userdebug/dev-keys archive",
+    "aosp_default": "AE3A.240806.019/12368160 2024-09-05 userdebug/test-keys",
+    "automotive_playstore_x64_arm64": "AAI5.260516.001.A7/17031200 2025-12-05 user/dev-keys archive; real x64 boot user/release-keys",
+    "automotive_googleapis": "same late build userdebug/test-keys archive, not production qualification",
+    "other_categories": "No API35 TV/GoogleTV/Desktop/XR/distantdisplay/China Wear packages in official SDK catalog; alternative ATD images are test-only profiles."
+  },
+  "source_boundaries": {
+    "qpr1": "type7 exists but no setInterfaceName",
+    "qpr2": "source contains type7 and setInterfaceName, previously verified AOSP android15-qpr2-release and android-15.0.0_r32/r36",
+    "links": [
+      "https://android.googlesource.com/platform/packages/modules/Connectivity/+/refs/heads/android15-qpr1-release/Tethering/common/TetheringLib/src/android/net/TetheringManager.java",
+      "https://android.googlesource.com/platform/packages/modules/Connectivity/+/refs/heads/android15-qpr2-release/Tethering/common/TetheringLib/src/android/net/TetheringManager.java",
+      "https://developer.android.com/training/cars/testing/emulator",
+      "https://dl.google.com/android/repository/sys-img/android-automotive/sys-img2-3.xml"
+    ]
+  },
+  "limits": [
+    "NoSuchMethodException proves absent or inaccessible method to actual legitimate UID2000 runtime, not necessarily bytecode absence or all OEM firmware.",
+    "No actual API35 named virtual START/DHCP/upstream attempted or validated; both probes correctly stayed inventory-only.",
+    "SDK package revision, extension level, security patch and APEX version each insufficient alone; real OEM user firmware requires runtime H3439 probe.",
+    "H3435 Android11–14 legacy positive and H3439 Android16 named virtual positive remain independent; do not claim every Android15 fails."
+  ]
+}
