@@ -128,14 +128,14 @@ public final class MainActivity extends Activity {
         j.put("schema",1);j.put("uid",android.os.Process.myUid());j.put("pid",android.os.Process.myPid());
         j.put("sdk",Build.VERSION.SDK_INT);j.put("type",Build.TYPE);
         j.put("app_selinux",new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/proc/self/attr/current"))).trim());
-        j.put("scope","SHELL_TO_APP_RUST_SPLIT_AUTHORITY_PRIVATE_RUNNER_ONLY");
+        j.put("scope","SHELL_TO_APP_ORIGINAL_GO_TLS_REAL_HOST_PRIVATE_ONLY");
         String token=getIntent().getStringExtra("runner_nonce");
         if(!Build.FINGERPRINT.contains("google/sdk_gphone")||token==null||!token.matches("[0-9a-f]{32}")){
             j.put("verdict","AVD_PRIVATE_RUNNER_ONLY");return j.toString();
         }
         boolean control=false;
         try(java.net.DatagramSocket s=new java.net.DatagramSocket()){
-            s.setSoTimeout(1500);s.connect(java.net.InetAddress.getByAddress(new byte[]{10,0,2,2}),34320);
+            s.setSoTimeout(1500);s.connect(java.net.InetAddress.getByAddress(new byte[]{10,(byte)248,79,2}),34320);
             byte[] msg=("control/"+token).getBytes(java.nio.charset.StandardCharsets.US_ASCII);
             byte[] expectedReply=("reply/control/"+token).getBytes(java.nio.charset.StandardCharsets.US_ASCII);
             for(int k=0;k<3&&!control;k++){
@@ -169,7 +169,7 @@ public final class MainActivity extends Activity {
             byte[] seed=new byte[10];new java.security.SecureRandom().nextBytes(seed);
             int owned=fd.detachFd();fd=null;
             // No Java-side packet I/O. Rust owns the transferred fd on entry, even on attach failure.
-            JSONObject nativeReport=new JSONObject(NativeTap.run(owned,expected.getBytes(java.nio.charset.StandardCharsets.UTF_8),seed,token.getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
+            JSONObject nativeReport=new JSONObject(NativeTap.run(owned,expected.getBytes(java.nio.charset.StandardCharsets.UTF_8),seed,token.getBytes(java.nio.charset.StandardCharsets.US_ASCII),getIntent().getBooleanExtra("h3443_gate",true)));
             j.put("native",nativeReport);
             j.put("app_fd_close",nativeReport.optBoolean("owned_fd_closed")?"OK":"UNCONFIRMED");
             j.put("app_dhcp",nativeReport.optBoolean("lease_acquired")?"PASS_DORA":"NOT_OBSERVED");
@@ -179,7 +179,7 @@ public final class MainActivity extends Activity {
             j.put("tap_setup",new JSONObject(svc.tapInfo()));
             j.put("tap_cleanup",new JSONObject(svc.closeTap()));
         }
-        j.put("verdict",j.optBoolean("binder_fd_received")&&j.optJSONObject("native")!=null&&j.getJSONObject("native").optInt("udp_echoes")==3&&j.getJSONObject("native").optBoolean("actual_parallel_wait_write")&&j.getJSONObject("native").optBoolean("owned_fd_closed")&&j.getJSONObject("tap_cleanup").optBoolean("tap_removed")?"RUST_APP_SPLIT_AUTHORITY_PRIVATE_ECHO_PASS":"RUST_APP_SPLIT_AUTHORITY_PRIVATE_ECHO_NOT_PASSED");
+        j.put("verdict",j.optBoolean("binder_fd_received")&&j.optJSONObject("native")!=null&&j.getJSONObject("native").optBoolean("pass")&&j.getJSONObject("native").optBoolean("real_tls_admitted")&&j.getJSONObject("native").optBoolean("owned_fd_closed")&&j.getJSONObject("tap_cleanup").optBoolean("tap_removed")?"H3443_PRIVATE_REAL_COLD_TLS_PASS":"H3443_PRIVATE_REAL_COLD_TLS_NOT_PASSED");
         return j.toString();
     }
     private String runTun(IProbeService svc)throws Exception{
@@ -224,7 +224,7 @@ public final class MainActivity extends Activity {
                 :verdict.equals("VIRTUAL_TETHER_NOT_STARTED")?"系统未允许启动虚拟联网"
                 :"检测结束："+verdict;
             status.setText(human);report.setText(human+"\n\n"+j.toString(2));
-            android.util.Log.i("WBDRootlessProbe","H3431_JSON="+j.toString());
+            android.util.Log.i("WBDRootlessProbe","H3443_JSON="+j.toString());
             android.util.Log.i("WBDRootlessProbe","RESULT uid="+j.optInt("uid",-1)+" sdk="+j.optInt("sdk",-1)+" verdict="+verdict
                 +" tap="+j.optString("tap")+" virtual_tether="+j.optString("virtual_tether")+" dhcp="+j.optString("dhcp_roundtrip")
                 +" removed="+j.optBoolean("tap_removed")+" attribution="+j.optBoolean("caller_attribution_matches_uid"));
