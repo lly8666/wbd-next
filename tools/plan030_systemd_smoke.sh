@@ -6,6 +6,7 @@ T="$(mktemp -d)"
 original_forward="$(cat /proc/sys/net/ipv4/ip_forward)"
 namespace_args=()
 business_rc=0
+journal_rc=0
 if [[ "${WBD_H3416_JOURNAL:-0}" == 1 ]];then namespace_args=(--namespace=+wbd-next);fi
 cleanup(){
  code=$?
@@ -171,6 +172,8 @@ import json,sys
 s=json.load(open(sys.argv[1]));assert s["listen"]=="198.18.30.1:444",s
 PY
 before_reinstall="$(sudo systemctl show -p MainPID --value wbd-next.service)"
+# Existing unit manager start-limit must not turn this rapid test sequence into a false failure.
+if [[ "${WBD_H3416_JOURNAL:-0}" == 1 ]];then sleep 10;fi
 sudo "$PKG/wbd-next" install --config "$T/config.json"
 if [[ "${WBD_H3152_DEFAULT_LAN:-0}" == 1 ]]; then
   after_reinstall="$(sudo systemctl show -p MainPID --value wbd-next.service)"
@@ -178,33 +181,27 @@ if [[ "${WBD_H3152_DEFAULT_LAN:-0}" == 1 ]]; then
   sudo ip -4 -o addr show dev wbd030tun | grep -F '10.66.0.1/15'
   echo 'H3152_REINSTALL_ACTIVATES_NEW_PROCESS_PASS'
 fi
+if [[ "${WBD_H3416_JOURNAL:-0}" == 1 ]];then
+  journal_pid="$(sudo systemctl show -p MainPID --value wbd-next.service)"
+  logged=0
+  for _ in $(seq 1 20);do
+    if sudo journalctl --namespace=wbd-next "_PID=$journal_pid" --no-pager -n 80 | grep -F V4_PUBLIC_MIXED_MULTI_SERVER_READY;then logged=1;break;fi
+    sleep 0.5
+  done
+  if [[ "$logged" == 1 ]];then echo H3416_REINSTALL_JOURNAL_READBACK_PASS;else journal_rc=1;echo H3416_REINSTALL_JOURNAL_READBACK_FAILED;fi
+fi
 sudo sha256sum -c "$T/material.sha"
 sudo wbd-next clients --json >"$T/reinstall-listen.json"
 cmp "$T/new-listen.json" "$T/reinstall-listen.json"
 printf "no\n" | sudo wbd-next uninstall
 sudo systemctl is-active --quiet wbd-next.service
 if [[ "${WBD_H3416_JOURNAL:-0}" == 1 ]]; then
-  # Test-only incompressible log burst comfortably above the budget.
-  # Ephemeral unit in the WBD namespace, never in the default journal.
-  sudo systemd-run --quiet --wait --collect --unit=wbd-next-journal-fill --property=LogNamespace=wbd-next --property=LogRateLimitIntervalSec=0 /usr/bin/python3 -c 'import os,base64
-for i in range(22000):
- print("H3416-FILL-%05d:"%i+base64.b64encode(os.urandom(2800)).decode())
-print("H3416_JOURNAL_TAIL")'
-  sudo journalctl --namespace=wbd-next --sync
-  sudo journalctl --namespace=wbd-next --no-pager --grep='^H3416_JOURNAL_TAIL$' -n 1 -o cat | grep -Fx H3416_JOURNAL_TAIL
-  if sudo journalctl --namespace=wbd-next --no-pager --grep='^H3416-FILL-00000:' -n 1 -o cat | grep -q H3416-FILL-00000;then
-    echo 'old journal message was not rotated';exit 1
+  if bash "$GITHUB_WORKSPACE/tools/h3416_journal_pressure.sh";then
+    echo 'H3416_MANAGED_NAMESPACE_ROTATION_PASS'
+  else
+    journal_rc=1
+    echo 'H3416_MANAGED_NAMESPACE_ROTATION_FAILED; completing independent uninstall'
   fi
-  sudo python3 - <<'PY3'
-from pathlib import Path
-mid=Path("/etc/machine-id").read_text().strip()
-roots=[Path("/var/log/journal")/(mid+".wbd-next"),Path("/run/log/journal")/(mid+".wbd-next")]
-paths=[f for root in roots if root.exists() for f in root.glob("*.journal*") if f.is_file()]
-allocated=sum(f.stat().st_blocks*512 for f in paths)
-print("H3416_JOURNAL_ROTATION_PASS allocated_bytes=%d files=%d"%(allocated,len(paths)))
-# Approximate journal quota, with active file/early boot allocation allowance.
-assert paths and allocated<=48*1024*1024,(allocated,paths)
-PY3
 fi
 sudo wbd-next uninstall --yes
 for p in /opt/wbd-next /etc/wbd-next /var/lib/wbd-next /run/wbd-next /usr/local/bin/wbd-next /etc/systemd/system/wbd-next.service;do test ! -e "$p";done
@@ -219,6 +216,7 @@ if [[ "${WBD_H3416_JOURNAL:-0}" == 1 ]]; then
 fi
 test "$(cat /proc/sys/net/ipv4/ip_forward)" = "$original_forward"
 ! sudo iptables-save | grep -E 'wbd-next-managed|wbd-v4-|wbd-next-peer-'
+if [[ "${WBD_H3416_JOURNAL:-0}" == 1 ]];then sleep 10;fi
 sudo "$PKG/wbd-next" install --config "$T/config.json"
 sudo wbd-next status --json >"$T/fresh-status.json"
 if [[ "${WBD_H3416_JOURNAL:-0}" == 1 ]];then
@@ -238,4 +236,4 @@ if [[ "${WBD_H3416_JOURNAL:-0}" == 1 ]]; then
 fi
 
 echo "PLAN030_NATIVE_SYSTEMD_INSTALL_READY_CONFIG_STOP_REINSTALL_UNINSTALL_PASS"
-test "$business_rc" -eq 0
+test "$business_rc" -eq 0 && test "$journal_rc" -eq 0
