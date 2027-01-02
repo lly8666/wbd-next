@@ -53,11 +53,11 @@ jobs:
           test -s "$HOME/.android/adbkey.pub"
           P="$RUNNER_TEMP/h3443-private"
           gate='${{ matrix.gate }}'
-          python3 -u tools/h3443-android-cold/fixture.py --out "reports/gate$gate-weak0" --private "$P" --gate "$gate" --weak 0
+          python3 -u tools/h3443-android-cold/fixture.py --out "reports/gate$gate-weak1" --private "$P" --gate "$gate" --weak 1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: h3443-private-headers-and-receipts-gate-${{ matrix.gate }}
+          name: h3443-private-headers-and-receipts-weak-gate-${{ matrix.gate }}
           path: reports/
           if-no-files-found: warn
           retention-days: 14
