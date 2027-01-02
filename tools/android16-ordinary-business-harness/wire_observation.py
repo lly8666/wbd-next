@@ -1,5 +1,5 @@
 """Only owned host interfaces; ordinary link impairment and header-only captures."""
-import json,subprocess,signal
+import json,subprocess,signal,time
 from contextlib import contextmanager,ExitStack
 from pathlib import Path
 from m0_android_root_fixture import host,wait_for,BRIDGE,TAP,SERVER4,CLIENT4
@@ -45,9 +45,12 @@ def outer_headers(out,tag="outer"):
     # 54 bytes = minimum Ethernet/IPv4/TCP header. Never collect protected record payload.
     filt=f"ip and tcp and ((src host {CLIENT4} and dst host {SERVER4} and dst port 443) or (src host {SERVER4} and src port 443 and dst host {CLIENT4}))"
     with (out/(tag+".pcap")).open("wb") as pcap,(out/(tag+".log")).open("w") as log:
-        with subprocess.Popen(["sudo","-n","tcpdump","-i",TAP,"-n","-U","-s","54","-w","-",filt],stdout=pcap,stderr=log) as proc:
+        with subprocess.Popen(["sudo","-n","tcpdump","-i",TAP,"-n","--immediate-mode","-U","-s","54","-w","-",filt],stdout=pcap,stderr=log) as proc:
             try:
                 wait_for(lambda:proc.poll() is None and "listening on" in (out/(tag+".log")).read_text(),8,"owned outer header capture did not attach")
                 yield
             finally:
-                if proc.poll() is None:proc.send_signal(signal.SIGINT);proc.wait(timeout=8)
+                if proc.poll() is None:
+                    # Allow already delivered short-business frames to reach tcpdump;
+                    # -U flushes output, immediate-mode removes kernel buffering.
+                    time.sleep(.1);proc.send_signal(signal.SIGINT);proc.wait(timeout=8)

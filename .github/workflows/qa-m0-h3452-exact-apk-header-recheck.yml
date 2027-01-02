@@ -1,0 +1,65 @@
+name: H3452 exact frozen APK ordinary business and header retest
+on:
+  push:
+    branches: [experiment/h3452-android16-product-host]
+    paths:
+      - '.github/workflows/qa-m0-h3452-exact-apk-header-recheck.yml'
+      - 'tools/android16-ordinary-business-harness/wire_observation.py'
+      - 'tools/android16-ordinary-business-harness/harness.py'
+permissions: {contents: read, actions: read}
+jobs:
+  actual-x86-exact-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      APK_SOURCE: 8b3263679c26ea550eb7c8babfb162a21170b62a
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - name: Verify immutable actual proven product APK and unchanged original peer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist peer-artifact reports peer
+          gh api repos/lly8666/wbd-next/actions/artifacts/18481441115/zip > "$RUNNER_TEMP/fixture.zip"
+          echo '57205824d664c24206718d42b96a0e20c0d75f6d3cf705893b54023ddb6ae3f5  '"$RUNNER_TEMP/fixture.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/fixture.zip" -d dist
+          (cd dist; sha256sum -c SHA256SUMS)
+          jq -e --arg sha "$APK_SOURCE" '.combined_source_sha==$sha and .actual_product_entry and .normal_release_non_debuggable and .engine_single_dso' dist/manifest.json
+          cp dist/manifest.json reports/exact-product-manifest.json
+          jq -n --arg apk "$APK_SOURCE" --arg harness "$GITHUB_SHA" '{apk_source_sha:$apk,harness_source_sha:$harness,frozen_apk_artifact_id:18481441115,original_peer_artifact_id:18479523968}' > reports/provenance.json
+          gh api repos/lly8666/wbd-next/actions/artifacts/18479523968/zip > "$RUNNER_TEMP/original-peer.zip"
+          echo 'b85c55a6d530f99b8d8afff459f0563e7fc850cbbb7057057a9ee2b04cf75853  '"$RUNNER_TEMP/original-peer.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/original-peer.zip" -d peer-artifact
+          tar -xf peer-artifact/original-peer.tar -C peer
+          (cd peer; sha256sum -c SHA256SUMS)
+          jq -e '.source_sha=="f331a891593953a43bf372c6ae3057174a416f69" and .production_release and .test_probe_exports==false' peer/manifest.json
+      - name: Actual ordinary stock x86 product with corrected independent capture
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends dnsmasq-base tcpdump iproute2 iptables nftables ethtool openssl jq
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install platform-tools emulator 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-36;google_apis_playstore;x86_64'
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          curl -fL --retry 3 'https://github.com/RikkaApps/Shizuku/releases/download/v13.6.0/shizuku-v13.6.0.r1086.2650830c-release.apk' -o "$RUNNER_TEMP/shizuku.apk"
+          test "$(stat -c %s "$RUNNER_TEMP/shizuku.apk")" = 2571773
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          adb start-server
+          test -s "$HOME/.android/adbkey.pub"
+          set +e
+          python3 -u tools/android16-product-host/run_fixture.py --out reports --bundle peer --apk dist/H3452-private-fixture.apk --manifest dist/manifest.json --shizuku "$RUNNER_TEMP/shizuku.apk" --business dist/H3452-ordinary-witness.apk
+          rc=$?
+          set -e
+          if test -f reports/h3452-result.json; then
+            mv reports/h3452-result.json reports/h3452-runner-raw-result.json
+            jq --arg apk "$APK_SOURCE" --arg harness "$GITHUB_SHA" '.source_sha=$apk | .harness_source_sha=$harness' reports/h3452-runner-raw-result.json > reports/h3452-result.json
+          fi
+          exit "$rc"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3452-exact-apk-header-recheck-report
+          path: reports/
+          if-no-files-found: error
+          retention-days: 14

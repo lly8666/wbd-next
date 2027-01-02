@@ -165,7 +165,9 @@ def run_authenticated_business(session:Session,ready:ClientReady,out:Path,mtu=12
         assert peer.wait(timeout=12)==n.wait(timeout=12)==0
     (out/"origin.log").write_text((session.out/(origin_tag+".log")).read_text())
     result=verify_receipts(out,app)
-    result["readiness"]=proof;result["wire_header_summary"]=pcap_summary(out/"actual-product-headers.pcap")
+    result["readiness"]=proof
+    (out/"business-payload-result.json").write_text(json.dumps(result,indent=2)+"\n")
+    result["wire_header_summary"]=pcap_summary(out/"actual-product-headers.pcap")
     result["weak_readback_actual_traffic"]=verify_weak_match(stats) if weak else {}
     result["hol"]="NOT_PROVEN_BY_BASELINE_OR_AGGREGATE_COUNTERS"
     result["icmp"]="NOT_RUN_WITHOUT_INDEPENDENT_PRODUCT_PATH_EVIDENCE"
