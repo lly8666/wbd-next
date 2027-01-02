@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.wbdnext.vpncallbackprobe" android:versionCode="3436" android:versionName="H3436">
+ <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+ <uses-permission android:name="android.permission.INTERNET"/>
+ <application android:label="H3436 VPN Callback Fixture" android:debuggable="false" android:allowBackup="false" android:extractNativeLibs="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+  <activity android:name=".ProbeActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+  <service android:name=".ProbeVpnService" android:exported="true" android:permission="android.permission.BIND_VPN_SERVICE"><intent-filter><action android:name="android.net.VpnService"/></intent-filter></service>
+ </application>
+</manifest>

@@ -1,0 +1,9 @@
+[package]
+name="h3436-vpn-fixture"
+version="0.1.0"
+edition="2021"
+[workspace]
+[lib]
+crate-type=["cdylib"]
+[dependencies]
+wbd-platform={path="../../../crates/wbd-platform"}
