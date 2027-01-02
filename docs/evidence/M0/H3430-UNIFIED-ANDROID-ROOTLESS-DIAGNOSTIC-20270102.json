@@ -1,0 +1,124 @@
+{
+  "evidence_id": "H3430",
+  "date_utc": "2027-01-02",
+  "scope": "Isolated official AVD diagnostics only; no production internet forwarding or WBD transport established; no permission/entitlement changes.",
+  "apk": {
+    "source": "5ee922cc9152c589c5e83bddb96563a239f2f173",
+    "run": 53321884491,
+    "artifact": 18475835334,
+    "package": "org.wbdnext.rootlessprobe.h3430",
+    "min_sdk": 29,
+    "normal_release_signature": true,
+    "ui_cases": [
+      {
+        "api": 29,
+        "job": 165132645368,
+        "artifact": 18476170147,
+        "uid": 2000,
+        "verdict": "API29_INVENTORY_ONLY",
+        "tap": "NOT_RUN",
+        "attribution": true
+      },
+      {
+        "api": 33,
+        "job": 165132645422,
+        "artifact": 18475526425,
+        "uid": 2000,
+        "verdict": "NO_NAMED_VIRTUAL_INVENTORY_ONLY",
+        "tap": "NOT_RUN",
+        "attribution": true
+      },
+      {
+        "api": 36,
+        "job": 165132645322,
+        "artifact": 18474249330,
+        "uid": 2000,
+        "verdict": "LOCAL_VIRTUAL_LINK_PASS_UPSTREAM_UNTESTED",
+        "tap": "CREATED",
+        "virtual_tether": "STARTED",
+        "dhcp": "PASS_MATCHED_OFFER",
+        "removed": true,
+        "attribution": true
+      }
+    ]
+  },
+  "flag_observation_original": {
+    "run": 53321884491,
+    "job": 165132316990,
+    "artifact": 18474094994,
+    "fingerprint": "google/sdk_google_atv_x86/emulator_x86_arm:14/UTT1.240131.001.F1/11825476:user/dev-keys",
+    "uid": 2000,
+    "sentinel": "eth0",
+    "off": [
+      "eth0"
+    ],
+    "on": [
+      "eth0",
+      "testtap0"
+    ],
+    "off_restored": [
+      "eth0"
+    ],
+    "own_tap_still_exists_at_off": true,
+    "tethering": "NOT_STARTED",
+    "link_snapshots_identical": true,
+    "physical_owner_mode_requests_unchanged": true,
+    "kernel_tap_removed": true,
+    "additional_audit": "ethernet-after.txt still contains testtap0:EthernetNetworkFactory$NetworkInterfaceState (networkAgent:null, ipClient:null). Do not claim exact system restoration. Failure order was disabling the global include-test flag before closing owned TAP."
+  },
+  "source_mechanism": {
+    "aosp_11_13": "On these source generations mIfaceMatch changes when include-test flag changes. Dump exposes filter, default/mode and request count; OEM implementations and concurrent owner uncertainty remain.",
+    "aosp_14_15": "mIfaceMatch output fixed; mIncludeTestInterfaces separately volatile and not dumped. getInterfaceList synchronously queries netd interfaceGetList and filters by current flag, unlike getAvailableInterfaces/isAvailable tracked state. netd RemoteException returns empty list, so no-sentinel empty result is not sufficient proof of OFF. RTM_DELLINK is ignored for invalid test interface after flag is OFF; removeTestData clears IP/capability maps, not actual tracker record.",
+    "refs": [
+      "https://android.googlesource.com/platform/frameworks/opt/net/ethernet/+/android-11.0.0_r1/java/com/android/server/ethernet/EthernetTracker.java",
+      "https://android.googlesource.com/platform/packages/modules/Connectivity/+/android-13.0.0_r1/service-t/src/com/android/server/ethernet/EthernetTracker.java",
+      "https://android.googlesource.com/platform/packages/modules/Connectivity/+/android-14.0.0_r1/service-t/src/com/android/server/ethernet/EthernetTracker.java",
+      "https://android.googlesource.com/platform/packages/modules/Connectivity/+/android-15.0.0_r1/service-t/src/com/android/server/ethernet/EthernetTracker.java",
+      "https://android.googlesource.com/platform/packages/modules/Connectivity/+/android-14.0.0_r1/service-t/src/com/android/server/ethernet/EthernetServiceImpl.java"
+    ]
+  },
+  "cleanup_requalification": {
+    "source": "1a2bc990eeaa26e6f815bc75455b07fc254f6b43",
+    "run": 53322526628,
+    "flag_case": {
+      "job": 165134364463,
+      "artifact": 18476200578,
+      "verdict": "FLAG_FILTER_AND_TRACKER_CLEANUP_PASS",
+      "on_before_close": [
+        "eth0",
+        "testtap0"
+      ],
+      "tracked_before_close": true,
+      "tap_removed_while_on": true,
+      "tracked_after_close_while_on": false,
+      "final_off": [
+        "eth0"
+      ],
+      "tethering": "NOT_STARTED"
+    },
+    "legacy_case": {
+      "job": 165134364939,
+      "artifact": 18475289656,
+      "hardware": "-no-ethernet",
+      "verdict": "LEGACY_ETHERNET_LOCAL_LINK_PASS_UPSTREAM_UNTESTED",
+      "selected": "testtap0",
+      "start": "STARTED",
+      "dhcp": "PASS_MATCHED_OFFER",
+      "stop": "SENT",
+      "own_tap_untethered": true,
+      "request_release": "OK",
+      "tracked_before_close": true,
+      "fd_close": "OK",
+      "tap_removed": true,
+      "tracked_after_fd_close_while_on": false,
+      "include_test_interfaces_restored": "OFF"
+    },
+    "verification": "Both CI jobs compared before and stable after dump filter, owner, mode, request count and asserted no testtapN: tracker entry; flag case exact kernel link snapshots matched. Only isolated fixture, no production upstream."
+  },
+  "boundaries": [
+    "API29 old NMS CONNECTIVITY_INTERNAL is not an independently owned managed production path; Android11–14 old NMS operations restricted to NETWORK_STACK; Android15 V+ explicitly rejects them.",
+    "INetd corresponding forwarding/tether/NAT lower-level operations require NETWORK_STACK or MAINLINE_NETWORK_STACK for Android10–15.",
+    "Unified release APK does not mutate legacy Ethernet global flag; agent must not infer OFF from a fixed v14/v15 dump or empty no-sentinel list.",
+    "Positive local DHCP Offer is not DORA or actual upstream business."
+  ]
+}
