@@ -1,0 +1,84 @@
+name: H3446 stock API35 Tethering runtime metadata only
+on:
+  push:
+    branches: [experiment/h3446-tethering-runtime-inventory]
+    paths:
+      - '.github/workflows/qa-m0-h3446-tethering-runtime-inventory.yml'
+      - 'tools/h3446-tethering-runtime-inventory/**'
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Official late API35 stock Automotive image, read-only runtime metadata
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME"
+          mkdir -p reports build/classes build/dex
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-35-ext15;android-automotive-playstore;x86_64'
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          javac -encoding UTF-8 -source 8 -target 8 -cp "$sdk/platforms/android-35/android.jar" -d build/classes tools/h3446-tethering-runtime-inventory/RuntimeInventory.java
+          jar cf build/classes.jar -C build/classes .
+          "$sdk/build-tools/35.0.0/d8" --min-api 35 --lib "$sdk/platforms/android-35/android.jar" --output build/dex build/classes.jar
+          (cd build/dex; zip -q ../probe.jar classes.dex)
+          export PATH="$sdk/platform-tools:$sdk/emulator:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/h3446-avd"
+          mkdir -p "$ANDROID_AVD_HOME" "$HOME/.android"
+          echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd --force --name h3446 --path "$ANDROID_AVD_HOME/h3446.avd" --package 'system-images;android-35-ext15;android-automotive-playstore;x86_64'
+          adb start-server
+          emulator -avd h3446 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 > reports/emulator.log 2>&1 &
+          emu=$!
+          trap 'adb emu kill >/dev/null 2>&1 || true; kill "$emu" 2>/dev/null || true' EXIT
+          for i in $(seq 1 150); do
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == "1" ]]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          sleep 15
+          adb shell id | tee reports/uid.txt
+          grep -F 'uid=2000(shell)' reports/uid.txt
+          adb shell getprop > reports/properties.txt
+          adb shell pm list packages --apex-only --show-versioncode > reports/apex-modules.txt
+          adb shell getenforce > reports/selinux.txt
+          adb shell ip link > reports/links-before.txt
+          adb shell dumpsys tethering > reports/tether-before.txt
+          adb shell 'echo "$BOOTCLASSPATH"; echo "$SYSTEMSERVERCLASSPATH"' > reports/classpaths.txt
+          adb shell pm list packages -f | tr -d '\r' | grep -i tethering > reports/packages.txt || true
+          adb shell 'for d in /apex/com.android.tethering /apex/com.google.android.tethering; do if [ -d "$d" ]; then ls -ld "$d"; find "$d/" -type f \( -iname "*tether*.jar" -o -iname "*tether*.apk" \); fi; done' > reports/apex-paths.txt
+          adb push build/probe.jar /data/local/tmp/wbd-h3446.jar
+          adb shell chmod 444 /data/local/tmp/wbd-h3446.jar
+          timeout 60 adb shell 'CLASSPATH=/data/local/tmp/wbd-h3446.jar app_process /system/bin org.wbdnext.rootlessprobe.RuntimeInventory' | tee reports/reflection.log
+          adb shell rm -f /data/local/tmp/wbd-h3446.jar
+          mkdir -p "$RUNNER_TEMP/h3446-installed"
+          { tr -d '\r' < reports/apex-paths.txt | grep -E '^/apex/.*\.(jar|apk)$' || true; sed -n 's/^package:\(\/.*\.apk\)=.*/\1/p' reports/packages.txt; tr ':' '\n' < reports/classpaths.txt | tr -d '\r' | grep -E '^/apex/.*tethering.*\.jar$' || true; } | sort -u > reports/file-paths.txt
+          n=0
+          while IFS= read -r q; do
+            if [[ "$q" != /apex/*tethering* && "$q" != /system/*Tether* && "$q" != /system_ext/*Tether* && "$q" != /product/*Tether* ]]; then continue; fi
+            n=$((n+1))
+            local_file="$RUNNER_TEMP/h3446-installed/$n-$(basename "$q")"
+            printf '%s -> %s\n' "$q" "$(basename "$local_file")" >> reports/pulled-files.txt
+            if adb pull "$q" "$local_file" >> reports/pull.log 2>&1; then
+              adb shell sha256sum "$q" >> reports/device-hashes.txt || true
+              sha256sum "$local_file" | sed "s|$RUNNER_TEMP/h3446-installed/||" >> reports/local-hashes.txt
+            else
+              echo "READ_UNAVAILABLE $q" >> reports/pull.log
+            fi
+          done < reports/file-paths.txt
+          adb shell ip link > reports/links-after.txt
+          adb shell dumpsys tethering > reports/tether-after.txt
+          cmp reports/links-before.txt reports/links-after.txt && echo IDENTICAL > reports/link-comparison.txt || echo DIFFERENT > reports/link-comparison.txt
+          if grep -q testtap reports/links-before.txt reports/links-after.txt;then echo unexpected test state;exit 1;fi
+          python3 tools/h3446-tethering-runtime-inventory/dex_inventory.py "$RUNNER_TEMP/h3446-installed" reports "$sdk/build-tools/35.0.0/dexdump" | tee reports/definitions.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3446-runtime-structure-report
+          path: reports/
+          if-no-files-found: error
+          retention-days: 14
