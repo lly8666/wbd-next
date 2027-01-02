@@ -1,0 +1,148 @@
+# H3452 exact frozen APK recheck 53336636652 verified actual business/header/Stop.
+# Activated only on its independent test branch; no product or central source change.
+name: H3454 actual same-artifact Android C2S record gap
+on:
+  push:
+    branches: [experiment/h3454-no-hol-calibration]
+    paths:
+      - '.github/workflows/qa-m0-h3454-actual-android-gap.yml'
+permissions: {contents: read, actions: read}
+jobs:
+  exact-actual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 8b3263679c26ea550eb7c8babfb162a21170b62a
+          path: h3452-src
+          persist-credentials: false
+      - name: Verify prior exact actual run and download its exact package and report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p gate dist hol peer-artifact peer
+          base=repos/lly8666/wbd-next/actions
+          gh api "$base/runs/53335458048" > gate/build-run.json
+          gh api "$base/runs/53335458048/jobs" > gate/build-jobs.json
+          gh api "$base/runs/53335458048/artifacts" > gate/build-artifacts.json
+          gh api "$base/runs/53336636652" > gate/run.json
+          gh api "$base/runs/53336636652/jobs" > gate/jobs.json
+          gh api "$base/runs/53336636652/artifacts" > gate/artifacts.json
+          jq -e '.id==53335458048 and .head_sha=="8b3263679c26ea550eb7c8babfb162a21170b62a" and .status=="completed" and .conclusion=="failure"' gate/build-run.json
+          jq -e '[.jobs[]|select(.name=="package" and .status=="completed" and .conclusion=="success")]|length==1' gate/build-jobs.json
+          jq -e '.id==53336636652 and .head_sha=="526dd0f26b75a312f8fbc017d9c25dc36f1e1d60" and .status=="completed" and .conclusion=="success"' gate/run.json
+          jq -e '[.jobs[]|select(.name=="actual-x86-exact-apk" and .status=="completed" and .conclusion=="success")]|length==1' gate/jobs.json
+          gh api "$base/artifacts/18481441115/zip" > gate/h3452-same-source-private-fixture.zip
+          echo '57205824d664c24206718d42b96a0e20c0d75f6d3cf705893b54023ddb6ae3f5  gate/h3452-same-source-private-fixture.zip' | sha256sum -c -
+          gh api "$base/artifacts/18480549831/zip" > gate/original-partial-report.zip
+          echo '3cc19cabf6cb4df5933ef6b44ae14ecc0e62c74c82a7acf8992b582e4942406a  gate/original-partial-report.zip' | sha256sum -c -
+          qid=$(jq -er '[.artifacts[]|select(.name=="h3452-exact-apk-header-recheck-report" and .expired==false and .workflow_run.id==53336636652 and .workflow_run.head_sha=="526dd0f26b75a312f8fbc017d9c25dc36f1e1d60")]|if length==1 then .[0].id else error("exact retest report selection") end' gate/artifacts.json)
+          test "$qid" = 18479984312
+          digest=$(jq -er --argjson id "$qid" '.artifacts[]|select(.id==$id)|.digest|sub("^sha256:";"")' gate/artifacts.json)
+          test "$digest" = 4eaab908af202ac09c6d3b78b29ce86897c6adf7dbdaa8b731b46086f66255de
+          gh api "$base/artifacts/$qid/zip" > gate/h3452-exact-apk-header-recheck-report.zip
+          echo "$digest  gate/h3452-exact-apk-header-recheck-report.zip" | sha256sum -c -
+          unzip -q gate/h3452-same-source-private-fixture.zip -d dist
+          (cd dist; sha256sum -c SHA256SUMS)
+          jq -e '.combined_source_sha=="8b3263679c26ea550eb7c8babfb162a21170b62a" and .product_base=="f331a891593953a43bf372c6ae3057174a416f69"' dist/manifest.json
+          gh api "$base/runs/53332261157/artifacts" > gate/hol-artifacts.json
+          gh api "$base/artifacts/18480090246/zip" > gate/hol.zip
+          echo '121ab95dccfba41534bc62e33bbfa478bef7667d9e269355692f88ae1f951619  gate/hol.zip' | sha256sum -c -
+          unzip -q gate/hol.zip -d hol
+          gh api "$base/artifacts/18479523968/zip" > gate/peer.zip
+          echo 'b85c55a6d530f99b8d8afff459f0563e7fc850cbbb7057057a9ee2b04cf75853  gate/peer.zip' | sha256sum -c -
+          unzip -q gate/peer.zip -d peer-artifact
+          tar -xf peer-artifact/original-peer.tar -C peer
+          (cd peer; sha256sum -c SHA256SUMS)
+          jq -e '.source_sha=="f331a891593953a43bf372c6ae3057174a416f69" and .production_release and .test_probe_exports==false' peer/manifest.json
+      - name: Only untracked test overlay into exact H3452 checkout and verify prior business gate
+        run: |
+          set -euo pipefail
+          test ! -e h3452-src/tools/h3454_no_hol.py
+          test ! -e h3452-src/tools/h3454_record_verdict.py
+          test ! -e h3452-src/tools/android16-hol-witness
+          cp tools/h3454_no_hol.py tools/h3454_record_verdict.py h3452-src/tools/
+          mkdir h3452-src/tools/android16-hol-witness
+          cp tools/android16-hol-witness/hol_harness.py tools/h3454-android-integration/{run_h3452_exact.py,icmp_structure.py} h3452-src/tools/android16-hol-witness/
+          git -C h3452-src diff --exit-code HEAD
+          python3 -m py_compile h3452-src/tools/h3454_no_hol.py h3452-src/tools/h3454_record_verdict.py h3452-src/tools/android16-hol-witness/*.py
+          cat > "$RUNNER_TEMP/h3454-args" <<'ARGS'
+          --bundle
+          peer
+          --apk
+          dist/H3452-private-fixture.apk
+          --manifest
+          dist/manifest.json
+          --shizuku
+          shizuku.apk
+          --business
+          dist/H3452-ordinary-witness.apk
+          --hol
+          hol/hol-witness.apk
+          --icmp
+          icmp/icmp-witness.apk
+          --build-run-json
+          gate/build-run.json
+          --build-jobs-json
+          gate/build-jobs.json
+          --build-artifacts-json
+          gate/build-artifacts.json
+          --original-report-zip
+          gate/original-partial-report.zip
+          --baseline-run-json
+          gate/run.json
+          --baseline-jobs-json
+          gate/jobs.json
+          --baseline-artifacts-json
+          gate/artifacts.json
+          --package-zip
+          gate/h3452-same-source-private-fixture.zip
+          --report-zip
+          gate/h3452-exact-apk-header-recheck-report.zip
+          --hol-artifacts-json
+          gate/hol-artifacts.json
+          --hol-zip
+          gate/hol.zip
+          --peer-zip
+          gate/peer.zip
+          ARGS
+          mapfile -t args < "$RUNNER_TEMP/h3454-args"
+          python3 -u h3452-src/tools/android16-hol-witness/run_h3452_exact.py "${args[@]}" --out prior-check --verify-only
+      - name: Actual stock Android16 one-gap fresh session and original Stop
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends dnsmasq-base tcpdump iproute2 iptables nftables ethtool openssl jq
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install platform-tools emulator 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-36;google_apis_playstore;x86_64'
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          curl -fL --retry 3 'https://github.com/RikkaApps/Shizuku/releases/download/v13.6.0/shizuku-v13.6.0.r1086.2650830c-release.apk' -o shizuku.apk
+          test "$(stat -c %s shizuku.apk)" = 2571773
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          mkdir -p icmp/classes icmp/dex
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          javac -source 8 -target 8 -encoding UTF-8 -classpath "$ANDROID_HOME/platforms/android-35/android.jar" -d icmp/classes tools/h3454-android-integration/IcmpTraffic.java
+          jar cf icmp/classes.jar -C icmp/classes .
+          "$bt/d8" --min-api 28 --lib "$ANDROID_HOME/platforms/android-35/android.jar" --output icmp/dex icmp/classes.jar
+          "$bt/aapt2" link -o icmp/unsigned.apk -I "$ANDROID_HOME/platforms/android-35/android.jar" --manifest tools/h3454-android-integration/AndroidManifest.xml --min-sdk-version 28 --target-sdk-version 35
+          (cd icmp/dex; zip -q ../unsigned.apk classes.dex)
+          "$bt/zipalign" -f 4 icmp/unsigned.apk icmp/aligned.apk
+          keytool -genkeypair -keystore "$RUNNER_TEMP/icmp.jks" -storepass diagnostic-only -alias fixture -keypass diagnostic-only -dname "CN=H3454 independent ICMP test" -keyalg RSA -keysize 2048 -validity 3
+          "$bt/apksigner" sign --ks "$RUNNER_TEMP/icmp.jks" --ks-pass pass:diagnostic-only --out icmp/icmp-witness.apk icmp/aligned.apk
+          "$bt/apksigner" verify icmp/icmp-witness.apk
+          adb start-server
+          test -s "$HOME/.android/adbkey.pub"
+          mapfile -t args < "$RUNNER_TEMP/h3454-args"
+          python3 -u h3452-src/tools/android16-hol-witness/run_h3452_exact.py "${args[@]}" --out reports
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3454-actual-android-gap-report
+          path: |
+            reports/
+            prior-check/
+          if-no-files-found: warn
+          retention-days: 14
