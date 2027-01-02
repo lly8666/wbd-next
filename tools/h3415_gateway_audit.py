@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Frozen H3414: real managed-default shared-server gateway ICMP audit."""
-import hashlib,json,os,platform,re,secrets,signal,subprocess,tempfile
+import hashlib,json,os,platform,re,secrets,signal,subprocess,tempfile,time
 from pathlib import Path
 import h3412_xor_real_perf as p
 from m0_outer_business import exchange
@@ -14,7 +14,7 @@ SITE="h3415-gateway.example.test"
 CASES=(("normal","A"),("normal","B"),("fec-fixed","B"),("fec-auto","B"))
 
 def cap(ns,dev,out):
-    q=h.spawn(ns,out,"tcpdump","-p","-n","-l","-s","96","-i",dev,"icmp and host "+GW)
+    q=h.spawn(ns,out,"tcpdump","--immediate-mode","-p","-n","-l","-s","96","-i",dev,"icmp and host "+GW)
     h.until(q,lambda:"listening on" in out.read_text(errors="replace"))
     return q
 
@@ -66,7 +66,10 @@ def run(mode,arm):
                            "--installation-id-file",k/"install","--tls-ca-pem",k/"cert.pem","--tls-verify-server",
                            "--record-cipher",p.CIPHERS[arm])
             h.until(client,lambda:"V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client" in p.log(client))
-            row["cipher_receipts"]={r:p.cipher_receipts(q,r,arm) for r,q in (("client",client),("server",server))}
+            row["cipher_receipts"]={"client":p.cipher_receipts(client,"client",arm)}
+            server_receipt=re.compile(r"V4_PUBLIC_PER_CLIENT_NORMAL_FEC_READY mode=[a-z]+ profile=[0-9]+ cipher="+str(p.SOURCES[arm])+r" authenticated_TLS=1 original_Rust_M4=1")
+            h.until(server,lambda:server_receipt.search(p.log(server)) is not None)
+            row["cipher_receipts"]["server"]=server_receipt.search(p.log(server)).group(0)
             tun=json.loads(h.ns(h.C,"ip","-j","-4","addr","show","dev","wbdc0"))[0]
             lease=next(q["local"] for q in tun["addr_info"] if q["family"]=="inet")
             row["lease"]=lease
@@ -84,6 +87,7 @@ def run(mode,arm):
             probe=subprocess.run(p.nsargs(h.C,"ping","-4","-n","-I",lease,"-c","6","-i","0.2","-W","1",GW),
                                  capture_output=True,text=True,timeout=10)
             row["ping"]={"rc":probe.returncode,"stdout":probe.stdout,"stderr":probe.stderr}
+            time.sleep(.3)
             stopcap(capture_c);stopcap(capture_s)
             for role in ("client","server"):
                 path=out/(role+"-icmp.txt")
