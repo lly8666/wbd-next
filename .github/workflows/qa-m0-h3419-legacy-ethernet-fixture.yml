@@ -1,4 +1,4 @@
-name: H3419 independent stock Ethernet fixture comparison
+name: H3419 independent no-Ethernet-TV hardware fixture followup
 on:
   push:
     branches: [experiment/h3419-legacy-ethernet-fixture]
@@ -15,16 +15,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { label: '29-auto', api: 29, image: 'android-29;android-automotive-playstore;x86' }
-          - { label: '30-auto', api: 30, image: 'android-30;android-automotive-playstore;x86_64' }
-          - { label: '30-google', api: 30, image: 'android-30;google_apis;x86_64' }
-          - { label: '31-tv', api: 31, image: 'android-31;android-tv;x86' }
-          - { label: '31-google', api: 31, image: 'android-31;google_apis;x86_64' }
-          - { label: '33-tv', api: 33, image: 'android-33;android-tv;x86' }
-          - { label: '33-auto', api: 33, image: 'android-33;android-automotive;x86_64' }
-          - { label: '34-tv', api: 34, image: 'android-34;android-tv;x86' }
-          - { label: '34-auto', api: 34, image: 'android-34-ext9;android-automotive-playstore;x86_64' }
-          - { label: '35-auto', api: 35, image: 'android-35-ext15;android-automotive-playstore;x86_64' }
+          - { label: '29-auto-beta', api: 29, image: 'android-29;android-automotive-playstore;x86', flags: '' , channel: 1 }
+          - { label: '30-auto-beta', api: 30, image: 'android-30;android-automotive-playstore;x86_64', flags: '', channel: 1 }
+          - { label: '30-tv-no-eth', api: 30, image: 'android-30;android-tv;x86', flags: '-no-ethernet', channel: 0 }
+          - { label: '31-tv-no-eth', api: 31, image: 'android-31;android-tv;x86', flags: '-no-ethernet', channel: 0 }
+          - { label: '33-tv-no-eth', api: 33, image: 'android-33;android-tv;x86', flags: '-no-ethernet', channel: 0 }
+          - { label: '34-tv-no-eth', api: 34, image: 'android-34;android-tv;x86', flags: '-no-ethernet', channel: 0 }
+          - { label: '35-auto-retry', api: 35, image: 'android-35-ext15;android-automotive-playstore;x86_64', flags: '', channel: 0 }
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false}
@@ -34,11 +31,13 @@ jobs:
         env:
           API: ${{ matrix.api }}
           IMAGE: ${{ matrix.image }}
+          FLAGS: ${{ matrix.flags }}
+          CHANNEL: ${{ matrix.channel }}
         run: |
           set -euo pipefail
           sdk="$ANDROID_HOME"
           mkdir -p reports
-          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' "system-images;$IMAGE" 2>&1 | tee reports/sdk-install.log
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --channel="$CHANNEL" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' "system-images;$IMAGE" 2>&1 | tee reports/sdk-install.log
           if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
       - name: Compile isolated CTS-style capability diagnostic
         run: bash tools/android-rootless-legacy-probe/build.sh dist
@@ -46,6 +45,8 @@ jobs:
         env:
           API: ${{ matrix.api }}
           IMAGE: ${{ matrix.image }}
+          FLAGS: ${{ matrix.flags }}
+          CHANNEL: ${{ matrix.channel }}
         run: |
           set -euo pipefail
           sdk="$ANDROID_HOME"
@@ -58,7 +59,7 @@ jobs:
           emulator -list-avds | grep -x h3419
           adb start-server
           test -s "$HOME/.android/adbkey.pub"
-          emulator -avd h3419 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 > reports/emulator.log 2>&1 &
+          emulator -avd h3419 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 $FLAGS > reports/emulator.log 2>&1 &
           emu=$!
           trap 'adb emu kill >/dev/null 2>&1 || true; kill "$emu" 2>/dev/null || true' EXIT
           for i in $(seq 1 180); do
@@ -71,6 +72,8 @@ jobs:
             sleep 2
           done
           test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          sleep 10
+          adb wait-for-device
           adb shell wm dismiss-keyguard || true
           adb shell id | tee reports/uid.txt
           grep -F 'uid=2000(shell)' reports/uid.txt
@@ -79,6 +82,7 @@ jobs:
           adb shell pm list features > reports/features.txt
           adb shell service list > reports/service-list.txt
           adb shell getprop > reports/properties.txt
+          printf "%s\n" "$FLAGS" > reports/emulator-hardware-flags.txt
           adb shell cat /proc/self/status | grep -E 'CapPrm:|CapEff:' | tee reports/capabilities.txt
           adb shell dumpsys ethernet > reports/ethernet-before.txt || true
           adb shell dumpsys tethering > reports/tethering-before.txt || true
