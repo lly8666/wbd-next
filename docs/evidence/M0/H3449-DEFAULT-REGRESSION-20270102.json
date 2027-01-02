@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "experiment": "H3449",
+  "date_utc": "2027-01-02",
+  "code_source": "47f60eb2fbe9c414ea2a929ebfef737c8686f24f",
+  "physical_test_source": "e011488755f6ed483d66316847072327585864e7",
+  "branch": "experiment/h3449-android-virtual-product-glue",
+  "scope": "Inactive/default build regression for shared Go client glue and explicit typed virtual entry; tagged virtual runtime is not yet linked/tested in this branch; H3452 unified integration pending",
+  "default_android": {
+    "run": 53329312628,
+    "arm64": "PASS",
+    "x86_64": "PASS",
+    "unit_go_race": "PASS",
+    "feature_catalog_cumulative": "PASS"
+  },
+  "physical_linux": {
+    "run": 53329490425,
+    "artifact": 18478941977,
+    "abi": "x86_64",
+    "product_build": "PASS",
+    "original_unit_gates": "PASS",
+    "cipher": "chacha20-poly1305",
+    "fec": "off",
+    "authenticated_TLS": true,
+    "original_Rust_M4": true,
+    "auto_lease": "10.66.248.154",
+    "gateway_icmp": "6/6 exact four-stage request/reply IDs",
+    "route_before_fixture": "Network is unreachable; test fixture installed controlled routes",
+    "udp": {
+      "datagrams_each_direction": 4,
+      "bytes_each_direction": 2907,
+      "sha256_cross_endpoint_match": true
+    },
+    "tcp": {
+      "client_tx_bytes": 65573,
+      "server_tx_bytes": 131101,
+      "sha256_cross_endpoint_match": true,
+      "both_eof": true
+    },
+    "client_stop": {
+      "exit": 0,
+      "tun_removed": true,
+      "reader_joined": true
+    },
+    "server_stop": {
+      "exit": 0,
+      "tun_removed": true,
+      "reader_joined": true
+    }
+  },
+  "known_integration_required": [
+    "H3448 final same-DSO actual VirtualColdEndpoint/Gate and source-locked installer; no dummy symbols",
+    "H3441 final real virtual M4 startup, original dual Rust TCP mode",
+    "H3452 unified branch explicit typed adoption/closed/StopIncomplete Exit receipt and original dual/private-mode env helper (prepared, not committed in H3449 source)"
+  ],
+  "limits": [
+    "No tagged Android rootless compile or M4 runtime at this source",
+    "No true physical phone or cross-platform performance or full rootless user business claim",
+    "H3444 provider separately verified; real product authenticated outer/inner budget and carrier handoff pending on H3452"
+  ]
+}
