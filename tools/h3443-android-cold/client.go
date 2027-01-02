@@ -15,6 +15,7 @@ import (
  "time"
  "golang.org/x/sys/unix"
  "github.com/lly8666/wobuzhidao/internal/faketcp"
+ "github.com/lly8666/wobuzhidao/internal/logicaltunnel"
 )
 
 type h3443Conn struct{net.Conn;arm func()error}
@@ -82,9 +83,10 @@ func H3443RunCold(fd int,name string,gate bool) (answer string){
  roots:=x509.NewCertPool();if !roots.AppendCertsFromPEM([]byte(h3443CertPEM)){rep["failure"]="fixture CA parse";return}
  key,err:=hex.DecodeString(h3443RouteKeyHex);if err!=nil{rep["failure"]="fixture route key parse";return}
  policy:=AdmissionPolicy{Schema:PolicySchemaV3,Transport:TransportNormal,DesiredLanes:1,FECMode:FECOff,Cipher:CipherChaCha}
+ var install logicaltunnel.InstallationID;copy(install[:],[]byte("1234567890abcdef"));tunnel:=logicaltunnel.DerivedTunnelID("fixture",install)
  cs,err:=EstablishClientV4(ctx,conn,ClientAdmissionConfig{
  TLS:ClientConfig{ServerName:"target.test",RouteKey:key,VerifyServer:true,RootCAs:roots,Timeout:15*time.Second},
- Username:"fixture",Password:h3443Password,TunnelID:[]byte("0123456789abcdef"),ClientLimit:1400,LaneID:1,DesiredLanes:1,Policy:policy,AutoLease:true,InstallationID:[]byte("1234567890abcdef"),
+ Username:"fixture",Password:h3443Password,TunnelID:tunnel.Bytes(),ClientLimit:1400,LaneID:1,DesiredLanes:1,Policy:policy,AutoLease:true,InstallationID:install[:],
  },V4ClientOptions{DataPlaneReady:true})
  if err!=nil{select{case pe:=<-errCh:rep["failure"]=fmt.Sprintf("client admission failed: %v / packet %v",err,pe);default:rep["failure"]=err.Error()};return}
  rep["real_tls_admitted"]=true
