@@ -1,0 +1,260 @@
+{
+  "date": "2027-01-02",
+  "frozen_product_source": "00c5b8f6992e0a9aecb5b58eeebc837a31bc4277",
+  "frozen_build_run": 53269927758,
+  "initial_fixture_run": {
+    "id": 53287271238,
+    "status": "INCOMPLETE_FIXTURE",
+    "reason": "shared-mode server emits per-client authenticated FEC_READY cipher receipt, not standalone server record-cipher log; actual TLS and native READY already observed; no Ping or public test occurred"
+  },
+  "corrected_fixture_run": 53287770898,
+  "corrected_fixture_commit": "c102e6772b15414f10c954b9eb2c9c71297f50a4",
+  "scope": "actual isolated Linux shared-mode server and native client, default 10.66.0.1/15 and default 10.66.128.0/17 pool, explicit client /15 route and origin route, exact forwarded TCP/UDP, no impairment",
+  "results": [
+    {
+      "id": 165025056824,
+      "name": "default-gateway (ubuntu-24.04-arm, aarch64)",
+      "rows": [
+        {
+          "mode": "normal",
+          "cipher": "chacha20-poly1305",
+          "lease": "10.66.192.144",
+          "status": "PASS",
+          "ping": true,
+          "stages": true,
+          "route": "10.66.0.1 from 10.66.192.144 dev wbdc0 uid 0 \n    cache \n",
+          "local_route": "local 10.66.0.1 from 10.66.192.144 dev lo \n    cache <local> iif wbds0 \n",
+          "return_route": "10.66.192.144 from 10.66.0.1 dev wbds0 uid 0 \n    cache mtu 1389 \n",
+          "before": {
+            "rc": 2,
+            "text": "RTNETLINK answers: Network is unreachable\n"
+          },
+          "client_echo": 6,
+          "server_echo": 6,
+          "stop": {
+            "client": {
+              "exit": 0,
+              "owned_tun_removed": true,
+              "reader_joined": true
+            },
+            "server": {
+              "exit": 0,
+              "owned_tun_removed": true,
+              "reader_joined": true
+            }
+          }
+        },
+        {
+          "mode": "normal",
+          "cipher": "xor-obfs",
+          "lease": "10.66.154.185",
+          "status": "PASS",
+          "ping": true,
+          "stages": true,
+          "route": "10.66.0.1 from 10.66.154.185 dev wbdc0 uid 0 \n    cache \n",
+          "local_route": "local 10.66.0.1 from 10.66.154.185 dev lo \n    cache <local> iif wbds0 \n",
+          "return_route": "10.66.154.185 from 10.66.0.1 dev wbds0 uid 0 \n    cache mtu 1389 \n",
+          "before": {
+            "rc": 2,
+            "text": "RTNETLINK answers: Network is unreachable\n"
+          },
+          "client_echo": 6,
+          "server_echo": 6,
+          "stop": {
+            "client": {
+              "exit": 0,
+              "owned_tun_removed": true,
+              "reader_joined": true
+            },
+            "server": {
+              "exit": 0,
+              "owned_tun_removed": true,
+              "reader_joined": true
+            }
+          }
+        },
+        {
+          "mode": "fec-fixed",
+          "cipher": "xor-obfs",
+          "lease": "10.66.139.141",
+          "status": "PASS",
+          "ping": true,
+          "stages": true,
+          "route": "10.66.0.1 from 10.66.139.141 dev wbdc0 uid 0 \n    cache \n",
+          "local_route": "local 10.66.0.1 from 10.66.139.141 dev lo \n    cache <local> iif wbds0 \n",
+          "return_route": "10.66.139.141 from 10.66.0.1 dev wbds0 uid 0 \n    cache mtu 1375 \n",
+          "before": {
+            "rc": 2,
+            "text": "RTNETLINK answers: Network is unreachable\n"
+          },
+          "client_echo": 6,
+          "server_echo": 6,
+          "stop": {
+            "client": {
+              "exit": 0,
+              "owned_tun_removed": true,
+              "reader_joined": true
+            },
+            "server": {
+              "exit": 0,
+              "owned_tun_removed": true,
+              "reader_joined": true
+            }
+          }
+        },
+        {
+          "mode": "fec-auto",
+          "cipher": "xor-obfs",
+          "lease": "10.66.171.112",
+          "status": "PASS",
+          "ping": true,
+          "stages": true,
+          "route": "10.66.0.1 from 10.66.171.112 dev wbdc0 uid 0 \n    cache \n",
+          "local_route": "local 10.66.0.1 from 10.66.171.112 dev lo \n    cache <local> iif wbds0 \n",
+          "return_route": "10.66.171.112 from 10.66.0.1 dev wbds0 uid 0 \n    cache mtu 1375 \n",
+          "before": {
+            "rc": 2,
+            "text": "RTNETLINK answers: Network is unreachable\n"
+          },
+          "client_echo": 6,
+          "server_echo": 6,
+          "stop": {
+            "client": {
+              "exit": 0,
+              "owned_tun_removed": true,
+              "reader_joined": true
+            },
+            "server": {
+              "exit": 0,
+              "owned_tun_removed": true,
+              "reader_joined": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 165025057057,
+      "name": "default-gateway (ubuntu-24.04, x86_64)",
+      "rows": [
+        {
+          "mode": "normal",
+          "cipher": "chacha20-poly1305",
+          "lease": "10.66.182.23",
+          "status": "PASS",
+          "ping": true,
+          "stages": true,
+          "route": "10.66.0.1 from 10.66.182.23 dev wbdc0 uid 0 \n    cache \n",
+          "local_route": "local 10.66.0.1 from 10.66.182.23 dev lo \n    cache <local> iif wbds0 \n",
+          "return_route": "10.66.182.23 from 10.66.0.1 dev wbds0 uid 0 \n    cache mtu 1389 \n",
+          "before": {
+            "rc": 2,
+            "text": "RTNETLINK answers: Network is unreachable\n"
+          },
+          "client_echo": 6,
+          "server_echo": 6,
+          "stop": {
+            "client": {
+              "exit": 0,
+              "owned_tun_removed": true,
+              "reader_joined": true
+            },
+            "server": {
+              "exit": 0,
+              "owned_tun_removed": true,
+              "reader_joined": true
+            }
+          }
+        },
+        {
+          "mode": "normal",
+          "cipher": "xor-obfs",
+          "lease": "10.66.193.180",
+          "status": "PASS",
+          "ping": true,
+          "stages": true,
+          "route": "10.66.0.1 from 10.66.193.180 dev wbdc0 uid 0 \n    cache \n",
+          "local_route": "local 10.66.0.1 from 10.66.193.180 dev lo \n    cache <local> iif wbds0 \n",
+          "return_route": "10.66.193.180 from 10.66.0.1 dev wbds0 uid 0 \n    cache mtu 1389 \n",
+          "before": {
+            "rc": 2,
+            "text": "RTNETLINK answers: Network is unreachable\n"
+          },
+          "client_echo": 6,
+          "server_echo": 6,
+          "stop": {
+            "client": {
+              "exit": 0,
+              "owned_tun_removed": true,
+              "reader_joined": true
+            },
+            "server": {
+              "exit": 0,
+              "owned_tun_removed": true,
+              "reader_joined": true
+            }
+          }
+        },
+        {
+          "mode": "fec-fixed",
+          "cipher": "xor-obfs",
+          "lease": "10.66.234.252",
+          "status": "PASS",
+          "ping": true,
+          "stages": true,
+          "route": "10.66.0.1 from 10.66.234.252 dev wbdc0 uid 0 \n    cache \n",
+          "local_route": "local 10.66.0.1 from 10.66.234.252 dev lo \n    cache <local> iif wbds0 \n",
+          "return_route": "10.66.234.252 from 10.66.0.1 dev wbds0 uid 0 \n    cache mtu 1375 \n",
+          "before": {
+            "rc": 2,
+            "text": "RTNETLINK answers: Network is unreachable\n"
+          },
+          "client_echo": 6,
+          "server_echo": 6,
+          "stop": {
+            "client": {
+              "exit": 0,
+              "owned_tun_removed": true,
+              "reader_joined": true
+            },
+            "server": {
+              "exit": 0,
+              "owned_tun_removed": true,
+              "reader_joined": true
+            }
+          }
+        },
+        {
+          "mode": "fec-auto",
+          "cipher": "xor-obfs",
+          "lease": "10.66.156.166",
+          "status": "PASS",
+          "ping": true,
+          "stages": true,
+          "route": "10.66.0.1 from 10.66.156.166 dev wbdc0 uid 0 \n    cache \n",
+          "local_route": "local 10.66.0.1 from 10.66.156.166 dev lo \n    cache <local> iif wbds0 \n",
+          "return_route": "10.66.156.166 from 10.66.0.1 dev wbds0 uid 0 \n    cache mtu 1375 \n",
+          "before": {
+            "rc": 2,
+            "text": "RTNETLINK answers: Network is unreachable\n"
+          },
+          "client_echo": 6,
+          "server_echo": 6,
+          "stop": {
+            "client": {
+              "exit": 0,
+              "owned_tun_removed": true,
+              "reader_joined": true
+            },
+            "server": {
+              "exit": 0,
+              "owned_tun_removed": true,
+              "reader_joined": true
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "conclusion": "8/8 workloads, 48/48 ICMP echoes and exact four-stage IDs; default shared Linux gateway defect not reproduced with correct client route. Bare client did not create fixture routes. No claim about user's actual route/firewall or Windows/Android path."
+}

@@ -2,21 +2,25 @@
   "schema_version": 1,
   "id": "server-management-cli",
   "name": "Linux服务端简化配置与统一管理CLI",
-  "summary": "PLAN030 限定功能验收通过：双ISA真实全CLI、安装混合设备、watch及真实Windows域名重连/设备快照/业务/owned Stop；旧Stop日志判据假红保留。",
+  "summary": "PLAN030 限定功能验收通过：双ISA真实全CLI、安装混合设备、watch及真实Windows域名重连/设备快照/业务/owned Stop；旧Stop日志判据假红保留。 H3416: 独立 WBD journal namespace，安装与原生卸载统一管理两份配置和独立日志。",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-030-server-cli",
   "available_on": [
     "experiment/m0-030-server-cli",
-    "main"
+    "main",
+    "experiment/h3400-xor-obfs-simd"
   ],
   "defaults": {
     "planned_listen": "0.0.0.0:443",
     "planned_server_name": "www.cisco.com",
-    "planned_watch_interval": "2s，仅主动watch时读取已有统计"
+    "planned_watch_interval": "2s，仅主动watch时读取已有统计",
+    "managed_journal_namespace": "wbd-next",
+    "managed_journal_persistent_target_bytes": 33554432,
+    "managed_journal_runtime_target_bytes": 8388608
   },
   "usage": {
-    "cli": "wbd-next help；install/config/status/clients/start/stop/restart/logs/uninstall/serve；双ISA普通CLI真实验收通过。 On the M0 experiment, config offers on/off/default/keep, and serve --full-cone=false overrides disk for that invocation.",
+    "cli": "wbd-next help；install/config/status/clients/start/stop/restart/logs/uninstall/serve；双ISA普通CLI真实验收通过。 On the M0 experiment, config offers on/off/default/keep, and serve --full-cone=false overrides disk for that invocation. H3416: wbd-next logs reads the dedicated and default service events; install/uninstall own WBD namespace config only.",
     "config": "listen/server-name/users，route-key-hex-file；可选 raw-interface、tun-name、tun-ipv4、lease-pool、decoy、public-address；仍由现有shared服务器parse校验。；高级可选 manual-client-leases（复用028固定账号/32）、peer-persona；On experiment/m0-dual-rust-tcp, IPv4 UDP Full Cone is on when omitted; explicit \"full-cone\": false is retained. Startup probes actual nf_tables capability rather than a kernel version or the nft executable, logs the selected kernel or iptables+NFQUEUE backend, and surfaces unsupported/unsafe startup states; config check does not probe the kernel. This is not the main-branch policy. On the integration branch, an authenticated explicit 10.67 address request is checked against active and configured addresses; blank uses the automatic pool. Configure the shared TUN and a 10.66 pool explicitly. Linux --request-lease4 requests, while --expected-lease4 only checks the result.",
     "gui": "服务端仅终端菜单，不新建Web或桌面GUI。"
   },
@@ -37,7 +41,8 @@
     "docs/devlog/M0/20261217-M0-H3036-FULL-CONE-NETLINK-ACCEPTANCE.md",
     "docs/devlog/M0/H3127-PRIVATE-DEVICE-IPV4-RESERVATIONS.md",
     "docs/devlog/M0/H3128-CLIENT-EXPECTED-PRIVATE-IPV4.md",
-    "docs/devlog/M0/H3129-EXPLICIT-PRIVATE-IPV4-REQUEST.md"
+    "docs/devlog/M0/H3129-EXPLICIT-PRIVATE-IPV4-REQUEST.md",
+    "docs/devlog/M0/H3416-MANAGED-JOURNAL-NAMESPACE-20270102.md"
   ],
   "verification": [
     {

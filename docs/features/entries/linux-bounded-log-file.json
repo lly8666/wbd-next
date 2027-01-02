@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "linux-bounded-log-file",
   "name": "Linux 双端可选限额日志",
-  "summary": "H3414 Linux 原生 client/server 显式 --log-file PATH：同一进程的 Go 与 Rust stdout/stderr 汇入单写入器，4 MiB 当前 + 4 MiB 上一份，默认 stdout/stderr 与 managed journald 不变。",
+  "summary": "H3414 Linux 原生 client/server 显式 --log-file PATH：同一进程的 Go 与 Rust stdout/stderr 汇入单写入器，4 MiB 当前 + 4 MiB 上一份，默认 stdout/stderr 不变；安装服务的 journald 由 server-management-cli 独立 namespace 管理。",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/h3400-xor-obfs-simd",
@@ -10,14 +10,14 @@
     "experiment/h3400-xor-obfs-simd"
   ],
   "defaults": {
-    "--log-file": "empty; original stdout/stderr (systemd journal unchanged)",
+    "--log-file": "empty; original stdout/stderr; installed managed service has its own journal namespace",
     "current_log_limit_bytes": 4194304,
     "previous_log_limit_bytes": 4194304,
     "previous_suffix": ".previous"
   },
   "usage": {
     "cli": "Linux standalone wbd-v4-client or wbd-v4-server --log-file /path/to/wbd.log; choose separate app-owned path per process. Current and .previous are retained. No flag means existing stdout/stderr. Do not simultaneously use a shell redirect to the same path.",
-    "config": "No separate managed systemd configuration; default service logs remain journal-managed. Android/Windows unchanged.",
+    "config": "Installed managed service uses separate wbd-next namespace, see server-management-cli. Android/Windows unchanged.",
     "gui": "Not applicable to Linux standalone CLI."
   },
   "code_refs": [
@@ -28,7 +28,8 @@
   ],
   "doc_refs": [
     "docs/devlog/M0/H3414-LINUX-BOUNDED-LOG-FILE-20270102.md",
-    "docs/evidence/M0/H3414-LINUX-BOUNDED-LOG-FILE-20270102.json"
+    "docs/evidence/M0/H3414-LINUX-BOUNDED-LOG-FILE-20270102.json",
+    "docs/devlog/M0/H3416-MANAGED-JOURNAL-NAMESPACE-20270102.md"
   ],
   "verification": [
     {
@@ -47,7 +48,7 @@
     }
   ],
   "limitations": [
-    "App-owned selected file only, a separate path for each process. Shell redirects are external and are not rotated. Existing journal retention is host-owned.",
+    "App-owned selected file only, a separate path for each process. Shell redirects are external and are not rotated. H3416 separately manages installed WBD journal retention.",
     "No default logging, network, protocol, Android or Windows behavior change. New log mode functional qualification only: no physical/long soak or controlled CPU parity A/B."
   ],
   "promotion": null

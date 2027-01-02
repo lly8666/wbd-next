@@ -32,6 +32,42 @@ const managedOpt="/opt/wbd-next"
 const managedSocket="/run/wbd-next/clients.sock"
 const managedUnit="/etc/systemd/system/wbd-next.service"
 
+const managedJournalNamespace="wbd-next"
+const managedJournalUnitDropIn="/etc/systemd/system/wbd-next.service.d/10-journal-namespace.conf"
+const managedJournalLimitsDropIn="/etc/systemd/journald@wbd-next.conf.d/10-wbd-next.conf"
+const managedJournalService="systemd-journald@wbd-next.service"
+const managedJournalUnitContent="[Service]\nLogNamespace=wbd-next\n"
+const managedJournalLimitsContent="[Journal]\nStorage=persistent\nSystemMaxUse=32M\nSystemMaxFileSize=4M\nRuntimeMaxUse=8M\nRuntimeMaxFileSize=1M\n"
+
+func installManagedJournal()error{
+ if e:=writeManagedFile(managedJournalLimitsDropIn,[]byte(managedJournalLimitsContent),0644);e!=nil{return e}
+ return writeManagedFile(managedJournalUnitDropIn,[]byte(managedJournalUnitContent),0644)
+}
+
+// Only the dedicated WBD namespace is removed. The default journal and
+// unrelated systemd drop-ins are not touched. Stop WBD before this function.
+func uninstallManagedJournal()error{
+ owned:=false
+ for _,p:=range []string{managedJournalUnitDropIn,managedJournalLimitsDropIn}{
+  if _,e:=os.Stat(p);e==nil{owned=true}else if !os.IsNotExist(e){return e}
+ }
+ if !owned{return nil}
+ if e:=systemctl("stop",managedJournalService,"systemd-journald@wbd-next.socket","systemd-journald-varlink@wbd-next.socket");e!=nil{return e}
+ b,e:=os.ReadFile("/etc/machine-id");if e!=nil{return e}
+ id:=strings.TrimSpace(string(b))
+ if raw,e:=hex.DecodeString(id);e!=nil||len(raw)!=16{return fmt.Errorf("invalid machine-id for WBD journal directory")}
+ for _,p:=range []string{"/var/log/journal/"+id+"."+managedJournalNamespace,
+  "/run/log/journal/"+id+"."+managedJournalNamespace,"/run/systemd/journal."+managedJournalNamespace}{
+  if e:=os.RemoveAll(p);e!=nil{return e}
+ }
+ for _,p:=range []string{managedJournalUnitDropIn,managedJournalLimitsDropIn}{
+  if e:=os.Remove(p);e!=nil&&!os.IsNotExist(e){return e}
+  _=os.Remove(filepath.Dir(p)) // Keep any administrator's other drop-ins.
+ }
+ return nil
+}
+
+
 type managedUser struct{Username string `json:"username"`;Password string `json:"password"`}
 type managedServerConfig struct{
  Listen string `json:"listen,omitempty"`
@@ -464,8 +500,11 @@ func installManaged(r *bufio.Reader,args []string)error{
  }else if e!=nil{return e}
  c,_,e:=loadManagedConfig(managedConfigPath);if e!=nil{return e};if e=checkManagedConfig(c);e!=nil{return e}
  if e=writeManagedFile(managedUnit,[]byte(unitContent),0644);e!=nil{return e}
+ if e=installManagedJournal();e!=nil{return e}
  if e=copyManagedFile(managedOpt+"/wbd-next","/usr/local/bin/wbd-next",0755);e!=nil{return e}
  if e=systemctl("daemon-reload");e!=nil{return e}
+ // A reinstall of an already active namespace must load its owned limits.
+ if e=systemctl("try-restart",managedJournalService);e!=nil{return e}
  // Installing updated executable/configuration must activate it, even if
  // an older instance was already running.
  if e=systemctl("enable","wbd-next.service");e!=nil{return e}
@@ -477,6 +516,7 @@ func uninstallManaged(r *bufio.Reader,args []string)error{
  if e:=systemctl("disable","--now","wbd-next.service");e!=nil{return e}
  if getUnitState()=="active"{return fmt.Errorf("服务尚未停止")}
  if e:=recoverServiceNetwork();e!=nil{return e}
+ if e:=uninstallManagedJournal();e!=nil{return e}
  // Stop above waits for the original Rust owners and Go NAT/TUN cleanup.
  for _,p:=range []string{managedUnit,"/usr/local/bin/wbd-next"}{if e:=os.Remove(p);e!=nil&&!os.IsNotExist(e){return e}}
  if e:=systemctl("daemon-reload");e!=nil{return e}
@@ -502,7 +542,7 @@ func manageCommand(r *bufio.Reader,args []string)error{
  case "clients":return showManagedClients(args[1:])
  case "start","stop","restart":return systemctl(args[0],"wbd-next.service")
  case "enable","disable":return systemctl(args[0],"wbd-next.service")
- case "logs":cmd:=exec.Command("journalctl","-u","wbd-next.service","-n","80","--no-pager");cmd.Stdout=os.Stdout;cmd.Stderr=os.Stderr;return cmd.Run()
+ case "logs":cmd:=exec.Command("journalctl","--namespace=+"+managedJournalNamespace,"-u","wbd-next.service","-n","80","--no-pager");cmd.Stdout=os.Stdout;cmd.Stderr=os.Stderr;return cmd.Run()
  case "uninstall":return uninstallManaged(r,args[1:])
  default:return fmt.Errorf("未知命令: %s",args[0])
  }

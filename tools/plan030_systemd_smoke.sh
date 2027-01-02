@@ -4,10 +4,12 @@ set -euo pipefail
 PKG="$(realpath "$1")"
 T="$(mktemp -d)"
 original_forward="$(cat /proc/sys/net/ipv4/ip_forward)"
+namespace_args=()
+if [[ "${WBD_H3416_JOURNAL:-0}" == 1 ]];then namespace_args=(--namespace=+wbd-next);fi
 cleanup(){
  code=$?
  set +e
- if ((code));then sudo journalctl -u wbd-next.service -n 80 --no-pager >&2;fi
+ if ((code));then sudo journalctl "${namespace_args[@]}" -u wbd-next.service -n 80 --no-pager >&2;fi
  if [[ -x /usr/local/bin/wbd-next ]];then sudo /usr/local/bin/wbd-next uninstall --yes || true;fi
  if [[ "${foreign_chain:-}" == wbd3113test ]];then sudo iptables -t nat -X "$foreign_chain" 2>/dev/null || true;fi
  sudo ip link del wbd030srv 2>/dev/null || true
@@ -56,6 +58,16 @@ sudo wbd-next status | grep -q "运行中"
 sudo wbd-next clients | grep -q "在线设备"
 sudo wbd-next logs >"$T/logs.txt"
 grep -q "V4_PUBLIC_MIXED_MULTI_SERVER_READY" "$T/logs.txt"
+if [[ "${WBD_H3416_JOURNAL:-0}" == 1 ]]; then
+  test "$(sudo systemctl show -p LogNamespace --value wbd-next.service)" = wbd-next
+  sudo grep -Fx 'LogNamespace=wbd-next' /etc/systemd/system/wbd-next.service.d/10-journal-namespace.conf
+  sudo grep -Fx 'SystemMaxUse=32M' /etc/systemd/journald@wbd-next.conf.d/10-wbd-next.conf
+  sudo grep -Fx 'SystemMaxFileSize=4M' /etc/systemd/journald@wbd-next.conf.d/10-wbd-next.conf
+  sudo grep -Fx 'RuntimeMaxUse=8M' /etc/systemd/journald@wbd-next.conf.d/10-wbd-next.conf
+  sudo journalctl --namespace=wbd-next -u wbd-next.service --no-pager -n 80 | grep -F V4_PUBLIC_MIXED_MULTI_SERVER_READY
+  sudo -n env GITHUB_ACTIONS=true RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" PRODUCT_SOURCE="$GITHUB_SHA" python3 -u "$GITHUB_WORKSPACE/tools/h3416_managed_journal_business.py" "$PWD/linux-plan029-public-bundle" "$T/live-business"
+  echo 'H3416_MANAGED_NAMESPACE_ACTUAL_BUSINESS_PASS'
+fi
 if [[ "${WBD_H3113_STABILITY:-0}" == 1 ]]; then
   # Exercise exactly one disposable CI systemd service. No production,
   # external peer, packet forging, or unrelated process is touched.
@@ -100,7 +112,7 @@ if [[ "${WBD_H3113_STABILITY:-0}" == 1 ]]; then
   fi
   sudo iptables -t nat -S "$foreign_chain" > "$T/after-foreign"
   cmp "$T/before-foreign" "$T/after-foreign"
-  sudo journalctl -u wbd-next.service --no-pager -n 170 | grep -F WBD_MANAGED_SERVER_NETWORK_RECOVERED > "$T/recovery-marker"
+  sudo journalctl "${namespace_args[@]}" -u wbd-next.service --no-pager -n 170 | grep -F WBD_MANAGED_SERVER_NETWORK_RECOVERED > "$T/recovery-marker"
   echo "H3113_SYSTEMD_HARD_EXIT_OWNER_RECOVERY_PASS backend=$old_backend new_pid=1 original_forwarding_semantics=1 foreign_chain_preserved=1"
 fi
 sudo wbd-next disable
@@ -165,11 +177,58 @@ sudo wbd-next clients --json >"$T/reinstall-listen.json"
 cmp "$T/new-listen.json" "$T/reinstall-listen.json"
 printf "no\n" | sudo wbd-next uninstall
 sudo systemctl is-active --quiet wbd-next.service
+if [[ "${WBD_H3416_JOURNAL:-0}" == 1 ]]; then
+  # Test-only incompressible log burst comfortably above the budget.
+  # Ephemeral unit in the WBD namespace, never in the default journal.
+  sudo systemd-run --quiet --wait --collect --unit=wbd-next-journal-fill --property=LogNamespace=wbd-next --property=LogRateLimitIntervalSec=0 /usr/bin/python3 -c 'import os,base64
+for i in range(22000):
+ print("H3416-FILL-%05d:"%i+base64.b64encode(os.urandom(2800)).decode())
+print("H3416_JOURNAL_TAIL")'
+  sudo journalctl --namespace=wbd-next --sync
+  sudo journalctl --namespace=wbd-next --no-pager --grep='^H3416_JOURNAL_TAIL$' -n 1 -o cat | grep -Fx H3416_JOURNAL_TAIL
+  if sudo journalctl --namespace=wbd-next --no-pager --grep='^H3416-FILL-00000:' -n 1 -o cat | grep -q H3416-FILL-00000;then
+    echo 'old journal message was not rotated';exit 1
+  fi
+  sudo python3 - <<'PY3'
+from pathlib import Path
+mid=Path("/etc/machine-id").read_text().strip()
+roots=[Path("/var/log/journal")/(mid+".wbd-next"),Path("/run/log/journal")/(mid+".wbd-next")]
+paths=[f for root in roots if root.exists() for f in root.glob("*.journal*") if f.is_file()]
+allocated=sum(f.stat().st_blocks*512 for f in paths)
+print("H3416_JOURNAL_ROTATION_PASS allocated_bytes=%d files=%d"%(allocated,len(paths)))
+# Approximate journal quota, with active file/early boot allocation allowance.
+assert paths and allocated<=48*1024*1024,(allocated,paths)
+PY3
+fi
 sudo wbd-next uninstall --yes
 for p in /opt/wbd-next /etc/wbd-next /var/lib/wbd-next /run/wbd-next /usr/local/bin/wbd-next /etc/systemd/system/wbd-next.service;do test ! -e "$p";done
+if [[ "${WBD_H3416_JOURNAL:-0}" == 1 ]]; then
+  mid="$(cat /etc/machine-id)"
+  for p in /etc/systemd/system/wbd-next.service.d/10-journal-namespace.conf /etc/systemd/journald@wbd-next.conf.d/10-wbd-next.conf "/var/log/journal/$mid.wbd-next" "/run/log/journal/$mid.wbd-next" /run/systemd/journal.wbd-next;do
+    sudo test ! -e "$p"
+  done
+  ! sudo systemctl is-active --quiet systemd-journald@wbd-next.service
+  sudo systemctl is-active --quiet systemd-journald.service
+  echo 'H3416_NATIVE_UNINSTALL_NAMESPACE_FILES_AND_OWNED_JOURNAL_REMOVED_PASS'
+fi
 test "$(cat /proc/sys/net/ipv4/ip_forward)" = "$original_forward"
 ! sudo iptables-save | grep -E 'wbd-next-managed|wbd-v4-|wbd-next-peer-'
 sudo "$PKG/wbd-next" install --config "$T/config.json"
 sudo wbd-next status --json >"$T/fresh-status.json"
+if [[ "${WBD_H3416_JOURNAL:-0}" == 1 ]];then
+  test "$(sudo systemctl show -p LogNamespace --value wbd-next.service)" = wbd-next
+  sudo test -f /etc/systemd/system/wbd-next.service.d/10-journal-namespace.conf
+  sudo test -f /etc/systemd/journald@wbd-next.conf.d/10-wbd-next.conf
+fi
 sudo wbd-next uninstall --yes
+if [[ "${WBD_H3416_JOURNAL:-0}" == 1 ]]; then
+  mid="$(cat /etc/machine-id)"
+  for p in /etc/systemd/system/wbd-next.service.d/10-journal-namespace.conf /etc/systemd/journald@wbd-next.conf.d/10-wbd-next.conf "/var/log/journal/$mid.wbd-next" "/run/log/journal/$mid.wbd-next" /run/systemd/journal.wbd-next;do
+    sudo test ! -e "$p"
+  done
+  ! sudo systemctl is-active --quiet systemd-journald@wbd-next.service
+  sudo systemctl is-active --quiet systemd-journald.service
+  echo 'H3416_NATIVE_UNINSTALL_NAMESPACE_FILES_AND_OWNED_JOURNAL_REMOVED_PASS'
+fi
+
 echo "PLAN030_NATIVE_SYSTEMD_INSTALL_READY_CONFIG_STOP_REINSTALL_UNINSTALL_PASS"

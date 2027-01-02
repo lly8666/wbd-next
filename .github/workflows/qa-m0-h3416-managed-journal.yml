@@ -1,0 +1,61 @@
+name: M0 H3416 native managed journal lifecycle
+run-name: "M0|H3416-MANAGED-JOURNAL|${{ github.sha }}"
+on:
+  push:
+    branches: [experiment/h3400-xor-obfs-simd]
+    paths:
+      - ".github/workflows/qa-m0-h3416-managed-journal.yml"
+      - "r0/go_overlay/internal/v4productcli/management_linux.go"
+      - "tools/h3416_managed_journal_business.py"
+      - "tools/plan030_systemd_smoke.sh"
+permissions: {contents: read}
+jobs:
+  managed-journal:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: x86_64}
+          - {runner: ubuntu-24.04-arm, arch: aarch64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: ${{ matrix.arch }}
+      GOTOOLCHAIN: local
+      WBD_RUST_TOOLCHAIN: '1.85.1'
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Exact production native server and client build, tagged Go tests
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq autoconf automake libtool make gcc g++ nasm python3 iproute2 iputils-ping iptables nftables openssl ethtool jq tcpdump
+          WBD_PRODUCT_RELEASE=1 bash tools/m0_plan029_linux_dual_native_build.sh >h3416-build.log 2>&1 || { tail -n 150 h3416-build.log; exit 1; }
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          jq -e --arg sha "$GITHUB_SHA" '.source_sha==$sha and .production_release==true and .test_probe_exports==false' linux-plan029-public-bundle/manifest.json
+          python3 tools/plan030_package.py
+          (cd plan030-package && sha256sum -c SHA256SUMS)
+      - name: Actual installed server namespace, client business, rotation, hard-exit, full CLI and uninstall
+        run: |
+          set -o pipefail
+          WBD_H3416_JOURNAL=1 WBD_H3152_DEFAULT_LAN=1 WBD_H3113_STABILITY=1 WBD_PLAN030_ALL_CLI=1 bash tools/plan030_systemd_smoke.sh "$PWD/plan030-package" 2>&1 | tee h3416-managed-journal.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success()
+        with:
+          name: h3416-managed-server-${{ matrix.arch }}
+          path: wbd-next-plan030-server.tar.gz
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3416-managed-evidence-${{ matrix.arch }}
+          path: |
+            h3416-build.log
+            h3416-managed-journal.log
+          retention-days: 14
+          if-no-files-found: warn
