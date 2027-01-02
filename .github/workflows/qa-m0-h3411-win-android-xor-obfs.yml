@@ -11,7 +11,7 @@ env:
   H3414_DELIVERY: ${{ contains(github.event.head_commit.message, '[h3414-delivery]') }}
 jobs:
   windows-x64:
-    if: ${{ !contains(github.event.head_commit.message, '[h3415-gateway]') && !contains(github.event.head_commit.message, '[h3416-fixture]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[h3415-gateway]') && !contains(github.event.head_commit.message, '[h3416-fixture]') && !contains(github.event.head_commit.message, '[h3416-fixture-replay]') }}
     runs-on: windows-2025
     timeout-minutes: 35
     env:
@@ -189,7 +189,7 @@ jobs:
           retention-days: 14
 
   linux-x64-peer:
-    if: ${{ !contains(github.event.head_commit.message, '[h3414-delivery]') && !contains(github.event.head_commit.message, '[h3415-gateway]') && !contains(github.event.head_commit.message, '[h3416-fixture]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[h3414-delivery]') && !contains(github.event.head_commit.message, '[h3415-gateway]') && !contains(github.event.head_commit.message, '[h3416-fixture]') && !contains(github.event.head_commit.message, '[h3416-fixture-replay]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
@@ -215,7 +215,7 @@ jobs:
         with: {name: h3411-linux-x64-peer, path: linux-bundle.tar, if-no-files-found: error, retention-days: 14}
 
   windows-functional:
-    if: ${{ !contains(github.event.head_commit.message, '[h3414-delivery]') && !contains(github.event.head_commit.message, '[h3415-gateway]') && !contains(github.event.head_commit.message, '[h3416-fixture]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[h3414-delivery]') && !contains(github.event.head_commit.message, '[h3415-gateway]') && !contains(github.event.head_commit.message, '[h3416-fixture]') && !contains(github.event.head_commit.message, '[h3416-fixture-replay]') }}
     needs: [windows-x64, linux-x64-peer]
     strategy:
       fail-fast: false
@@ -441,7 +441,7 @@ jobs:
           retention-days: 14
 
   android:
-    if: ${{ !contains(github.event.head_commit.message, '[h3415-gateway]') && !contains(github.event.head_commit.message, '[h3416-fixture]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[h3415-gateway]') && !contains(github.event.head_commit.message, '[h3416-fixture]') && !contains(github.event.head_commit.message, '[h3416-fixture-replay]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 34
     strategy:
@@ -547,7 +547,7 @@ jobs:
           retention-days: 14
 
   android-functional:
-    if: ${{ !contains(github.event.head_commit.message, '[h3414-delivery]') && !contains(github.event.head_commit.message, '[h3415-gateway]') && !contains(github.event.head_commit.message, '[h3416-fixture]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[h3414-delivery]') && !contains(github.event.head_commit.message, '[h3415-gateway]') && !contains(github.event.head_commit.message, '[h3416-fixture]') && !contains(github.event.head_commit.message, '[h3416-fixture-replay]') }}
     needs: [android, linux-x64-peer]
     runs-on: ubuntu-24.04
     timeout-minutes: 28

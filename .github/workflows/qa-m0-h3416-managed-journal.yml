@@ -8,7 +8,7 @@ on:
       - "r0/go_overlay/internal/v4productcli/management_linux.go"
       - "tools/h3416_managed_journal_business.py"
       - "tools/plan030_systemd_smoke.sh"
-permissions: {contents: read}
+permissions: {contents: read, actions: read}
 jobs:
   managed-journal:
     strategy:
@@ -24,16 +24,21 @@ jobs:
       GOTOOLCHAIN: local
       WBD_RUST_TOOLCHAIN: '1.85.1'
       CGO_ENABLED: '1'
+      PRODUCT_SOURCE: ${{ contains(github.event.head_commit.message, '[h3416-fixture-replay]') && 'f575cfd44432059efde1afe9392c4525cacb5b85' || github.sha }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false}
       - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
         with: {go-version: '1.23.12', cache: false}
-      - name: Exact production native server and client build, tagged Go tests
+      - name: Native host prerequisites
         run: |
           set -euo pipefail
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq autoconf automake libtool make gcc g++ nasm python3 iproute2 iputils-ping iptables nftables openssl ethtool jq tcpdump
+      - name: Exact production native server and client build, tagged Go tests
+        if: ${{ !contains(github.event.head_commit.message, '[h3416-fixture-replay]') }}
+        run: |
+          set -euo pipefail
           WBD_PRODUCT_RELEASE=1 bash tools/m0_plan029_linux_dual_native_build.sh >h3416-build.log 2>&1 || { tail -n 150 h3416-build.log; exit 1; }
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
           jq -e --arg sha "$GITHUB_SHA" '.source_sha==$sha and .production_release==true and .test_probe_exports==false' linux-plan029-public-bundle/manifest.json
@@ -41,6 +46,7 @@ jobs:
           (cd plan030-package && sha256sum -c SHA256SUMS)
           tar -cf h3416-native-bundle.tar -C linux-plan029-public-bundle .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !contains(github.event.head_commit.message, '[h3416-fixture-replay]') }}
         with:
           name: h3416-native-candidate-${{ matrix.arch }}
           path: |
@@ -48,6 +54,27 @@ jobs:
             wbd-next-plan030-server.tar.gz
           retention-days: 14
           if-no-files-found: error
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: ${{ contains(github.event.head_commit.message, '[h3416-fixture-replay]') }}
+        with:
+          name: h3416-native-candidate-${{ matrix.arch }}
+          path: frozen
+          run-id: 53288894180
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Frozen successful native builds, fixture-only changes verified
+        if: ${{ contains(github.event.head_commit.message, '[h3416-fixture-replay]') }}
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 --no-tags origin "$PRODUCT_SOURCE"
+          git diff --exit-code "$PRODUCT_SOURCE" HEAD -- crates Cargo.toml Cargo.lock r0 deploy/plan030 tools/m0_plan029_linux_dual_native_build.sh tools/plan030_package.py
+          mkdir linux-plan029-public-bundle plan030-package
+          tar -xf frozen/h3416-native-bundle.tar -C linux-plan029-public-bundle
+          tar -xzf frozen/wbd-next-plan030-server.tar.gz --strip-components=1 -C plan030-package
+          cp frozen/wbd-next-plan030-server.tar.gz .
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          (cd plan030-package && sha256sum -c SHA256SUMS)
+          jq -e --arg sha "$PRODUCT_SOURCE" '.source_sha==$sha and .production_release==true and .test_probe_exports==false' linux-plan029-public-bundle/manifest.json
+          jq -e --arg sha "$PRODUCT_SOURCE" '.source_sha==$sha' plan030-package/manifest.json
       - name: Actual installed server namespace, client business, rotation, hard-exit, full CLI and uninstall
         run: |
           set -o pipefail

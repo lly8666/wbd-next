@@ -44,12 +44,14 @@ def main():
         for rule in rules:
             run("iptables","-I","FORWARD","1",*rule);installed.append(rule)
         run("iptables","-t","nat","-A","POSTROUTING",*nat_rule);nat=True
-        ns(C,"iptables","-A","OUTPUT","-o",PEER,"-p","tcp","--sport","44130","--tcp-flags","RST","RST","-j","DROP")
+        for port in ("44130","44131"):
+            ns(C,"iptables","-A","OUTPUT","-o",PEER,"-p","tcp","--sport",port,"--tcp-flags","RST","RST","-j","DROP")
         pw=out/"password";pw.write_text("fixture-only-plan030\n");pw.chmod(0o600)
         for arm in ("A","B"):
             case=out/arm;case.mkdir()
+            source_port="44130" if arm=="A" else "44131"
             client=h.spawn(C,case/"client.log","env","LD_LIBRARY_PATH="+str(root),root/"wbd-v4-client",
-                           "--raw-interface",PEER,"--local-ip","198.18.30.2","--local-port","44130",
+                           "--raw-interface",PEER,"--local-ip","198.18.30.2","--local-port",source_port,
                            "--peer-ip","198.18.30.1","--peer-port","443","--tun-name",CTUN,
                            "--server-name","wbd.example.test","--route-key-hex-file","/var/lib/wbd-next/route-key.hex",
                            "--tls-ca-pem","/var/lib/wbd-next/server.crt","--tls-verify-server",

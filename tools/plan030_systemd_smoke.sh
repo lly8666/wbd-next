@@ -5,6 +5,7 @@ PKG="$(realpath "$1")"
 T="$(mktemp -d)"
 original_forward="$(cat /proc/sys/net/ipv4/ip_forward)"
 namespace_args=()
+business_rc=0
 if [[ "${WBD_H3416_JOURNAL:-0}" == 1 ]];then namespace_args=(--namespace=+wbd-next);fi
 cleanup(){
  code=$?
@@ -66,8 +67,12 @@ if [[ "${WBD_H3416_JOURNAL:-0}" == 1 ]]; then
   sudo grep -Fx 'SystemMaxFileSize=4M' /etc/systemd/journald@wbd-next.conf.d/10-wbd-next.conf
   sudo grep -Fx 'RuntimeMaxUse=8M' /etc/systemd/journald@wbd-next.conf.d/10-wbd-next.conf
   sudo journalctl --namespace=wbd-next -u wbd-next.service --no-pager -n 80 | grep -F V4_PUBLIC_MIXED_MULTI_SERVER_READY
-  sudo -n env GITHUB_ACTIONS=true RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" PRODUCT_SOURCE="$GITHUB_SHA" python3 -u "$GITHUB_WORKSPACE/tools/h3416_managed_journal_business.py" "$PWD/linux-plan029-public-bundle" "$T/live-business"
-  echo 'H3416_MANAGED_NAMESPACE_ACTUAL_BUSINESS_PASS'
+  if sudo -n env GITHUB_ACTIONS=true RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" PRODUCT_SOURCE="${PRODUCT_SOURCE:-$GITHUB_SHA}" python3 -u "$GITHUB_WORKSPACE/tools/h3416_managed_journal_business.py" "$PWD/linux-plan029-public-bundle" "$T/live-business";then
+    echo 'H3416_MANAGED_NAMESPACE_ACTUAL_BUSINESS_PASS'
+  else
+    business_rc=1
+    echo 'H3416_MANAGED_NAMESPACE_ACTUAL_BUSINESS_FAILED; completing independent installed lifecycle'
+  fi
 fi
 if [[ "${WBD_H3113_STABILITY:-0}" == 1 ]]; then
   # Exercise exactly one disposable CI systemd service. No production,
@@ -233,3 +238,4 @@ if [[ "${WBD_H3416_JOURNAL:-0}" == 1 ]]; then
 fi
 
 echo "PLAN030_NATIVE_SYSTEMD_INSTALL_READY_CONFIG_STOP_REINSTALL_UNINSTALL_PASS"
+test "$business_rc" -eq 0
