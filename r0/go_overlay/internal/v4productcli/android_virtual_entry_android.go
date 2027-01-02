@@ -33,6 +33,8 @@ type AndroidVirtualClientOptions struct {
  QoS realityfront.ClientQoS
  KeepaliveMinSeconds,KeepaliveMaxSeconds uint
  DisableOuterRepair bool
+ // Host observation only; called exclusively after actual provider receipt.
+ OnAuthenticatedTun func(lease,name string,mtu int)
 }
 
 // Adoption is independent of ordinary errors and the host Shell/TAP owner.
@@ -119,6 +121,7 @@ func RunAndroidVirtualClient(ctx context.Context,opts AndroidVirtualClientOption
    actualLease,actualName,mtu,ok:=provider.Receipt()
    if !ok||actualLease!=lease||actualName!=name{return nil,"",realityfront.ErrAdmissionParams}
    log.Printf("WBD_ANDROID_VIRTUAL_AUTH_LEASE lease=%s tun=%s mtu=%d peer_mss=%d client_limit=%d server_limit=%d",actualLease,actualName,mtu,mss,cl,sl)
+   if opts.OnAuthenticatedTun!=nil{opts.OnAuthenticatedTun(actualLease,actualName,mtu)}
    return f,name,nil
   },
   cleanup:provider.Close,
