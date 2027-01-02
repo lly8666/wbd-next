@@ -6,6 +6,7 @@
 //! and reacquire. No DHCP renewal, IPv6, VLAN, local peer ARP cache, or multicast.
 use super::linux_virtual_tap::{OwnedVirtualTap,TapRx,TapTx,TapLateControl,Ready,Receive,Submit,EthernetFrame,TapLinkObservation,LocalLinkObservation,LinkObserveError};
 use std::time::{Duration,Instant};
+use std::sync::atomic::{AtomicBool,Ordering};
 
 type Ip=[u8;4];type Mac=[u8;6];
 const BROADCAST:Mac=[255;6];
@@ -15,7 +16,7 @@ const ZERO:Ip=[0;4];
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
 pub struct Lease{pub address:Ip,pub gateway:Ip,pub mask:Ip,pub server:Ip,pub seconds:u32}
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
-pub enum SetupError{InvalidIdentity,DiscoverTimeout,RequestTimeout,Nak,InvalidLease,ArpTimeout,Read(i32),End,Transmit(Submit),Poll(Ready)}
+pub enum SetupError{Cancelled,InvalidIdentity,DiscoverTimeout,RequestTimeout,Nak,InvalidLease,ArpTimeout,Read(i32),End,Transmit(Submit),Poll(Ready)}
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
 pub enum LanSubmit { Copied, WouldBlock, Interrupted, Uncertain{reported:usize,expected:usize}, Failed(i32), NotGuestIpv4, UnsupportedDestination, LeaseExpired }
 #[derive(Debug,PartialEq,Eq)]
@@ -110,12 +111,17 @@ fn poll_rx(t:&mut OwnedVirtualTap)->Result<bool,SetupError>{
 fn initiate(t:&mut OwnedVirtualTap,f:&[u8])->Result<(),SetupError>{
     match t.submit_frame(f){Submit::Accepted|Submit::WouldBlock|Submit::Interrupted=>Ok(()),x=>Err(SetupError::Transmit(x))}
 }
-fn dhcp_stage(t:&mut OwnedVirtualTap,buf:&mut [u8],mac:Mac,xid:[u8;4],offer:Option<Dhcp>)->Result<Dhcp,SetupError>{
+fn setup_cancelled(cancel:Option<&AtomicBool>)->Result<(),SetupError>{
+    if cancel.is_some_and(|c|c.load(Ordering::Acquire)){Err(SetupError::Cancelled)}else{Ok(())}
+}
+fn dhcp_stage(t:&mut OwnedVirtualTap,buf:&mut [u8],mac:Mac,xid:[u8;4],offer:Option<Dhcp>,cancel:Option<&AtomicBool>)->Result<Dhcp,SetupError>{
     let end=Instant::now()+Duration::from_secs(18);let mut next=Instant::now();
     let request=dhcp_frame(mac,xid,offer);
     while Instant::now()<end{
+        setup_cancelled(cancel)?;
         if Instant::now()>=next{initiate(t,&request)?;next=Instant::now()+Duration::from_secs(2);}
         if !poll_rx(t)?{continue}
+        setup_cancelled(cancel)?;
         match t.receive(buf){
             Receive::Frame(f)=>if let Some(r)=dhcp_message(f,mac,xid){
                 if r.kind==6&&offer.is_some(){return Err(SetupError::Nak)}
@@ -126,14 +132,18 @@ fn dhcp_stage(t:&mut OwnedVirtualTap,buf:&mut [u8],mac:Mac,xid:[u8;4],offer:Opti
             Receive::Failed(e)=>return Err(SetupError::Read(e)),Receive::End=>return Err(SetupError::End),
             _=>{},
         }
-    }Err(if offer.is_some(){SetupError::RequestTimeout}else{SetupError::DiscoverTimeout})
+    }
+    setup_cancelled(cancel)?;
+    Err(if offer.is_some(){SetupError::RequestTimeout}else{SetupError::DiscoverTimeout})
 }
-fn resolve(t:&mut OwnedVirtualTap,buf:&mut [u8],mac:Mac,l:Lease)->Result<Mac,SetupError>{
+fn resolve(t:&mut OwnedVirtualTap,buf:&mut [u8],mac:Mac,l:Lease,cancel:Option<&AtomicBool>)->Result<Mac,SetupError>{
     let end=Instant::now()+Duration::from_secs(10);let mut next=Instant::now();
     let request=arp_packet(mac,l.address,BROADCAST,[0;6],l.gateway,1);
     while Instant::now()<end{
+        setup_cancelled(cancel)?;
         if Instant::now()>=next{initiate(t,&request)?;next=Instant::now()+Duration::from_secs(1);}
         if !poll_rx(t)?{continue}
+        setup_cancelled(cancel)?;
         match t.receive(buf){
             Receive::Frame(f)=>{
                 if let Some(answer)=arp_answer(f,mac,l){initiate(t,&answer)?;}
@@ -143,23 +153,36 @@ fn resolve(t:&mut OwnedVirtualTap,buf:&mut [u8],mac:Mac,l:Lease)->Result<Mac,Set
             }
             Receive::Failed(e)=>return Err(SetupError::Read(e)),Receive::End=>return Err(SetupError::End),_=>{}
         }
-    }Err(SetupError::ArpTimeout)
+    }
+    setup_cancelled(cancel)?;
+    Err(SetupError::ArpTimeout)
 }
 /// Single packet owner. Control frames consumed in the same RX path; no
 /// second reader. The caller supplies one scratch buffer per receive.
 pub struct VirtualLan{tap:OwnedVirtualTap,mac:Mac,router_mac:Mac,lease:Lease,expires:Instant}
 impl VirtualLan{
-    pub fn establish(mut tap:OwnedVirtualTap,mac:Mac,xid:[u8;4])->Result<Self,SetupError>{
+    pub fn establish(tap:OwnedVirtualTap,mac:Mac,xid:[u8;4])->Result<Self,SetupError>{
+        Self::establish_inner(tap,mac,xid,None)
+    }
+    /// Optional setup cancellation. The caller sets the flag and waits for
+    /// this owning synchronous operation to return before system cleanup;
+    /// no FD revocation while a syscall runs, bounded existing 350ms poll.
+    pub fn establish_with_cancel(tap:OwnedVirtualTap,mac:Mac,xid:[u8;4],cancel:&AtomicBool)->Result<Self,SetupError>{
+        Self::establish_inner(tap,mac,xid,Some(cancel))
+    }
+    fn establish_inner(mut tap:OwnedVirtualTap,mac:Mac,xid:[u8;4],cancel:Option<&AtomicBool>)->Result<Self,SetupError>{
+        setup_cancelled(cancel)?;
         if !valid_mac(mac)||mac[0]&2==0||xid==[0;4]{return Err(SetupError::InvalidIdentity)}
         let mut buf=vec![0;tap.rx_capacity()];
-        let o=dhcp_stage(&mut tap,&mut buf,mac,xid,None)?;
-        let a=dhcp_stage(&mut tap,&mut buf,mac,xid,Some(o))?;
+        let o=dhcp_stage(&mut tap,&mut buf,mac,xid,None,cancel)?;
+        let a=dhcp_stage(&mut tap,&mut buf,mac,xid,Some(o),cancel)?;
         let lease=Lease{address:a.addr,server:a.server.ok_or(SetupError::InvalidLease)?,
             gateway:a.router.or(o.router).ok_or(SetupError::InvalidLease)?,mask:a.mask.or(o.mask).ok_or(SetupError::InvalidLease)?,
             seconds:a.seconds.or(o.seconds).ok_or(SetupError::InvalidLease)?};
         if !valid_lease(lease){return Err(SetupError::InvalidLease)}
         let expires=Instant::now()+Duration::from_secs(lease.seconds as u64);
-        let router_mac=resolve(&mut tap,&mut buf,mac,lease)?;
+        let router_mac=resolve(&mut tap,&mut buf,mac,lease,cancel)?;
+        setup_cancelled(cancel)?;
         Ok(Self{tap,mac,router_mac,lease,expires})
     }
     pub fn lease(&self)->Lease{self.lease}
@@ -329,6 +352,8 @@ pub enum BindingError{WrongAuthority,Expired,Readback(LinkObserveError)}
 pub struct VirtualCarrierBinding{rx:SteadyRx,tx:TxAuthority,proof:VirtualLinkProof}
 impl VirtualCarrierBinding{
     pub fn proof(&self)->VirtualLinkProof{self.proof}
+    pub fn late_guard_issued(&self)->bool{self.tx.late_issued}
+    pub fn create_late_guard(&mut self,template:LateAckTemplate)->Result<LateAckAuthority,LateAckError>{self.tx.create_late_guard(self.proof,template)}
     pub fn into_parts(self)->(SteadyRx,TxAuthority,VirtualLinkProof){(self.rx,self.tx,self.proof)}
     pub fn stop(self)->Result<(),Self>{
         let proof=self.proof;

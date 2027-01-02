@@ -66,7 +66,7 @@ def main():
                 if line.startswith("IN_FRAME "):incoming.append(bytes.fromhex(line.split(" ",1)[1]))
                 if line.startswith("IN_SLOT_FRAME "):slot_incoming.append(bytes.fromhex(line.split(" ",1)[1]))
                 if line.startswith("EXPECT_CONCURRENT_DATA "):exp_data.append(bytes.fromhex(line.split(" ",1)[1]))
-                if line.startswith("EXPECT_CONCURRENT_CONTROL ","EXPECT_LATE_FIXED "):exp_ctrl.append(bytes.fromhex(line.split(" ",1)[1]))
+                if line.startswith("EXPECT_CONCURRENT_CONTROL "):exp_ctrl.append(bytes.fromhex(line.split(" ",1)[1]))
                 if line.startswith("EXPECT_LATE_FIXED "):expected_late.append(bytes.fromhex(line.split(" ",1)[1]))
                 if line=="ACTOR_RX_READY":
                     assert len(incoming)==7 and len(expected)==2 and len(slot_incoming)==2
@@ -148,4 +148,48 @@ def main():
         if actor is not None and actor.poll() is None:actor.kill();actor.wait()
         if peer is not None:peer.close()
         if fd>=0:os.close(fd)
-if __name__=="__main__":main()
+
+def cancel_setup():
+    assert [x["ifname"] for x in json.loads(run("ip","-j","link","show"))]==["lo"]
+    assert json.loads(run("ip","-j","route","show"))==[]
+    fd=os.open("/dev/net/tun",os.O_RDWR|os.O_CLOEXEC);actor=None;peer=None
+    try:
+        fcntl.ioctl(fd,0x400454ca,struct.pack("16sH22x",IFACE.encode(),0x1002))
+        subprocess.run(["ip","link","set","dev",IFACE,"mtu","2000","up"],check=True)
+        peer=socket.socket(socket.AF_PACKET,socket.SOCK_RAW,socket.htons(3));peer.bind((IFACE,0));peer.settimeout(.1)
+        env=os.environ.copy();env["H3433_FD"]=str(fd)
+        actor=subprocess.Popen(["setpriv","--reuid=65534","--regid=65534","--clear-groups","--bounding-set=-all",
+            "--inh-caps=-all","--ambient-caps=-all","--no-new-privs",str(pathlib.Path(sys.argv[1]).resolve()),"--exact",
+            "h3441_cancel_dora_actor","--ignored","--nocapture"],pass_fds=(fd,),env=env,stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,text=True,bufsize=1)
+        os.close(fd);fd=-1
+        discovers=0;deadline=time.monotonic()+5
+        while actor.poll() is None and time.monotonic()<deadline:
+            try:f=peer.recv(4096)
+            except TimeoutError:continue
+            except OSError as e:
+                if e.errno==100:break
+                raise
+            if len(f)>285 and f[6:12]==MAC and f[23]==17 and f[34:38]==struct.pack("!HH",68,67):
+                if f[42+242]==1:discovers+=1
+                # Intentional absence of DHCP response until the actor's
+                # own cancellation. Only our isolated link, no external traffic.
+        output,_=actor.communicate(timeout=3);print(output,end="")
+        assert actor.returncode==0 and "H3441_DORA_CANCELLED_UID65534_CAPS0_FD_DROPPED" in output
+        assert discovers==1,discovers
+        peer.close();peer=None
+        deadline=time.monotonic()+2
+        while time.monotonic()<deadline:
+            links=[x["ifname"] for x in json.loads(run("ip","-j","link","show"))]
+            if links==["lo"]:break
+            time.sleep(.1)
+        assert links==["lo"] and json.loads(run("ip","-j","route","show"))==[]
+        print("H3441_PREAUTH_CANCEL_REAL_TAP_REMOVED_NO_DHCP_REPLY")
+    finally:
+        if actor is not None and actor.poll() is None:actor.kill();actor.wait()
+        if peer is not None:peer.close()
+        if fd>=0:os.close(fd)
+if __name__=="__main__":
+    main()
+    cancel_setup()
+

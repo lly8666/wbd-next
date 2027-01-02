@@ -39,15 +39,16 @@ fn h3433_virtual_scatter_actor(){
     assert_eq!(lan.lease().address,GUEST);assert_eq!(lan.lease().gateway,GW);
     let gm=lan.gateway_mac();
     let (cold,tx)=lan.split();let steady=cold.into_steady();
-    let binding=match steady.bind_virtual(tx,None){
+    let mut binding=match steady.bind_virtual(tx,None){
         Ok(b)=>b,Err((rx,tx,error))=>{assert!(rx.stop_with(tx).is_ok());panic!("actual LINK readback failed: {error:?}")}
     };
+    let late_template=wbd_platform::virtual_lan::LateAckTemplate{src:GUEST,dst:GW,src_port:34331,dst_port:34332,seq32:9000,ack32:9100};
+    let mut late=binding.create_late_guard(late_template).unwrap();assert!(binding.late_guard_issued());
     let (mut rx,mut tx,proof)=binding.into_parts();
     assert_eq!(proof.tap().local().mtu(),2000);assert!(proof.tap().local().ifindex()>0);
     assert_eq!(proof.tap().effective_local_mtu(),1500);assert_eq!(proof.tap().carrier_id(),tx.carrier_id());
     assert!(tx.verify_same_link(proof).is_ok());
-    let late_template=wbd_platform::virtual_lan::LateAckTemplate{src:GUEST,dst:GW,src_port:34331,dst_port:34332,seq32:9000,ack32:9100};
-    let mut late=tx.create_late_guard(proof,late_template).unwrap();
+
     assert_eq!(tx.create_late_guard(proof,late_template).err(),Some(wbd_platform::virtual_lan::LateAckError::AlreadyIssued));
     assert_eq!(proof.lease().address,GUEST);assert_eq!(proof.local_upstream_ceiling(),None);
     assert!(proof.allows_destination(GW));assert!(!proof.allows_destination([192,0,2,3]));
@@ -243,4 +244,25 @@ fn h3433_virtual_scatter_actor(){
     late.revoke();
     assert!(rx.stop_with(tx).is_ok());println!("ACTOR_STOP_CLOSED");
 
+}
+
+#[test]
+#[ignore="only root-owned isolated test namespace fixture supplies fd"]
+fn h3441_cancel_dora_actor(){
+    use std::sync::{Arc,atomic::{AtomicBool,Ordering}};
+    let status=std::fs::read_to_string("/proc/self/status").unwrap();
+    assert!(status.lines().any(|x|x.starts_with("Uid:")&&x.split_whitespace().skip(1).all(|v|v=="65534")));
+    for k in ["CapEff:","CapPrm:","CapBnd:"]{assert!(status.lines().any(|x|x.starts_with(k)&&x.split_whitespace().nth(1)==Some("0000000000000000")));}
+    let raw=std::env::var("H3433_FD").unwrap().parse::<i32>().unwrap();
+    let tap=OwnedVirtualTap::attach(unsafe{OwnedFd::from_raw_fd(raw)},"h3433tap",1500).unwrap();
+    let cancel=Arc::new(AtomicBool::new(false));let c=Arc::clone(&cancel);
+    let signal=std::thread::spawn(move||{
+        std::thread::sleep(Duration::from_millis(100));c.store(true,Ordering::Release);
+    });
+    let start=Instant::now();
+    let result=VirtualLan::establish_with_cancel(tap,MAC,[4,3,2,1],&cancel);
+    signal.join().unwrap();
+    assert!(matches!(result,Err(wbd_platform::virtual_lan::SetupError::Cancelled)));
+    let elapsed=start.elapsed().as_millis();assert!(elapsed<2000);
+    println!("H3441_DORA_CANCELLED_UID65534_CAPS0_FD_DROPPED elapsed_ms={elapsed}");
 }
