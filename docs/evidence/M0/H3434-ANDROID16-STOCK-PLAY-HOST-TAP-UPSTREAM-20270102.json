@@ -1,0 +1,484 @@
+{
+  "date": "2027-01-02",
+  "scope": "Isolated stock Play Android16 standard IPv4 UDP, actual Wi-Fi host TAP and Linux netns peer only",
+  "run": 53323183541,
+  "artifact": 18475159236,
+  "source": "54ff08323c9f43b736c309d2f93042a22e84c4e8",
+  "actions_conclusion": "success",
+  "prior_failure": {
+    "run": 53322848562,
+    "artifact": 18476126735,
+    "source": "47c3cde4d80f4936d3af3f8b989ac3b700c949b8",
+    "stage": "STOCK_PLAY_AVD boot poll after temporary ADB re-enumeration; no guest DHCP or data-path verdict",
+    "host_cleanup": true
+  },
+  "identity": {
+    "ro.build.type": "user",
+    "ro.debuggable": "0",
+    "ro.build.fingerprint": "google/sdk_gphone64_x86_64/emu64xa:16/BE2A.250530.026.D1/13818094:user/release-keys",
+    "ro.product.cpu.abi": "x86_64",
+    "ro.build.version.sdk": "36",
+    "ro.kernel.qemu": "1",
+    "ro.boot.qemu": "1",
+    "uid": "2000"
+  },
+  "probe": {
+    "schema": 1,
+    "uid": 2000,
+    "pid": 2332,
+    "execution": "SHELL_UID",
+    "sdk": 36,
+    "release": "16",
+    "type": "user",
+    "fingerprint": "google/sdk_gphone64_x86_64/emu64xa:16/BE2A.250530.026.D1/13818094:user/release-keys",
+    "model": "sdk_gphone64_x86_64",
+    "selinux_context": "u:r:shell:s0",
+    "CapPrm": "0000000000000000",
+    "CapEff": "0000000000000000",
+    "CapBnd": "00000000008000c0",
+    "mode": "ISOLATED_AVD_HOST_TAP_UPSTREAM",
+    "upstream_forwarding": "PASS_3_INDEPENDENT_RUNNER_UDP_ECHOES",
+    "wbd_transport": "NOT_TESTED",
+    "dhcp_roundtrip": "PASS_DORA_MATCHED_ACK",
+    "tap": "CREATED",
+    "virtual_tether": "STARTED",
+    "context_factory": "OWN_UID_APP_CONTEXT",
+    "context": "OK",
+    "context_package": "com.android.shell",
+    "uid_packages": [
+      "com.android.shell"
+    ],
+    "op_package": "com.android.shell",
+    "caller_attribution_matches_uid": true,
+    "context_package_uid": 2000,
+    "permissions": {
+      "MANAGE_TEST_NETWORKS": true,
+      "NETWORK_SETTINGS": true,
+      "TETHER_PRIVILEGED": true,
+      "NETWORK_STACK": false
+    },
+    "default_network": "100",
+    "default_link_properties": "{InterfaceName: wlan0 LinkAddresses: [ fe80::dbed:915e:c410:2be7/64,10.248.79.3/24 ] DnsAddresses: [ ] Domains: null MTU: 0 ServerAddress: /10.248.79.2 TcpBufferSizes: 524288,1048576,2097152,262144,524288,1048576 Routes: [ fe80::/64 -> :: wlan0 mtu 0,10.248.79.0/24 -> 0.0.0.0 wlan0 mtu 0,0.0.0.0/0 -> 10.248.79.2 wlan0 mtu 0 ]}",
+    "default_capabilities": "[ Transports: WIFI Capabilities: NOT_METERED&INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&NOT_ROAMING&FOREGROUND&NOT_CONGESTED&NOT_SUSPENDED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED LinkUpBandwidth>=12000Kbps LinkDnBandwidth>=30000Kbps TransportInfo: <SSID: <unknown ssid>, BSSID: 02:00:00:00:00:00, MAC: 02:00:00:00:00:00, IP: /10.248.79.3, Security type: 0, Supplicant state: COMPLETED, Wi-Fi standard: legacy, RSSI: -50, Link speed: 1Mbps, Tx Link speed: 1Mbps, Max Supported Tx Link speed: 11Mbps, Rx Link speed: 2Mbps, Max Supported Rx Link speed: 11Mbps, Frequency: 2447MHz, Net ID: -1, Metered hint: false, score: 60, isUsable: true, CarrierMerged: false, SubscriptionId: -1, IsPrimary: 1, Trusted: true, Restricted: false, Ephemeral: false, OEM paid: false, OEM private: false, OSU AP: false, FQDN: <none>, Provider friendly name: <none>, Requesting package name: <none><none>MLO Information: , Is TID-To-Link negotiation supported by the AP: false, AP MLD Address: <none>, AP MLO Link Id: <none>, AP MLO Affiliated links: <none>, Vendor Data: <none>> SignalStrength: -50 SSID: \"AndroidWifi\" UnderlyingNetworks: Null]",
+    "runner_control_before": true,
+    "test_network": "AVAILABLE",
+    "tethering": "AVAILABLE",
+    "tap_api": "AVAILABLE",
+    "virtual_type": 7,
+    "virtual_api": "AVAILABLE",
+    "tap_name": "testtap0",
+    "client_mac": "2a63c5b45e53",
+    "dhcp_xid": "182b5401",
+    "dhcp_offer": "10.214.92.183",
+    "dhcp_ack": "10.214.92.183",
+    "lease_seconds": 3600,
+    "lease_address": "10.214.92.183",
+    "dhcp_server": "10.214.92.75",
+    "router": "10.214.92.75",
+    "subnet_mask": "255.255.255.0",
+    "gateway_mac": "aae7d0148325",
+    "tethering_upstream_callback": "100",
+    "tethering_upstream_link_properties": "{InterfaceName: wlan0 LinkAddresses: [ fe80::dbed:915e:c410:2be7/64,10.248.79.3/24 ] DnsAddresses: [ ] Domains: null MTU: 0 ServerAddress: /10.248.79.2 TcpBufferSizes: 524288,1048576,2097152,262144,524288,1048576 Routes: [ fe80::/64 -> :: wlan0 mtu 0,10.248.79.0/24 -> 0.0.0.0 wlan0 mtu 0,0.0.0.0/0 -> 10.248.79.2 wlan0 mtu 0 ]}",
+    "tethering_upstream_iface": "wlan0",
+    "udp_tx_ttl": 64,
+    "udp_target": "10.248.79.2:34320",
+    "udp_client_port": 38320,
+    "udp_reply_ids": [
+      0,
+      1,
+      2
+    ],
+    "udp_reply_ttls": [
+      63,
+      63,
+      63
+    ],
+    "udp_echoes": 3,
+    "verdict": "HOST_TAP_UPSTREAM_UDP_PASS",
+    "stop_request": "SENT",
+    "stop_confirmed_no_tethered_iface": true,
+    "tap_present_after_stop_before_close": true,
+    "fd_close": "OK",
+    "tap_removed": true
+  },
+  "host_peer_routes": [
+    {
+      "dst": "10.248.79.0/24",
+      "dev": "wan0",
+      "protocol": "kernel",
+      "scope": "link",
+      "prefsrc": "10.248.79.2",
+      "flags": []
+    },
+    {
+      "dst": "198.19.79.2",
+      "dev": "wan0",
+      "scope": "link",
+      "flags": []
+    }
+  ],
+  "wifi_lease": "1798907264 02:15:b2:00:00:00 10.248.79.3 sdk-gphone64-x86-64 01:02:15:b2:00:00:00\n",
+  "unused_wired_tap": [
+    {
+      "ifindex": 7,
+      "ifname": "m0droidnull0",
+      "flags": [
+        "NO-CARRIER",
+        "BROADCAST",
+        "MULTICAST",
+        "UP"
+      ],
+      "mtu": 1500,
+      "qdisc": "fq_codel",
+      "operstate": "DOWN",
+      "linkmode": "DEFAULT",
+      "group": "default",
+      "txqlen": 1000,
+      "link_type": "ether",
+      "address": "12:20:70:c6:e0:ce",
+      "broadcast": "ff:ff:ff:ff:ff:ff"
+    }
+  ],
+  "host_tap_packets": [
+    {
+      "role": "control_request",
+      "id": -1,
+      "src": "10.248.79.3",
+      "dst": "10.248.79.2",
+      "sport": 50125,
+      "dport": 34320,
+      "ttl": 64,
+      "timestamp": 1798906673.989924,
+      "eth_src": "0215b2000000",
+      "eth_dst": "36aa8d9fead8",
+      "wire_length": 82
+    },
+    {
+      "role": "control_reply",
+      "id": -1,
+      "src": "10.248.79.2",
+      "dst": "10.248.79.3",
+      "sport": 34320,
+      "dport": 50125,
+      "ttl": 64,
+      "timestamp": 1798906673.992574,
+      "eth_src": "36aa8d9fead8",
+      "eth_dst": "0215b2000000",
+      "wire_length": 88
+    },
+    {
+      "role": "request",
+      "id": 0,
+      "src": "10.248.79.3",
+      "dst": "10.248.79.2",
+      "sport": 38320,
+      "dport": 34320,
+      "ttl": 63,
+      "timestamp": 1798906676.673227,
+      "eth_src": "0215b2000000",
+      "eth_dst": "36aa8d9fead8",
+      "wire_length": 82
+    },
+    {
+      "role": "reply",
+      "id": 0,
+      "src": "10.248.79.2",
+      "dst": "10.248.79.3",
+      "sport": 34320,
+      "dport": 38320,
+      "ttl": 64,
+      "timestamp": 1798906676.673493,
+      "eth_src": "36aa8d9fead8",
+      "eth_dst": "0215b2000000",
+      "wire_length": 88
+    },
+    {
+      "role": "request",
+      "id": 1,
+      "src": "10.248.79.3",
+      "dst": "10.248.79.2",
+      "sport": 38320,
+      "dport": 34320,
+      "ttl": 63,
+      "timestamp": 1798906677.888532,
+      "eth_src": "0215b2000000",
+      "eth_dst": "36aa8d9fead8",
+      "wire_length": 82
+    },
+    {
+      "role": "reply",
+      "id": 1,
+      "src": "10.248.79.2",
+      "dst": "10.248.79.3",
+      "sport": 34320,
+      "dport": 38320,
+      "ttl": 64,
+      "timestamp": 1798906677.889553,
+      "eth_src": "36aa8d9fead8",
+      "eth_dst": "0215b2000000",
+      "wire_length": 88
+    },
+    {
+      "role": "request",
+      "id": 2,
+      "src": "10.248.79.3",
+      "dst": "10.248.79.2",
+      "sport": 38320,
+      "dport": 34320,
+      "ttl": 63,
+      "timestamp": 1798906679.184874,
+      "eth_src": "0215b2000000",
+      "eth_dst": "36aa8d9fead8",
+      "wire_length": 82
+    },
+    {
+      "role": "reply",
+      "id": 2,
+      "src": "10.248.79.2",
+      "dst": "10.248.79.3",
+      "sport": 34320,
+      "dport": 38320,
+      "ttl": 64,
+      "timestamp": 1798906679.188556,
+      "eth_src": "36aa8d9fead8",
+      "eth_dst": "0215b2000000",
+      "wire_length": 88
+    }
+  ],
+  "peer_wan0_packets": [
+    {
+      "role": "control_request",
+      "id": -1,
+      "src": "10.248.79.3",
+      "dst": "10.248.79.2",
+      "sport": 50125,
+      "dport": 34320,
+      "ttl": 64,
+      "timestamp": 1798906673.989943,
+      "eth_src": "0215b2000000",
+      "eth_dst": "36aa8d9fead8",
+      "wire_length": 82
+    },
+    {
+      "role": "control_reply",
+      "id": -1,
+      "src": "10.248.79.2",
+      "dst": "10.248.79.3",
+      "sport": 34320,
+      "dport": 50125,
+      "ttl": 64,
+      "timestamp": 1798906673.992565,
+      "eth_src": "36aa8d9fead8",
+      "eth_dst": "0215b2000000",
+      "wire_length": 88
+    },
+    {
+      "role": "request",
+      "id": 0,
+      "src": "10.248.79.3",
+      "dst": "10.248.79.2",
+      "sport": 38320,
+      "dport": 34320,
+      "ttl": 63,
+      "timestamp": 1798906676.673237,
+      "eth_src": "0215b2000000",
+      "eth_dst": "36aa8d9fead8",
+      "wire_length": 82
+    },
+    {
+      "role": "reply",
+      "id": 0,
+      "src": "10.248.79.2",
+      "dst": "10.248.79.3",
+      "sport": 34320,
+      "dport": 38320,
+      "ttl": 64,
+      "timestamp": 1798906676.673485,
+      "eth_src": "36aa8d9fead8",
+      "eth_dst": "0215b2000000",
+      "wire_length": 88
+    },
+    {
+      "role": "request",
+      "id": 1,
+      "src": "10.248.79.3",
+      "dst": "10.248.79.2",
+      "sport": 38320,
+      "dport": 34320,
+      "ttl": 63,
+      "timestamp": 1798906677.888544,
+      "eth_src": "0215b2000000",
+      "eth_dst": "36aa8d9fead8",
+      "wire_length": 82
+    },
+    {
+      "role": "reply",
+      "id": 1,
+      "src": "10.248.79.2",
+      "dst": "10.248.79.3",
+      "sport": 34320,
+      "dport": 38320,
+      "ttl": 64,
+      "timestamp": 1798906677.889546,
+      "eth_src": "36aa8d9fead8",
+      "eth_dst": "0215b2000000",
+      "wire_length": 88
+    },
+    {
+      "role": "request",
+      "id": 2,
+      "src": "10.248.79.3",
+      "dst": "10.248.79.2",
+      "sport": 38320,
+      "dport": 34320,
+      "ttl": 63,
+      "timestamp": 1798906679.184884,
+      "eth_src": "0215b2000000",
+      "eth_dst": "36aa8d9fead8",
+      "wire_length": 82
+    },
+    {
+      "role": "reply",
+      "id": 2,
+      "src": "10.248.79.2",
+      "dst": "10.248.79.3",
+      "sport": 34320,
+      "dport": 38320,
+      "ttl": 64,
+      "timestamp": 1798906679.188546,
+      "eth_src": "36aa8d9fead8",
+      "eth_dst": "0215b2000000",
+      "wire_length": 88
+    }
+  ],
+  "peer_receipts": [
+    {
+      "event": "bound",
+      "local": [
+        "10.248.79.2",
+        34320
+      ],
+      "reply_ttl": 64
+    },
+    {
+      "event": "rx_and_reply",
+      "timestamp": 1798906673.9925885,
+      "peer": [
+        "10.248.79.3",
+        50125
+      ],
+      "local": [
+        "10.248.79.2",
+        34320
+      ],
+      "payload": "control/0d25bbc03a68759f99629d060e97b636",
+      "received_ttl": 64,
+      "reply_bytes": 46
+    },
+    {
+      "event": "rx_and_reply",
+      "timestamp": 1798906676.673505,
+      "peer": [
+        "10.248.79.3",
+        38320
+      ],
+      "local": [
+        "10.248.79.2",
+        34320
+      ],
+      "payload": "h3434/0d25bbc03a68759f99629d060e97b636/0",
+      "received_ttl": 63,
+      "reply_bytes": 46
+    },
+    {
+      "event": "rx_and_reply",
+      "timestamp": 1798906677.889565,
+      "peer": [
+        "10.248.79.3",
+        38320
+      ],
+      "local": [
+        "10.248.79.2",
+        34320
+      ],
+      "payload": "h3434/0d25bbc03a68759f99629d060e97b636/1",
+      "received_ttl": 63,
+      "reply_bytes": 46
+    },
+    {
+      "event": "rx_and_reply",
+      "timestamp": 1798906679.1885712,
+      "peer": [
+        "10.248.79.3",
+        38320
+      ],
+      "local": [
+        "10.248.79.2",
+        34320
+      ],
+      "payload": "h3434/0d25bbc03a68759f99629d060e97b636/2",
+      "received_ttl": 63,
+      "reply_bytes": 46
+    }
+  ],
+  "nonce_paths": [
+    {
+      "id": 0,
+      "host_tap_request_ttl63": true,
+      "peer_request_ttl63": true,
+      "peer_receipt_ttl63": true,
+      "host_tap_reply_ttl64": true,
+      "peer_reply_ttl64": true,
+      "complete": true
+    },
+    {
+      "id": 1,
+      "host_tap_request_ttl63": true,
+      "peer_request_ttl63": true,
+      "peer_receipt_ttl63": true,
+      "host_tap_reply_ttl64": true,
+      "peer_reply_ttl64": true,
+      "complete": true
+    },
+    {
+      "id": 2,
+      "host_tap_request_ttl63": true,
+      "peer_request_ttl63": true,
+      "peer_receipt_ttl63": true,
+      "host_tap_reply_ttl64": true,
+      "peer_reply_ttl64": true,
+      "complete": true
+    }
+  ],
+  "host_capture_stats": {
+    "host_tap": {
+      "captured": 8,
+      "received_by_filter": 8,
+      "kernel_dropped": 0
+    },
+    "peer_wan0": {
+      "captured": 8,
+      "received_by_filter": 8,
+      "kernel_dropped": 0
+    }
+  },
+  "host_links_removed": true,
+  "host_namespaces_removed": true,
+  "acceptance": {
+    "stock_play_uid2000": true,
+    "owned_host_dhcp": true,
+    "actual_wlan0_selected": true,
+    "virtual_tap_dora_and_arp": true,
+    "three_real_peer_udp_echoes": true,
+    "nat_and_hop_ttl": true,
+    "ordered_guest_cleanup": true,
+    "host_fixture_cleanup": true
+  },
+  "verdict": "PASS_STOCK_PLAY_WIFI_HOST_TAP_STANDARD_UDP",
+  "limitations": [
+    "Stock Play API36 AVD; not physical handset or public Internet.",
+    "Wi-Fi network lacks VALIDATED capability; actual framework selected it, no fake validation.",
+    "Ordinary IPv4 UDP only. Actual host TAP+Linux peer layer 2/3 packet observations distinguish system forwarding/NAT/TTL from emulator userspace host alias. Other protocols and product data plane not validated.",
+    "No guest root or security policy, permission or entitlement changes; no external/public traffic."
+  ]
+}
