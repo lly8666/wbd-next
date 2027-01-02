@@ -43,7 +43,7 @@ enum Phase{
     FailedSteady(SteadyRx,TxAuthority),
     Bound(VirtualCarrierBinding),
     FailedBound(VirtualCarrierBinding),
-    Transferred{late:Option<LateAckAuthority>},
+    Transferred{entry:u64,late:Option<LateAckAuthority>},
     Closed,
 }
 struct Slot{phase:Mutex<Phase>,changed:Condvar,cancel:AtomicBool}
@@ -231,7 +231,7 @@ pub unsafe extern "C" fn wbd_m0_android_virtual_cold_consume_entry_v1(
     let Phase::Bound(mut binding)=old else{*p=old;return STAGE};
     let late=match binding.create_late_guard(template){Ok(a)=>a,Err(_)=>{*p=Phase::FailedBound(binding);return STAGE}};
     match crate::v4_embedded_go::attach_virtual_normal_binding(entry,binding){
-        Ok(())=>{*p=Phase::Transferred{late:Some(late)};OK}
+        Ok(())=>{*p=Phase::Transferred{entry,late:Some(late)};OK}
         Err((e,b))=>{late.revoke();*p=Phase::FailedBound(b);e}
     }
 }
@@ -244,7 +244,7 @@ pub unsafe extern "C" fn wbd_m0_android_virtual_cold_late_ack_v1(h:u64,packet:*c
     let slot=match lookup(h){Ok(s)=>s,Err(e)=>return e};
     let Ok(mut p)=slot.phase.lock()else{return STAGE};
     if slot.cancel.load(Ordering::Acquire){return CANCELLED}
-    let Phase::Transferred{late:Some(cap)}=&mut *p else{return STAGE};
+    let Phase::Transferred{late:Some(cap),..}=&mut *p else{return STAGE};
     match cap.submit(unsafe{std::slice::from_raw_parts(packet,n)}){
         Ok(40)=>OK,
         Ok(_)=>UNCERTAIN,
@@ -260,7 +260,7 @@ pub unsafe extern "C" fn wbd_m0_android_virtual_cold_late_ack_v1(h:u64,packet:*c
 pub extern "C" fn wbd_m0_android_virtual_cold_revoke_late_v1(h:u64)->i32{
     let slot=match lookup(h){Ok(s)=>s,Err(e)=>return e};
     let Ok(mut p)=slot.phase.lock()else{return STAGE};
-    let Phase::Transferred{late}=&mut *p else{return STAGE};
+    let Phase::Transferred{late,..}=&mut *p else{return STAGE};
     if let Some(cap)=late.take(){cap.revoke()}
     OK
 }
@@ -286,10 +286,14 @@ pub extern "C" fn wbd_m0_android_virtual_cold_stop_v1(h:u64)->i32{
         }
         Phase::FailedSteady(rx,tx)=>match rx.stop_with(tx){Ok(())=>OK,Err((rx,tx))=>{*p=Phase::FailedSteady(rx,tx);STAGE}},
         Phase::Bound(b)|Phase::FailedBound(b)=>match b.stop(){Ok(())=>OK,Err(b)=>{*p=Phase::FailedBound(b);STAGE}},
-        Phase::Transferred{late}=>{if let Some(cap)=late{cap.revoke()}TRANSFERRED},
+        Phase::Transferred{late,..}=>{if let Some(cap)=late{cap.revoke()}TRANSFERRED},
         Phase::Closed=>OK,
         Phase::Establishing=>unreachable!(),
     };
     if code==OK||code==TRANSFERRED{drop(p);remove(h,&slot)}
     code
 }
+
+#[cfg(test)]
+#[path="android_virtual_cold_tests.rs"]
+mod tests;
