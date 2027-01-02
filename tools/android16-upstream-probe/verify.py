@@ -16,7 +16,8 @@ if j.get("runner_control_before"): assert f"control/{nonce}" in owned
 if j["upstream_forwarding"]=="PASS_3_INDEPENDENT_RUNNER_UDP_ECHOES":
     assert j["dhcp_roundtrip"]=="PASS_DORA_MATCHED_ACK" and j["udp_reply_ids"]==[0,1,2]
     assert all(f"h3420/{nonce}/{i}" in owned for i in range(3))
-    assert j["stop_request"]=="SENT",j
+    assert j["stop_request"]=="SENT" and j["stop_confirmed_no_tethered_iface"] and j["tap_present_after_stop_before_close"],j
+    assert j["tethering_upstream_iface"] and j["tethering_upstream_iface"]!=j["tap_name"],j
 j["runner_unique_payloads"]=sorted(owned)
 j["runner_receipts"]=events
 j["source_sha"]=sys.argv[2]

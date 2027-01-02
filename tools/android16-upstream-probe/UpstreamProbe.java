@@ -115,7 +115,9 @@ public final class UpstreamProbe {
         put("permissions",p);
         if(!identityMatches){put("verdict","HARNESS_ATTRIBUTION_NOT_VERIFIED");return;}
         android.net.ConnectivityManager cm=(android.net.ConnectivityManager)ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
-        try {android.net.Network n=cm.getActiveNetwork();put("default_network",String.valueOf(n));put("default_link_properties",String.valueOf(cm.getLinkProperties(n)));
+        try {long wait=System.nanoTime()+TimeUnit.SECONDS.toNanos(25); android.net.Network n=cm.getActiveNetwork();
+            while(n==null&&System.nanoTime()<wait){Thread.sleep(250);n=cm.getActiveNetwork();}
+            put("default_network",String.valueOf(n));put("default_link_properties",String.valueOf(cm.getLinkProperties(n)));
             put("default_capabilities",String.valueOf(cm.getNetworkCapabilities(n)));} catch(Throwable t){put("default_network_error",describe(t));}
         put("runner_control_before",control());
         Object test=null,tether=null;
@@ -146,7 +148,8 @@ public final class UpstreamProbe {
         }catch(Throwable t){put("virtual_api",describe(t));}
         if(!active){put("verdict","INVENTORY_ONLY");return;}
         if(create==null || !p.optBoolean("MANAGE_TEST_NETWORKS")) {put("verdict","TAP_API_OR_PERMISSION_UNAVAILABLE");return;}
-        ParcelFileDescriptor fd=null; String name=null; boolean started=false;
+        ParcelFileDescriptor fd=null; String name=null; boolean started=false; Object event=null; Class<?> eventType=null;
+        AtomicReference<android.net.Network> observedUpstream=new AtomicReference<>();
         try {
             Object tap=create.invoke(test);
             fd=(ParcelFileDescriptor)call(tap,"getFileDescriptor",new Class<?>[]{});
@@ -161,6 +164,15 @@ public final class UpstreamProbe {
             }
             if(!identityMatches) {put("verdict","HARNESS_ATTRIBUTION_NOT_VERIFIED");return;}
             if(!empty(existing.invoke(tether))) {put("verdict","EXISTING_TETHERING_ACTIVE_NOT_TOUCHED");return;}
+            eventType=Class.forName("android.net.TetheringManager$TetheringEventCallback");
+            event=Proxy.newProxyInstance(eventType.getClassLoader(),new Class<?>[]{eventType},(o,m,a)->{
+                String n=m.getName();if(n.equals("onUpstreamChanged"))observedUpstream.set((android.net.Network)a[0]);
+                else if(n.equals("hashCode"))return System.identityHashCode(o);
+                else if(n.equals("equals"))return o==a[0];
+                else if(n.equals("toString"))return "H3420DefaultUpstream";
+                return null;
+            });
+            tether.getClass().getMethod("registerTetheringEventCallback",Executor.class,eventType).invoke(tether,(Executor)Runnable::run,event);
             Object b=builderCtor.newInstance(7);
             ifaceSetter.invoke(b,name);
             Object request=builder.getMethod("build").invoke(b);
@@ -186,14 +198,31 @@ public final class UpstreamProbe {
             byte[] gatewayMac=arp(fd,lease);
             if(gatewayMac==null){put("verdict","LEASE_OK_GATEWAY_ARP_FAILED");return;}
             put("gateway_mac",hex(gatewayMac));
+            long upEnd=System.nanoTime()+TimeUnit.SECONDS.toNanos(15);
+            android.net.Network up=observedUpstream.get();
+            while(up==null&&System.nanoTime()<upEnd){Thread.sleep(200);up=observedUpstream.get();}
+            put("tethering_upstream_callback",String.valueOf(up));
+            if(up==null){put("verdict","NO_UPSTREAM_CALLBACK");return;}
+            android.net.LinkProperties upLp=cm.getLinkProperties(up);
+            put("tethering_upstream_link_properties",String.valueOf(upLp));
+            put("tethering_upstream_iface",upLp==null?null:upLp.getInterfaceName());
+            if(upLp==null||upLp.getInterfaceName()==null||name.equals(upLp.getInterfaceName())){put("verdict","UPSTREAM_IFACE_NOT_VERIFIED");return;}
             int count=udpProbe(fd,lease,gatewayMac);
             put("udp_echoes",count);
             put("upstream_forwarding",count==3?"PASS_3_INDEPENDENT_RUNNER_UDP_ECHOES":"NOT_PROVEN");
             put("verdict",count==3?"DEFAULT_AVD_UPSTREAM_UDP_PASS":"DEFAULT_AVD_UPSTREAM_UDP_NOT_PROVEN");
         }catch(Throwable t){put("active_error",describe(t));put("verdict","ACTIVE_PROBE_FAILED");}
         finally {
-            if(started)try{stopper.invoke(tether,7);put("stop_request","SENT");}
+            if(started)try{
+                stopper.invoke(tether,7);put("stop_request","SENT");
+                long wait=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
+                boolean absent=false;while(System.nanoTime()<wait){Object o=existing.invoke(tether);if(empty(o)){absent=true;break;}Thread.sleep(150);}
+                put("stop_confirmed_no_tethered_iface",absent);
+                Thread.sleep(1200);
+                put("tap_present_after_stop_before_close",name!=null&&NetworkInterface.getByName(name)!=null);
+            }
             catch(Throwable t){put("stop_request",describe(t));}
+            if(event!=null)try{tether.getClass().getMethod("unregisterTetheringEventCallback",eventType).invoke(tether,event);}catch(Throwable t){put("event_unregister_error",describe(t));}
             if(fd!=null)try{fd.close();put("fd_close","OK");}
             catch(Throwable t){put("fd_close",describe(t));}
             if(name!=null){
