@@ -1,0 +1,50 @@
+name: H3434 Android 16 stock Play virtual TAP physical host TAP UDP
+on:
+  push:
+    branches: [experiment/h3434-android16-host-tap-upstream]
+    paths:
+      - '.github/workflows/qa-m0-h3434-android16-host-tap-upstream.yml'
+      - 'tools/android16-host-tap-upstream/**'
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Install official emulator and hosted lab dependencies
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install platform-tools emulator 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-36;google_apis_playstore;x86_64' 2>&1 | tee reports/sdk-install.log
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends dnsmasq-base tcpdump
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+      - name: Build ordinary shell UDP test
+        run: |
+          set -euo pipefail
+          mkdir -p dist/classes dist/dex
+          javac -source 8 -target 8 -encoding UTF-8 -classpath "$ANDROID_HOME/platforms/android-35/android.jar" -d dist/classes tools/android16-host-tap-upstream/HostTapProbe.java
+          jar cf dist/classes.jar -C dist/classes .
+          "$ANDROID_HOME/build-tools/35.0.0/d8" --min-api 28 --lib "$ANDROID_HOME/platforms/android-35/android.jar" --output dist/dex dist/classes.jar
+          (cd dist/dex; zip -q ../probe.jar classes.dex)
+          sha256sum dist/probe.jar > reports/jar.sha256
+      - name: Isolated Linux host bridge, stock nonroot Play AVD, private standard UDP
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          adb start-server
+          test -s "$HOME/.android/adbkey.pub"
+          python3 -u tools/android16-host-tap-upstream/fixture.py --out reports --jar dist/probe.jar
+          python3 -u tools/android16-host-tap-upstream/verify.py reports
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3434-host-tap-upstream-report
+          path: reports/
+          if-no-files-found: error
+          retention-days: 14
