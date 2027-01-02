@@ -40,7 +40,7 @@ for mode,reason,rc in [(1,"NORMAL_STOP",1),(0,"CANCEL_BEFORE",2),(2,"CANCEL_AFTE
     adb("shell","am","force-stop",pkg)
     adb("logcat","-c")
     adb("shell","am","start","-W","-n",pkg+"/.ProbeActivity","--ei","mode",str(mode))
-    click(pick("start-"+str(mode),lambda a:a.get("text")=="Start local fixture" and a.get("package")==pkg))
+    click(pick("start-"+str(mode),lambda a:a.get("text","").lower()=="start local fixture" and a.get("package")==pkg))
     end=time.monotonic()+30
     while time.monotonic()<end:
         raw=logs()
