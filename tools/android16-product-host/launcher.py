@@ -61,7 +61,7 @@ def ephemeral_profile(session:Session):
         adb("shell","mkdir","-p","/sdcard/Download");adb("push",local,remote,timeout=20)
         try:yield token,name
         finally:adb("shell","rm","-f",remote)
-SAFE_PREFIX=("H3452_NATIVE_SESSION_RETURN ","H3452_NATIVE_SESSION_ERROR ","H3452_PROFILE_IMPORTED ","H3452_SHIZUKU_CONSENT_GRANTED ","H3452_VPN_CONSENT_GRANTED","H3452_OUTER_ACQUIRED ","WBD_ANDROID_VIRTUAL_AUTH_LEASE ","V4_ORIGINAL_GO_CLIENT_NATIVE_READY ","WBD_DUAL_RUST_TCP_SELECTED ","WBD_DUAL_RUST_TCP_OWNER_START ","WBD_DUAL_RUST_TCP_OWNER_STOP ","V4_PUBLIC_SHARED_TUN_STOP ","V4_PUBLIC_NATIVE_STOP_DRAINED ","H3452_OS_VPN_READBACK ","H3452_NATIVE_TERMINAL ","H3452_OUTER_CLEANUP ")
+SAFE_PREFIX=("H3452_NATIVE_RECEIPT_ERROR ","V4_PUBLIC_ANDROID_POSTAUTH_STAGE ","H3452_NATIVE_FAILURE_CODE ","H3452_OUTER_CLEANUP_EXCEPTION ","H3452_NATIVE_SESSION_RETURN ","H3452_NATIVE_SESSION_ERROR ","H3452_PROFILE_IMPORTED ","H3452_SHIZUKU_CONSENT_GRANTED ","H3452_VPN_CONSENT_GRANTED","H3452_OUTER_ACQUIRED ","WBD_ANDROID_VIRTUAL_AUTH_LEASE ","V4_ORIGINAL_GO_CLIENT_NATIVE_READY ","WBD_DUAL_RUST_TCP_SELECTED ","WBD_DUAL_RUST_TCP_OWNER_START ","WBD_DUAL_RUST_TCP_OWNER_STOP ","V4_PUBLIC_SHARED_TUN_STOP ","V4_PUBLIC_NATIVE_STOP_DRAINED ","H3452_OS_VPN_READBACK ","H3452_NATIVE_TERMINAL ","H3452_OUTER_CLEANUP ")
 def actual_logs(out,attach_pattern=None):
     # Actual final wrapper routes only safe original native receipts into these tags.
     raw=adb("logcat","-v","raw","-d","-s","H3452Host:I","H3452Native:I","*:S",timeout=15)
@@ -117,7 +117,22 @@ def actual_ready(out,source_sha,attach_pattern):
         time.sleep(.5)
     raise RuntimeError("actual native owner/auth/dual TCP/attach/OS VPN not proved")
 def stop_owned(out):
-    adb("shell","am","start","-n",ACTIVITY,timeout=15);click(wait_node(out,"stop-button","Stop session",{PACKAGE},20))
+    # A run may already have terminal and cleanup receipts before the UI Stop.
+    # Never require a disabled Stop button if actual owner is already drained.
+    before=actual_logs(out)
+    already_terminal=any("H3452_NATIVE_TERMINAL state=DRAINED" in x for x in before)
+    already_clean=any("H3452_OUTER_CLEANUP owner_cleanup=PASS tap_removed=true" in x for x in before)
+    if not (already_terminal and already_clean):
+        (out/"stop-activity-start.txt").write_text(adb("shell","am","start","-W","-n",ACTIVITY,timeout=15))
+        if not already_terminal:click(wait_node(out,"stop-button","Stop session",{PACKAGE},20))
+        else:
+            # Terminal may have arrived before the Shell owner callback. Wait shortly,
+            # then retry only the same active owner with an ordinary user Stop.
+            time.sleep(1)
+            now=actual_logs(out)
+            if not any("H3452_OUTER_CLEANUP owner_cleanup=PASS tap_removed=true" in x for x in now):
+                try:click(wait_node(out,"stop-retry-button","Stop session",{PACKAGE},8))
+                except RuntimeError:pass
     end=time.monotonic()+30
     while time.monotonic()<end:
         lines=actual_logs(out);term=[l for l in lines if "H3452_NATIVE_TERMINAL " in l];outer=[l for l in lines if "H3452_OUTER_CLEANUP " in l]
@@ -141,15 +156,20 @@ def integrate_real_session(session:Session,apk:pathlib.Path,manifest:pathlib.Pat
     cmd='apk_path=$(pm path moe.shizuku.privileged.api | sed -n "1s/^package://p") && $(dirname "$apk_path")/lib/*/libshizuku.so'
     (out/"manager-start.txt").write_text(adb("shell",cmd,timeout=60));adb("shell","am","start","-n",ACTIVITY,timeout=15)
     with ephemeral_profile(session) as (token,name):import_selected(out,token,name)
+    primary=None
     try:
         consent_ui(out);ready=actual_ready(out,m["combined_source_sha"],m["actual_native_tcp_attach_receipt_pattern"])
         return run_authenticated_business(session,ready,session.out/"h3452-business",mtu=1200,weak=False)
+    except Exception as e:
+        primary=e
+        (out/"primary-error.txt").write_text(type(e).__name__+": "+str(e)+"\n")
+        raise
     finally:
         try:drained=stop_owned(out)
         except Exception as e:drained=False;(out/"host-stop-error.txt").write_text(type(e).__name__+"\n")
         (out/"host-stop-verdict.txt").write_text("DRAINED\n" if drained else "STOP_INCOMPLETE_OR_UNCONFIRMED\n")
         if drained:adb("uninstall",BUSINESS_PACKAGE);adb("uninstall",PACKAGE)
-        else:raise RuntimeError("actual host Stop incomplete or unconfirmed; isolated fixture disposed without claiming recovery")
+        elif primary is None:raise RuntimeError("actual host Stop incomplete or unconfirmed; isolated fixture disposed without claiming recovery")
         # Unconfirmed active owner: retain. Disposable lab destruction later
         # is not a successful product Stop.
 if __name__=="__main__":

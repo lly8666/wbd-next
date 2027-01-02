@@ -24,7 +24,7 @@ final class LegacyCarrierSession implements CarrierSession {
     private Constructor<?> builder;private Class<?> reqClass,cbClass,ethCb;
     private ParcelFileDescriptor fd;private String name;
     private boolean changedFlag,startRequested,requestReleased,stopConfirmed,fdClosed,restoredFlag;
-    private boolean cleanupFailed;
+    private boolean cleanupFailed,tapGoneConfirmed,cleanupComplete;
     LegacyCarrierSession(AtomicBoolean cancel){this.cancel=cancel;}
     private void put(String k,Object v)throws Exception{out.put(k,v==null?JSONObject.NULL:v);}
     private static Throwable cause(Throwable t){while(t instanceof InvocationTargetException&&t.getCause()!=null)t=t.getCause();return t;}
@@ -191,7 +191,8 @@ final class LegacyCarrierSession implements CarrierSession {
         put("verdict","OUTER_CARRIER_READY");
     }
     private void cleanup()throws Exception{
-        if(startRequested){
+        cleanupFailed=false;
+        if(startRequested&&!stopConfirmed&&!requestReleased&&!fdClosed){
             try{
                 JSONObject s=snapshot();Set<String> a=active();
                 put("legacy_before_stop",s);put("active_before_stop",new JSONArray(a));
@@ -209,19 +210,19 @@ final class LegacyCarrierSession implements CarrierSession {
                 if(!stopConfirmed)cleanupFailed=true;
             }catch(Throwable t){put("stop_error",err(t));cleanupFailed=true;}
         }
-        if(request!=null)try{request.getClass().getMethod("release").invoke(request);requestReleased=true;put("request_release","OK");}
+        if(request!=null&&!requestReleased)try{request.getClass().getMethod("release").invoke(request);requestReleased=true;put("request_release","OK");}
         catch(Throwable t){put("request_release",err(t));cleanupFailed=true;}
-        if(fd!=null){
+        if(fd!=null&&!fdClosed){
             try{if(name!=null&&available!=null){
                 long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);
                 if(requestReleased)while(!(Boolean)available.invoke(eth,name)&&System.nanoTime()<until)Thread.sleep(100);
                 put("tracked_before_fd_close",(Boolean)available.invoke(eth,name));
             }}catch(Throwable t){put("tracked_before_fd_close_error",err(t));}
-            try{fd.close();fdClosed=true;put("fd_close","OK");}
+            try{if(fd.getFileDescriptor().valid())fd.close();fdClosed=true;put("fd_close","OK");}
             catch(Throwable t){put("fd_close",err(t));cleanupFailed=true;}
         }
-        boolean kernelGone=name==null,trackerGone=name==null;
-        if(name!=null)try{
+        boolean kernelGone=name==null||tapGoneConfirmed,trackerGone=name==null||tapGoneConfirmed;
+        if(name!=null&&!tapGoneConfirmed)try{
             long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(12);
             do{
                 kernelGone=NetworkInterface.getByName(name)==null;
@@ -229,15 +230,16 @@ final class LegacyCarrierSession implements CarrierSession {
                 if(kernelGone&&trackerGone)break;Thread.sleep(100);
             }while(System.nanoTime()<until);
             put("tap_removed",kernelGone);put("tracked_after_fd_close",!trackerGone);
+            if(kernelGone&&trackerGone)tapGoneConfirmed=true;
             if(!kernelGone||!trackerGone)cleanupFailed=true;
         }catch(Throwable t){put("tracker_cleanup_error",err(t));cleanupFailed=true;}
-        if(changedFlag)try{
+        if(changedFlag&&!restoredFlag)try{
             JSONObject s=snapshot();boolean idle=false;
             long settle=System.nanoTime()+TimeUnit.SECONDS.toNanos(6);
             while(kernelGone&&trackerGone&&System.nanoTime()<settle){
                 // Wait only for our own normal stop/release to settle; never take over others.
-                if(!onlyOwn(jsonNames(s,"existing_test_interfaces"),name)||!jsonNames(s,"matching_non_test_interfaces").isEmpty())break;
-                if(cleanSnapshot(s,name,"null","0")&&sharingIdle()){idle=true;break;}
+                if(!jsonNames(s,"existing_test_interfaces").isEmpty()||!jsonNames(s,"matching_non_test_interfaces").isEmpty())break;
+                if(cleanSnapshot(s,null,"null","0")&&sharingIdle()){idle=true;break;}
                 Thread.sleep(200);s=snapshot();
             }
             put("legacy_before_flag_restore",s);
@@ -253,11 +255,13 @@ final class LegacyCarrierSession implements CarrierSession {
             }else put("flag_restore","NOT_SENT_OTHER_OWNER_OR_TRACKER_UNCLEARED");
             if(!restoredFlag)cleanupFailed=true;
         }catch(Throwable t){put("flag_restore_error",err(t));cleanupFailed=true;}
-        else put("flag_restore","UNCHANGED");
+        else if(!changedFlag)put("flag_restore","UNCHANGED");
         if(startRequested&&!stopConfirmed)try{
-            if(!active().contains(name)&&kernelGone&&trackerGone){stopConfirmed=true;put("own_tap_untethered_after_release",true);}
+            if(!active().contains(name)&&kernelGone&&trackerGone&&cleanSnapshot(snapshot(),null,"null","0")&&sharingIdle()){stopConfirmed=true;put("own_tap_untethered_after_release",true);put("own_tap_untethered",true);}
         }catch(Throwable ignored){}
-        if(request!=null&&!requestReleased)cleanupFailed=true;
+        // Recompute from actual remaining owned stages, not a historical transient error.
+        cleanupFailed=(request!=null&&!requestReleased)||(fd!=null&&!fdClosed)||!kernelGone||!trackerGone||(startRequested&&!stopConfirmed)||(changedFlag&&!restoredFlag);
+        cleanupComplete=!cleanupFailed;
         put("owner_cleanup",cleanupFailed?"INCOMPLETE_OR_UNCONFIRMED":name==null&&!changedFlag&&request==null&&!startRequested?"NOT_NEEDED":"PASS");
     }
     @Override public void open() throws Exception {
@@ -273,6 +277,7 @@ final class LegacyCarrierSession implements CarrierSession {
     @Override public String kind(){return "ETHERNET_5";}
     @Override public JSONObject status(){return out;}
     @Override public JSONObject close(){
+        if(cleanupComplete)return out;
         try{cleanup();}catch(Throwable t){try{put("owner_cleanup","INCOMPLETE_OR_UNCONFIRMED");put("cleanup_error",err(t));}catch(Exception ignored){}}
         return out;
     }

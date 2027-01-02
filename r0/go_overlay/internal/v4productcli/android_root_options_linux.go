@@ -137,7 +137,7 @@ func (a androidRootOptions) enabled() bool { return a.uid != 0 || len(a.group) !
 func androidPostAuthLine(phase, outcome string, elapsed time.Duration) (string, bool) {
 	switch phase {
 	case "NATIVE_LEASE_BIND", "NATIVE_SHARED_TUN", "NATIVE_SYSTEM_TUN", "NATIVE_MTU", "NATIVE_RAW_RX",
-		"NATIVE_KERNEL_TUN", "NATIVE_OPTIONS", "NATIVE_LOOP", "GAME_COLD_LANE",
+		"NATIVE_KERNEL_TUN", "NATIVE_VIRTUAL_CARRIER", "NATIVE_OPTIONS", "NATIVE_LOOP", "GAME_COLD_LANE",
 		"COLD_RTO_STOP", "DATA_HANDOFF", "REMOTE_PROOF", "UID_PRECHECK", "UID_APPLY":
 	default:
 		return "", false

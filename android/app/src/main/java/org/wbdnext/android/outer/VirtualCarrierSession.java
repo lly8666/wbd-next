@@ -19,7 +19,7 @@ final class VirtualCarrierSession implements CarrierSession {
     private Method stop,existing;
     private ParcelFileDescriptor control;
     private String name;
-    private boolean requested;
+    private boolean requested,stopConfirmed,controlClosed,tapGoneConfirmed,cleanupComplete;
     private void put(String k,Object v)throws Exception{out.put(k,v==null?JSONObject.NULL:v);}
     private Set<String> active()throws Exception{return OuterCarrierInventory.values(existing.invoke(tether));}
 
@@ -83,30 +83,44 @@ final class VirtualCarrierSession implements CarrierSession {
     @Override public String kind(){return "VIRTUAL_7";}
     @Override public JSONObject status(){return out;}
     @Override public JSONObject close(){
-        boolean ok=true;
+        if(cleanupComplete)return out;
         try{
-            if(requested){
+            if(requested&&!stopConfirmed){
                 Set<String> before=active();put("active_before_stop",new JSONArray(before));
-                if(control!=null&&control.getFileDescriptor().valid()&&name!=null&&OuterCarrierInventory.onlyOwn(before,name)){
+                boolean localOwned=control!=null&&control.getFileDescriptor().valid()&&name!=null;
+                if(localOwned&&before.equals(Collections.singleton(name))){
                     stop.invoke(tether,7);put("stop_request","SENT");
                     long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(12);
                     Set<String> now=active();
                     while(System.nanoTime()<until&&(!now.isEmpty()||!OuterCarrierInventory.sharingIdle(now))){Thread.sleep(150);now=active();}
-                    boolean stopped=now.isEmpty()&&OuterCarrierInventory.sharingIdle(now);
-                    put("stop_confirmed_no_downstream",stopped);
+                    stopConfirmed=now.isEmpty()&&OuterCarrierInventory.sharingIdle(now);
+                    put("stop_confirmed_no_downstream",stopConfirmed);
                     put("tap_present_after_stop_before_control_close",NetworkInterface.getByName(name)!=null);
-                    if(!stopped)ok=false;
-                }else{put("stop_request","NOT_SENT_OTHER_OWNER_OR_STATE_UNKNOWN");ok=false;}
+                }else if(before.isEmpty()&&OuterCarrierInventory.sharingIdle(before)){
+                    // Observable absence needs no second type-level Stop.
+                    stopConfirmed=true;put("stop_request","NOT_NEEDED_IDLE_CONFIRMED");
+                    put("stop_confirmed_no_downstream",true);
+                    put("tap_present_after_stop_before_control_close",name!=null&&NetworkInterface.getByName(name)!=null);
+                }else{
+                    // An empty-but-not-idle or foreign state is not positive ownership evidence.
+                    put("stop_request","NOT_SENT_OTHER_OWNER_OR_STATE_UNKNOWN");
+                    put("stop_confirmed_no_downstream",false);
+                }
             }
-        }catch(Throwable t){try{put("stop_error",t.toString());}catch(Exception ignored){}ok=false;}
-        if(control!=null)try{control.close();put("shell_control_fd_close","OK");}catch(Throwable t){try{put("shell_control_fd_close",t.toString());}catch(Exception ignored){}ok=false;}
-        finally{control=null;}
-        if(name!=null)try{
+        }catch(Throwable t){try{put("stop_error",t.toString());}catch(Exception ignored){}}
+        // Keep our actual control FD until the owned request is stopped or service destruction closes it.
+        // A retry must not lose the only local ownership evidence.
+        if((!requested||stopConfirmed)&&control!=null&&!controlClosed)try{
+            if(control.getFileDescriptor().valid())control.close();
+            controlClosed=true;put("shell_control_fd_close","OK");
+        }catch(Throwable t){try{put("shell_control_fd_close",t.toString());}catch(Exception ignored){}}
+        if(name!=null&&!tapGoneConfirmed&&(!requested||stopConfirmed))try{
             long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
             while(NetworkInterface.getByName(name)!=null&&System.nanoTime()<until)Thread.sleep(100);
-            boolean gone=NetworkInterface.getByName(name)==null;put("tap_removed",gone);if(!gone)ok=false;
-        }catch(Throwable t){try{put("tap_cleanup_error",t.toString());}catch(Exception ignored){}ok=false;}
-        try{put("owner_cleanup",ok?(name==null&&!requested?"NOT_NEEDED":"PASS"):"INCOMPLETE_OR_UNCONFIRMED");}
+            tapGoneConfirmed=NetworkInterface.getByName(name)==null;put("tap_removed",tapGoneConfirmed);
+        }catch(Throwable t){try{put("tap_cleanup_error",t.toString());}catch(Exception ignored){}}
+        cleanupComplete=(!requested||stopConfirmed)&&(control==null||controlClosed)&&(name==null||tapGoneConfirmed);
+        try{put("owner_cleanup",cleanupComplete?(name==null&&!requested?"NOT_NEEDED":"PASS"):"INCOMPLETE_OR_UNCONFIRMED");}
         catch(Exception ignored){}
         return out;
     }

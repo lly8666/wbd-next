@@ -36,6 +36,8 @@ public final class FixtureVpnService extends VpnService {
     private Shizuku.UserServiceArgs args;private volatile boolean bound;
     private volatile NativeProductPort.AuthReceipt auth;
     private volatile boolean detached;
+    private volatile NativeProductPort.TerminalReceipt drainedForShell;
+    private final AtomicBoolean shellRetryQueued=new AtomicBoolean();
     private final ServiceConnection connection=new ServiceConnection(){
         @Override public void onServiceConnected(ComponentName name,IBinder binder){bound=true;worker.execute(()->open(IOuterCarrierControl.Stub.asInterface(binder)));}
         @Override public void onServiceDisconnected(ComponentName name){bound=false;ledger.ownershipUncertain();state="STOP_INCOMPLETE_BINDER_LOST";stopRequested();}
@@ -76,12 +78,12 @@ public final class FixtureVpnService extends VpnService {
         }
     }
     private final NativeProductPort.Observer observer=new NativeProductPort.Observer(){
-        @Override public void authenticated(NativeProductPort.AuthReceipt r){main.post(()->{if(ledger.authenticated(r)){auth=r;state="AUTH_LEASE_CONFIRMED";}});}
+        @Override public void authenticated(NativeProductPort.AuthReceipt r){main.post(()->{try{if(ledger.authenticated(r)){auth=r;state="AUTH_LEASE_CONFIRMED";}}catch(IllegalStateException e){Log.i("H3452Host","H3452_NATIVE_RECEIPT_ERROR stage=AUTH_LEDGER");stopRequested();}});}
         @Override public void ready(NativeProductPort.ReadyReceipt r){main.post(()->pollReady(r,SystemClock.elapsedRealtime()+8000));}
         @Override public void terminal(NativeProductPort.TerminalReceipt r){worker.execute(()->onTerminal(r));}
     };
     private void pollReady(NativeProductPort.ReadyReceipt r,long deadline){
-        if(stopping.get())return;
+        if(stopping.get()||ledger.phase()==OwnershipState.Phase.NATIVE_DRAINED||ledger.phase()==OwnershipState.Phase.STOPPED||ledger.phase()==OwnershipState.Phase.STOP_INCOMPLETE)return;
         try{
             NativeProductPort.AuthReceipt a=auth;if(a!=null&&inner!=null&&inner.established()){
                 ConnectivityManager cm=getSystemService(ConnectivityManager.class);Network n=cm.getActiveNetwork();
@@ -97,6 +99,7 @@ public final class FixtureVpnService extends VpnService {
         else stopRequested();
     }
     private void stopRequested(){
+        if(drainedForShell!=null){retryOwnedShellStop();return;}
         if(!stopping.compareAndSet(false,true))return;
         if(inner!=null)inner.disableAcquisition();ledger.requestStop();state="STOP_REQUESTED";
         worker.execute(()->{NativeProductPort.Prepared p=prepared;if(p!=null)try{p.requestStop();}catch(Throwable t){ledger.ownershipUncertain();state="STOP_INCOMPLETE_CANCEL";}});
@@ -104,18 +107,32 @@ public final class FixtureVpnService extends VpnService {
     @Override public void onRevoke(){stopRequested();}
     private void onTerminal(NativeProductPort.TerminalReceipt r){
         Log.i("H3452Host","H3452_NATIVE_TERMINAL state="+(r.mayStopOuter()?"DRAINED":"STOP_INCOMPLETE")+" adopted="+bit(r.adoptedByRun)+" closed="+bit(r.closedByRun)+" worker_joined="+bit(r.workerJoined)+" outer_fd_closed="+bit(r.outerFdClosed)+" inner_owner_closed="+bit(r.innerOwnerClosed)+" registry_released="+bit(r.registryReleased));
-        if(!ledger.nativeTerminal(r)||inner!=null&&inner.established()){ledger.ownershipUncertain();state="STOP_INCOMPLETE_NATIVE";return;}
+        if(!ledger.nativeTerminal(r)||inner!=null&&inner.established()){Log.i("H3452Host","H3452_OUTER_CLEANUP_EXCEPTION type=NativeLedgerOrInnerStillOwned");ledger.ownershipUncertain();state="STOP_INCOMPLETE_NATIVE";return;}
+        drainedForShell=r;stopping.set(true);
+        retryOwnedShellStop();
+    }
+    private void retryOwnedShellStop(){
+        if(drainedForShell==null||!shellRetryQueued.compareAndSet(false,true))return;
+        worker.execute(()->{
+            try{stopOwnedShell();}
+            finally{shellRetryQueued.set(false);}
+        });
+    }
+    private void stopOwnedShell(){
+        NativeProductPort.TerminalReceipt r=drainedForShell;
+        if(r==null||!r.mayStopOuter()||ledger.phase()!=OwnershipState.Phase.NATIVE_DRAINED)return;
         try{
             if(outer!=null){
+                if(!bound){state="STOP_INCOMPLETE_BINDER_LOST";return;}
                 OuterCarrierLease l=outer.lease();
-                String raw=outer.stopAfterNativeDrain(detached);JSONObject j=new JSONObject(raw);
+                String raw=outer.stopAfterNativeDrain(r.outerFdClosed);JSONObject j=new JSONObject(raw);
                 boolean clean="PASS".equals(j.optString("owner_cleanup"))&&j.optBoolean("tap_removed");
-                if(l!=null&&l.sessionId==null)clean=false; // no claimed matching owner cleanup
+                if(l!=null&&l.sessionId==null)clean=false;
                 Log.i("H3452Host","H3452_OUTER_CLEANUP owner_cleanup="+(clean?"PASS":"INCOMPLETE_OR_UNCONFIRMED")+" tap_removed="+j.optBoolean("tap_removed"));
                 ledger.outerTerminal(clean,j.optBoolean("tap_removed"));if(!clean){state="STOP_INCOMPLETE_SHELL";return;}
             }else ledger.outerTerminal(true,true);
-            finishNoOwner();
-        }catch(Throwable e){ledger.ownershipUncertain();state="STOP_INCOMPLETE_SHELL";}
+            drainedForShell=null;finishNoOwner();
+        }catch(Throwable e){Log.i("H3452Host","H3452_OUTER_CLEANUP_EXCEPTION type="+e.getClass().getSimpleName());state="STOP_INCOMPLETE_SHELL";}
     }
     private static int bit(boolean b){return b?1:0;}
     private void finishNoOwner(){main.post(()->{

@@ -4462,6 +4462,38 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_public_fec2_tx_failures(
         OK
     }
 }
+// Public Normal policy is applied after the exact carrier and authenticated
+// inner TUN are bound. Physical callers retain their original per-call
+// raw RX / interface-name criteria; the private virtual owner has distinct
+// actual pending and running evidence, never fabricated raw metadata.
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn public_normal_carrier_ready(e:&Entry, require_raw_ifname:bool, allow_running_virtual:bool)->bool{
+    if e.raw_rx.is_some()&&(!require_raw_ifname||e.raw_ifname.is_some()){return true}
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    {
+        if e.phase!=PH_ACTIVE||e.joining||e.server_side||e.flow.is_ipv6()
+            ||e.game_joined||e.auto_low_rate_mode||e.fixed_pending.is_some()||e.fixed_applied.is_some()
+            ||e.raw_rx.is_some()||e.raw_tx.is_some()||e.raw_ifname.is_some()
+            ||e.tun_sink.is_none()||e.owner.exact_virtual_detached_tx_boundary().is_none(){return false}
+        let (Some(lease),Some(shared))=(e.client_lease_ipv4,e.shared_tun.as_ref())else{return false};
+        if shared.authenticated_lease!=lease||shared.generation!=e.generation{return false}
+        if let Some(pending)=e.pending_virtual_normal.as_ref(){
+            let proof=pending.binding.proof();
+            return e.workers.is_none()&&e.virtual_worker_slots.is_none()
+                &&pending.binding.late_guard_issued()&&pending.budget.proof()==proof&&proof.current()
+                &&e.owner.observe_virtual_normal_off_budget(proof,e.flow).is_ok()
+        }
+        // A running virtual worker took both authorities from the binding;
+        // its real worker record and return slots (not the empty slot contents)
+        // are the ownership evidence. Its own live link checks remain intact.
+        return allow_running_virtual&&e.virtual_worker_slots.is_some()
+            &&e.workers.as_ref().is_some_and(|w|!w.shutdown.load(Ordering::Acquire)
+                &&!w.rx.is_finished()&&!w.tx.is_finished())
+    }
+    #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+    {let _=allow_running_virtual;false}
+}
+
 // Bind genuine public original-Go V4 TLS session to the SAME original
 /// Rust M1/M3/M4 kernel receive -> authenticated M2 feedback -> TX worker.
 /// This is a mode authorization, NOT a separate data plane or self-attested
@@ -4481,8 +4513,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_arm_public_original_m2_feedback(
         let Ok(mut e)=cell.lock()else{return BAD_STAGE};
         if !verified_normal_off_owner(&e,&epoch)||
             e.workers.is_some()||e.original_public_feedback_armed||
-            e.raw_rx.is_none()||e.tun_sink.is_none()||
-            e.raw_ifname.is_none(){return BAD_STAGE}
+            !public_normal_carrier_ready(&e,true,false)||e.tun_sink.is_none(){return BAD_STAGE}
         // Bounded original Go/TLS owner-only policy; never guessed from an
         // unauthenticated packet. Rust AEAD/PN/checksum remain mandatory.
         if peer_persona&!5 !=0{return INVALID}
@@ -4563,7 +4594,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_public_native_health_config(
         let Ok(cell)=session(h)else{return UNKNOWN};
         let Ok(mut e)=cell.lock()else{return BAD_STAGE};
         if !verified_normal_off_owner(&e,&epoch)||
-            e.workers.is_some()||e.raw_rx.is_none()||
+            e.workers.is_some()||!public_normal_carrier_ready(&e,false,false)||
             e.tun_sink.is_none(){return BAD_STAGE}
         e.native_health_policy=policy;
         OK
@@ -4582,7 +4613,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_public_native_health_effective(
         let Ok(epoch)=verified_normal_off_epoch(epoch_ptr,epoch_len)else{return INVALID};
         let Ok(cell)=session(h)else{return UNKNOWN};
         let Ok(e)=cell.lock()else{return BAD_STAGE};
-        if !verified_normal_off_owner(&e,&epoch)||e.raw_rx.is_none()||
+        if !verified_normal_off_owner(&e,&epoch)||!public_normal_carrier_ready(&e,false,true)||
             e.tun_sink.is_none(){return BAD_STAGE}
         let p=e.native_health.as_ref().map_or(e.native_health_policy,|clock|clock.policy());
         unsafe{
@@ -4614,7 +4645,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_public_native_health_range_config(
         let Ok(cell)=session(h)else{return UNKNOWN};
         let Ok(mut e)=cell.lock()else{return BAD_STAGE};
         if !verified_normal_off_owner(&e,&epoch)||
-            e.workers.is_some()||e.raw_rx.is_none()||
+            e.workers.is_some()||!public_normal_carrier_ready(&e,false,false)||
             e.tun_sink.is_none(){return BAD_STAGE}
         e.native_health_policy=policy;
         OK
@@ -4633,7 +4664,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_public_native_health_range_effective
         let Ok(epoch)=verified_normal_off_epoch(epoch_ptr,epoch_len)else{return INVALID};
         let Ok(cell)=session(h)else{return UNKNOWN};
         let Ok(e)=cell.lock()else{return BAD_STAGE};
-        if !verified_normal_off_owner(&e,&epoch)||e.raw_rx.is_none()||
+        if !verified_normal_off_owner(&e,&epoch)||!public_normal_carrier_ready(&e,false,true)||
             e.tun_sink.is_none(){return BAD_STAGE}
         let p=e.native_health.as_ref().map_or(e.native_health_policy,|clock|clock.policy());
         let (min,max)=p.range_ns();
@@ -4664,7 +4695,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_set_public_outer_repair(
         let Ok(mut e)=cell.lock()else{return BAD_STAGE};
         if e.phase!=PH_ACTIVE||e.workers.is_some()||
             e.original_public_feedback_armed||
-            e.raw_rx.is_none()||e.tun_sink.is_none(){return BAD_STAGE}
+            !public_normal_carrier_ready(&e,false,false)||e.tun_sink.is_none(){return BAD_STAGE}
         e.outer_repair_enabled=enabled==1;
         OK
     }

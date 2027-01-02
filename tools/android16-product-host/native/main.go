@@ -55,7 +55,7 @@ func(e *evidence)read()(bool,bool,bool){e.mu.Lock();defer e.mu.Unlock();return e
 func safe(line string)bool{
  low:=strings.ToLower(line)
  for _,x:=range []string{"password","route-key","route_key","private key","credential","installation"}{if strings.Contains(low,x){return false}}
- for _,x:=range []string{"WBD_ANDROID_VIRTUAL_","V4_ORIGINAL_GO_CLIENT_NATIVE_READY","V4_PUBLIC_GO_RX_HANDOFF","V4_PUBLIC_NATIVE_STOP_DRAINED","V4_PUBLIC_SHARED_TUN_STOP","WBD_DUAL_RUST_TCP_SELECTED","WBD_DUAL_RUST_TCP_OWNER_START","WBD_DUAL_RUST_TCP_OWNER_STOP","V4_PUBLIC_RECORD_CIPHER","V4_PUBLIC_CLIENT_OUTER_","V4_PUBLIC_ACTUAL_PEER_SYNACK_MSS_V1","V4_PUBLIC_COLD_STAGE","H3452_NATIVE_"}{if strings.Contains(line,x){return true}}
+ for _,x:=range []string{"WBD_ANDROID_VIRTUAL_","V4_ORIGINAL_GO_CLIENT_NATIVE_READY","V4_PUBLIC_GO_RX_HANDOFF","V4_PUBLIC_NATIVE_STOP_DRAINED","V4_PUBLIC_SHARED_TUN_STOP","WBD_DUAL_RUST_TCP_SELECTED","WBD_DUAL_RUST_TCP_OWNER_START","WBD_DUAL_RUST_TCP_OWNER_STOP","V4_PUBLIC_RECORD_CIPHER","V4_PUBLIC_CLIENT_OUTER_","V4_PUBLIC_ACTUAL_PEER_SYNACK_MSS_V1","V4_PUBLIC_COLD_STAGE","V4_PUBLIC_ANDROID_POSTAUTH_STAGE","H3452_NATIVE_"}{if strings.Contains(line,x){return true}}
  return false
 }
 func emit(line string){if !safe(line){return};p:=C.CString(line);C.h3452_log(p);C.free(unsafe.Pointer(p))}
@@ -130,6 +130,8 @@ func wbd_h3452_submit(t C.uint64_t,fd C.int,name *C.char,kind *C.char)C.int{
  go s.coordinate(int(fd),n,k)
  return 0
 }
+var nativeFailureCodes=regexp.MustCompile(`(bind real TUN|authenticated shared TUN bind|authenticated client IPv4 bind|virtual original authenticated Entry consume|virtual original authenticated start|set native outer repair|original native Rust Health config rc|original native Rust Health range config rc|original native Rust Health readback rc|original public M2 feedback bind|Normal padding config)=(-?[0-9]{1,10})`)
+func emitNativeFailureCodes(err error){if err==nil{return};for _,match:=range nativeFailureCodes.FindAllStringSubmatch(err.Error(),-1){emit("H3452_NATIVE_FAILURE_CODE operation="+strings.ReplaceAll(match[1]," ","_")+" rc="+match[2])}}
 type runResult struct{exit v4productcli.AndroidVirtualClientExit;released bool;err error;stage string}
 func(s *hostSession)run(fd int,name,kind string,ready chan<- struct{})(r runResult){
  r.stage="outer_open"
@@ -183,7 +185,7 @@ func(s *hostSession)coordinate(fd int,name,kind string){
  if r.exit.Closed{mask|=closed|outerClosed|innerClosed|registryReleased}
  if r.released{mask|=releasedBefore|outerClosed|innerClosed|registryReleased}
  if r.exit.StopIncomplete||(!r.exit.Closed&&!r.released){mask|=incomplete}
- if r.err!=nil{emit("H3452_NATIVE_SESSION_RETURN error_present=1");emit(fmt.Sprintf("H3452_NATIVE_SESSION_ERROR stage=%s type=%T",r.stage,r.err))}else{emit("H3452_NATIVE_SESSION_RETURN error_present=0")}
+ if r.err!=nil{emit("H3452_NATIVE_SESSION_RETURN error_present=1");emit(fmt.Sprintf("H3452_NATIVE_SESSION_ERROR stage=%s type=%T",r.stage,r.err));emitNativeFailureCodes(r.err)}else{emit("H3452_NATIVE_SESSION_RETURN error_present=0")}
  // If owner retained, keep original capture and actual resources in place.
  if mask&incomplete==0{if !cap.close(){mask|=incomplete}}
  _,owner,stop:=cap.proof.read()

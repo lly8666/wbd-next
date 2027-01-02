@@ -64,7 +64,12 @@ public final class OuterCarrierController {
             try{report.put("acquire_error",t.toString());if(!report.has("verdict")||"OUTER_CARRIER_READY".equals(report.optString("verdict")))report.put("verdict","OUTER_CARRIER_ACQUIRE_FAILED");}catch(Exception ignored){}
             if(session!=null){
                 report=session.close();
-                if("INCOMPLETE_OR_UNCONFIRMED".equals(report.optString("owner_cleanup")))unresolved=true;
+                if("INCOMPLETE_OR_UNCONFIRMED".equals(report.optString("owner_cleanup"))&&candidate!=null){
+                    owned=candidate;unresolved=true;
+                    try{report.put("session_id",candidate.id);report.put("requester_uid",callerUid);}catch(Exception ignored){}
+                    last=report.toString();
+                    return new OuterCarrierLease(candidate.id,session.name(),session.kind(),last,null);
+                }
             }
             last=report.toString();
             return new OuterCarrierLease(null,null,null,last,null);
@@ -80,8 +85,10 @@ public final class OuterCarrierController {
         JSONObject cleanup=current.carrier.close();
         try{cleanup.put("session_id",current.id);cleanup.put("requester_uid",current.caller);cleanup.put("service_destroyed",serviceDestroyed);}
         catch(Exception ignored){}
-        unresolved=!"PASS".equals(cleanup.optString("owner_cleanup"));
-        last=cleanup.toString();owned=null;return last;
+        String state=cleanup.optString("owner_cleanup");
+        boolean complete="PASS".equals(state)||"NOT_NEEDED".equals(state);
+        unresolved=!complete;
+        last=cleanup.toString();if(complete)owned=null;return last;
     }
     /** Exceptional service destruction: try only its recorded live session. No general recovery. */
     public synchronized String destroyOwned(){return owned==null?last:closeOwned(true);}
