@@ -1,0 +1,110 @@
+name: H3441 actual Android engine NDK ABI comparison
+on:
+  push:
+    branches: [experiment/h3441-virtual-m4-binding]
+    paths: ['.github/workflows/qa-m0-h3441-engine-ndk-abi.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android-engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-linux-android
+            arch: arm64
+          - target: x86_64-linux-android
+            arch: amd64
+    env:
+      TARGET: ${{ matrix.target }}
+      ARCH: ${{ matrix.arch }}
+      NDK_VERSION: '27.2.12479018'
+      ISA_SOURCE: 'c387163fcbca62701d646149564c550c78a4f985'
+      BASE_SOURCE: '54ab62b9fd725c164ca7aa34ceb7732c4172841a'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, fetch-depth: 32}
+      - name: Exact project Android NDK API26 and pinned Bionic ISA-L erasure archive
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION"
+          ndk="$sdk/ndk/$NDK_VERSION"
+          grep -q "^Pkg.Revision = $NDK_VERSION$" "$ndk/source.properties"
+          tool="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          cc="$tool/${TARGET}26-clang"
+          test -x "$cc"
+          rustup toolchain install 1.85.1 --profile minimal
+          rustup target add --toolchain 1.85.1 "$TARGET"
+          isa="$RUNNER_TEMP/isa-l"
+          git init -q "$isa"
+          git -C "$isa" fetch -q --no-tags --depth 1 https://github.com/intel/isa-l.git "$ISA_SOURCE"
+          git -C "$isa" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$isa" rev-parse HEAD)" = "$ISA_SOURCE"
+          if [[ "$ARCH" = arm64 ]]; then
+            make -C "$isa" -f Makefile.unx -j2 units=erasure_code host_cpu=aarch64 arch=aarch64 CC="$cc" AR="$tool/llvm-ar" CFLAGS_aarch64=-fPIC ASFLAGS_aarch64="-c -fPIC" lib
+          else
+            command -v nasm >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq nasm; }
+            make -C "$isa" -f Makefile.unx -j2 units=erasure_code host_cpu=x86_64 arch= CC="$cc" AR="$tool/llvm-ar" AS="$(command -v nasm)" CFLAGS_=-fPIC lib
+          fi
+          mkdir -p "$RUNNER_TEMP/isal-prefix/lib" reports
+          cp "$isa/bin/isa-l.a" "$RUNNER_TEMP/isal-prefix/lib/libisal.a"
+          cp "$isa/LICENSE" reports/ISA-L-LICENSE
+          "$tool/llvm-nm" --defined-only "$RUNNER_TEMP/isal-prefix/lib/libisal.a" > reports/isa-symbols.txt
+          grep -E ' [TW] ec_encode_data$' reports/isa-symbols.txt
+          grep -E ' [TW] ec_init_tables$' reports/isa-symbols.txt
+          if [[ "$ARCH" = arm64 ]]; then grep -E ' [TW] ec_encode_data_neon$' reports/isa-symbols.txt; else grep -E ' [TW] ec_encode_data_avx2$' reports/isa-symbols.txt; fi
+      - name: Link actual wbd_engine.so for baseline, current default, and virtual opt-in; no execution
+        run: |
+          set -euo pipefail
+          tool="$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          cc="$tool/${TARGET}26-clang"
+          export WBD_ISAL_PREFIX="$RUNNER_TEMP/isal-prefix"
+          export WBD_ISAL_SOURCE_SHA="$ISA_SOURCE" WBD_ISAL_ARTIFACT_TARGET="$TARGET"
+          export WBD_ANDROID_ISAL_SHA256="$(sha256sum "$WBD_ISAL_PREFIX/lib/libisal.a" | cut -d ' ' -f1)"
+          export WBD_ANDROID_NATIVE_CC="$cc"
+          cat > "$RUNNER_TEMP/android-linker" <<'SH'
+          #!/usr/bin/env bash
+          exec "$WBD_ANDROID_NATIVE_CC" -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 "$@"
+          SH
+          chmod 0755 "$RUNNER_TEMP/android-linker"
+          key=${TARGET//-/_}
+          export "CARGO_TARGET_${key^^}_LINKER=$RUNNER_TEMP/android-linker" "CC_$key=$cc" "AR_$key=$tool/llvm-ar"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/target"
+          baseline="$RUNNER_TEMP/h3433-base"
+          git worktree add --detach "$baseline" "$BASE_SOURCE"
+          test "$(git -C "$baseline" rev-parse HEAD)" = "$BASE_SOURCE"
+          features="m0_v4_embedded_go,fec2_product_record,native_fec_acceleration"
+          build_engine(){
+            local tree="$1" label="$2" feats="$3"
+            (cd "$tree"; cargo +1.85.1 build --locked --release --target "$TARGET" -p wbd-engine --features "$feats")
+            local so="$CARGO_TARGET_DIR/$TARGET/release/libwbd_engine.so"
+            test -s "$so"
+            "$tool/llvm-readelf" -h -l "$so" > "reports/$label-elf.txt"
+            "$tool/llvm-nm" -D --defined-only "$so" | awk 'NF>=3 {print $NF}' | LC_ALL=C sort -u > "reports/$label-exports.txt"
+            "$tool/llvm-nm" --defined-only "$so" > "reports/$label-symbols.txt"
+            grep -E ' [Tt] ec_encode_data$' "reports/$label-symbols.txt"
+            grep -E ' [Tt] ec_init_tables$' "reports/$label-symbols.txt"
+            (cd "$tree"; git rev-parse HEAD) > "reports/$label-source.txt"
+            printf '%s  %s\n' "$(sha256sum "$so" | cut -d ' ' -f1)" "$label/libwbd_engine.so" >> reports/sha256.txt
+            cat "reports/$label-elf.txt" | grep -E 'Machine:|Type:'
+          }
+          build_engine "$baseline" baseline "$features"
+          build_engine "$PWD" default "$features"
+          build_engine "$PWD" virtual "$features,virtual_lan_m4_experiment"
+          cmp reports/baseline-exports.txt reports/default-exports.txt
+          cmp reports/default-exports.txt reports/virtual-exports.txt
+          wc -l reports/*-exports.txt
+          cat reports/sha256.txt
+          echo 'H3441_ANDROID_ENGINE_ABI_EQUAL'
+          # Only evidence of private symbol presence/absence, not activation.
+          grep -E 'VirtualTxEndpoint|NormalRxEndpoint|attach_virtual_normal_binding|virtual_normal_off_frame' reports/virtual-symbols.txt || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3441-engine-${{ matrix.arch }}-abi
+          path: reports/
+          if-no-files-found: warn

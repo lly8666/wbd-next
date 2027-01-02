@@ -22,3 +22,5 @@ TX dispatch initial compile 53326681565 found two jumbo cross-turn uses of physi
 Second compile 53326896993 exposed one old fixture assertion directly accessing renamed jumbo route_event_revision field. Exact assertion now compares typed Physical(22), adds enum distinction test and runs existing original jumbo/prefix/presentation ACK repair tests under opt-in compile as regression. No runtime behavioral correction beyond typed identity.
 
 Preserved the original platform cfg on preexisting pending jumbo regression while inserting separate virtual stamp test.
+
+Separate Android actual engine release linkage evidence (workflow h3441-engine-ndk-abi): original project NDK27.2.12479018 API26, Rust1.85.1, pinned ISA-L c387163f Bionic same ABI, same original production features with/without virtual opt-in and original H3433 engine baseline. Compare actual dynamic exported symbol names, architecture, hashes; no run or new public C ABI. Private dead helper symbols may be optimized away, not an activation claim.
