@@ -1,0 +1,64 @@
+{
+  "id": "H3418",
+  "date": "2027-01-02",
+  "source_sha": "d9686081b4a37fe6350b29d0381f078be8dd40f7",
+  "actions_run": 53314903879,
+  "result": "PASS_BUILD_AND_2_ACTUAL_UI",
+  "prior_problem": "H3417's explicitly instrumentation-only APK was testOnly/no launch activity; user mobile installer rejected non-release app",
+  "apk": {
+    "name": "WBD-Android-Rootless-Probe-H3418-d9686081.apk",
+    "bytes": 111239,
+    "sha256": "29eada79fc92dbb6342620ac61191deb6f12cf9b71260d9a9dea5302a239415b",
+    "certificate_sha256": "e4a6bbd7ed715c319d246c0693d1594f5b4b3fa812f12cca99d5a99136b01e32",
+    "signature": "v3",
+    "version_code": 3418,
+    "version_name": "1.0.3418",
+    "application_id": "org.wbdnext.rootlessprobe.app",
+    "test_only": false,
+    "debuggable": false,
+    "launch_activity": "org.wbdnext.rootlessprobe.MainActivity",
+    "artifact_id": 18472802324
+  },
+  "test": {
+    "manager": "official Shizuku v13.6.0.r1086.2650830c",
+    "library": "Shizuku API and Provider 13.1.5",
+    "image": "Google Play user/release-keys x86_64 emulator",
+    "install_without_test_flag": true,
+    "actual_ui_authorization": "normal Shizuku Allow all the time dialog",
+    "no_shizuku_negative_ui": true,
+    "ui_report_and_copy_share_buttons": true,
+    "rows": [
+      {
+        "api": 35,
+        "artifact_id": 18472266740,
+        "uid": 2000,
+        "tap": "CREATED",
+        "virtual_tether": "NOT_RUN",
+        "dhcp": "NOT_RUN",
+        "removed": true,
+        "attribution": true,
+        "verdict": "TAP_ONLY_VIRTUAL_API_OR_PERMISSION_UNAVAILABLE"
+      },
+      {
+        "api": 36,
+        "artifact_id": 18472612668,
+        "uid": 2000,
+        "tap": "CREATED",
+        "virtual_tether": "STARTED",
+        "dhcp": "PASS_MATCHED_OFFER",
+        "removed": true,
+        "attribution": true,
+        "verdict": "LOCAL_VIRTUAL_LINK_PASS_UPSTREAM_UNTESTED"
+      }
+    ]
+  },
+  "shared_cli_recheck": {
+    "actions_run": 53314903703,
+    "result": "success"
+  },
+  "limitations": [
+    "Physical OEM handset not yet tested",
+    "No upstream forwarding or WBD protocol/HOL or performance tests",
+    "Diagnostic APK not WBD client; distinct package ID and independent one-time signer; no WBD product files changed"
+  ]
+}
