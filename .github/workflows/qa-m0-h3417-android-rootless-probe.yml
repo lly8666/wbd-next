@@ -1,0 +1,77 @@
+name: H3417 Android non-root virtual-link capability probe
+on:
+  push:
+    branches: [experiment/h3417-android-rootless-probe]
+    paths:
+      - '.github/workflows/qa-m0-h3417-android-rootless-probe.yml'
+      - 'tools/android-rootless-probe/**'
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [33, 35, 36]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Install stock Google Play user system image
+        env:
+          API: ${{ matrix.api }}
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' "system-images;android-$API;google_apis_playstore;x86_64"
+          test -c /dev/kvm
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+      - name: Build standalone shell probe
+        run: bash tools/android-rootless-probe/build.sh dist
+      - name: Actual non-root shell on stock user system
+        env:
+          API: ${{ matrix.api }}
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME"
+          mkdir -p reports
+          export PATH="$sdk/platform-tools:$sdk/emulator:$PATH"
+          echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd --force --name h3417 --package "system-images;android-$API;google_apis_playstore;x86_64" --device pixel_6
+          emulator -avd h3417 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 > reports/emulator.log 2>&1 &
+          emu=$!
+          trap 'adb emu kill >/dev/null 2>&1 || true; kill "$emu" 2>/dev/null || true' EXIT
+          timeout 180 adb wait-for-device
+          for i in $(seq 1 150); do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == "1" ]]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          adb shell wm dismiss-keyguard || true
+          adb shell id | tee reports/uid.txt
+          grep -q 'uid=2000(shell)' reports/uid.txt
+          adb shell getprop ro.build.type | tee reports/build-type.txt
+          grep -q '^user' reports/build-type.txt
+          adb shell getenforce | tee reports/selinux.txt
+          adb shell dumpsys package com.android.shell > reports/shell-package.txt
+          adb shell dumpsys tethering > reports/tethering-before.txt || true
+          adb shell ip link > reports/interfaces-before.txt
+          adb push dist/wbd-rootless-probe.jar /data/local/tmp/wbd-rootless-probe.jar
+          adb shell chmod 444 /data/local/tmp/wbd-rootless-probe.jar
+          timeout 60 adb shell 'CLASSPATH=/data/local/tmp/wbd-rootless-probe.jar app_process /system/bin org.wbdnext.rootlessprobe.Probe' | tee reports/read-only.log
+          timeout 90 adb shell 'CLASSPATH=/data/local/tmp/wbd-rootless-probe.jar app_process /system/bin org.wbdnext.rootlessprobe.Probe --active' | tee reports/active.log
+          adb shell dumpsys tethering > reports/tethering-after.txt || true
+          adb shell ip link > reports/interfaces-after.txt
+          adb shell rm /data/local/tmp/wbd-rootless-probe.jar
+          python3 tools/android-rootless-probe/verify.py reports "$API" "$GITHUB_SHA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3417-api-${{ matrix.api }}
+          path: |
+            dist/
+            reports/
+          if-no-files-found: error
+          retention-days: 14
