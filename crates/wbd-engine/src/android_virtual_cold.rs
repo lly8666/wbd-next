@@ -235,6 +235,18 @@ pub unsafe extern "C" fn wbd_m0_android_virtual_cold_consume_entry_v1(
         Err((e,b))=>{late.revoke();*p=Phase::FailedBound(b);e}
     }
 }
+/// Start only the same actual protected Entry that consumed this exact
+/// binding. The private original loop validates authenticated inner /32,
+/// shared TUN, generation and issued typed late capability before workers.
+#[no_mangle]
+pub extern "C" fn wbd_m0_android_virtual_cold_start_entry_v1(h:u64,entry:u64)->i32{
+    let slot=match lookup(h){Ok(s)=>s,Err(e)=>return e};
+    let Ok(p)=slot.phase.lock()else{return STAGE};
+    if slot.cancel.load(Ordering::Acquire){return CANCELLED}
+    let Phase::Transferred{entry:owned,late:Some(_)}=&*p else{return STAGE};
+    if *owned!=entry{return INVALID}
+    crate::v4_embedded_go::start_virtual_normal_loop(entry)
+}
 /// Only the original six post-Detach window-zero pure ACK invocations may
 /// submit, with actual original complete per-call IPv4 bytes/checksum/IPID.
 /// No new DATA TX, raw descriptor, or reader remains in this table.
