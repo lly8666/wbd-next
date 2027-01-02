@@ -7,7 +7,8 @@ sys.path.insert(0,str(ROOT/"tools"))
 # Only host bridge/link, DHCP, and ordinary adb shell helpers are imported.
 from m0_android_root_fixture import (wire,owned_dhcp,host,ns,run,call,wait_for,no_previous,
                                     adb,guest,BRIDGE,TAP,ISOLATED_WIRED_TAP,SERVER,ORIGIN,
-                                    SERVER4,CLIENT4,AVD,SERIAL)
+                                    SERVER4,CLIENT4,SERIAL)
+AVD="h3434-stock-play-api36"
 @contextmanager
 def play_emulator(out,medium="wifi",classic_wifi=True,*,api=36):
     assert api==36
@@ -59,9 +60,13 @@ def play_emulator(out,medium="wifi",classic_wifi=True,*,api=36):
                     wait_for(attached,150,"stock Google Play never attached adb")
                     def boot():
                         alive()
-                        return guest("getprop","sys.boot_completed")=="1"
-                    wait_for(boot,160,"stock Google Play Android did not finish boot")
-                    guest("pm","path","android")
+                        try:
+                            state=call(["adb","-s",SERIAL,"shell","getprop","sys.boot_completed"],timeout=5,check=False)
+                            if state.returncode!=0 or state.stdout.strip()!="1":return False
+                            pm=call(["adb","-s",SERIAL,"shell","pm","path","android"],timeout=5,check=False)
+                            return pm.returncode==0 and "package:" in pm.stdout
+                        except subprocess.TimeoutExpired:return False
+                    wait_for(boot,210,"stock Google Play Android did not finish stable boot")
                     yield
                 finally:
                     try:
