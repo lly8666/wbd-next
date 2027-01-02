@@ -65,15 +65,17 @@ fn h3433_virtual_scatter_actor(){
     let mut bad=b.to_vec();let last=bad.len()-1;bad[last]^=1;
     let a=ipv4_tcp::build_presentation_ack(tuple(false),55,333,16,PacketPersona::Legacy,1500,&mut contiguous).unwrap();
     println!("IN_FRAME {}",hex(&frame(MAC,gm,a)));
+    let mut bad_ack=a.to_vec();bad_ack[36]^=1;
     let sack=SackRange32{start:200,end:220};
     let a=ipv4_tcp::build_presentation_ack_sack(tuple(false),55,333,17,PacketPersona::Legacy,1500,&[sack],&mut contiguous).unwrap();
     println!("IN_FRAME {}",hex(&frame(MAC,gm,a)));println!("IN_FRAME {}",hex(&frame(MAC,gm,a)));
     println!("IN_FRAME {}",hex(&frame(MAC,gm,&bad)));
+    println!("IN_FRAME {}",hex(&frame(MAC,gm,&bad_ack)));
     println!("ACTOR_RX_READY");
     let mut buf=vec![0;rx.rx_capacity()];let mut idx=0;let deadline=Instant::now()+Duration::from_secs(10);
     let trusted=TrustedRx{tuple:tuple(false),persona:PacketPersona::Legacy,mtu:1500,authenticated_options:None};
     let mut sacks=[SackRange32{start:0,end:0};4];sacks[0]=sack;
-    while idx<6&&Instant::now()<deadline{
+    while idx<7&&Instant::now()<deadline{
         match rx.wait_read(300){
             Ready::Events{readable:true,error:false,hangup:false,invalid:false,..}=>{},
             Ready::Timeout|Ready::Interrupted=>continue,
@@ -90,7 +92,9 @@ fn h3433_virtual_scatter_actor(){
                         let c=ciphertext.unwrap();assert_eq!(c,incoming.bytes());assert_eq!(c.as_ptr(),ptr.wrapping_add(54));println!("RX_ORIGINAL_DATA_CURSOR");}
                     2=>{assert_eq!(entry,RawReadyEntry::PureAck{ack32:333});assert!(ciphertext.is_none());println!("RX_PURE_ACK");}
                     3=>{assert_eq!(entry,RawReadyEntry::PureAckSack{ack32:333,sacks,count:1});assert!(ciphertext.is_none());println!("RX_ORIGINAL_SACK");}
-                    4|5=>{assert_eq!(entry,RawReadyEntry::Rejected);assert!(ciphertext.is_none());println!("RX_REJECTED_{}",idx);}
+                    4|6=>{assert_eq!(entry,RawReadyEntry::Rejected);assert!(ciphertext.is_none());println!("RX_REJECTED_{}",idx);}
+                    5=>{assert_eq!(entry,RawReadyEntry::Unauthenticated{cipher_len:37,seq32:12345,ack32:77});
+                        let c=ciphertext.unwrap();assert_eq!(c,&bad[40..]);assert_ne!(c,incoming.bytes());println!("RX_CORRUPT_DATA_STILL_UNAUTHENTICATED_ORIGINAL_FAST");}
                     _=>panic!("unexpected entry {entry:?} at {idx}"),
                 }
             },
@@ -98,6 +102,6 @@ fn h3433_virtual_scatter_actor(){
         }
         idx+=1;
     }
-    assert_eq!(idx,6);
+    assert_eq!(idx,7);
     assert!(rx.stop_with(tx).is_ok());println!("ACTOR_STOP_CLOSED");
 }

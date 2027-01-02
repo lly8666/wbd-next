@@ -56,7 +56,7 @@ def main():
                 if line.startswith("EXPECT_OUT "):expected.append(bytes.fromhex(line.split(" ",1)[1]))
                 if line.startswith("IN_FRAME "):incoming.append(bytes.fromhex(line.split(" ",1)[1]))
                 if line=="ACTOR_RX_READY":
-                    assert len(incoming)==6 and len(expected)==2
+                    assert len(incoming)==7 and len(expected)==2
                     ready=True
                 if not line.startswith(("EXPECT_OUT ","IN_FRAME ")):print("ACTOR:",line,flush=True)
             # Ensure raw peer observed exact two complete emitted frames

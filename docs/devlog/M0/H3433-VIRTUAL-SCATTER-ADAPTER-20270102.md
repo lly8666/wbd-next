@@ -10,3 +10,5 @@ Isolated fresh Linux netns fixture only lo + own transient TAP, no IPv4 routes o
 ```
 
 Initial fixture corrections: first compile lacked Clone bound on fixture-only FrozenRecordHandle. Second run 53322978867 159 unit tests passed and actor compiled, but root peer returned ENETDOWN before post-run child log collection. This follow-up ensures independent full TX capture before injecting test RX frames, accepts ENETDOWN only after all required fixtures were sent, and still requires actor successful completion and link removal. Original byte adapter/producer/parser unchanged.
+
+The original fast DATA parser deliberately skips TCP checksum/option-template checks until M3 authentication. A modified DATA payload must still be classified UNAUTHENTICATED as before, never reported authenticated or delivered by this adapter. The fixture instead requires strict checksum rejection on a modified pure ACK, and separately verifies exact borrowed corrupt DATA under the original fast parser. No production parser or authentication changes.
