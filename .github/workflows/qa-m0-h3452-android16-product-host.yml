@@ -37,6 +37,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p reports native-out
+          go test -v tools/android16-product-host/native/receipt.go tools/android16-product-host/native/receipt_test.go | tee reports/receipt-test.log
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends make gcc nasm
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;27.2.12479018'

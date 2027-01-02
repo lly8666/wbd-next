@@ -41,17 +41,6 @@ const (
  ownerEver
  originalDrained
 )
-type evidence struct{mu sync.Mutex;paired,owner,drained,stopped bool;gen string}
-var freshOwner=regexp.MustCompile(`^WBD_DUAL_RUST_TCP_OWNER_START generation=([0-9]+) server=false mtu=[0-9]+ carrier=normal$`)
-var ownerStop=regexp.MustCompile(`^WBD_DUAL_RUST_TCP_OWNER_STOP generation=([0-9]+)( .*)?$`)
-func(e *evidence)observe(line string){
- e.mu.Lock();defer e.mu.Unlock()
- if strings.Contains(line,"WBD_DUAL_RUST_TCP_SELECTED role=client paired=1"){e.paired=true}
- if m:=freshOwner.FindStringSubmatch(line);len(m)==2{e.owner=true;e.gen=m[1]}
- if m:=ownerStop.FindStringSubmatch(line);len(m)==2&&m[1]==e.gen{e.stopped=true}
- if strings.Contains(line,"V4_PUBLIC_NATIVE_STOP_DRAINED role=client"){e.drained=true}
-}
-func(e *evidence)read()(bool,bool,bool){e.mu.Lock();defer e.mu.Unlock();return e.paired,e.owner,e.drained&&e.stopped}
 func safe(line string)bool{
  low:=strings.ToLower(line)
  for _,x:=range []string{"password","route-key","route_key","private key","credential","installation"}{if strings.Contains(low,x){return false}}
@@ -187,9 +176,11 @@ func(s *hostSession)coordinate(fd int,name,kind string){
  if r.exit.StopIncomplete||(!r.exit.Closed&&!r.released){mask|=incomplete}
  if r.err!=nil{emit("H3452_NATIVE_SESSION_RETURN error_present=1");emit(fmt.Sprintf("H3452_NATIVE_SESSION_ERROR stage=%s type=%T",r.stage,r.err));emitNativeFailureCodes(r.err)}else{emit("H3452_NATIVE_SESSION_RETURN error_present=0")}
  // If owner retained, keep original capture and actual resources in place.
- if mask&incomplete==0{if !cap.close(){mask|=incomplete}}
+ captureClosed:=false
+ if mask&incomplete==0{captureClosed=cap.close();if !captureClosed{mask|=incomplete}}
  _,owner,stop:=cap.proof.read()
  if owner{mask|=ownerEver;if stop{mask|=originalDrained}else{mask|=incomplete}}
+ emit(fmt.Sprintf("H3452_NATIVE_TERMINAL_DETAIL mask=%d owner_started=%t original_stop_drained=%t capture_closed=%t stop_incomplete=%t",mask,owner,stop,captureClosed,mask&incomplete!=0))
  s.finish(mask)
 }
 func main(){}

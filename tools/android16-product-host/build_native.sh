@@ -110,7 +110,7 @@ PY
 # Install only the frozen actual virtual carrier gate after the original overlay assembly.
 python3 tools/m0_install_virtual_cold_gate.py "$legacy"
 mkdir -p "$legacy/cmd/wbd-h3452-host"
-cp tools/android16-product-host/native/main.go tools/android16-product-host/native/jni.c "$legacy/cmd/wbd-h3452-host/"
+cp tools/android16-product-host/native/main.go tools/android16-product-host/native/receipt.go tools/android16-product-host/native/jni.c "$legacy/cmd/wbd-h3452-host/"
 # Same pinned ISA-L erasure codec as Linux, compiled for the actual Bionic
 # ABI and API level. Linking a Linux/glibc archive (even when both say
 # AArch64) is not supported. No compression or crypto units are needed.

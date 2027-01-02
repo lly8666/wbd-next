@@ -138,7 +138,7 @@ def validate_product_ready(session:Session,ready:ClientReady):
     assert ready.client_ready_receipt in text.splitlines() and ready.client_auth_lease_receipt in text.splitlines()
     assert "V4_PUBLIC_MULTI_SERVER_READY" not in ready.client_ready_receipt
     server_log=(session.out/"linux-server.log").read_text(errors="replace")
-    matches=[l for l in server_log.splitlines() if re.search(r"V4_PUBLIC_CLIENT_QOS_AUTHENTICATED role=server lease="+re.escape(ready.lease)+r" client_ip="+re.escape(CLIENT4)+r" client_port=\d+ .*carrier=normal",l)]
+    matches=[l for l in server_log.splitlines() if re.search(r"V4_PUBLIC_CLIENT_QOS_AUTHENTICATED role=server lease="+re.escape(ready.lease)+r"/32 client_ip="+re.escape(CLIENT4)+r" client_port=\d+ .*carrier=normal",l)]
     assert len(matches)==1,matches
     client_uid=proc_uid(ready.client_package);business_uid=proc_uid(PACKAGE)
     assert client_uid!=business_uid
