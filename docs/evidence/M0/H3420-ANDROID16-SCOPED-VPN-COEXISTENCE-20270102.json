@@ -64,5 +64,65 @@
     "Scoped own-app, exact destination route only; not all-device VPN.",
     "No physical handset, Internet host, WBD transport, TCP-like/TLS-like, or no-HOL evidence.",
     "No permissions/AppOps/system policy/entitlement changes, no root; VPN established via actual user-facing confirmation."
-  ]
+  ],
+  "repeat_results": [
+    {
+      "run": 53320504257,
+      "artifact": 18475072580,
+      "source": "6a30bb34a6777add3b9bd3fdb34fbd6998c34739",
+      "actions_conclusion": "failure",
+      "data_plane_result": "120/120 app local TUN echoes, 3/3 outer runner UDP echoes, wlan0 physical AVD upstream; ordered TAP cleanup passed",
+      "shutdown_result": "StopActivity stopService returned true but system binding kept VPN alive; worker self-stop left establish() descriptor open."
+    },
+    {
+      "run": 53321109660,
+      "artifact": 18473674687,
+      "source": "a85a425e5b0146f0a66a773054a88f5084639706",
+      "actions_conclusion": "success",
+      "data_plane_result": "PASS_REAL_CONSENT_OWN_APP_VPN_AND_OUTER_TAP",
+      "identity": {
+        "vpn_app_uid": 10217,
+        "app_vpn_network": 101,
+        "vpn_iface": "tun0",
+        "shell_uid": 2000,
+        "CapPrm": "0000000000000000",
+        "CapEff": "0000000000000000",
+        "upstream_network": 100,
+        "upstream": "wlan0 10.0.2.16/24"
+      },
+      "inner": {
+        "app_tun_rx": 49,
+        "app_socket_echo": 49,
+        "outer_token_recaptured": 0,
+        "inner_app_echo_ids_in_outer_window": [
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      },
+      "outer": {
+        "tap_name": "testtap0",
+        "dhcp_offer_ack": "10.66.137.104",
+        "gateway": "10.66.137.27",
+        "gateway_arp": "52144b44daf7",
+        "lease_seconds": 3600,
+        "control_pass": true,
+        "runner_udp_receipts": 3,
+        "tap_echo_matches": 3,
+        "inner_tokens_seen_by_runner": 0,
+        "runner_control_peer_port": 33894,
+        "runner_tap_peer_port": 50791,
+        "runner_first_receipt_epoch": 1798905632.2810972,
+        "runner_last_receipt_epoch": 1798905634.784801,
+        "stop_confirmed_no_tethered_iface": true,
+        "tap_present_after_stop_before_close": true,
+        "fd_close": "OK",
+        "tap_removed": true
+      },
+      "shutdown_result": "PASS: app explicitly closes sole establish() PFD (no duplicates/streams) before stopping service; VPN_CLOSED 1798905649.841, STOP_ACTIVITY_CALL true 1798905650.049; tun0 absent in ip link, network101 absent in dumpsys connectivity, wlan0 network100 remains; no permission/system policy changes."
+    }
+  ],
+  "final_result": "PASS_SCOPED_DUAL_PATH_AND_ORDERED_SHUTDOWN_IN_STOCK_ANDROID16_AVD"
 }
