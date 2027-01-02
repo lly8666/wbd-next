@@ -304,6 +304,20 @@ impl ColdRx{
     pub fn into_steady(self)->SteadyRx{SteadyRx{rx:self.rx}}
 }
 impl TxAuthority{
+    pub(crate) fn l3_budget(&self)->usize{self.tap.l3_budget()}
+    /// Only the existing isolated adapter uses this borrowed split IPv4
+    /// boundary. Validate the true header + payload total and guest route.
+    pub(crate) fn send_ipv4_parts(&mut self,header:&[u8],payload:&[u8])->LanSubmit{
+        if Instant::now()>=self.link.expires{return LanSubmit::LeaseExpired}
+        let n=match header.len().checked_add(payload.len()){Some(n)=>n,None=>return LanSubmit::NotGuestIpv4};
+        if header.len()<20||header[0]>>4!=4||n>self.tap.l3_budget()||u16at(header,2) as usize!=n{return LanSubmit::NotGuestIpv4}
+        let ihl=(header[0]&15) as usize*4;
+        if ihl<20||ihl>header.len()||sum(&header[..ihl])!=0||header[12..16]!=self.link.lease.address{return LanSubmit::NotGuestIpv4}
+        let dst:Ip=header[16..20].try_into().unwrap();
+        if !is_unicast(dst)||(same_net(dst,self.link.lease.address,self.link.lease.mask)&&dst!=self.link.lease.gateway){return LanSubmit::UnsupportedDestination}
+        let h=eth(self.link.router_mac,self.link.mac,0x0800);
+        map_submit(self.tap.submit_ipv4_parts(&h,header,payload))
+    }
     pub fn lease(&self)->Lease{self.link.lease}
     pub fn send_ipv4(&mut self,ip:&[u8])->LanSubmit{
         match self.link.header(ip){

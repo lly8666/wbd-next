@@ -266,6 +266,24 @@ impl OwnedVirtualTap{
         let n=unsafe{writev(self.fd.as_raw_fd(),vec.as_ptr(),2)};
         classify_submit(n,expected,if n<0{errno()}else{0})
     }
+    /// Internal IPv4 split payload write: one complete Ethernet frame via
+    /// three live iovecs. No assembly/copy, no offload, no retained borrow.
+    fn submit_ipv4_parts_inner(&self,eth:&[u8;ETH_HEADER],header:&[u8],payload:&[u8])->Submit{
+        if u16::from_be_bytes([eth[12],eth[13]])!=0x0800{return Submit::Rejected(FrameError::WrongIpVersion)}
+        let n=match header.len().checked_add(payload.len()){Some(n)=>n,None=>return Submit::Rejected(FrameError::TooLong)};
+        if n>self.max_l3{return Submit::Rejected(FrameError::TooLong)}
+        if header.len()<20||header[0]>>4!=4{return Submit::Rejected(FrameError::WrongIpVersion)}
+        let ihl=(header[0]&15) as usize*4;
+        if ihl<20||ihl>header.len()||u16::from_be_bytes([header[2],header[3]]) as usize!=n{return Submit::Rejected(FrameError::BadIpLength)}
+        let vec=[Iovec{base:eth.as_ptr().cast_mut().cast(),len:ETH_HEADER},
+                 Iovec{base:header.as_ptr().cast_mut().cast(),len:header.len()},
+                 Iovec{base:payload.as_ptr().cast_mut().cast(),len:payload.len()}];
+        let expected=ETH_HEADER+n;
+        // SAFETY: all three borrowed regions and stack iovec array live for
+        // this synchronous syscall, no retention or use of concatenated copy.
+        let copied=unsafe{writev(self.fd.as_raw_fd(),vec.as_ptr(),3)};
+        classify_submit(copied,expected,if copied<0{errno()}else{0})
+    }
     /// Bounded wait for an owning event loop. No infinite wait; this owner
     /// has no async loans or in-flight workers. One owner calls stop after its
     /// own current synchronous call and wakes independently of this module as
@@ -314,6 +332,10 @@ impl TapRx{
     }
 }
 impl TapTx{
+    pub(crate) fn l3_budget(&self)->usize{self.shared.l3_budget()}
+    pub(crate) fn submit_ipv4_parts(&mut self,eth:&[u8;ETH_HEADER],header:&[u8],payload:&[u8])->Submit{
+        self.shared.submit_ipv4_parts_inner(eth,header,payload)
+    }
     pub fn submit_frame(&mut self,frame:&[u8])->Submit{self.shared.submit_frame_inner(frame)}
     pub fn submit_ip(&mut self,header:&[u8;ETH_HEADER],ip:&[u8])->Submit{self.shared.submit_ip_inner(header,ip)}
     pub fn wait_write(&mut self,ms:u16)->Ready{self.shared.wait_inner(false,true,ms)}

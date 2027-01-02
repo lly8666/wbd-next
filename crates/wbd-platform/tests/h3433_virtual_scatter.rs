@@ -1,0 +1,102 @@
+#![cfg(all(any(all(target_os="linux",target_env="gnu"),target_os="android"),any(target_arch="x86_64",target_arch="aarch64")))]
+use std::{os::fd::{OwnedFd,FromRawFd},time::{Instant,Duration}};
+use wbd_platform::{ipv4_tcp::{self,Ipv4Tuple,Presentation,PacketPersona,SackRange32},
+    rx_ipv4_tcp::TrustedRx,linux_virtual_tap::{OwnedVirtualTap,Ready},
+    virtual_lan::{VirtualLan,LanSubmit},linux_raw_carrier::RawReadyEntry,
+    virtual_scatter_adapter::{self,FrozenItem,AdapterReceive,SubmitError}};
+use wbd_types::{BufferKey,LaneKey,RecordPn,SeqOffset,TunnelKey};
+use wbd_types::buffer_contract::{BufferOrigin,FrozenMetadata,FrozenRecordHandle};
+const GUEST:[u8;4]=[192,0,2,2];const GW:[u8;4]=[192,0,2,1];
+const MAC:[u8;6]=[2,0x34,0x33,0,0,2];
+struct Record{wire:Vec<u8>,seq:u64,pn:u64}
+impl FrozenRecordHandle for Record{
+    fn origin(&self)->BufferOrigin{BufferOrigin{owner_arena:1,key:BufferKey{slot:2,generation:1}}}
+    fn metadata(&self)->FrozenMetadata{FrozenMetadata{lane:LaneKey{tunnel:TunnelKey{slot:3,generation:1},slot:4,generation:1},
+        seq:SeqOffset(self.seq),pn:RecordPn(self.pn),carrier_snapshot:1}}
+    fn bytes(&self)->&[u8]{&self.wire}
+}
+fn record(size:usize,seq:u64,pn:u64)->Record{Record{wire:(0..size).map(|i|((i+pn as usize)&255) as u8).collect(),seq,pn}}
+fn tuple(out:bool)->Ipv4Tuple<'static>{
+    if out{Ipv4Tuple{src_ip:&GUEST,dst_ip:&GW,src_port:34331,dst_port:34332}}
+    else{Ipv4Tuple{src_ip:&GW,dst_ip:&GUEST,src_port:34332,dst_port:34331}}
+}
+fn present(n:u16)->Presentation{Presentation{ack32:77,advertised_window:4096,ip_id:n,persona:PacketPersona::Legacy}}
+fn frame(dst:[u8;6],src:[u8;6],ip:&[u8])->Vec<u8>{let mut v=Vec::with_capacity(14+ip.len());v.extend(dst);v.extend(src);v.extend([0x08,0]);v.extend(ip);v}
+fn hex(x:&[u8])->String{x.iter().map(|b|format!("{b:02x}")).collect()}
+#[test]
+#[ignore="only root-owned isolated test namespace fixture supplies fd"]
+fn h3433_virtual_scatter_actor(){
+    let status=std::fs::read_to_string("/proc/self/status").unwrap();
+    assert!(status.lines().any(|x|x.starts_with("Uid:")&&x.split_whitespace().skip(1).all(|v|v=="65534")));
+    for k in ["CapEff:","CapPrm:","CapBnd:"]{assert!(status.lines().any(|x|x.starts_with(k)&&x.split_whitespace().nth(1)==Some("0000000000000000")));}
+    println!("ACTOR_UID=65534 CAPS=0");
+    let raw=std::env::var("H3433_FD").unwrap().parse::<i32>().unwrap();
+    let fd=unsafe{OwnedFd::from_raw_fd(raw)};
+    let tap=OwnedVirtualTap::attach(fd,"h3433tap",1500).unwrap();
+    assert_eq!(tap.interface_flags()&0x1003,0x1002);
+    let lan=VirtualLan::establish(tap,MAC,[1,2,3,4]).unwrap();
+    assert_eq!(lan.lease().address,GUEST);assert_eq!(lan.lease().gateway,GW);
+    let gm=lan.gateway_mac();
+    let (cold,mut tx)=lan.split();let mut rx=cold.into_steady();
+    let r0=record(7,0xffff_fffe,99);let r1=record(40,100,100);let r2=record(511,200,101);
+    let ts=[1,1,8,10,0,0,0,1,0,0,0,2];
+    let item0=FrozenItem{tuple:tuple(true),presentation:present(11),record:&r0,authenticated_options:None,mtu:1500};
+    let item1=FrozenItem{tuple:tuple(true),presentation:present(12),record:&r1,authenticated_options:None,mtu:40};
+    let item2=FrozenItem{tuple:tuple(true),presentation:present(13),record:&r2,authenticated_options:Some(&ts),mtu:1500};
+    let mut contiguous=[0u8;2000];let mut scratch=[0u8;80];
+    for item in [&item0,&item2]{
+        let b=ipv4_tcp::build(item.tuple,item.presentation,item.record,item.authenticated_options,item.mtu,&mut contiguous).unwrap();
+        println!("EXPECT_OUT {}",hex(&frame(gm,MAC,b)));
+    }
+    let items=[item0,item1,item2];
+    let o=virtual_scatter_adapter::send_frozen_batch(&mut tx,&items,&mut scratch);
+    assert_eq!(o.accepted_prefix,1);assert_eq!(o.uncertain_index,None);
+    assert_eq!(o.error,Some(SubmitError::Envelope(ipv4_tcp::PacketError::MtuExceeded{required:80,mtu:40})));
+    println!("REAL_PREFIX 1 NO_UNCERTAIN MTU_PRECHECK");
+    assert_eq!(virtual_scatter_adapter::send_frozen(&mut tx,&items[2],&mut scratch),Ok(()));
+    assert_eq!(r0.metadata().pn,RecordPn(99));assert_eq!(r2.metadata().pn,RecordPn(101));
+
+    let incoming=record(37,12345,102);let large=record(1600,567,103);
+    let b=ipv4_tcp::build(tuple(false),present(14),&large,None,2000,&mut contiguous).unwrap();
+    println!("IN_FRAME {}",hex(&frame(MAC,gm,b)));
+    let b=ipv4_tcp::build(tuple(false),present(15),&incoming,None,1500,&mut contiguous).unwrap();
+    println!("IN_FRAME {}",hex(&frame(MAC,gm,b)));
+    let mut bad=b.to_vec();let last=bad.len()-1;bad[last]^=1;
+    let a=ipv4_tcp::build_presentation_ack(tuple(false),55,333,16,PacketPersona::Legacy,1500,&mut contiguous).unwrap();
+    println!("IN_FRAME {}",hex(&frame(MAC,gm,a)));
+    let sack=SackRange32{start:200,end:220};
+    let a=ipv4_tcp::build_presentation_ack_sack(tuple(false),55,333,17,PacketPersona::Legacy,1500,&[sack],&mut contiguous).unwrap();
+    println!("IN_FRAME {}",hex(&frame(MAC,gm,a)));println!("IN_FRAME {}",hex(&frame(MAC,gm,a)));
+    println!("IN_FRAME {}",hex(&frame(MAC,gm,&bad)));
+    println!("ACTOR_RX_READY");
+    let mut buf=vec![0;rx.rx_capacity()];let mut idx=0;let deadline=Instant::now()+Duration::from_secs(10);
+    let trusted=TrustedRx{tuple:tuple(false),persona:PacketPersona::Legacy,mtu:1500,authenticated_options:None};
+    let mut sacks=[SackRange32{start:0,end:0};4];sacks[0]=sack;
+    while idx<6&&Instant::now()<deadline{
+        match rx.wait_read(300){
+            Ready::Events{readable:true,error:false,hangup:false,invalid:false,..}=>{},
+            Ready::Timeout|Ready::Interrupted=>continue,
+            x=>panic!("poll {x:?}"),
+        }
+        let ptr=buf.as_ptr();
+        match virtual_scatter_adapter::receive_ready(&mut rx,&mut buf,trusted,idx!=4){
+            AdapterReceive::Filtered|AdapterReceive::WouldBlock|AdapterReceive::Interrupted=>continue,
+            AdapterReceive::ArpControl(a)=>{assert_eq!(tx.send_arp_control(a),LanSubmit::Copied);continue},
+            AdapterReceive::Malformed if idx==0=>{println!("RX_OVERSIZE_REJECTED");},
+            AdapterReceive::Ready{entry,ciphertext}=>{
+                match idx{
+                    1=>{assert_eq!(entry,RawReadyEntry::Unauthenticated{cipher_len:37,seq32:12345,ack32:77});
+                        let c=ciphertext.unwrap();assert_eq!(c,incoming.bytes());assert_eq!(c.as_ptr(),ptr.wrapping_add(54));println!("RX_ORIGINAL_DATA_CURSOR");}
+                    2=>{assert_eq!(entry,RawReadyEntry::PureAck{ack32:333});assert!(ciphertext.is_none());println!("RX_PURE_ACK");}
+                    3=>{assert_eq!(entry,RawReadyEntry::PureAckSack{ack32:333,sacks,count:1});assert!(ciphertext.is_none());println!("RX_ORIGINAL_SACK");}
+                    4|5=>{assert_eq!(entry,RawReadyEntry::Rejected);assert!(ciphertext.is_none());println!("RX_REJECTED_{}",idx);}
+                    _=>panic!("unexpected entry {entry:?} at {idx}"),
+                }
+            },
+            r=>panic!("unexpected {r:?} at {idx}"),
+        }
+        idx+=1;
+    }
+    assert_eq!(idx,6);
+    assert!(rx.stop_with(tx).is_ok());println!("ACTOR_STOP_CLOSED");
+}
