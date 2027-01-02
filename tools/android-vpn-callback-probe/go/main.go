@@ -54,7 +54,7 @@ func run(ctx context.Context,mode int,nonce []byte,provider *AndroidInnerTunProv
  // This local gate exercises the signature only; it is NOT peer authentication.
  logf("LOCAL_FIXTURE_GATE mode=%d",mode)
  var cb acquireCallback=provider.AcquireAuthenticatedTun
- f,name,e:=cb(ctx,"10.66.93.1",1400,1300,1280)
+ f,name,e:=cb(ctx,"10.66.93.1/32",1400,1300,1280)
  if e!=nil{if ctx.Err()!=nil {logf("CANCEL_BEFORE_ACQUIRE");return 2};logf("ACQUIRE_ERROR %v",e);return -1}
  logf("ACQUIRED lease=10.66.93.1 mss=1400 client=1300 server=1280 name=%s go_uid=%d rust_uid=%d",name,syscall.Getuid(),C.h3436_rust_uid())
  dup,e:=syscall.Dup(int(f.Fd()));if e!=nil{logf("RUST_DUP_ERROR %v",e);return -2}

@@ -16,8 +16,9 @@ Host JNI wrapper passes borrowed JNIEnv and Java owner jobject into its existing
 Go entry on the same JNI thread. v4productcli.NewAndroidInnerTunJNI(env,owner
 uintptr) retains a per-session global ref and attaches/detaches calling Go
 threads as needed. The native Go rootless owner calls
-NewAndroidInnerTunProvider(c, physicalInterfaceMTU, jni). The physical MTU
-must be the actual selected ordinary-app network readback, not a guessed value.
+NewAndroidInnerTunProvider(c, outerLinkMTU, jni). The outerLinkMTU must be H3441's genuinely observed effective virtual outer-link
+bound (TAP/consumer ceiling and any verified upstream-link bound). Do not infer a
+guest physical route PMTU; leave c.underlayBudgetMTU zero without observation.
 Assign provider.AcquireAuthenticatedTun to the existing typed config and
 provider.Close as CleanupOwnedNetwork. This constructor reuses
 checkExpectedClientLeaseBeforeOS, originalNativeDeviceMTU, min(client,server)
