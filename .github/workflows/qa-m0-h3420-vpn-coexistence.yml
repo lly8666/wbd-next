@@ -100,9 +100,11 @@ jobs:
           sleep 2
           adb logcat -v epoch -d -s H3420VPN > reports/vpn-after.txt
           adb shell am start -W -n org.wbdnext.vpncoexistence/.StopActivity | tee reports/vpn-stop-activity.txt
-          for i in $(seq 1 15); do
+          for i in $(seq 1 30); do
             adb logcat -v epoch -d -s H3420VPN > reports/vpn-log.txt
-            if grep -F VPN_CLOSED reports/vpn-log.txt; then break; fi
+            adb shell ip link > reports/links-after-vpn-stop.txt
+            vpn_iface=$(sed -n 's/.*APP_VPN_NETWORK [0-9]* iface=\([^ ]*\).*/\1/p' reports/vpn-log.txt | tail -1 | tr -d '\r')
+            if grep -F VPN_CLOSED reports/vpn-log.txt && [ -n "$vpn_iface" ] && ! grep -F ": $vpn_iface:" reports/links-after-vpn-stop.txt; then break; fi
             sleep 1
           done
           grep -F VPN_CLOSED reports/vpn-log.txt

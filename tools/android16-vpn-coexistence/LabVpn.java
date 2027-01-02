@@ -13,7 +13,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class LabVpn extends VpnService {
     static final String TAG="H3420VPN"; static final int PORT=34320;
     static final byte[] TARGET={10,0,2,2};static final byte[] INNER={(byte)192,0,2,10};
-    final AtomicBoolean running=new AtomicBoolean();ParcelFileDescriptor fd;Thread receiver,sender;String nonce;
+    private static volatile LabVpn instance;
+    final AtomicBoolean running=new AtomicBoolean(),closed=new AtomicBoolean();ParcelFileDescriptor fd;Thread receiver,sender;String nonce;
     static int u16(byte[] b,int i){return (b[i]&255)*256+(b[i+1]&255);}
     static void s16(byte[] b,int i,int v){b[i]=(byte)(v>>8);b[i+1]=(byte)v;}
     static int checksum(byte[] b,int off,int len){int sum=0;for(int i=0;i<len;i+=2)sum+=((b[off+i]&255)<<8)+(i+1<len?(b[off+i+1]&255):0);while((sum>>>16)!=0)sum=(sum&65535)+(sum>>>16);return ~sum&65535;}
@@ -33,10 +34,10 @@ public final class LabVpn extends VpnService {
         try{
             Builder b=new Builder().setSession("H3420 own-app only").addAddress("192.0.2.10",32).addRoute("10.0.2.2",32).addAllowedApplication(getPackageName()).setBlocking(false);
             fd=b.establish();if(fd==null)throw new IllegalStateException("VPN consent lost");
-            running.set(true);Log.i(TAG,"VPN_ESTABLISHED uid="+android.os.Process.myUid()+" nonce="+nonce+" route=10.0.2.2/32 allowed="+getPackageName());
+            instance=this;running.set(true);Log.i(TAG,"VPN_ESTABLISHED uid="+android.os.Process.myUid()+" nonce="+nonce+" route=10.0.2.2/32 allowed="+getPackageName());
             receiver=new Thread(this::receive,"lab-tun");sender=new Thread(this::sendApp,"lab-app");
             receiver.start();sender.start();
-        }catch(Throwable t){Log.e(TAG,"VPN_FAILURE",t);stopSelf();}
+        }catch(Throwable t){Log.e(TAG,"VPN_FAILURE",t);shutdown();}
         return START_NOT_STICKY;
     }
     private void receive(){
@@ -77,13 +78,17 @@ public final class LabVpn extends VpnService {
                 }
             }
         }catch(Throwable t){if(running.get())Log.e(TAG,"APP_FAILURE",t);}
-        finally{if(running.get()){Log.i(TAG,"SENDER_DONE_SELF_STOP");stopSelf();}}
+        finally{if(running.get()){Log.i(TAG,"SENDER_DONE_SELF_STOP");new Handler(Looper.getMainLooper()).post(this::shutdown);}}
     }
-    @Override public void onDestroy(){
+    static boolean requestOwnStop(){LabVpn v=instance;if(v==null)return false;v.shutdown();return true;}
+    private void shutdown(){
+        if(!closed.compareAndSet(false,true))return;
         running.set(false);
-        try{if(receiver!=null)receiver.join(1500);if(sender!=null)sender.join(2000);if(fd!=null)fd.close();Log.i(TAG,"VPN_CLOSED");}
-        catch(Exception e){Log.e(TAG,"CLOSE_FAILURE",e);}
-        stopForeground(true);super.onDestroy();
+        // The only owned VPN descriptor is the establish() result; no dup or streams.
+        try{if(fd!=null)fd.close();Log.i(TAG,"VPN_CLOSED");}catch(Exception e){Log.e(TAG,"CLOSE_FAILURE",e);}
+        if(instance==this)instance=null;
+        stopForeground(true);stopSelf();
     }
-    @Override public void onRevoke(){stopSelf();}
+    @Override public void onDestroy(){shutdown();super.onDestroy();}
+    @Override public void onRevoke(){new Handler(Looper.getMainLooper()).post(this::shutdown);}
 }
