@@ -1,0 +1,159 @@
+name: H3432 Android 16 all-app IPv4 VPN and virtual TAP coexistence
+on:
+  push:
+    branches: [experiment/h3432-android16-full-vpn-coexistence]
+    paths:
+      - '.github/workflows/qa-m0-h3432-full-vpn-coexistence.yml'
+      - 'tools/android16-full-vpn-coexistence/**'
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Install stock Google Play AVD
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install platform-tools emulator 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-36;google_apis_playstore;x86_64' 2>&1 | tee reports/sdk-install.log
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+      - name: Build isolated upstream lab
+        run: |
+          set -euxo pipefail
+          mkdir -p dist/classes dist/dex
+          javac -source 8 -target 8 -encoding UTF-8 -classpath "$ANDROID_HOME/platforms/android-35/android.jar" -d dist/classes tools/android16-vpn-coexistence/CoexistProbe.java
+          jar cf dist/classes.jar -C dist/classes .
+          "$ANDROID_HOME/build-tools/35.0.0/d8" --min-api 28 --lib "$ANDROID_HOME/platforms/android-35/android.jar" --output dist/dex dist/classes.jar
+          (cd dist/dex; zip -q ../upstream-probe.jar classes.dex)
+          sha256sum dist/upstream-probe.jar > reports/jar.sha256
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          mkdir -p dist/vpn_classes dist/vpn_dex
+          javac -source 8 -target 8 -encoding UTF-8 -classpath "$ANDROID_HOME/platforms/android-35/android.jar" -d dist/vpn_classes tools/android16-full-vpn-coexistence/ConsentActivity.java tools/android16-full-vpn-coexistence/LabVpn.java tools/android16-full-vpn-coexistence/StopActivity.java 2>&1 | tee reports/vpn-javac.log
+          jar cf dist/vpn_classes.jar -C dist/vpn_classes .
+          "$bt/d8" --min-api 28 --lib "$ANDROID_HOME/platforms/android-35/android.jar" --output dist/vpn_dex dist/vpn_classes.jar
+          "$bt/aapt2" link -o dist/vpn_unsigned.apk -I "$ANDROID_HOME/platforms/android-35/android.jar" --manifest tools/android16-full-vpn-coexistence/AndroidManifest.xml --min-sdk-version 28 --target-sdk-version 28
+          (cd dist/vpn_dex; zip -q ../vpn_unsigned.apk classes.dex)
+          "$bt/zipalign" -f 4 dist/vpn_unsigned.apk dist/vpn_aligned.apk
+          keytool -genkeypair -keystore dist/vpn-lab.jks -storepass changeit -alias vpn-lab -keypass changeit -dname "CN=H3432 isolated VPN test" -keyalg RSA -keysize 2048 -validity 3
+          "$bt/apksigner" sign --ks dist/vpn-lab.jks --ks-pass pass:changeit --out dist/vpn-lab.apk dist/vpn_aligned.apk
+          "$bt/apksigner" verify dist/vpn-lab.apk
+          mkdir -p dist/second_classes dist/second_dex
+          javac -source 8 -target 8 -encoding UTF-8 -classpath "$ANDROID_HOME/platforms/android-35/android.jar" -d dist/second_classes tools/android16-full-vpn-coexistence/ClientActivity.java tools/android16-full-vpn-coexistence/ClientStopActivity.java
+          jar cf dist/second_classes.jar -C dist/second_classes .
+          "$bt/d8" --min-api 28 --lib "$ANDROID_HOME/platforms/android-35/android.jar" --output dist/second_dex dist/second_classes.jar
+          "$bt/aapt2" link -o dist/second_unsigned.apk -I "$ANDROID_HOME/platforms/android-35/android.jar" --manifest tools/android16-full-vpn-coexistence/ClientManifest.xml --min-sdk-version 28 --target-sdk-version 28
+          (cd dist/second_dex; zip -q ../second_unsigned.apk classes.dex)
+          "$bt/zipalign" -f 4 dist/second_unsigned.apk dist/second_aligned.apk
+          "$bt/apksigner" sign --ks dist/vpn-lab.jks --ks-pass pass:changeit --out dist/second-lab.apk dist/second_aligned.apk
+          "$bt/apksigner" verify dist/second-lab.apk
+      - name: Actual nonroot shell, private runner UDP echo and virtual TAP
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/h3432-avd"
+          mkdir -p "$ANDROID_AVD_HOME" "$HOME/.android"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name h3432 --path "$ANDROID_AVD_HOME/h3432.avd" --package 'system-images;android-36;google_apis_playstore;x86_64' --device pixel_6
+          adb start-server
+          test -s "$HOME/.android/adbkey.pub"
+          emulator -avd h3432 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 > reports/emulator.log 2>&1 &
+          emu=$!
+          token=$(python3 -c 'import secrets;print(secrets.token_hex(16))')
+          printf '%s\n' "$token" > reports/nonce.txt
+          python3 -u tools/android16-full-vpn-coexistence/echo.py "$token" > reports/runner-endpoint.jsonl 2>&1 &
+          endpoint=$!
+          cleanup() {
+            if adb devices | grep -qE "^emulator-[0-9]+[[:space:]]+device"; then
+              timeout 5 adb shell am start -n org.wbdnext.fullvpnclient/.ClientStopActivity >/dev/null 2>&1 || true
+              timeout 5 adb shell am start -n org.wbdnext.fullvpn/.StopActivity >/dev/null 2>&1 || true
+            fi
+            adb emu kill >/dev/null 2>&1 || true
+            kill "$emu" "$endpoint" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          for i in $(seq 1 180); do
+            if adb devices | grep -qE "^emulator-[0-9]+[[:space:]]+device"; then break; fi
+            if ! kill -0 "$emu" 2>/dev/null; then tail -80 reports/emulator.log; exit 1; fi
+            sleep 1
+          done
+          for i in $(seq 1 150); do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell wm dismiss-keyguard || true
+          adb shell id | tee reports/uid.txt
+          grep -F 'uid=2000(shell)' reports/uid.txt
+          adb shell getprop ro.build.type | grep -x user
+          adb install dist/vpn-lab.apk
+          adb install dist/second-lab.apk
+          python3 tools/android16-full-vpn-coexistence/consent.py reports "$token" || { adb logcat -d -s H3432VPN AndroidRuntime ActivityTaskManager Vpn > reports/consent-failure.log; exit 1; }
+          for i in $(seq 1 45); do
+            adb logcat -v epoch -d -s H3432VPN > reports/vpn-before.txt
+            if grep -F "APP_ECHO fullvpn/$token/A/" reports/vpn-before.txt; then break; fi
+            sleep 1
+          done
+          grep -F 'CONSENT_GRANTED' reports/vpn-before.txt
+          grep -F "APP_ECHO fullvpn/$token/A/" reports/vpn-before.txt
+          adb shell am start -W -n org.wbdnext.fullvpnclient/.ClientActivity --es nonce "$token"
+          for i in $(seq 1 15); do
+            adb logcat -v epoch -d -s H3432CLIENT > reports/client-before.txt
+            if grep -F "CLIENT_ECHO fullvpn/$token/B/" reports/client-before.txt; then break; fi
+            sleep 1
+          done
+          grep -F "CLIENT_ECHO fullvpn/$token/B/" reports/client-before.txt
+          adb shell cmd wifi status > reports/wifi-before.txt || true
+          adb shell ip addr > reports/addresses-before.txt
+          adb shell dumpsys connectivity > reports/connectivity-before.txt
+          adb shell dumpsys tethering > reports/tethering-before.txt
+          adb shell ip link > reports/links-before.txt
+          adb push dist/upstream-probe.jar /data/local/tmp/h3420-upstream-probe.jar
+          adb shell chmod 444 /data/local/tmp/h3420-upstream-probe.jar
+          timeout 130 adb shell "CLASSPATH=/data/local/tmp/h3420-upstream-probe.jar app_process /system/bin org.wbdnext.rootlessprobe.CoexistProbe $token" > reports/probe.log &
+          probe=$!
+          sleep 10
+          adb shell dumpsys tethering > reports/tethering-during-1.txt || true
+          adb shell dumpsys connectivity > reports/connectivity-during.txt || true
+          sleep 10
+          adb shell dumpsys tethering > reports/tethering-during-2.txt || true
+          probe_rc=0
+          wait "$probe" || probe_rc=$?
+          cat reports/probe.log
+          sleep 2
+          adb logcat -v epoch -d -s H3432VPN > reports/vpn-after.txt
+          adb shell am start -W -n org.wbdnext.fullvpnclient/.ClientStopActivity
+          for i in $(seq 1 10); do
+            adb logcat -v epoch -d -s H3432CLIENT > reports/client-log.txt
+            if grep -F CLIENT_STOPPED reports/client-log.txt; then break; fi
+            sleep 1
+          done
+          adb shell am start -W -n org.wbdnext.fullvpn/.StopActivity | tee reports/vpn-stop-activity.txt
+          for i in $(seq 1 30); do
+            adb logcat -v epoch -d -s H3432VPN > reports/vpn-log.txt
+            adb shell ip link > reports/links-after-vpn-stop.txt
+            vpn_iface=$(sed -n 's/.*APP_VPN_NETWORK [0-9]* iface=\([^ ]*\).*/\1/p' reports/vpn-log.txt | tail -1 | tr -d '\r')
+            if grep -F VPN_CLOSED reports/vpn-log.txt && [ -n "$vpn_iface" ] && ! grep -F ": $vpn_iface:" reports/links-after-vpn-stop.txt; then break; fi
+            sleep 1
+          done
+          grep -F VPN_CLOSED reports/vpn-log.txt
+          adb shell dumpsys connectivity > reports/connectivity-after-vpn-stop.txt
+          adb shell ip link > reports/links-after-vpn-stop.txt
+          adb uninstall org.wbdnext.fullvpnclient
+          adb uninstall org.wbdnext.fullvpn
+          adb shell rm /data/local/tmp/h3420-upstream-probe.jar
+          adb shell ip link > reports/links-after.txt
+          adb shell dumpsys tethering > reports/tethering-after.txt
+          adb logcat -d -s Tethering TetheringService IpServer TetheringManager > reports/network-logcat.txt || true
+          python3 tools/android16-full-vpn-coexistence/verify.py reports "$GITHUB_SHA"
+          test "$probe_rc" = 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3432-full-vpn-coexistence-report
+          path: reports/
+          if-no-files-found: error
+          retention-days: 14
