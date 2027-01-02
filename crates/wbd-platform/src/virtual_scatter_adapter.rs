@@ -75,6 +75,7 @@ mod tests{
     use super::*;
     use wbd_types::{BufferKey,LaneKey,RecordPn,SeqOffset,TunnelKey};
     use wbd_types::buffer_contract::{BufferOrigin,FrozenMetadata};
+    #[derive(Clone)]
     struct Frozen{wire:Vec<u8>,seq:u64}
     impl FrozenRecordHandle for Frozen{
         fn origin(&self)->BufferOrigin{BufferOrigin{owner_arena:1,key:BufferKey{slot:2,generation:1}}}

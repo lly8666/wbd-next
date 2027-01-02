@@ -8,6 +8,7 @@ use wbd_types::{BufferKey,LaneKey,RecordPn,SeqOffset,TunnelKey};
 use wbd_types::buffer_contract::{BufferOrigin,FrozenMetadata,FrozenRecordHandle};
 const GUEST:[u8;4]=[192,0,2,2];const GW:[u8;4]=[192,0,2,1];
 const MAC:[u8;6]=[2,0x34,0x33,0,0,2];
+#[derive(Clone)]
 struct Record{wire:Vec<u8>,seq:u64,pn:u64}
 impl FrozenRecordHandle for Record{
     fn origin(&self)->BufferOrigin{BufferOrigin{owner_arena:1,key:BufferKey{slot:2,generation:1}}}
