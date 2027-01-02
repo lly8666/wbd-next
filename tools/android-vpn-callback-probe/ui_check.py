@@ -36,7 +36,7 @@ def tun_names():
     return {x.split()[1].rstrip(":") for x in s.splitlines() if len(x.split())>=2 and x.split()[0].endswith(":") and x.split()[1].startswith("tun") and not x.split()[1].startswith("tunl")}
 baseline=tun_names()
 (out/"baseline.txt").write_text(str(baseline))
-for mode,reason,rc in [(1,"NORMAL_STOP",1),(0,"CANCEL_BEFORE",2),(2,"CANCEL_AFTER",3),(3,"SYSTEM_REVOKE",1)]:
+for mode,reason,rc in [(0,"CANCEL_BEFORE",2),(2,"CANCEL_AFTER",3),(1,"NORMAL_STOP",1),(3,"SYSTEM_REVOKE",1)]:
     adb("shell","am","force-stop",pkg)
     adb("logcat","-c")
     adb("shell","am","start","-W","-n",pkg+"/.ProbeActivity","--ei","mode",str(mode))

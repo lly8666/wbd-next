@@ -59,10 +59,11 @@ func run(ctx context.Context,mode int,nonce []byte)int{
  if rc<0{return -3}
  if mode==2{<-ctx.Done();logf("CANCEL_AFTER_ACQUIRE");return 3}
  if e=syscall.SetNonblock(int(f.Fd()),true);e!=nil{return -4}
- p:=make([]byte,2048);matched:=false;deadline:=time.Now().Add(12*time.Second)
+ p:=make([]byte,2048);matched:=false;deadline:=time.Now().Add(15*time.Second);observed:=0
  for !matched{
   if ctx.Err()!=nil{return 4};if time.Now().After(deadline){logf("NONCE_TIMEOUT");return -5}
   n,e:=syscall.Read(int(f.Fd()),p);if e==syscall.EAGAIN||e==syscall.EINTR{time.Sleep(5*time.Millisecond);continue};if e!=nil{return -6}
+  if n>=20&&p[0]>>4==4&&p[16]==192&&p[17]==0&&p[18]==2&&p[19]==2&&observed<12 {observed++;h:=int(p[0]&15)*4; if h>=20&&n>=h+8{logf("LOCAL_TUN_PACKET bytes=%d proto=%d src=%d.%d.%d.%d dst_port=%d",n,p[9],p[12],p[13],p[14],p[15],binary.BigEndian.Uint16(p[h+2:h+4]))}}
   q:=reply(p[:n],nonce);if q==nil{continue}
   if n,e=syscall.Write(int(f.Fd()),q);e!=nil||n!=len(q){logf("NONCE_WRITE_ERROR %v %d",e,n);return -7};matched=true
  }

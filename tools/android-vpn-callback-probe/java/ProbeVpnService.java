@@ -35,14 +35,20 @@ public final class ProbeVpnService extends VpnService {
     if(mode==0){Thread.sleep(400);shutdown("CANCEL_BEFORE");return;}
     if(!acquired.await(12,TimeUnit.SECONDS))throw new IllegalStateException("acquire timeout");
     if(mode==2){Thread.sleep(500);shutdown("CANCEL_AFTER");return;}
-    try(DatagramSocket socket=new DatagramSocket(new InetSocketAddress("10.66.93.1",0))){
-     socket.setSoTimeout(10000);
+    // Route programming completes asynchronously after establish(). The test uses only its own allowed app and TEST-NET target.
+    Thread.sleep(750);
+    try(DatagramSocket socket=new DatagramSocket()){
+     socket.setSoTimeout(600);
      InetAddress target=InetAddress.getByName("192.0.2.2");
-     socket.send(new DatagramPacket(nonce,nonce.length,target,3436));
      byte[] data=new byte[64];DatagramPacket resp=new DatagramPacket(data,data.length);
-     socket.receive(resp);
-     if(resp.getLength()!=16||!Arrays.equals(nonce,Arrays.copyOf(data,16))||!resp.getAddress().equals(target)||resp.getPort()!=3436)
-      throw new IllegalStateException("nonce response mismatch");
+     boolean received=false;
+     for(int i=0;i<12&&!received;i++){
+      socket.send(new DatagramPacket(nonce,nonce.length,target,3436));
+      Log.i("H3436","JAVA_SEND_ATTEMPT "+(i+1)+" local="+socket.getLocalAddress()+":"+socket.getLocalPort());
+      try{resp.setLength(data.length);socket.receive(resp);received=resp.getLength()==16&&Arrays.equals(nonce,Arrays.copyOf(data,16))&&resp.getAddress().equals(target)&&resp.getPort()==3436;}
+      catch(SocketTimeoutException timeout){}
+     }
+     if(!received)throw new IllegalStateException("nonce response not observed");
      Log.i("H3436","JAVA_NONCE_ECHO_PASS mode="+mode);
     }
     if(mode==1)shutdown("NORMAL_STOP");
