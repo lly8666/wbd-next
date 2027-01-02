@@ -8,6 +8,7 @@ on:
       - 'crates/wbd-platform/src/virtual_scatter_adapter.rs'
       - 'crates/wbd-platform/src/lib.rs'
       - 'crates/wbd-engine/src/v4_owner_crypto.rs'
+      - 'crates/wbd-engine/src/v4_embedded_go.rs'
       - 'crates/wbd-engine/Cargo.toml'
       - 'crates/wbd-platform/tests/h3433_virtual_scatter.rs'
       - 'tools/h3433-virtual-scatter/**'

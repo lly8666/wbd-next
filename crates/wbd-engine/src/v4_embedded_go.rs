@@ -894,6 +894,83 @@ fn plan027_linux_auto_sender_window_real_kernel_census_and_matched_maturity(){
     assert_eq!(tx.counters[10],1);
     let _=QualityError::Unknown;
 }
+
+#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+struct PendingVirtualNormal{
+    binding:wbd_platform::virtual_lan::VirtualCarrierBinding,
+    budget:crate::v4_owner_crypto::ScopedVirtualBudget,
+}
+#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+#[derive(Default)]
+struct VirtualRxReceipts{frames:u64,slots:u64,filtered:u64,arp_copied:u64,arp_failed:u64,ack_copied:u64,ack_failed:u64}
+#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+enum NormalRxEndpoint{
+    Physical(Arc<ScopedRawIpv4Rx>),
+    Virtual{rx:wbd_platform::virtual_lan::SteadyRx,mtu:usize,receipts:VirtualRxReceipts},
+}
+#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+enum NormalRxBatch{
+    Physical(wbd_platform::linux_raw_carrier::RawReadyBatch),
+    Virtual(wbd_platform::virtual_scatter_adapter::VirtualReadyBatch),
+}
+#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+impl NormalRxBatch{
+    fn observed(&self)->usize{match self{Self::Physical(b)=>b.observed,Self::Virtual(b)=>b.observed}}
+    fn consumed(&self)->usize{match self{Self::Physical(b)=>b.observed,Self::Virtual(b)=>b.frames_consumed}}
+    fn would_block(&self)->bool{match self{
+        Self::Physical(b)=>b.status==wbd_platform::linux_raw_carrier::RawReadyStatus::WouldBlock,
+        Self::Virtual(b)=>b.status==wbd_platform::virtual_scatter_adapter::VirtualRxStatus::WouldBlock,
+    }}
+    fn virtual_terminal(&self)->bool{match self{
+        Self::Physical(_)=>false,
+        Self::Virtual(b)=>matches!(b.status,wbd_platform::virtual_scatter_adapter::VirtualRxStatus::End|
+            wbd_platform::virtual_scatter_adapter::VirtualRxStatus::Failed(_)|
+            wbd_platform::virtual_scatter_adapter::VirtualRxStatus::LeaseExpired|
+            wbd_platform::virtual_scatter_adapter::VirtualRxStatus::InvalidBuffers),
+    }}
+    fn entry(&self,i:usize)->Option<wbd_platform::linux_raw_carrier::RawReadyEntry>{
+        match self{Self::Physical(b)=>b.entry(i),Self::Virtual(b)=>b.entry(i)}
+    }
+}
+#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+impl NormalRxEndpoint{
+    fn receive(&mut self,slots:&mut[&mut[u8]],flow:crate::v4_protected_handoff::GoFlow,
+        generation:u32,server_side:bool,persona:PacketPersona,sack:bool)->Result<NormalRxBatch,i32>{
+        match self{
+            Self::Physical(raw)=>{
+                let r=if flow.is_ipv6(){raw.receive_kernel_multimsg_ipv6(generation,slots,flow.ipv6_tuple(!server_side),sack)}
+                    else{raw.receive_kernel_multimsg_with_sack(generation,slots,flow.ipv4_tuple(!server_side),persona,sack)};
+                r.map(NormalRxBatch::Physical).map_err(|_|INVALID)
+            }
+            Self::Virtual{rx,mtu,receipts}=>{
+                if flow.is_ipv6()||server_side{return Err(BAD_STAGE)}
+                // Inbound client receive uses server -> client exact tuple.
+                let trusted=wbd_platform::rx_ipv4_tcp::TrustedRx{tuple:flow.ipv4_tuple(!server_side),persona,mtu:*mtu,authenticated_options:None};
+                let b=wbd_platform::virtual_scatter_adapter::receive_original_slots(rx,slots,trusted,sack);
+                receipts.frames+=b.frames_consumed as u64;receipts.slots+=b.observed as u64;
+                receipts.filtered+=b.filtered as u64;receipts.arp_copied+=b.control_copied as u64;receipts.arp_failed+=b.control_failed as u64;
+                Ok(NormalRxBatch::Virtual(b))
+            }
+        }
+    }
+    #[cfg(feature="fec2_product_record")]
+    fn send_cosmetic_ack(&mut self,current_tx:&Mutex<Entry>,flow:crate::v4_protected_handoff::GoFlow,
+        generation:u32,server_side:bool,seq:u32,ack:u32,sacks:&[wbd_platform::ipv4_tcp::SackRange32])->bool{
+        match self{
+            Self::Physical(_)=>{
+                let current=current_tx.lock().ok().and_then(|entry|entry.raw_tx.as_ref().cloned());
+                current.is_some_and(|raw|flow.send_ack(&raw,generation,server_side,seq,ack,sacks).is_ok())
+            }
+            Self::Virtual{rx,mtu,receipts}=>{
+                if server_side||flow.is_ipv6(){return false}
+                let copied=rx.submit_pure_ack(flow.ipv4_tuple(false),seq,ack,sacks,*mtu).is_ok();
+                if copied{receipts.ack_copied+=1}else{receipts.ack_failed+=1}
+                copied
+            }
+        }
+    }
+}
+
 struct Entry{
     qos_priority:u8,qos_small:bool,qos_ready_turns:u64,
     generation:u32,
@@ -1067,6 +1144,8 @@ struct Entry{
     flow:crate::v4_protected_handoff::GoFlow,
     #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     raw_rx:Option<Arc<ScopedRawIpv4Rx>>,
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    pending_virtual_normal:Option<PendingVirtualNormal>,
     #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     raw_tx:Option<Arc<ScopedRawIpv4Tx>>,
     #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
@@ -1408,6 +1487,8 @@ fn prepare_side(cold:&[u8],command:&[u8],server_side:bool)->Result<u64,i32>{
         counters:Arc::new(LoopCounts::default()),
         #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         raw_rx:None,
+        #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+        pending_virtual_normal:None,
         #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         raw_tx:None,
         #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
@@ -2968,6 +3049,13 @@ fn stop(handle:u64)->i32{
     let Ok(mut e)=cell.lock()else{return BAD_STAGE};
     if e.phase==PH_STOPPED{return OK}
     if e.phase!=PH_ACTIVE&&e.phase!=PH_STOPPING{return BAD_STAGE}
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    if let Some(pending)=e.pending_virtual_normal.take(){
+        let PendingVirtualNormal{binding,budget}=pending;
+        if let Err(binding)=binding.stop(){
+            e.pending_virtual_normal=Some(PendingVirtualNormal{binding,budget});return STOP_INCOMPLETE
+        }
+    }
     // Stop the REAL M4 raw driver and TUN sink before quiescing original
     // M1 owner. Both were opened on the same verified generation, never
     // inferred from cold248. A live in-flight kernel borrow must stay held.
@@ -4522,6 +4610,28 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_read_public_outer_repair(
     }
 }
 
+
+// Private Rust ownership handoff only. No public FFI or alternate auth
+// source. A later genuine H3437 cold owner passes the same binding after
+// original protected commit; until virtual TX and inner TUN dispatch are
+// connected, start_loop refuses this pending experimental carrier.
+#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+pub(crate) fn attach_virtual_normal_binding(handle:u64,binding:wbd_platform::virtual_lan::VirtualCarrierBinding)
+    ->Result<(),(i32,wbd_platform::virtual_lan::VirtualCarrierBinding)>{
+    let Ok(cell)=session(handle)else{return Err((UNKNOWN,binding))};
+    let Ok(mut e)=cell.lock()else{return Err((BAD_STAGE,binding))};
+    if e.phase!=PH_ACTIVE||e.workers.is_some()||e.raw_rx.is_some()||e.raw_tx.is_some()
+        ||e.pending_virtual_normal.is_some()||e.server_side||e.flow.is_ipv6(){
+        return Err((BAD_STAGE,binding))
+    }
+    #[cfg(feature="fec2_product_record")]
+    if e.game_joined||e.auto_low_rate_mode||e.fixed_pending.is_some()||e.fixed_applied.is_some(){return Err((BAD_STAGE,binding))}
+    let budget=match e.owner.observe_virtual_normal_off_budget(binding.proof(),e.flow){
+        Ok(b)=>b,Err(_)=>return Err((INVALID,binding)),
+    };
+    e.pending_virtual_normal=Some(PendingVirtualNormal{binding,budget});Ok(())
+}
+
 // The same non-_test Go-verified owner now owns BOTH actual M4 device
 // handles. No shadow/test engine, no alternate AEAD/PN or delivery route.
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
@@ -4529,6 +4639,8 @@ fn attach_raw(handle:u64,ifindex:u32,ifname:&str)->i32{
     let Ok(cell)=session(handle)else{return UNKNOWN};
     let Ok(mut e)=cell.lock()else{return BAD_STAGE};
     if e.phase!=PH_ACTIVE||e.raw_rx.is_some(){return BAD_STAGE}
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    if e.pending_virtual_normal.is_some(){return BAD_STAGE}
     // The original Go TLS-verified and frozen owner flow scopes this raw
     // socket in kernel BPF; all AEAD/PN checks remain on the Rust receiver.
     let Ok(driver)=e.flow.open_rx(ifname,ifindex,(handle>>32) as u32,e.server_side)
@@ -7172,7 +7284,11 @@ fn background_raw_once(
     flow:crate::v4_protected_handoff::GoFlow,generation:u32,
     server_side:bool,peer_persona:PacketPersona,
     authenticated_client_ip:Option<[u8;4]>,
-    raw:&ScopedRawIpv4Rx,tun:&ScopedTunSink,stop:&AtomicBool,
+    #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+    raw:&ScopedRawIpv4Rx,
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    raw:&mut NormalRxEndpoint,
+    tun:&ScopedTunSink,stop:&AtomicBool,
     rx_pending:&mut Vec<crate::memory::UniqueBuffer>,
     // Actual kernel receive count and would-block, not delivered IP count.
     raw_batch_receipt:&mut (usize,bool),
@@ -7219,6 +7335,7 @@ fn background_raw_once(
     #[cfg(not(feature="fec2_product_record"))]
     let sack_negotiated=false;
     let stage=stage_probe::Scope::new(stage_probe::Stage::RxReceive,slot_count);
+    #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
     let batch=if flow.is_ipv6(){
         raw.receive_kernel_multimsg_ipv6(generation,&mut slots[..slot_count],
             flow.ipv6_tuple(!server_side),sack_negotiated)
@@ -7226,16 +7343,25 @@ fn background_raw_once(
         raw.receive_kernel_multimsg_with_sack(generation,&mut slots[..slot_count],
             flow.ipv4_tuple(!server_side),peer_persona,sack_negotiated)
     }.map_err(|_|INVALID)?;
-    stage.finish(batch.observed);
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    let batch=raw.receive(&mut slots[..slot_count],flow,generation,server_side,peer_persona,sack_negotiated)?;
+    #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+    let (observed,consumed,would_block,virtual_terminal)=(batch.observed,batch.observed,batch.status==wbd_platform::linux_raw_carrier::RawReadyStatus::WouldBlock,false);
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    let (observed,consumed,would_block,virtual_terminal)=(batch.observed(),batch.consumed(),batch.would_block(),batch.virtual_terminal());
+    stage.finish(observed);
     drop(slots);
-    *raw_batch_receipt=(batch.observed,batch.status==wbd_platform::linux_raw_carrier::RawReadyStatus::WouldBlock);
+    *raw_batch_receipt=(consumed,would_block);
     if stop.load(Ordering::Acquire){return Err(BAD_STAGE)}
-    if batch.observed==0{return Err(INVALID)}
+    if observed==0{
+        if virtual_terminal{stop.store(true,Ordering::Release);return Err(BAD_STAGE)}
+        return if consumed>0{Ok(0)}else{Err(INVALID)}
+    }
     let mut delivered_total=0u32;
     #[cfg(feature="fec2_product_record")]
     let mut rx_chain_batch=[0u64;16];
     #[cfg(feature="fec2_product_record")]
-    {rx_chain_batch[0]=batch.observed as u64;}
+    {rx_chain_batch[0]=observed as u64;}
     #[cfg(feature="fec2_product_record")]
     let mut fec_batch=[0u64;11];
     #[cfg(feature="fec2_product_record")]
@@ -7266,7 +7392,7 @@ fn background_raw_once(
     let mut outer_reports=Vec::new(); // allocates only on a real authenticated Health report
     // Unused preposted original M1 slabs persist in this RX worker; used
     // ones return through the same bounded per-arena return path.
-    for (i,slab) in rx_pending.drain(..batch.observed).enumerate(){
+    for (i,slab) in rx_pending.drain(..observed).enumerate(){
         let (len,seq,ack32)=match batch.entry(i){
             Some(wbd_platform::linux_raw_carrier::RawReadyEntry::Unauthenticated{
                 cipher_len,seq32,ack32
@@ -7468,8 +7594,12 @@ fn background_raw_once(
                     // Resolve the live physical carrier only for an
                     // actually-due cosmetic ACK. No Entry/outer lock is
                     // held while borrowing the driver or sending.
-                    let current=sack_tx.lock().ok().and_then(|entry|entry.raw_tx.as_ref().cloned());
-                    if current.is_some_and(|raw|flow.send_ack(&raw,generation,server_side,seq32,ack32,&sacks).is_ok()){
+                    #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+                    let copied=sack_tx.lock().ok().and_then(|entry|entry.raw_tx.as_ref().cloned())
+                        .is_some_and(|raw|flow.send_ack(&raw,generation,server_side,seq32,ack32,&sacks).is_ok());
+                    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+                    let copied=raw.send_cosmetic_ack(sack_tx,flow,generation,server_side,seq32,ack32,&sacks);
+                    if copied{
                         *last_sack_tx_ns=now;
                         *last_ack_sent32=ack32;
                     }
@@ -7512,6 +7642,7 @@ fn background_raw_once(
     // An ACK-only native raw batch is a valid optional carrier turn; it
     // never refreshed Health or delivered app bytes. Before this change
     // legitimate high-rate ACK batches incremented rx_error continuously.
+    if virtual_terminal{stop.store(true,Ordering::Release);return Err(BAD_STAGE)}
     if invalid_seen || (delivered_total==0 && !pending_valid &&
         !authenticated_control && !valid_optional_ack){
         return Err(INVALID)
@@ -10795,6 +10926,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let Ok(cell)=session(handle)else{return UNKNOWN};
     let Ok(mut e)=cell.lock()else{return BAD_STAGE};
     if e.phase!=PH_ACTIVE||e.workers.is_some(){return BAD_STAGE}
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    if e.pending_virtual_normal.is_some(){return BAD_STAGE}
     // Grouped Game2/4 consumes these TLS keys into a different SINGLE
     // GameAdapter. Starting a second Normal owner would duplicate PN/AEAD.
     #[cfg(feature="fec2_product_record")]
@@ -11048,6 +11181,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let mut reclaim_tx=reclaim_registration.publisher(0);
     let Ok(rx)=thread::Builder::new().name("wbd-original-m4-rx".into())
         .spawn(move||{
+            #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+            let mut carrier_for_rx=NormalRxEndpoint::Physical(Arc::clone(&raw_for_rx));
             let cpu_origin=owner_thread_cpu_ns();
             let mut last_cpu_sample=Instant::now();
             #[cfg(feature="fec2_product_record")]
@@ -11207,7 +11342,12 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 let result=background_raw_once(
                     &mut original_rx,&mut rx_arena,&mut rx_anchor,
                     rx_flow,generation,rx_server_side,rx_peer_persona,
-                    rx_assigned_ip,&raw_for_rx,&tun_for_rx,
+                    rx_assigned_ip,
+                    #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+                    &raw_for_rx,
+                    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+                    &mut carrier_for_rx,
+                    &tun_for_rx,
                     &stop_rx,&mut rx_pending,&mut raw_batch_receipt,
                     if native_tcp_rx.is_some(){Some(&mut native_tcp_input)}else{None},&mature,
                     #[cfg(feature="fec2_product_record")]

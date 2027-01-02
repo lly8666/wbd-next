@@ -330,6 +330,10 @@ pub struct VirtualCarrierBinding{rx:SteadyRx,tx:TxAuthority,proof:VirtualLinkPro
 impl VirtualCarrierBinding{
     pub fn proof(&self)->VirtualLinkProof{self.proof}
     pub fn into_parts(self)->(SteadyRx,TxAuthority,VirtualLinkProof){(self.rx,self.tx,self.proof)}
+    pub fn stop(self)->Result<(),Self>{
+        let proof=self.proof;
+        match self.rx.stop_with(self.tx){Ok(())=>Ok(()),Err((rx,tx))=>Err(Self{rx,tx,proof})}
+    }
 }
 impl SteadyRx{
     pub fn bind_virtual(self,tx:TxAuthority,upstream:Option<LocalLinkObservation>)->Result<VirtualCarrierBinding,(Self,TxAuthority,BindingError)>{
