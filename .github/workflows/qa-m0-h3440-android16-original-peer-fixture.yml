@@ -1,0 +1,61 @@
+name: H3440 exact original Linux peer fixture and private origin
+on:
+  push:
+    branches: [experiment/h3440-android16-original-peer-fixture]
+    paths:
+      - '.github/workflows/qa-m0-h3440-android16-original-peer-fixture.yml'
+      - 'tools/android16-original-peer-fixture/**'
+permissions:
+  contents: read
+jobs:
+  original-peer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      PRODUCT_SOURCE: f331a891593953a43bf372c6ae3057174a416f69
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: x86_64
+      WBD_RUST_TOOLCHAIN: '1.85.1'
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: f331a891593953a43bf372c6ae3057174a416f69
+          path: product
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Native hosted prerequisites and stock Google Play AVD
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq autoconf automake libtool make gcc g++ nasm python3 iproute2 iputils-ping iptables nftables openssl ethtool jq tcpdump dnsmasq-base
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install platform-tools emulator 'system-images;android-36;google_apis_playstore;x86_64' 2>&1 | tee reports/sdk-install.log
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+      - name: Build exact production source using original pin and release assembly
+        run: |
+          set -euo pipefail
+          cd product
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          export GITHUB_SHA="$PRODUCT_SOURCE" GITHUB_WORKSPACE="$PWD"
+          WBD_PRODUCT_RELEASE=1 bash tools/m0_plan029_linux_dual_native_build.sh >../reports/native-build.log 2>&1 || { tail -n 120 ../reports/native-build.log; exit 1; }
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          jq -e --arg sha "$PRODUCT_SOURCE" '.source_sha==$sha and .original_go_sha=="a7a82db31fe736ffedee330795a3234d358f1984" and .production_release==true and .test_probe_exports==false' linux-plan029-public-bundle/manifest.json
+          cp linux-plan029-public-bundle/manifest.json ../reports/production-manifest.json
+      - name: Original server READY and Stop, isolated Play Wi-Fi lease, ordinary origin control
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          adb start-server
+          test -s "$HOME/.android/adbkey.pub"
+          python3 -u tools/android16-original-peer-fixture/peer_fixture.py --out reports --bundle product/linux-plan029-public-bundle --stock-avd
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3440-original-peer-fixture-report
+          path: reports/
+          if-no-files-found: error
+          retention-days: 14
