@@ -39,6 +39,11 @@ PROFILES={
     "normal4":(4,"normal","off"),
     "normal-fixed4":(4,"fec-fixed","fixed6"),
     "normal-auto4":(4,"fec-auto","auto"),
+    # H3411: same Normal/Fixed/Auto product paths with explicit per-client
+    # xor-obfs (cipher=4) instead of an AEAD record cipher.
+    "normal4-xor":(4,"normal","off"),
+    "normal-fixed4-xor":(4,"fec-fixed","fixed6"),
+    "normal-auto4-xor":(4,"fec-auto","auto"),
     "game2-off4":(4,"game2","off"),
     "game2-fixed4":(4,"game2","fixed6"),
     "game4-off4":(4,"game4","off"),
@@ -309,6 +314,12 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
         # The follow-up case intentionally exercises the Android CLI 1350
         # default (read back below) rather than setting it for the process.
         flags += ["--outer-repair","off"]
+    # H3411: the authenticated client alone selects xor-obfs (cipher=4);
+    # the Linux server keeps its existing shared/per-client admission and
+    # never receives a global --record-cipher switch.
+    if profile.endswith("-xor"):
+        assert profile in ("normal4-xor","normal-fixed4-xor","normal-auto4-xor") and outer_mtu is not None
+        flags = flags + ["--record-cipher","xor-obfs"]
     if managed_dns is not None:
         assert profile in ("normal4","normal-fixed4","normal-auto4","normal6-default") and connected_dns is None and route_case is None
         assert net["network_transport"]=="WIFI"
@@ -557,6 +568,11 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                 raise failure
             cls=(out/"android-root-client.log").read_text()
             sls=(out/"linux-server.log").read_text()
+            if profile.endswith("-xor"):
+                # Both authenticated endpoints must independently report the
+                # negotiated cipher=4 suite, never a silent AEAD fallback.
+                assert "V4_PUBLIC_RECORD_CIPHER role=client cipher=4 suite=xor-obfs authenticated_TLS=1" in cls,cls[-3000:]
+                assert "V4_PUBLIC_RECORD_CIPHER role=server cipher=4 suite=xor-obfs authenticated_TLS=1" in sls,sls[-3000:]
             if managed_dns:
                 managed_dns.after(out,cls)
             assert client.returncode==server.returncode==0,(client.returncode,server.returncode,cls[-1000:],sls[-1000:])
@@ -638,6 +654,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                     "same_resolver_non_dns_tcp":non_dns_tcp,
                     "owned_dns_rule_lifecycle":connected_dns.rule_lifecycle(dns_rules,cls) if connected_dns else None,
                     "profile":profile,"family":family,"mode":mode,"lanes":lanes,"outer_mtu":outer_mtu,
+                    "record_cipher":"xor-obfs" if profile.endswith("-xor") else "chacha20-poly1305",
                     "live_tun_mtu":{"android":client_mtu,"linux":slink["mtu"]},
                     "configured_fec":fec,"observed_fec":fec_receipt,"android_outer_repair":outer_repair,
                     "linux_server_mode":"shared" if outer_mtu is not None else mode,

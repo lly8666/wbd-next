@@ -71,6 +71,15 @@ def h3261_scope():
             and re.fullmatch(r"[0-9a-f]{40}",os.environ.get("PRODUCT_SOURCE","")) is not None
             and os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")==os.environ.get("PRODUCT_SOURCE"))
 
+def h3411_scope():
+    return (os.environ.get("GITHUB_ACTIONS")=="true"
+            and os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted"
+            and os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3400-xor-obfs-simd"
+            and os.environ.get("GITHUB_EVENT_NAME")=="push"
+            and os.environ.get("GITHUB_WORKFLOW")=="H3411 Windows Android xor-obfs dual-end acceptance"
+            and os.environ.get("WBD_H3411_ANDROID_XOR")=="1"
+            and os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")==os.environ.get("GITHUB_SHA"))
+
 def h3246_frozen_replay():
     return (os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3246-android-unlimited"
             and os.environ.get("GITHUB_EVENT_NAME")=="push"
@@ -132,7 +141,7 @@ def hosted():
                os.environ.get("GITHUB_WORKFLOW") in ("H3147 cross-platform FEC defaults release","H3208 cross-platform native optimization qualification","H3216 three-platform exact release and native acceptance") and
                os.environ.get("WBD_H3147_FEC_VERIFY")=="1" and
                os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")==os.environ.get("GITHUB_SHA"))
-    assert (h3261_scope() or h3246_frozen_replay() or h3147_fec or h3147_frozen_replay() or selected_ref==REF or integration_replay or h3089_system_dns or h3090_game
+    assert (h3261_scope() or h3246_frozen_replay() or h3147_fec or h3147_frozen_replay() or h3411_scope() or selected_ref==REF or integration_replay or h3089_system_dns or h3090_game
             or h3090_system or h3090_game_candidate or h3092_stall or h3095_tether or h3106_performance or h3108_matrix)
     assert os.environ.get("GITHUB_SHA")==run("git","rev-parse","HEAD").strip()
 
@@ -730,6 +739,9 @@ def main():
     elif h3147_frozen_replay():
         assert product=="62dc741bd9e62e7205d374c563356237a35f1011" and product!=harness
         assert opts.qualification_group in ("normal-auto","normal-fixed-reprobe","game4")
+    elif h3411_scope():
+        assert product==harness, "H3411 xor-obfs qualification requires same-source artifact inputs"
+        assert opts.business and all(p in ("normal4-xor","normal-fixed4-xor","normal-auto4-xor") for p in opts.business)
     elif h3045_replay:
         assert product==H3045_FROZEN_PRODUCT and opts.qualification_group in ("normal-fec","normal-auto","normal-fixed-reprobe")
     else:
@@ -884,7 +896,7 @@ def main():
                                 case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",
                                 device,profile,record["ordinary_app_network"],
                                 bootstrap=fixed_bootstrap if profile=="normal-fixed4" else bootstrap,
-                                outer_mtu=1350 if (opts.qualification_group or h3246_frozen_replay()) else None,connected_dns=connected_dns,
+                                outer_mtu=1350 if (opts.qualification_group or h3246_frozen_replay() or h3411_scope()) else None,connected_dns=connected_dns,
                                 fixed_profile=6 if h3246_frozen_replay() and profile=="normal-fixed4" else None)
                         record["active_business_profile"]=None
                     record["business_qualification"]="PASS_SCOPED_STOCK_ROOTED_CLI"

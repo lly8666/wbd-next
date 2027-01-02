@@ -1114,6 +1114,14 @@ try:
  args=[str(cli),"--native-v4-product","--control-stdin","--server-ip",peer,"--server-port","443","--source-port","41031","--server-name","wbd-v4.example.test","--route-key-hex-file",str(route_local),"--tls-ca-pem",str(out/"cert.pem"),"--username",user,"--password",password,"--tunnel-id",tunnel,"--installation-id","445566778899aabbccddeeff00112233","--lease4","10.66.0.2/32","--adapter","WBDWLMAIN","--state-path",str(out/"owned-wal.json"),"--mtu",str(configured_mtu),"--lanes",str(lanes),"--fec-mode",("fixed" if fixed6 else "off"),
   "--fec-parity",("4" if fixed6 else "0"),"--fec.mode",client_fec,
   "--fec.profile",("maximum" if fixed6 or game_fixed else "strong"),"--route-mode",(game_route if p029b_game_case else "bypass-lan-cn" if p029_direct or p029_p1_cn or p029_game4_cn or p029b_b2 or p029b_b4 else "all" if p029_v3 or p029b_b5 else "bypass-lan"),"--outer-repair",outer_repair]
+ # H3411: explicit per-client xor-obfs (cipher=4) on the same Normal/Fixed/
+ # Auto Windows client and shared Linux server, never a server-global switch.
+ h3411_cipher=os.environ.get("WBD_H3411_RECORD_CIPHER","")
+ if h3411_cipher:
+  if h3411_cipher!="xor-obfs" or mode not in ("normal","fixed","auto"):
+   raise RuntimeError("H3411 xor-obfs fixture supports only Normal/Fixed/Auto with xor-obfs")
+  args.extend(["--record-cipher",h3411_cipher])
+  report["requested_record_cipher"]=h3411_cipher
  if h3111_uplink:
   args.extend(["--uplink-guid",os.environ["WBD_H3111_TEST_GUID"]])
  if h3119_dns:
