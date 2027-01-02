@@ -1,0 +1,20 @@
+{
+  "id": "H3428",
+  "date": "2027-01-02",
+  "source": "4a30050d41df17c5a7d9b0c91c508bdf26aef4e1",
+  "design_commit": "a2bcf5869499ba1fbb7a955e707a31d07c3951d8",
+  "actions": 53321134854,
+  "job": 165129960983,
+  "legacy_source": "a7a82db31fe736ffedee330795a3234d358f1984",
+  "go": "1.23.12",
+  "race": true,
+  "existing_tests_passed": [
+    "TestAssociationLastBootstrapACKLossRetransmitDoesNotRedeliverPeerBytes",
+    "TestAssociationDroppedFirstNewRecordDoesNotBlockSecondRecord",
+    "TestPLAN028OriginalServerFakeTCPDetachAfterBoundedM4Burst",
+    "TestH2402GameColdFinalACKRespondsOnlyBelowDetachedBoundary"
+  ],
+  "counterexample": "H3428_OBSERVED_PREDETACH: expected_tls_end=204 actual_receive_boundary=208 early_bytes=4 old_duplicate_classified=true",
+  "model": "H3428_DEMAND_MODEL: final_tls_boundary=208 native_early_unfed=true sender_ack=true retry=true piggyback_ack=true out_of_order=true duplicate=true stop=true",
+  "limit": "Current original association deterministic byte-level counterexample plus pure demand model; actual TLS/adapter/network not validated in this run; no production edits."
+}
