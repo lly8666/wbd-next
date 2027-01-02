@@ -900,6 +900,58 @@ struct PendingVirtualNormal{
     binding:wbd_platform::virtual_lan::VirtualCarrierBinding,
     budget:crate::v4_owner_crypto::ScopedVirtualBudget,
 }
+
+#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+#[derive(Default)]
+struct VirtualTxReceipts{copied:u64,copied_l3:u64,uncertain:u64,uncertain_l3:u64}
+#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+struct VirtualTxEndpoint{
+    tx:wbd_platform::virtual_lan::TxAuthority,
+    proof:wbd_platform::virtual_lan::VirtualLinkProof,
+    budget:crate::v4_owner_crypto::ScopedVirtualBudget,
+    generation:u32,
+    last_verified:Instant,
+    scratch:[u8;80],
+    receipts:VirtualTxReceipts,
+}
+#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+impl VirtualTxEndpoint{
+    fn refresh_existing_boundary(&mut self,now:Instant)->Result<(),i32>{
+        if !self.proof.current(){return Err(BAD_STAGE)}
+        // Same frequency cap as existing physical route refresh, invoked
+        // only in existing owner/TX turn. No added timer, reader or thread.
+        if now.saturating_duration_since(self.last_verified)>=Duration::from_secs(1){
+            self.tx.verify_same_link(self.proof).map_err(|_|BAD_STAGE)?;
+            self.last_verified=now;
+        }
+        Ok(())
+    }
+    fn same_scope(&self,flow:crate::v4_protected_handoff::GoFlow,generation:u32,server:bool)->bool{
+        generation==self.generation&&!server&&!flow.is_ipv6()&&self.proof.current()
+            &&self.tx.carrier_id()==self.proof.tap().carrier_id()&&self.proof.lease().address==flow.client_ip
+            &&self.proof.allows_destination(flow.server_ip)
+    }
+    fn send_ready<H:wbd_types::buffer_contract::FrozenRecordHandle>(&mut self,flow:crate::v4_protected_handoff::GoFlow,
+        generation:u32,server:bool,records:&[H],presentations:&[Presentation])->wbd_platform::linux_batch::KernelSendReport{
+        use wbd_platform::{TxBatchOutcome,TxError,linux_batch::{KernelSendReport,KernelSendSignal}};
+        if !self.same_scope(flow,generation,server){
+            return KernelSendReport{outcome:TxBatchOutcome{accepted_prefix:0,uncertain_index:None,error:Some(TxError::IoFailed)},signal:KernelSendSignal::RouteUnavailable}
+        }
+        let report=wbd_platform::virtual_scatter_adapter::send_original_ready(&mut self.tx,records,flow.ipv4_tuple(false),
+            presentations,None,self.budget.frame.effective_packet_mtu,&mut self.scratch);
+        let copied=report.outcome.accepted_prefix.min(records.len());
+        self.receipts.copied=self.receipts.copied.saturating_add(copied as u64);
+        for record in &records[..copied]{self.receipts.copied_l3=self.receipts.copied_l3.saturating_add((flow.overhead()+record.bytes().len()) as u64);}
+        if let Some(i)=report.outcome.uncertain_index{
+            if i>=copied&&i<records.len(){
+                self.receipts.uncertain=self.receipts.uncertain.saturating_add(1);
+                self.receipts.uncertain_l3=self.receipts.uncertain_l3.saturating_add((flow.overhead()+records[i].bytes().len()) as u64);
+            }
+        }
+        report
+    }
+}
+
 #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
 #[derive(Default)]
 struct VirtualRxReceipts{frames:u64,slots:u64,filtered:u64,arp_copied:u64,arp_failed:u64,ack_copied:u64,ack_failed:u64}

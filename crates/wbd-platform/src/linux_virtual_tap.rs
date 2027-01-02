@@ -406,6 +406,7 @@ impl TapRx{
 }
 impl TapTx{
     pub(crate) fn carrier_id(&self)->u64{self.shared.identity}
+    pub(crate) fn observe_link(&self)->Result<TapLinkObservation,LinkObserveError>{self.shared.observe_link()}
     pub(crate) fn l3_budget(&self)->usize{self.shared.l3_budget()}
     pub(crate) fn submit_ipv4_parts(&mut self,eth:&[u8;ETH_HEADER],header:&[u8],payload:&[u8])->Submit{
         self.shared.submit_ipv4_parts_inner(eth,header,payload)

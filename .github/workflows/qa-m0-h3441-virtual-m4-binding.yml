@@ -53,6 +53,7 @@ jobs:
           grep -F 'H3441_ROOT_CONTROL_DATA_EXACT' reports/fixture.txt
           grep -F 'H3441_CONCURRENT_SUBMIT_CALL_OVERLAPS' reports/fixture.txt
           grep -F 'H3441_M1_PREFIX_SLOTS' reports/fixture.txt
+          grep -F 'H3441_ACTUAL_TAP_MTU_CHANGE_INVALIDATES_PROOF' reports/fixture.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

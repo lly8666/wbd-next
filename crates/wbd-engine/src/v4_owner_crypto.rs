@@ -686,6 +686,7 @@ pub(crate) struct ScopedLinuxBudget {
 
 /// Separate authorized virtual IPv4 link scope; never a physical raw route.
 #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+#[derive(Debug,Clone,Copy)]
 pub(crate) struct ScopedVirtualBudget{
     pub(crate) frame:FrameBudget,
     owner_id:u64,generation:u32,epoch:[u8;16],proof:VirtualLinkProof,destination:Ipv4Addr,
@@ -992,6 +993,32 @@ impl ProtectedScopedOwner {
             return Err(ProtectedCryptoError::Inactive)
         }
         Ok(())
+    }
+
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    pub(crate) fn seal_normal_off_with_virtual_snapshot(&mut self,buffer:UniqueBuffer,payload_len:usize,
+        scope:&ScopedVirtualBudget,proof:VirtualLinkProof,tx:&TxAuthority,expected_destination:Ipv4Addr,
+        carrier_snapshot:u64,now:MonoNs)->Result<(u64,u32,usize),ProtectedCryptoError>{
+        self.validate_virtual_worker_budget(scope,proof,tx,expected_destination)?;
+        if payload_len>scope.frame.single_business_payload_mtu{return Err(ProtectedCryptoError::Tx)}
+        self.seal_normal_off_one(buffer,payload_len,scope.frame,carrier_snapshot,now)
+    }
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    pub(crate) fn seal_normal_off_padded_with_virtual_snapshot(&mut self,buffer:UniqueBuffer,payload_len:usize,
+        scope:&ScopedVirtualBudget,proof:VirtualLinkProof,tx:&TxAuthority,expected_destination:Ipv4Addr,
+        carrier_snapshot:u64,now:MonoNs,pad:usize)->Result<(u64,u32,usize),ProtectedCryptoError>{
+        if pad==0{return self.seal_normal_off_with_virtual_snapshot(buffer,payload_len,scope,proof,tx,expected_destination,carrier_snapshot,now)}
+        self.validate_virtual_worker_budget(scope,proof,tx,expected_destination)?;
+        if pad>500||payload_len>scope.frame.single_business_payload_mtu{return Err(ProtectedCryptoError::Tx)}
+        self.seal_normal_off_one_padded(buffer,payload_len,scope.frame,carrier_snapshot,now,pad)
+    }
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    pub(crate) fn seal_fragment_with_virtual_snapshot(&mut self,buffer:UniqueBuffer,payload_len:usize,
+        scope:&ScopedVirtualBudget,proof:VirtualLinkProof,tx:&TxAuthority,expected_destination:Ipv4Addr,
+        carrier_snapshot:u64,now:MonoNs)->Result<(u64,u32,usize),ProtectedCryptoError>{
+        self.validate_virtual_worker_budget(scope,proof,tx,expected_destination)?;
+        if payload_len>scope.frame.link_frame_mtu{return Err(ProtectedCryptoError::Tx)}
+        self.seal_normal_off_fragment_one(buffer,payload_len,scope.frame,carrier_snapshot,now)
     }
 
     /// Observe the actual Linux kernel's LOCAL interface MTU and bind the

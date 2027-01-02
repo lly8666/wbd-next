@@ -85,6 +85,9 @@ def main():
                 assert [x for x in actual[2:] if x[47]==0x18]==exp_data
                 assert [x for x in actual[2:] if x[47]==0x10]==exp_ctrl
                 assert len(actual)==66 and arp_control==[expected_guest_arp(gm)]
+                subprocess.run(["ip","link","set","dev",IFACE,"mtu","1400"],check=True)
+                link_after=json.loads(run("ip","-j","link","show","dev",IFACE))[0]
+                assert link_after["mtu"]==1400
                 signal=confirmation(gm);assert peer.send(signal)==len(signal)
                 confirmed=True;print("H3441_ROOT_CONTROL_DATA_EXACT 32 32 ARP 1",flush=True)
             if actor.poll() is not None and not reader.is_alive() and q.empty():break

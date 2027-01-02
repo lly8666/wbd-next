@@ -45,6 +45,7 @@ fn h3433_virtual_scatter_actor(){
     let (mut rx,mut tx,proof)=binding.into_parts();
     assert_eq!(proof.tap().local().mtu(),2000);assert!(proof.tap().local().ifindex()>0);
     assert_eq!(proof.tap().effective_local_mtu(),1500);assert_eq!(proof.tap().carrier_id(),tx.carrier_id());
+    assert!(tx.verify_same_link(proof).is_ok());
     assert_eq!(proof.lease().address,GUEST);assert_eq!(proof.local_upstream_ceiling(),None);
     assert!(proof.allows_destination(GW));assert!(!proof.allows_destination([192,0,2,3]));
     println!("H3441_ACTUAL_BOUND_TAP name=h3433tap ifindex={} mtu={} effective={} scope={} upstream=UNKNOWN",
@@ -201,6 +202,8 @@ fn h3433_virtual_scatter_actor(){
         }
     }
     assert!(confirmed);println!("H3441_INDEPENDENT_PEER_CONFIRMED");
+    assert_eq!(tx.verify_same_link(proof),Err(wbd_platform::virtual_lan::BindingError::Readback(wbd_platform::linux_virtual_tap::LinkObserveError::Changed)));
+    println!("H3441_ACTUAL_TAP_MTU_CHANGE_INVALIDATES_PROOF");
     assert!(rx.stop_with(tx).is_ok());println!("ACTOR_STOP_CLOSED");
 
 }

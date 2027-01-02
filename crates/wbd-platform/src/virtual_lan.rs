@@ -349,6 +349,15 @@ impl SteadyRx{
 
 impl TxAuthority{
     pub fn carrier_id(&self)->u64{self.tap.carrier_id()}
+    /// Caller invokes only at existing low-rate link/owner refresh boundary, never per packet.
+    /// No route lookup. A changed real link/MTU invalidates this immutable proof.
+    pub fn verify_same_link(&self,proof:VirtualLinkProof)->Result<(),BindingError>{
+        if !proof.current(){return Err(BindingError::Expired)}
+        if proof.tap.carrier_id()!=self.tap.carrier_id()||proof.lease!=self.link.lease||proof.gateway_mac!=self.link.router_mac{return Err(BindingError::WrongAuthority)}
+        let live=self.tap.observe_link().map_err(BindingError::Readback)?;
+        if live!=proof.tap{return Err(BindingError::Readback(LinkObserveError::Changed))}
+        Ok(())
+    }
     pub(crate) fn l3_budget(&self)->usize{self.tap.l3_budget()}
     /// Only the existing isolated adapter uses this borrowed split IPv4
     /// boundary. Validate the true header + payload total and guest route.
