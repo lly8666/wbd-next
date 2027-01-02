@@ -24,4 +24,4 @@ python3 tools/go-real-tls-gate/stage_hooks.py "$legacy"
 cp tools/go-real-tls-gate/real_tls_gate_test.go "$legacy/internal/realityfront/"
 mkdir -p reports
 git rev-parse HEAD > reports/SOURCE
-(cd "$legacy"; go test -count=1 -race -v ./internal/realityfront -run '^TestH3428BRealTLSGate') 2>&1 | tee reports/tests.log
+(cd "$legacy"; go test -count=10 -race -v ./internal/realityfront -run '^TestH3428BRealTLSGate') 2>&1 | tee reports/tests.log
