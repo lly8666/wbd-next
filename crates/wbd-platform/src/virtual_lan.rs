@@ -353,6 +353,7 @@ pub struct VirtualCarrierBinding{rx:SteadyRx,tx:TxAuthority,proof:VirtualLinkPro
 impl VirtualCarrierBinding{
     pub fn proof(&self)->VirtualLinkProof{self.proof}
     pub fn late_guard_issued(&self)->bool{self.tx.late_issued}
+    pub fn verify_same_link(&self)->Result<(),BindingError>{self.tx.verify_same_link(self.proof)}
     pub fn create_late_guard(&mut self,template:LateAckTemplate)->Result<LateAckAuthority,LateAckError>{self.tx.create_late_guard(self.proof,template)}
     pub fn into_parts(self)->(SteadyRx,TxAuthority,VirtualLinkProof){(self.rx,self.tx,self.proof)}
     pub fn stop(self)->Result<(),Self>{

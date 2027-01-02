@@ -11143,7 +11143,9 @@ fn start_loop_request(handle:u64,physical_ifindex:Option<u32>)->i32{
             ||e.server_side||e.flow.is_ipv6()||e.raw_rx.is_some()||e.raw_tx.is_some(){return BAD_STAGE}
         let shared=e.shared_tun.as_ref().unwrap();
         if shared.authenticated_lease!=e.client_lease_ipv4.unwrap()||shared.generation!=e.generation
-            ||!pending.binding.proof().current(){return BAD_STAGE}
+            ||pending.binding.verify_same_link().is_err(){return BAD_STAGE}
+        let Ok(updated)=e.owner.observe_virtual_normal_off_budget(pending.binding.proof(),e.flow)else{return INVALID};
+        e.pending_virtual_normal.as_mut().unwrap().budget=updated;
     }
     // Grouped Game2/4 consumes these TLS keys into a different SINGLE
     // GameAdapter. Starting a second Normal owner would duplicate PN/AEAD.
@@ -11419,7 +11421,7 @@ fn start_loop_request(handle:u64,physical_ifindex:Option<u32>)->i32{
     #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
     let tx_slots=virtual_slots.as_ref().map(Arc::clone);
     #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
-    let rx_virtual_mtu=e.virtual_worker_slots.as_ref().and_then(|s|s.lock().ok().and_then(|s|s.tx.as_ref().map(|t|t.budget.frame.effective_packet_mtu))).unwrap_or(0);
+    let rx_virtual_mtu=e.virtual_worker_slots.as_ref().and_then(|s|s.lock().ok().and_then(|s|s.tx.as_ref().map(|t|t.proof.tap().effective_local_mtu() as usize))).unwrap_or(0);
     let tun_for_rx=Arc::clone(&tun);
     // Whole native lease registration survives RX/TX/TUN-ingress joins.
     #[cfg(feature="fec2_product_record")]
@@ -11722,7 +11724,8 @@ fn start_loop_request(handle:u64,physical_ifindex:Option<u32>)->i32{
             rx_pending.clear();
             rx_arena.drain_returns_bounded(M0_DATA_RETURN_TURN_CAP);
             #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
-            if let (Some(s),NormalRxEndpoint::Virtual{rx,..})=(rx_slots,carrier_for_rx){
+            if let (Some(s),NormalRxEndpoint::Virtual{rx,receipts,..})=(rx_slots,carrier_for_rx){
+                eprintln!("H3441_VIRTUAL_RX_STOP generation={} frame={} slot={} filtered={} arp_copied={} arp_failed={} ack_copied={} ack_failed={}",generation,receipts.frames,receipts.slots,receipts.filtered,receipts.arp_copied,receipts.arp_failed,receipts.ack_copied,receipts.ack_failed);
                 s.lock().unwrap().rx=Some(rx);
             }
             stats_rx.rx_thread_cpu_ns.store(
@@ -12767,7 +12770,10 @@ fn start_loop_request(handle:u64,physical_ifindex:Option<u32>)->i32{
                     stats.tx_thread_cpu_ns.store(thread_cpu,Ordering::Relaxed);
                     stage_probe::maybe_report(if tx_server_side{"server"}else{"client"},generation,"tx",thread_cpu);
                     #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
-            if let (Some(s),Some(tx))=(tx_slots,virtual_tx){s.lock().unwrap().tx=Some(tx);}
+            if let (Some(s),Some(tx))=(tx_slots,virtual_tx){
+                eprintln!("H3441_VIRTUAL_TX_STOP generation={} copied={} copied_l3={} uncertain={} uncertain_l3={}",generation,tx.receipts.copied,tx.receipts.copied_l3,tx.receipts.uncertain,tx.receipts.uncertain_l3);
+                s.lock().unwrap().tx=Some(tx);
+            }
             if !virtual_mode{wbd_platform::linux_raw_carrier::report_driver_profile(if tx_server_side{"server"}else{"client"},generation,"live",thread_cpu);
                     last_cpu_sample=Instant::now();
                 }
