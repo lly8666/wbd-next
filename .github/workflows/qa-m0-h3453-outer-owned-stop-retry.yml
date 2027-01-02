@@ -1,0 +1,101 @@
+name: H3453 owned outer Stop retry
+on:
+  push:
+    branches: [experiment/h3453-outer-owned-stop-retry]
+    paths:
+      - '.github/workflows/qa-m0-h3453-outer-owned-stop-retry.yml'
+      - 'android/app/src/main/java/org/wbdnext/android/outer/**'
+      - 'tools/h3453-outer-owned-stop-retry/**'
+permissions:
+  contents: read
+jobs:
+  retry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {api: 33, image: 'android-33;android-tv;x86', flags: '-no-ethernet', device: ''}
+          - {api: 36, image: 'android-36;google_apis_playstore;x86_64', flags: '', device: '--device pixel_6'}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Actual stock carrier restore retry with isolated Java invocation failure
+        env:
+          API: ${{ matrix.api }}
+          IMAGE: ${{ matrix.image }}
+          FLAGS: ${{ matrix.flags }}
+          DEVICE: ${{ matrix.device }}
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME"
+          mkdir -p reports work/classes work/dex
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' "system-images;$IMAGE"
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          dir=android/app/src/main/java/org/wbdnext/android/outer
+          aidl=android/app/src/main/aidl
+          mkdir -p work/gen
+          "$sdk/build-tools/35.0.0/aidl" -p "$sdk/platforms/android-35/framework.aidl" -I"$aidl" -o"work/gen" "$aidl/org/wbdnext/android/outer/IOuterCarrierControl.aidl"
+          javac -encoding UTF-8 -source 8 -target 8 -cp "$sdk/platforms/android-35/android.jar" -d work/classes "$dir/CarrierSession.java" "$dir/OuterCarrierInventory.java" "$dir/LegacyCarrierSession.java" "$dir/VirtualCarrierSession.java" "$dir/OuterCarrierLease.java" "$dir/OuterCarrierController.java" "$dir/OuterCarrierAppOwner.java" $(find work/gen -name '*.java') tools/h3453-outer-owned-stop-retry/RetryFixture.java
+          jar cf work/classes.jar -C work/classes .
+          "$sdk/build-tools/35.0.0/d8" --min-api 29 --lib "$sdk/platforms/android-35/android.jar" --output work/dex work/classes.jar
+          (cd work/dex; zip -q ../probe.jar classes.dex)
+          export PATH="$sdk/platform-tools:$sdk/emulator:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/h3447-core"
+          mkdir -p "$ANDROID_AVD_HOME" "$HOME/.android"
+          echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd --force --name h3447 --path "$ANDROID_AVD_HOME/h3447.avd" --package "system-images;$IMAGE" $DEVICE
+          adb start-server
+          emulator -avd h3447 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 $FLAGS > reports/emulator.log 2>&1 &
+          emu=$!
+          trap 'adb emu kill >/dev/null 2>&1 || true; kill "$emu" 2>/dev/null || true' EXIT
+          for i in $(seq 1 150); do
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == "1" ]]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          sleep 10
+          adb shell id | tee reports/uid.txt
+          grep -F 'uid=2000(shell)' reports/uid.txt
+          adb shell dumpsys ethernet > reports/ethernet-before.txt || true
+          adb shell dumpsys tethering > reports/tether-before.txt
+          adb shell ip link > reports/links-before.txt
+          if grep -qE '^.*: eth[0-9]+:' reports/links-before.txt;then echo unexpected Ethernet candidate;exit 1;fi
+          adb push work/probe.jar /data/local/tmp/h3447-core.jar
+          adb shell chmod 444 /data/local/tmp/h3447-core.jar
+          timeout 200 adb shell 'CLASSPATH=/data/local/tmp/h3447-core.jar app_process /system/bin org.wbdnext.android.outer.RetryFixture' | tee reports/probe.log
+          adb shell rm -f /data/local/tmp/h3447-core.jar
+          sleep 2
+          adb shell ip link > reports/links-after.txt
+          adb shell dumpsys ethernet > reports/ethernet-after.txt || true
+          adb shell dumpsys tethering > reports/tether-after.txt
+          python3 - <<'PY'
+          import json,pathlib,re
+          p=pathlib.Path('reports')
+          j=json.loads(next(x.split('=',1)[1] for x in (p/'probe.log').read_text().splitlines() if x.startswith('H3453_JSON=')))
+          (p/'report.json').write_text(json.dumps(j,indent=2)+'\n')
+          print(j)
+          a,b=j['first'],j['second']
+          assert j['uid']==2000 and j['live_session_retained'] and j['session_id_matches'] and j['owner_after'] and j['tap_removed'],j
+          assert j['wrong_uid']['verdict']==j['wrong_id']['verdict']=='OWNER_NOT_VERIFIED_NO_RESET' and j['reacquire_blocked']['verdict']=='CARRIER_ALREADY_OWNED',j
+          assert a['owner_cleanup']=='INCOMPLETE_OR_UNCONFIRMED' and b['owner_cleanup']=='PASS' and a['session_id']==b['session_id'] and j['app_third']['verdict']=='ALREADY_STOPPED',j
+          if j['sdk']==33:
+              assert 'flag_restore_error' in a and a['request_release']=='OK' and a['fd_close']=='OK' and a['tap_removed'] and not a['tracked_after_fd_close'] and not j['tap_present_after_first'],j
+              assert b['flag_restore']=='OFF_CONFIRMED' and b['legacy_after']['dump_requests']=='0',j
+              before=(p/'ethernet-before.txt').read_text();after=(p/'ethernet-after.txt').read_text()
+              for f in ('Ethernet interface name filter','Default interface','Default interface mode','Tethered interface requests'):
+                  pattern=rf'(?m)^\s*{re.escape(f)}:.*$'
+                  assert re.findall(pattern,before)==re.findall(pattern,after),(f,j)
+          else:
+              assert 'stop_error' in a and j['tap_present_after_first'] and b['stop_confirmed_no_downstream'] and b['tap_present_after_stop_before_control_close'] and b['shell_control_fd_close']=='OK',j
+          assert j['name'] not in (p/'links-after.txt').read_text()
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3453-retry-api-${{ matrix.api }}
+          path: reports/
+          if-no-files-found: error
+          retention-days: 14
