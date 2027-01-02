@@ -76,6 +76,7 @@ func readPrivateArgFile(path string)(string,error){
 
 type config struct{
     role string
+    logFile string // Linux-only optional owned rolling stdout/stderr file
     androidRoot androidRootOptions
     tetherInterface,tetherSubnet string
     tetherIfIndex int
@@ -215,6 +216,7 @@ func parse(role string,args []string)(config,error){
     c.role=role
     if role!="client"&&role!="server"{return c,fmt.Errorf("unknown role")}
     flags:=flag.NewFlagSet("wbd-v4-"+role,flag.ContinueOnError)
+    if runtime.GOOS!="android"{flags.StringVar(&c.logFile,"log-file","","Linux: optional owned rolling log path; current and previous each at most 4 MiB (default stdout/stderr)")}
     c.androidRoot.register(flags,role)
     if runtime.GOOS=="android"&&role=="client"{
         flags.StringVar(&c.tetherInterface,"android-tether-interface","","explicit active Android sharing downstream")
@@ -1205,6 +1207,14 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
         return err
     }
     androidStartupLog(role,"GO_ARGS_ACCEPTED","")
+    if runtime.GOOS!="android"&&cfg.logFile!=""{
+        closeLog,e:=startLinuxRollingLog(cfg.logFile)
+        if e!=nil{return fmt.Errorf("log-file: %w",e)}
+        defer func(){
+            if retErr!=nil{log.Printf("WBD_RUNTIME_ERROR: %v",retErr)}
+            closeLog()
+        }()
+    }
     if runtime.GOOS!="android"{configureLinuxGlibcMmapPolicy()}
     cfg.management=management
     if role=="client"{

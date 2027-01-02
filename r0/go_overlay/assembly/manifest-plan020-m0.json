@@ -2077,7 +2077,19 @@
       "kind": "create",
       "path": "internal/v4productcli/linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/linux.go",
-      "result_blob": "3aee058890afabf42d59a32fb470341198c0c2dc"
+      "result_blob": "5c2586e7fa3d38976d86432c1f2da921e067483c"
+    },
+    {
+      "kind": "create",
+      "path": "internal/v4productcli/rolling_log_linux.go",
+      "overlay_path": "r0/go_overlay/internal/v4productcli/rolling_log_linux.go",
+      "result_blob": "ff1e66a34ab3fa1b40667821e4ba5fd50522b043"
+    },
+    {
+      "kind": "create",
+      "path": "internal/v4productcli/rolling_log_linux_test.go",
+      "overlay_path": "r0/go_overlay/internal/v4productcli/rolling_log_linux_test.go",
+      "result_blob": "2d08849f69a36198264e54c752ae9467575b0432"
     },
     {
       "kind": "create",

@@ -14,6 +14,9 @@ on:
       - "tools/h3129_private_peer_ipv4.py"
       - "tools/m0_plan029_linux_dual_native_build.sh"
       - "r0/go_overlay/internal/v4productcli/linux.go"
+      - "r0/go_overlay/internal/v4productcli/rolling_log_linux.go"
+      - "r0/go_overlay/internal/v4productcli/rolling_log_linux_test.go"
+      - "tools/h3414_linux_log_cap.py"
       - "r0/go_overlay/internal/v4productcli/management_snapshot_linux.go"
       - "r0/go_overlay/internal/realityfront/policy_v3.go"
       - "r0/go_overlay/internal/realityfront/admission_v4.go"
@@ -159,5 +162,52 @@ jobs:
         with:
           name: h3411-linux-xor-evidence-${{ matrix.arch }}-${{ github.run_id }}
           path: evidence/
+          retention-days: 14
+          if-no-files-found: warn
+
+  bounded-log-file:
+    needs: build-linux-product
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: x86_64}
+          - {runner: ubuntu-24.04-arm, arch: aarch64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3411-linux-xor-bundle-${{ matrix.arch }}-${{ github.run_id }}
+          path: bundle-artifact
+      - name: Native netns and application prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool iputils-ping openssl iperf3 python3
+          test -c /dev/net/tun
+          test "$(uname -m)" = "${{ matrix.arch }}"
+      - name: H3414 actual double-end rolling log and owned Stop
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p linux-plan029-public-bundle h3414-evidence
+          tar -xf bundle-artifact/linux-bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          sudo -n env "PATH=$PATH" GITHUB_ACTIONS=true "GITHUB_SHA=$GITHUB_SHA" "GITHUB_RUN_ID=$GITHUB_RUN_ID" \
+            "DUAL_TCP_OUT=$GITHUB_WORKSPACE/h3414-evidence" "H3412_OUT=$GITHUB_WORKSPACE/h3414-evidence" \
+            "H3414_OUT=$GITHUB_WORKSPACE/h3414-evidence" python3 -u tools/h3414_linux_log_cap.py
+      - name: Return actual log receipts
+        if: always()
+        shell: bash
+        run: sudo chown -R "$(id -u):$(id -g)" h3414-evidence 2>/dev/null || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3414-linux-log-cap-${{ matrix.arch }}
+          path: h3414-evidence/
           retention-days: 14
           if-no-files-found: warn
