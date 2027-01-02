@@ -1,0 +1,146 @@
+{
+  "date": "2027-01-02",
+  "run": 53321996987,
+  "artifact": 18475627402,
+  "source": "d5545bc441930f6f3e3db37931ab778126afcea9",
+  "actions_conclusion": "success",
+  "scope": "all-app IPv4 VPN with two ordinary apps and exact owned UDP target",
+  "verdict": "PASS_ALL_APP_IPV4_VPN_AND_OUTER_TAP_ON_STOCK_AVD",
+  "identity": {
+    "fingerprint": "google/sdk_gphone64_x86_64/emu64xa:16/BE2A.250530.026.D1/13818094:user/release-keys",
+    "sdk": 36,
+    "uid": 2000,
+    "CapPrm": "0000000000000000",
+    "CapEff": "0000000000000000",
+    "owner_uid": 10217,
+    "second_uid": 10218,
+    "vpn_network": "101",
+    "vpn_iface": "tun0",
+    "default_network": "101",
+    "default_link_properties": "{InterfaceName: tun0 LinkAddresses: [ 192.0.2.10/32 ] DnsAddresses: [ ] Domains:  MTU: 0 Routes: [ 0.0.0.0/0 -> 0.0.0.0 tun0 mtu 0,::/0 unreachable mtu 0,192.0.2.10/32 -> 0.0.0.0 tun0 mtu 0 ]}",
+    "default_capabilities": "[ Transports: WIFI|VPN Capabilities: NOT_METERED&INTERNET&NOT_RESTRICTED&TRUSTED&VALIDATED&NOT_ROAMING&FOREGROUND&NOT_CONGESTED&NOT_SUSPENDED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED LinkUpBandwidth>=12000Kbps LinkDnBandwidth>=30000Kbps TransportInfo: <VpnTransportInfo{type=1, sessionId=H3432 isolated all-app IPv4, bypassable=false longLivedTcpConnectionsExpensive=false}> Uids: <{0-99999}> UnderlyingNetworks: [100]]",
+    "runner_control_before": false
+  },
+  "inner": {
+    "appA_echo": 56,
+    "appA_tun": 56,
+    "appB_echo": 51,
+    "appB_tun": 51,
+    "appA_echo_during_outer": [
+      "         1798906087.723  2174  2640 I H3432VPN: APP_ECHO fullvpn/073db4dd8aa227ea85c753d4b81b29c4/A/27",
+      "         1798906088.230  2174  2640 I H3432VPN: APP_ECHO fullvpn/073db4dd8aa227ea85c753d4b81b29c4/A/28",
+      "         1798906088.731  2174  2640 I H3432VPN: APP_ECHO fullvpn/073db4dd8aa227ea85c753d4b81b29c4/A/29",
+      "         1798906089.234  2174  2640 I H3432VPN: APP_ECHO fullvpn/073db4dd8aa227ea85c753d4b81b29c4/A/30",
+      "         1798906089.734  2174  2640 I H3432VPN: APP_ECHO fullvpn/073db4dd8aa227ea85c753d4b81b29c4/A/31"
+    ],
+    "appB_echo_during_outer": [
+      "         1798906087.972  2733  2823 I H3432CLIENT: CLIENT_ECHO fullvpn/073db4dd8aa227ea85c753d4b81b29c4/B/23",
+      "         1798906088.472  2733  2823 I H3432CLIENT: CLIENT_ECHO fullvpn/073db4dd8aa227ea85c753d4b81b29c4/B/24",
+      "         1798906088.976  2733  2823 I H3432CLIENT: CLIENT_ECHO fullvpn/073db4dd8aa227ea85c753d4b81b29c4/B/25",
+      "         1798906089.476  2733  2823 I H3432CLIENT: CLIENT_ECHO fullvpn/073db4dd8aa227ea85c753d4b81b29c4/B/26",
+      "         1798906089.977  2733  2823 I H3432CLIENT: CLIENT_ECHO fullvpn/073db4dd8aa227ea85c753d4b81b29c4/B/27"
+    ],
+    "outer_token_seen_in_vpn": false,
+    "inner_token_seen_at_runner": false
+  },
+  "outer": {
+    "tap": "testtap0",
+    "dhcp_offer": "10.172.97.191",
+    "dhcp_ack": "10.172.97.191",
+    "gateway": "10.172.97.117",
+    "gateway_mac": "0a369d1ee52b",
+    "lease_seconds": 3599,
+    "upstream": "100",
+    "iface": "wlan0",
+    "link": "{InterfaceName: wlan0 LinkAddresses: [ fe80::bffb:6418:f29d:4ef2/64,fec0::9f96:c8c0:c2de:f244/64,fec0::b142:8708:85c9:25cd/64,10.0.2.16/24 ] DnsAddresses: [ /10.0.2.3,/10.0.2.4,/10.0.2.5 ] Domains: null MTU: 0 ServerAddress: /10.0.2.2 TcpBufferSizes: 524288,1048576,2097152,262144,524288,1048576 Routes: [ fe80::/64 -> :: wlan0 mtu 0,::/0 -> fe80::2 wlan0 mtu 0,fec0::/64 -> :: wlan0 mtu 0,10.0.2.0/24 -> 0.0.0.0 wlan0 mtu 0,0.0.0.0/0 -> 10.0.2.2 wlan0 mtu 0 ]}",
+    "udp_target": "10.0.2.2:34320",
+    "echo_ids": [
+      0,
+      1,
+      2
+    ],
+    "runner_endpoint": [
+      {
+        "event": "bound",
+        "local": [
+          "127.0.0.1",
+          34320
+        ]
+      },
+      {
+        "event": "rx_and_reply",
+        "timestamp": 1798906087.6525362,
+        "peer": [
+          "127.0.0.1",
+          59963
+        ],
+        "local": [
+          "127.0.0.1",
+          34320
+        ],
+        "payload": "h3420/073db4dd8aa227ea85c753d4b81b29c4/0",
+        "reply_bytes": 46
+      },
+      {
+        "event": "rx_and_reply",
+        "timestamp": 1798906088.8552506,
+        "peer": [
+          "127.0.0.1",
+          59963
+        ],
+        "local": [
+          "127.0.0.1",
+          34320
+        ],
+        "payload": "h3420/073db4dd8aa227ea85c753d4b81b29c4/1",
+        "reply_bytes": 46
+      },
+      {
+        "event": "rx_and_reply",
+        "timestamp": 1798906090.058337,
+        "peer": [
+          "127.0.0.1",
+          59963
+        ],
+        "local": [
+          "127.0.0.1",
+          34320
+        ],
+        "payload": "h3420/073db4dd8aa227ea85c753d4b81b29c4/2",
+        "reply_bytes": 46
+      }
+    ]
+  },
+  "cleanup": {
+    "stop_confirmed_no_tethered_iface": true,
+    "tap_present_after_stop_before_close": true,
+    "fd_close": "OK",
+    "tap_removed": true,
+    "second_client_stopped": true,
+    "vpn_closed": true,
+    "vpn_tun_removed": true,
+    "vpn_network_removed": true,
+    "wifi_still_present": true
+  },
+  "acceptance": {
+    "nonroot_stock_identity": true,
+    "real_consent": true,
+    "distinct_uid_same_vpn": true,
+    "actual_ipv4_default_route": true,
+    "owned_inner_A": true,
+    "owned_inner_B": true,
+    "outer_dora_arp_udp": true,
+    "actual_wlan0_upstream": true,
+    "no_cross_capture": true,
+    "both_apps_active_during_outer": true,
+    "tap_cleanup": true,
+    "vpn_cleanup": true
+  },
+  "limitations": [
+    "Stock disposable Android16 AVD only; actual VPN UI approval and all UIDs 0-99999 IPv4 route, but only two normal app UIDs actively tested.",
+    "Owned local endpoint only; no physical phone/public-network or performance claim.",
+    "No general forwarding or recording of non-owned packets; other traffic dropped.",
+    "IPv6, WBD transport, TCP/TLS, and no-HOL not tested.",
+    "No root, permission/entitlement changes, OS policy changes, VPN bypass/protect, or explicit network binding."
+  ]
+}
