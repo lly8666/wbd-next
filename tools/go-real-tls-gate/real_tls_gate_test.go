@@ -204,10 +204,17 @@ func h3428bRun(t *testing.T,useGate,weak bool){
  if weak&&(!fragmented.Load()||!retrySeen.Load()){t.Fatal("missing real split/loss/RTO evidence")}
  if useGate{
   if h.ReceiveNext!=tx{t.Fatalf("gate boundary=%d actual server final TLS=%d",h.ReceiveNext,tx)}
-  select{case p:=<-toClient:
-   if p.Seq!=tx||!bytes.Equal(p.Payload,payload){t.Fatalf("sole native queue wrong first frame seq=%d len=%d",p.Seq,len(p.Payload))}
-   if got,e:=client.RepeatGameColdFinalACK(&p);got||e!=nil{t.Fatal("fresh early frame classified as stale TLS")}
-  default:t.Fatal("native queue missing early frame")}
+  found:=0
+  for len(toClient)>0{
+   p:=<-toClient
+   if p.Seq==tx&&bytes.Equal(p.Payload,payload){
+    found++
+    if got,e:=client.RepeatGameColdFinalACK(&p);got||e!=nil{t.Fatal("fresh early frame classified as stale TLS")}
+   }else if len(p.Payload)>0 && int32(p.Seq+uint32(len(p.Payload))-tx)>0{
+    t.Fatalf("unexpected data after frozen boundary seq=%d len=%d",p.Seq,len(p.Payload))
+   }
+  }
+  if found!=1{t.Fatalf("native queue must own exactly one early frame, found=%d",found)}
  }else{
   if h.ReceiveNext!=tx+uint32(len(payload)){t.Fatalf("baseline observed boundary=%d wanted old bug %d",h.ReceiveNext,tx+uint32(len(payload)))}
  }
