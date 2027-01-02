@@ -134,17 +134,35 @@ public final class MainActivity extends Activity {
             j.put("verdict","AVD_PRIVATE_RUNNER_ONLY");return j.toString();
         }
         boolean control=false;
-        try(java.net.DatagramSocket s=new java.net.DatagramSocket()){
-            s.setSoTimeout(1500);s.connect(java.net.InetAddress.getByAddress(new byte[]{10,(byte)248,79,2}),34320);
-            byte[] msg=("control/"+token).getBytes(java.nio.charset.StandardCharsets.US_ASCII);
-            byte[] expectedReply=("reply/control/"+token).getBytes(java.nio.charset.StandardCharsets.US_ASCII);
-            for(int k=0;k<3&&!control;k++){
-                s.send(new java.net.DatagramPacket(msg,msg.length));
-                try{byte[] b=new byte[256];java.net.DatagramPacket packet=new java.net.DatagramPacket(b,b.length);s.receive(packet);
-                    control=java.util.Arrays.equals(expectedReply,java.util.Arrays.copyOf(b,packet.getLength()));
-                }catch(java.net.SocketTimeoutException ignored){}
+        android.net.ConnectivityManager cm=(android.net.ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+        long controlUntil=android.os.SystemClock.elapsedRealtime()+30000;
+        int attempts=0;
+        while(!control&&android.os.SystemClock.elapsedRealtime()<controlUntil){
+            android.net.Network active=cm.getActiveNetwork();
+            android.net.LinkProperties lp=active==null?null:cm.getLinkProperties(active);
+            android.net.NetworkCapabilities caps=active==null?null:cm.getNetworkCapabilities(active);
+            boolean wlan=lp!=null&&"wlan0".equals(lp.getInterfaceName())&&caps!=null&&caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI);
+            boolean expectedAddress=false;
+            if(lp!=null)for(android.net.LinkAddress addr:lp.getLinkAddresses())if("10.248.79.3".equals(addr.getAddress().getHostAddress()))expectedAddress=true;
+            j.put("control_active_network",active==null?"none":active.toString());
+            j.put("control_active_interface",lp==null?"none":lp.getInterfaceName());
+            j.put("control_active_wifi",wlan);j.put("control_active_expected_address",expectedAddress);
+            if(wlan&&expectedAddress){
+                attempts++;
+                // Fresh ordinary App default socket, no route/Network override.
+                try(java.net.DatagramSocket s=new java.net.DatagramSocket()){
+                    s.setSoTimeout(1500);s.connect(java.net.InetAddress.getByAddress(new byte[]{10,(byte)248,79,2}),34320);
+                    byte[] msg=("control/"+token).getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+                    byte[] expectedReply=("reply/control/"+token).getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+                    s.send(new java.net.DatagramPacket(msg,msg.length));
+                    try{byte[] b=new byte[256];java.net.DatagramPacket packet=new java.net.DatagramPacket(b,b.length);s.receive(packet);
+                        control=java.util.Arrays.equals(expectedReply,java.util.Arrays.copyOf(b,packet.getLength()));
+                    }catch(java.net.SocketTimeoutException ignored){}
+                }catch(java.io.IOException e){j.put("control_socket_error",e.getClass().getSimpleName());}
             }
+            if(!control)android.os.SystemClock.sleep(500);
         }
+        j.put("control_attempts",attempts);
         j.put("runner_control_before",control);
         if(!control){j.put("verdict","PRIVATE_RUNNER_CONTROL_FAILED");return j.toString();}
         JSONObject ctrl=new JSONObject(svc.runProbe(true));
