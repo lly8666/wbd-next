@@ -61,7 +61,27 @@ def prior_gate(a):
     assert old["id"]==ORIGINAL_REPORT_ARTIFACT and check_zip(a.original_report_zip,old)==ORIGINAL_REPORT_SHA
     with zipfile.ZipFile(a.original_report_zip) as z:
         assert member(z,"host-stop-verdict.txt").strip()==b"DRAINED"
-        old_business=json.loads(member(z,"business-payload-result.json"))
+        # Old harness ran verify_receipts() before the header assertion, but
+        # did not persist structured business summary; use its actual raw logs.
+        old_app_raw=member(z,"ordinary-app.log").decode(errors="replace")
+        old_app=dict(re.findall(r"(?m)^INSTRUMENTATION_RESULT: ([a-z][a-z0-9_]*)=([^\r\n]+)$",old_app_raw.replace("\r","")))
+        old_origin=json.loads(member(z,"origin.log").decode().splitlines()[-1])
+        old_events=[json.loads(x) for x in member(z,"nonce.log").decode().splitlines() if x.startswith("{")]
+        old_nonce=[e for e in old_events if e.get("event")=="rx_reply"]
+        old_client=member(z,"client-native.log").decode(errors="replace")
+        old_server=member(z,"linux-server.log").decode(errors="replace")
+    assert "INSTRUMENTATION_CODE: -1" in old_app_raw and old_app["result"]=="PASS"
+    assert int(old_app["uid"])>=10000 and old_app["socket_path"]=="default-unbound" and old_app["foreground"]=="true"
+    lease=old_app["udp_source"]
+    assert lease==old_app["tcp_source"]==old_app["nonce_udp_source"] and old_app["nonce_ids"]=="0,1,2"
+    assert old_app["before_network_handle"]==old_app["after_network_handle"] and old_app["before_iface"]==old_app["after_iface"]
+    assert len(old_nonce)==3 and sorted(e["id"] for e in old_nonce)==[0,1,2] and old_events[-1]["event"]=="complete"
+    for k in ("udp_up","udp_down","udp_datagrams","tcp_up","tcp_down","tcp_eof"):assert old_app[k]==old_origin[k],k
+    assert old_origin["udp_datagrams"]=="4" and old_origin["tcp_bytes"]==[65573,131101]
+    assert "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client Rust_owner=active real_virtual_tun=1" in old_client
+    assert re.search(r"WBD_ANDROID_VIRTUAL_AUTH_LEASE lease="+re.escape(lease)+r"/32",old_client)
+    assert re.search(r"V4_PUBLIC_CLIENT_QOS_AUTHENTICATED role=server lease="+re.escape(lease)+r"/32",old_server)
+    assert "V4_PUBLIC_NATIVE_STOP_DRAINED role=client" in old_client and "V4_PUBLIC_NATIVE_STOP_DRAINED role=server" in old_server
     assert run["id"]==BASELINE_RUN and run["head_sha"]==BASELINE_HARNESS_SOURCE and run["head_branch"]=="experiment/h3452-android16-product-host"
     assert run["head_repository"]["full_name"]=="lly8666/wbd-next" and run["repository"]["full_name"]=="lly8666/wbd-next"
     assert run["status"]=="completed" and run["conclusion"]=="success","baseline workflow not green"
@@ -92,7 +112,6 @@ def prior_gate(a):
     assert b["server_exit"]==0
     for role in ("client","server"):
         s=b["original_owner_stop"][role];assert s["joined_reader"] is True and s["generations"]
-    verify_business(old_business) # exact old actual business; header failed afterwards
     verify_business(b["actual_business"])
     wire=b["actual_business"]["wire_header_summary"]
     assert wire["snaplen"]==54 and wire["protected_payload_capture"] is False
