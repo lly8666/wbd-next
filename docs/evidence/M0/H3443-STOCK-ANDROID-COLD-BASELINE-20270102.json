@@ -1,0 +1,74 @@
+{
+  "id": "H3443-baseline",
+  "date": "2027-01-02",
+  "source_sha": "338c102c9d874cd9f9583ec202d3f148df02be2f",
+  "actions_run": 53326743207,
+  "job": 165147714833,
+  "artifact_id": 18477856829,
+  "build": {
+    "go": "1.23.12",
+    "rust": "1.85.1",
+    "ndk": "27.2.12479018",
+    "native_api": 26,
+    "abi": [
+      "arm64-v8a",
+      "x86_64"
+    ],
+    "elf_16k_pass": 6,
+    "normal_release_apk": true,
+    "apk_align_signature_pass": true
+  },
+  "gate": false,
+  "stock_identity": "google/sdk_gphone64_x86_64/emu64xa:16/BE2A.250530.026.D1/13818094:user/release-keys",
+  "app": {
+    "uid": 10218,
+    "selinux": "u:r:untrusted_app:s0:c218,c256,c512,c768",
+    "cap_eff": 0,
+    "cap_prm": 0,
+    "official_shizuku_ui_grant": true,
+    "binder_fd_received": true,
+    "outer_guest": "10.82.246.110:41301",
+    "outer_gateway": "10.82.246.133",
+    "linux_peer": "10.248.79.2:443",
+    "wlan0": "10.248.79.3",
+    "native_syn_established": true,
+    "real_tls_admitted": true,
+    "authenticated_lease": "10.66.0.12/32",
+    "record_limits": [
+      1400,
+      1400
+    ],
+    "peer_mss": 1420,
+    "epoch": "946761c43bfd0482b0ebded2eb795b7e",
+    "cold_rx": 8,
+    "cold_tx": 10,
+    "detach_next": 21490,
+    "go_early_consumed": true,
+    "original_frozen_ack": true,
+    "cold_reader_joined": true,
+    "cold_to_steady_consumed": true,
+    "owned_fd_closed": true,
+    "tap_removed": true
+  },
+  "server": {
+    "uid": 0,
+    "nat_tuple": "10.248.79.3:41301",
+    "peer_tls_end": 21464,
+    "actual_protected_commit": true,
+    "marker_len": 26,
+    "authenticated_lease": "10.66.0.12/32",
+    "record_limits": [
+      1400,
+      1400
+    ]
+  },
+  "verified": {
+    "exporter_nonce_bound_proof_match": true,
+    "epoch_lease_limits_match": true,
+    "ordinary_udp_control": true,
+    "host_links_and_namespaces_removed": true,
+    "headers_only_pcap": true
+  },
+  "candidate": "Second fresh AVD attempt in same runner stopped before AVD launch with CAPABILITY_UNAVAILABLE: hosted KVM; no candidate/runtime inference; retry workflow-only matrix",
+  "limits": "Real ordinary App + virtual TAP system NAT + local actual original Go TLS/auth/lease and test-only protected server commit marker, not genuine M4/TUN or product ready. No APK/credentials exported."
+}
