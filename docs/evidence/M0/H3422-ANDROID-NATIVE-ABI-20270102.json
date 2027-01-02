@@ -1,0 +1,89 @@
+{
+  "id": "H3422",
+  "date": "2027-01-02",
+  "source_sha": "0f1a19b16a128615e10f99d005bf2b89b026a67d",
+  "actions_run": 53318866709,
+  "actions_job": 165122699344,
+  "artifact_id": 18474287987,
+  "scope": "isolated Android native ABI/lifecycle proof; no WBD production files or network code modified",
+  "build": {
+    "ndk": "27.2.12479018",
+    "native_min_api": 26,
+    "android_compile_sdk": 35,
+    "go": "1.23.12",
+    "rust": "1.85.1",
+    "abis": [
+      "arm64-v8a",
+      "x86_64"
+    ],
+    "libs_per_abi": [
+      "libnative_probe_go.so",
+      "libnative_probe_rust.so",
+      "libnative_probe_jni.so"
+    ],
+    "elf_16k_pt_load_pass": 6,
+    "apk_zipalign_16k_pass": true,
+    "dt_needed": {
+      "go": "libnative_probe_rust.so",
+      "jni": "libnative_probe_go.so"
+    },
+    "apk": {
+      "name": "WBD-H3422-native-abi-probe.apk",
+      "bytes": 11719704,
+      "sha256": "2716fb0db865c89acb63342a8835e18e64c8d4a18f6f5fd49ef989ab35d142d1",
+      "signature_v2": true,
+      "signature_v3": true,
+      "debuggable": false,
+      "extract_native_libs": false
+    }
+  },
+  "runtime": {
+    "image": "google/sdk_gphone64_x86_64/emu64xa:16/BE2A.250530.026.D1/13818094:user/release-keys",
+    "actual_page_size_bytes": 4096,
+    "abi": "x86_64",
+    "uid": 10217,
+    "java_uid": 10217,
+    "go_uid": 10217,
+    "rust_uid": 10217,
+    "jni_uid": 10217,
+    "selinux": "u:r:untrusted_app:s0:c217,c256,c512,c768",
+    "cap_eff": "0000000000000000",
+    "cap_prm": "0000000000000000",
+    "install_no_test_flag": true,
+    "direct_installed_apk_library_load": true,
+    "local_pipe_cycles": 3,
+    "exchanges": 12,
+    "exact_matched_bytes": 384,
+    "cycle_receipts": [
+      {
+        "cycle": 1,
+        "bytes": 128,
+        "stop_ms": 2,
+        "fd_eof": true
+      },
+      {
+        "cycle": 2,
+        "bytes": 128,
+        "stop_ms": 1,
+        "fd_eof": true
+      },
+      {
+        "cycle": 3,
+        "bytes": 128,
+        "stop_ms": 1,
+        "fd_eof": true
+      }
+    ],
+    "duplicate_start_stop_rejected": true,
+    "normal_uninstall": true
+  },
+  "previous_run": {
+    "id": 53318474306,
+    "result": "build and normal install passed; final proc evidence Java Files.readString inaccessible on Android ART; repaired to readAllBytes and added cycle receipts"
+  },
+  "limitations": [
+    "ARM64 runtime and physical handset not tested",
+    "16 KiB alignment is static verification; actual emulator page size 4096",
+    "Only minimal local pipe/native ABI proof; no existing WBD CLI product, Shizuku TAP FD, VpnService TUN FD, upstream, protocol or performance validation"
+  ]
+}
