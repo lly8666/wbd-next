@@ -1,0 +1,124 @@
+name: M0 H3412 real Normal cipher performance ABBA
+run-name: "M0|H3412-XOR-REAL-PERF|${{ github.sha }}"
+on:
+  push:
+    branches: [experiment/h3400-xor-obfs-simd]
+    paths:
+      - ".github/workflows/qa-m0-h3412-xor-real-perf.yml"
+      - "tools/h3412_xor_real_perf.py"
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  build-linux-product:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: x86_64}
+          - {runner: ubuntu-24.04-arm, arch: aarch64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: ${{ matrix.arch }}
+      WBD_RUST_TOOLCHAIN: "1.85.1"
+      GOTOOLCHAIN: local
+      CGO_ENABLED: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: "1.23.12", check-latest: false, cache: false}
+      - name: Native ISA prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$WBD_PLAN029_LINUX_EXPECTED_ARCH"
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+            autoconf automake libtool make gcc g++ nasm \
+            iproute2 iptables ethtool iputils-ping openssl python3
+          test -c /dev/net/tun
+          bash -n tools/m0_plan029_linux_dual_native_build.sh
+      - name: Build exact-source Linux Go client/server and Rust engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          WBD_PRODUCT_RELEASE=1 bash tools/m0_plan029_linux_dual_native_build.sh \
+            > linux-build.log 2>&1 || {
+              tail -n 150 linux-build.log >&2
+              exit 1
+            }
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, platform
+          b = pathlib.Path("linux-plan029-public-bundle")
+          m = json.loads((b / "manifest.json").read_text())
+          assert m["source_sha"] == os.environ["GITHUB_SHA"]
+          assert m["architecture"] == platform.machine() == os.environ["WBD_PLAN029_LINUX_EXPECTED_ARCH"]
+          assert m["production_release"] is True and m["test_probe_exports"] is False
+          assert m["rust_features"] == ["m0_v4_embedded_go", "fec2_product_record", "native_fec_acceleration"]
+          for name, digest in m["sha256"].items():
+              assert hashlib.sha256((b / name).read_bytes()).hexdigest() == digest, name
+          print("H3412_LINUX_PRODUCT_BUILD_PASS arch=" + platform.machine(), flush=True)
+          PY
+          tar -cf linux-bundle.tar -C linux-plan029-public-bundle .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3412-linux-bundle-${{ matrix.arch }}-${{ github.run_id }}
+          path: |
+            linux-bundle.tar
+            linux-plan029-public-bundle/manifest.json
+            linux-build.log
+          retention-days: 14
+
+  real-abba:
+    needs: build-linux-product
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        profile: [healthy-normal, weak-normal, weak-fixed6, weak-auto]
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3412-linux-bundle-${{ matrix.arch }}-${{ github.run_id }}
+          path: bundle-artifact
+      - name: Actual Linux netns prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool iputils-ping openssl iperf3 python3
+          test -c /dev/net/tun
+          test "$(uname -m)" = "${{ matrix.arch }}"
+      - name: ABBA actual application traffic and record cipher CPU
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p linux-plan029-public-bundle h3412-evidence
+          tar -xf bundle-artifact/linux-bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          sudo -n env "PATH=$PATH" GITHUB_ACTIONS=true "GITHUB_SHA=$GITHUB_SHA" "GITHUB_RUN_ID=$GITHUB_RUN_ID" \
+            "RUNNER_NAME=$RUNNER_NAME" "DUAL_TCP_OUT=$GITHUB_WORKSPACE/h3412-evidence" \
+            "H3412_OUT=$GITHUB_WORKSPACE/h3412-evidence" \
+            python3 -u tools/h3412_xor_real_perf.py "${{ matrix.profile }}"
+      - name: Return evidence ownership
+        if: always()
+        shell: bash
+        run: sudo chown -R "$(id -u):$(id -g)" h3412-evidence 2>/dev/null || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3412-real-${{ matrix.arch }}-${{ matrix.profile }}
+          path: h3412-evidence/
+          retention-days: 14
+          if-no-files-found: warn
