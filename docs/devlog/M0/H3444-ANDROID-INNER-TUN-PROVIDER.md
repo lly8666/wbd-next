@@ -36,3 +36,11 @@ source, but uses a fixture-only budget (not the original product admission).
 The separate c-shared product assembly compile links the real provider
 constructor and method symbols without calling the product. Host/unit tests
 use file descriptors purely as ownership fixtures; never fake native auth.
+
+```feature-impact
+{
+  "kind": "none",
+  "ids": [],
+  "reason": "Isolated internal ordinary-app inner TUN provider and test wiring only. No existing product or Root feature is enabled or behavior changed; no rootless product entry/authenticated carrier is wired. Product integration requires a separate feature declaration with genuine end-to-end evidence."
+}
+```
