@@ -3257,6 +3257,8 @@ fn game_group_join_original(handles:&[u64],server:bool)->Result<u64,i32>{
            e.raw_rx.is_some()||e.tun_sink.is_some(){
             return Err(BAD_STAGE)
         }
+        #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+        if e.pending_virtual_normal.is_some()||e.virtual_worker_slots.is_some(){return Err(BAD_STAGE)}
         if let Some(prior)=client_lease{
             if prior!=e.client_lease_ipv4{return Err(INVALID)}
         }
@@ -4731,7 +4733,7 @@ fn attach_raw(handle:u64,ifindex:u32,ifname:&str)->i32{
     let Ok(mut e)=cell.lock()else{return BAD_STAGE};
     if e.phase!=PH_ACTIVE||e.raw_rx.is_some(){return BAD_STAGE}
     #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
-    if e.pending_virtual_normal.is_some(){return BAD_STAGE}
+    if e.pending_virtual_normal.is_some()||e.virtual_worker_slots.is_some(){return BAD_STAGE}
     // The original Go TLS-verified and frozen owner flow scopes this raw
     // socket in kernel BPF; all AEAD/PN checks remain on the Rust receiver.
     let Ok(driver)=e.flow.open_rx(ifname,ifindex,(handle>>32) as u32,e.server_side)
@@ -11121,11 +11123,20 @@ fn background_original_repair_once(
     Ok(repaired)
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
-fn start_loop(handle:u64,ifindex:u32)->i32{start_loop_request(handle,Some(ifindex))}
-#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
-pub(crate) fn start_virtual_normal_loop(handle:u64)->i32{start_loop_request(handle,None)}
+enum StartRequest{
+    Physical(u32),
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    Virtual,
+}
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
-fn start_loop_request(handle:u64,physical_ifindex:Option<u32>)->i32{
+fn start_loop(handle:u64,ifindex:u32)->i32{start_loop_request(handle,StartRequest::Physical(ifindex))}
+#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+pub(crate) fn start_virtual_normal_loop(handle:u64)->i32{start_loop_request(handle,StartRequest::Virtual)}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn start_loop_request(handle:u64,request:StartRequest)->i32{
+    let physical_ifindex=match request{StartRequest::Physical(i)=>Some(i),
+        #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+        StartRequest::Virtual=>None};
     let virtual_mode=physical_ifindex.is_none();
     // Only the physical carrier uses an actual host route listener.
     let events=physical_ifindex.map(|_|wbd_platform::linux_route_events::subscribe());
@@ -11138,6 +11149,8 @@ fn start_loop_request(handle:u64,physical_ifindex:Option<u32>)->i32{
     if virtual_mode{return BAD_STAGE}
     #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
     if virtual_mode{
+        #[cfg(feature="fec2_product_record")]
+        if e.game_joined||e.auto_low_rate_mode||e.fixed_pending.is_some()||e.fixed_applied.is_some(){return BAD_STAGE}
         let pending=e.pending_virtual_normal.as_ref().unwrap();
         if !pending.binding.late_guard_issued()||e.client_lease_ipv4.is_none()||e.shared_tun.is_none()||e.tun_sink.is_none()
             ||e.server_side||e.flow.is_ipv6()||e.raw_rx.is_some()||e.raw_tx.is_some(){return BAD_STAGE}
