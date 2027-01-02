@@ -149,6 +149,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "1c8412816a11a4c8cc3f17b47195f175c0bbc136",
       "evidence": "docs/evidence/M0/20261217-H3036-FULL-CONE-NETLINK-QUALIFICATION.json"
+    },
+    {
+      "platform": "linux/amd64 + linux/arm64 systemd",
+      "scope": "H3416 exact native installed journal namespace, 24/24 gateway echoes, four forwarded TCP/UDP exact payloads, hard exit, CLI/PTY, reinstall readback, random pressure 32MiB actual and four complete uninstalls",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "f575cfd44432059efde1afe9392c4525cacb5b85",
+      "evidence": "docs/evidence/M0/H3416-MANAGED-JOURNAL-NAMESPACE-20270102.json"
     }
   ],
   "limitations": [

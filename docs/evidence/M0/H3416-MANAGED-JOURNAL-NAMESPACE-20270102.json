@@ -1,0 +1,149 @@
+{
+  "date": "2027-01-02",
+  "candidate_product_change_commit": "0ec79b4960181f1e42112cac72f6acf21a31e1e9",
+  "qualified_binary_source": "f575cfd44432059efde1afe9392c4525cacb5b85",
+  "qualification_fixture": "82e1d64003b19ca2efd1517e30cc5e998228e0d7",
+  "native_build_run": 53288894180,
+  "qualification_run": 53290017159,
+  "namespace": {
+    "name": "wbd-next",
+    "owned_files": [
+      "/etc/systemd/system/wbd-next.service.d/10-journal-namespace.conf",
+      "/etc/systemd/journald@wbd-next.conf.d/10-wbd-next.conf"
+    ],
+    "persistent_target_bytes": 33554432,
+    "file_target_bytes": 4194304,
+    "runtime_target_bytes": 8388608,
+    "runtime_file_target_bytes": 1048576,
+    "global_journal_unchanged": true
+  },
+  "gateway_baseline": {
+    "source": "00c5b8f6992e0a9aecb5b58eeebc837a31bc4277",
+    "run": 53287770898,
+    "echoes": 48,
+    "echoes_passed": 48,
+    "exact_four_stage_ids": true,
+    "scenario_pass": 8,
+    "forwarded_tcp_udp_hashes": true
+  },
+  "native_actual": {
+    "results": [
+      {
+        "job_id": 165032108510,
+        "echoes": [
+          {
+            "cipher": "chacha20-poly1305",
+            "lease": "10.66.187.176",
+            "ping": "PING 10.66.0.1 (10.66.0.1) from 10.66.187.176 : 56(84) bytes of data.\n64 bytes from 10.66.0.1: icmp_seq=1 ttl=64 time=5.72 ms\n64 bytes from 10.66.0.1: icmp_seq=2 ttl=64 time=5.62 ms\n64 bytes from 10.66.0.1: icmp_seq=3 ttl=64 time=0.353 ms\n64 bytes from 10.66.0.1: icmp_seq=4 ttl=64 time=0.354 ms\n64 bytes from 10.66.0.1: icmp_seq=5 ttl=64 time=0.299 ms\n64 bytes from 10.66.0.1: icmp_seq=6 ttl=64 time=0.479 ms\n\n--- 10.66.0.1 ping statistics ---\n6 packets transmitted, 6 received, 0% packet loss, time 1024ms\nrtt min/avg/max/mdev = 0.299/2.137/5.722/2.498 ms\n"
+          },
+          {
+            "cipher": "xor-obfs",
+            "lease": "10.66.222.117",
+            "ping": "PING 10.66.0.1 (10.66.0.1) from 10.66.222.117 : 56(84) bytes of data.\n64 bytes from 10.66.0.1: icmp_seq=1 ttl=64 time=5.94 ms\n64 bytes from 10.66.0.1: icmp_seq=2 ttl=64 time=3.12 ms\n64 bytes from 10.66.0.1: icmp_seq=3 ttl=64 time=0.308 ms\n64 bytes from 10.66.0.1: icmp_seq=4 ttl=64 time=0.328 ms\n64 bytes from 10.66.0.1: icmp_seq=5 ttl=64 time=0.311 ms\n64 bytes from 10.66.0.1: icmp_seq=6 ttl=64 time=0.544 ms\n\n--- 10.66.0.1 ping statistics ---\n6 packets transmitted, 6 received, 0% packet loss, time 1024ms\nrtt min/avg/max/mdev = 0.308/1.758/5.940/2.123 ms\n"
+          }
+        ],
+        "markers": [
+          "2027-01-02T11:20:12.4174002Z H3416_MANAGED_NAMESPACE_ACTUAL_BUSINESS_PASS",
+          "2027-01-02T11:20:16.6445103Z H3113_SYSTEMD_HARD_EXIT_OWNER_RECOVERY_PASS backend=nft new_pid=1 original_forwarding_semantics=1 foreign_chain_preserved=1",
+          "2027-01-02T11:20:17.6138175Z PLAN030_REAL_PTY_MENU_CONFIG_ADD_REPLACE_DELETE_EXPORT_LOGS_PASS",
+          "2027-01-02T11:20:29.0096045Z H3152_REINSTALL_ACTIVATES_NEW_PROCESS_PASS",
+          "2027-01-02T11:20:29.0319957Z H3416_REINSTALL_JOURNAL_READBACK_PASS",
+          "2027-01-02T11:20:29.8375134Z H3416_JOURNAL_ROTATION_PASS allocated_bytes=33554432 files=8",
+          "2027-01-02T11:20:29.8428006Z H3416_MANAGED_NAMESPACE_ROTATION_PASS",
+          "2027-01-02T11:20:30.4798921Z H3416_NATIVE_UNINSTALL_NAMESPACE_FILES_AND_OWNED_JOURNAL_REMOVED_PASS",
+          "2027-01-02T11:20:41.7681734Z H3416_NATIVE_UNINSTALL_NAMESPACE_FILES_AND_OWNED_JOURNAL_REMOVED_PASS",
+          "2027-01-02T11:20:41.7682320Z PLAN030_NATIVE_SYSTEMD_INSTALL_READY_CONFIG_STOP_REINSTALL_UNINSTALL_PASS"
+        ]
+      },
+      {
+        "job_id": 165032108590,
+        "echoes": [
+          {
+            "cipher": "chacha20-poly1305",
+            "lease": "10.66.155.87",
+            "ping": "PING 10.66.0.1 (10.66.0.1) from 10.66.155.87 : 56(84) bytes of data.\n64 bytes from 10.66.0.1: icmp_seq=1 ttl=64 time=4.83 ms\n64 bytes from 10.66.0.1: icmp_seq=2 ttl=64 time=2.74 ms\n64 bytes from 10.66.0.1: icmp_seq=3 ttl=64 time=0.292 ms\n64 bytes from 10.66.0.1: icmp_seq=4 ttl=64 time=0.369 ms\n64 bytes from 10.66.0.1: icmp_seq=5 ttl=64 time=0.301 ms\n64 bytes from 10.66.0.1: icmp_seq=6 ttl=64 time=0.431 ms\n\n--- 10.66.0.1 ping statistics ---\n6 packets transmitted, 6 received, 0% packet loss, time 1019ms\nrtt min/avg/max/mdev = 0.292/1.492/4.827/1.727 ms\n"
+          },
+          {
+            "cipher": "xor-obfs",
+            "lease": "10.66.236.239",
+            "ping": "PING 10.66.0.1 (10.66.0.1) from 10.66.236.239 : 56(84) bytes of data.\n64 bytes from 10.66.0.1: icmp_seq=1 ttl=64 time=4.65 ms\n64 bytes from 10.66.0.1: icmp_seq=2 ttl=64 time=4.51 ms\n64 bytes from 10.66.0.1: icmp_seq=3 ttl=64 time=0.288 ms\n64 bytes from 10.66.0.1: icmp_seq=4 ttl=64 time=0.312 ms\n64 bytes from 10.66.0.1: icmp_seq=5 ttl=64 time=0.280 ms\n64 bytes from 10.66.0.1: icmp_seq=6 ttl=64 time=0.421 ms\n\n--- 10.66.0.1 ping statistics ---\n6 packets transmitted, 6 received, 0% packet loss, time 1018ms\nrtt min/avg/max/mdev = 0.280/1.743/4.651/2.006 ms\n"
+          }
+        ],
+        "markers": [
+          "2027-01-02T11:20:03.8970383Z H3416_MANAGED_NAMESPACE_ACTUAL_BUSINESS_PASS",
+          "2027-01-02T11:20:08.0909889Z H3113_SYSTEMD_HARD_EXIT_OWNER_RECOVERY_PASS backend=nft new_pid=1 original_forwarding_semantics=1 foreign_chain_preserved=1",
+          "2027-01-02T11:20:09.0368771Z PLAN030_REAL_PTY_MENU_CONFIG_ADD_REPLACE_DELETE_EXPORT_LOGS_PASS",
+          "2027-01-02T11:20:20.5449025Z H3152_REINSTALL_ACTIVATES_NEW_PROCESS_PASS",
+          "2027-01-02T11:20:20.5642628Z H3416_REINSTALL_JOURNAL_READBACK_PASS",
+          "2027-01-02T11:20:21.4605828Z H3416_JOURNAL_ROTATION_PASS allocated_bytes=33554432 files=8",
+          "2027-01-02T11:20:21.4652817Z H3416_MANAGED_NAMESPACE_ROTATION_PASS",
+          "2027-01-02T11:20:22.0626906Z H3416_NATIVE_UNINSTALL_NAMESPACE_FILES_AND_OWNED_JOURNAL_REMOVED_PASS",
+          "2027-01-02T11:20:33.4747650Z H3416_NATIVE_UNINSTALL_NAMESPACE_FILES_AND_OWNED_JOURNAL_REMOVED_PASS",
+          "2027-01-02T11:20:33.4748385Z PLAN030_NATIVE_SYSTEMD_INSTALL_READY_CONFIG_STOP_REINSTALL_UNINSTALL_PASS"
+        ]
+      }
+    ],
+    "echoes_passed": 24,
+    "echoes_expected": 24,
+    "independent_cipher_runs": 4,
+    "forwarded_tcp_udp_hashes": true,
+    "hard_exit_recovery_pass": 2,
+    "actual_cli_pty_pass": 2,
+    "reinstall_post_namespace_pid_readback_pass": 2,
+    "pressure_per_runner": {
+      "random_b64_messages": 22000,
+      "random_payload_bytes_before_encoding": 2800,
+      "oldest_marker_removed": true,
+      "latest_marker_retained": true,
+      "allocated_bytes": 33554432,
+      "journal_files": 8
+    },
+    "native_uninstall_pass": 4,
+    "global_journald_active_after_uninstall": true
+  },
+  "prior_fixture_attempts": [
+    {
+      "run": 53287981003,
+      "scope": "both native builds, actual namespace install, first ChaCha gateway ping reached; separate origin test omitted NAT required by its existing exact peer oracle; fixture corrected, root temp cleanup corrected"
+    },
+    {
+      "run": 53288894180,
+      "scope": "both same-source production native builds and managed candidates preserved; first ChaCha gateway and forwarded exact business on each; reused outer source port caused second cold attempt timeout; separate source ports tested, no product cold changes"
+    },
+    {
+      "run": 53289736083,
+      "scope": "both architectures both ciphers gateway and public exact, hard exit and CLI PTY passed; ARM rapid fixture starts hit systemd default start limit; x64 reinstall success, journal tail receipt race; pace fixture and asynchronous marker readback; no product change"
+    }
+  ],
+  "other_checks": {
+    "governance": 53287980944,
+    "h3401_units": 53287980804,
+    "windows_android_run": 53287980864,
+    "windows_actual_three_pass": true,
+    "android_build_and_normal_fixed_pass": true,
+    "android_auto_job": 165027874631,
+    "android_auto_result": "fixture adb root closed before product; not rerun for Linux-only managed scope"
+  },
+  "packages": [
+    {
+      "arch": "aarch64",
+      "artifact_id": 18462891591,
+      "name": "WBD-Linux-arm64-server-H3416-f575cfd4-managed.tar.gz",
+      "bytes": 8372817,
+      "sha256": "c1cab3806c688762a94e5517515bf5e85237839c1a83df2111a340bf614115f4"
+    },
+    {
+      "arch": "x86_64",
+      "artifact_id": 18462254240,
+      "name": "WBD-Linux-x86_64-server-H3416-f575cfd4-managed.tar.gz",
+      "bytes": 9046983,
+      "sha256": "de76ec3b8cf2f7b7ef397563a7c22f801a37dc62f4f400287b9f9b09b5d5056f"
+    }
+  ],
+  "limitations": [
+    "No data-plane or cold/TLS changes; user's own client route and firewall are not inspected. Gateway defect not reproduced in actual native Linux tests.",
+    "The independently managed journal uses systemd size target, not hard byte-exact cap. 32MiB observed after pressure on both runners.",
+    "Complete uninstall removes the two exact WBD-owned drop-ins and dedicated machine-id namespace data; separately named administrator drop-ins remain untouched.",
+    "No controlled CPU/RSS comparison of one extra journald instance. No Windows/Android product behavior claim for Linux-only change."
+  ]
+}
