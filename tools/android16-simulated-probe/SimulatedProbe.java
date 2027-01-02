@@ -198,7 +198,13 @@ public final class SimulatedProbe {
             put("verdict",count==3?"SIMULATED_CTS_UPSTREAM_UDP_PASS":"SIMULATED_CTS_UPSTREAM_UDP_NOT_PROVEN");
         }catch(Throwable t){put("active_error",describe(t));put("verdict","ACTIVE_PROBE_FAILED");}
         finally {
-            if(started)try{stopper.invoke(tether,7);put("stop_request","SENT");}
+            if(started)try{
+                stopper.invoke(tether,7);put("stop_request","SENT");
+                long end=now()+10000;boolean absent=false;
+                while(now()<end){if(empty(existing.invoke(tether))){absent=true;break;}Thread.sleep(150);}
+                put("stop_confirmed_no_tethered_iface",absent);Thread.sleep(1200);
+                put("tap_present_after_stop_before_close",name!=null&&NetworkInterface.getByName(name)!=null);
+            }
             catch(Throwable t){put("stop_request",describe(t));}
             if(upstream!=null)upstream.cleanup();
             if(fd!=null)try{fd.close();put("fd_close","OK");}
@@ -327,7 +333,7 @@ public final class SimulatedProbe {
                 android.net.NetworkCapabilities cap=cm.getNetworkCapabilities(n);
                 if(cap!=null&&cap.hasTransport(transport))throw new IllegalStateException("existing test network not touched");
             }
-            android.net.LinkAddress addr=new android.net.LinkAddress(java.net.InetAddress.getByAddress(TEST_ADDR),24);
+            android.net.LinkAddress addr=android.net.LinkAddress.class.getConstructor(String.class).newInstance("198.51.100.1/24");
             java.util.List<android.net.LinkAddress> addrs=java.util.Collections.singletonList(addr);
             Object iface=test.getClass().getMethod("createTunInterface",java.util.List.class).invoke(test,addrs);
             tun=(ParcelFileDescriptor)call(iface,"getFileDescriptor",new Class<?>[]{});

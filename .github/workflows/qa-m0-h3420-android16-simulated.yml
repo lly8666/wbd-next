@@ -26,7 +26,7 @@ jobs:
         run: |
           set -euxo pipefail
           mkdir -p dist/classes dist/dex
-          javac -source 8 -target 8 -encoding UTF-8 -classpath "$ANDROID_HOME/platforms/android-35/android.jar" -d dist/classes tools/android16-simulated-probe/SimulatedProbe.java
+          javac -source 8 -target 8 -encoding UTF-8 -classpath "$ANDROID_HOME/platforms/android-35/android.jar" -d dist/classes tools/android16-simulated-probe/SimulatedProbe.java 2>&1 | tee reports/javac.log
           jar cf dist/classes.jar -C dist/classes .
           "$ANDROID_HOME/build-tools/35.0.0/d8" --min-api 28 --lib "$ANDROID_HOME/platforms/android-35/android.jar" --output dist/dex dist/classes.jar
           (cd dist/dex; zip -q ../simulated-probe.jar classes.dex)
