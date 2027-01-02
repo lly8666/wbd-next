@@ -55,13 +55,17 @@ public final class LabVpn extends VpnService {
                 for(int k=0;k<3;k++){byte[] wanted=utf("h3420/"+nonce+"/"+k);
                     if(len==8+wanted.length&&eq(b,u+8,wanted)){Log.e(TAG,"OUTER_CAPTURED id="+k);outer=true;break;}}
                 if(outer)continue;
-                if(!eq(b,12,INNER))continue;
                 int src=u16(b,u);String role=src==34321?"A":src==34322?"B":null;
                 if(role==null)continue;
                 String matched=null;
                 for(int k=0;k<120;k++){String token="fullvpn/"+nonce+"/"+role+"/"+k;byte[] wanted=utf(token);
                     if(len==8+wanted.length&&eq(b,u+8,wanted)){matched=token;break;}}
                 if(matched==null)continue;
+                // Only exact owned synthetic nonce reaches this logging point; no unrelated packet metadata.
+                String srcAddr=InetAddress.getByAddress(Arrays.copyOfRange(b,12,16)).getHostAddress();
+                String dstAddr=InetAddress.getByAddress(Arrays.copyOfRange(b,16,20)).getHostAddress();
+                Log.i(TAG,"TUN_OWN_TOKEN "+matched+" src="+srcAddr+" dst="+dstAddr+" sport="+src+" dport="+u16(b,u+2));
+                if(!eq(b,12,INNER)){Log.w(TAG,"TUN_OWN_SOURCE_MISMATCH "+matched+" src="+srcAddr);continue;}
                 Log.i(TAG,"TUN_RX "+matched);
                 byte[] r=reply(b,u,utf("vpn-reply/"+matched));if(Os.write(fd.getFileDescriptor(),r,0,r.length)!=r.length)throw new IllegalStateException("short reply");
             }
@@ -69,25 +73,31 @@ public final class LabVpn extends VpnService {
     }
     private void sendApp(){
         try{
-            ConnectivityManager cm=getSystemService(ConnectivityManager.class);long deadline=SystemClock.elapsedRealtime()+15000;
-            boolean ready=false;
+            ConnectivityManager cm=getSystemService(ConnectivityManager.class);
+            long deadline=SystemClock.elapsedRealtime()+15000,seen=0;
             while(running.get()&&SystemClock.elapsedRealtime()<deadline){
                 Network n=cm.getActiveNetwork();NetworkCapabilities c=n==null?null:cm.getNetworkCapabilities(n);
-                if(c!=null&&c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)){ready=true;LinkProperties lp=cm.getLinkProperties(n);Log.i(TAG,"APP_VPN_NETWORK "+n+" iface="+(lp==null?"null":lp.getInterfaceName()));break;}
+                if(c!=null&&c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)){seen=SystemClock.elapsedRealtime();LinkProperties lp=cm.getLinkProperties(n);Log.i(TAG,"APP_VPN_NETWORK "+n+" iface="+(lp==null?"null":lp.getInterfaceName()));break;}
                 Thread.sleep(200);
             }
-            if(!ready){Log.e(TAG,"NO_APP_VPN_NETWORK");return;}
-            // Ordinary socket from the VPN owner's UID, just like the independent client. Never protected from VPN.
-            try(DatagramSocket socket=new DatagramSocket(34321)){
-                appSocket=socket;
-                socket.setSoTimeout(1000);socket.connect(InetAddress.getByAddress(TARGET),PORT);
-                for(int i=0;running.get()&&i<120;i++){
-                    String msg="fullvpn/"+nonce+"/A/"+i;byte[] data=utf(msg);socket.send(new DatagramPacket(data,data.length));
+            if(seen==0){Log.e(TAG,"NO_APP_VPN_NETWORK");return;}
+            long[] startTimes={0,1000,2000,5000};int readyEchoes=0;
+            // Every owned nonce gets a fresh ordinary unprotected socket. No network binding, no protect().
+            for(int i=0;running.get()&&i<120;i++){
+                long want=seen+(i<startTimes.length?startTimes[i]:5500L+(i-startTimes.length)*500L);
+                while(running.get()&&SystemClock.elapsedRealtime()<want)Thread.sleep(50);
+                if(!running.get())break;
+                try(DatagramSocket socket=new DatagramSocket(34321)){
+                    appSocket=socket;socket.setSoTimeout(900);socket.connect(InetAddress.getByAddress(TARGET),PORT);
+                    String msg="fullvpn/"+nonce+"/A/"+i;byte[] data=utf(msg);
+                    Network n=cm.getActiveNetwork();LinkProperties lp=n==null?null:cm.getLinkProperties(n);
+                    boolean default4=false;if(lp!=null)for(RouteInfo route:lp.getRoutes())if(route.isDefaultRoute()&&route.getDestination().getAddress() instanceof Inet4Address)default4=true;
+                    Log.i(TAG,"FRESH_SOCKET "+msg+" elapsed="+(SystemClock.elapsedRealtime()-seen)+" local="+socket.getLocalAddress().getHostAddress()+":"+socket.getLocalPort()+" net="+n+" iface="+(lp==null?"null":lp.getInterfaceName())+" default4="+default4);
+                    socket.send(new DatagramPacket(data,data.length));
                     try{byte[] recv=new byte[256];DatagramPacket packet=new DatagramPacket(recv,recv.length);socket.receive(packet);
-                        if(Arrays.equals(Arrays.copyOfRange(recv,packet.getOffset(),packet.getOffset()+packet.getLength()),utf("vpn-reply/"+msg)))Log.i(TAG,"APP_ECHO "+msg);
+                        if(Arrays.equals(Arrays.copyOfRange(recv,packet.getOffset(),packet.getOffset()+packet.getLength()),utf("vpn-reply/"+msg))){Log.i(TAG,"APP_ECHO "+msg);if(++readyEchoes==3)Log.i(TAG,"FRESH_READY_AFTER_3 "+msg);}
                     }catch(SocketTimeoutException e){Log.w(TAG,"APP_TIMEOUT "+msg);}
-                    Thread.sleep(500);
-                }
+                }finally{appSocket=null;}
             }
         }catch(Throwable t){if(running.get())Log.e(TAG,"APP_FAILURE",t);}
         finally{if(running.get()){Log.i(TAG,"SENDER_DONE_SELF_STOP");new Handler(Looper.getMainLooper()).post(this::shutdown);}}

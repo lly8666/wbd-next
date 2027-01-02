@@ -56,9 +56,23 @@ def await_log(tag,needle,file,seconds=45):
         if needle in log:return
         time.sleep(1)
     raise RuntimeError("Missing log "+needle)
-await_log("H3451VPN","APP_ECHO fullvpn/"+token+"/A/","vpn-before.txt")
-adb("shell","am","start","-W","-n","org.wbdnext.fullvpnclient/.ClientActivity","--es","nonce",token)
-await_log("H3451CLIENT","CLIENT_ECHO fullvpn/"+token+"/B/","client-before.txt")
+await_log("H3451VPN","VPN_ESTABLISHED","vpn-before.txt")
+await_log("H3451VPN","APP_VPN_NETWORK","vpn-before.txt")
+adb("shell","am","start","-n","org.wbdnext.fullvpnclient/.ClientActivity","--es","nonce",token)
+(out/"second-started.txt").write_text("START_REQUEST_SENT\n")
+(out/"connectivity-before.txt").write_text(adb("shell","dumpsys","connectivity"))
+(out/"routes-before.txt").write_text(adb("shell","ip","route","show","table","all",check=False))
+end=time.monotonic()+45
+while time.monotonic()<end:
+    log=adb("logcat","-v","epoch","-d","-s","H3451VPN")
+    (out/"vpn-before.txt").write_text(log)
+    cl=adb("logcat","-v","epoch","-d","-s","H3451CLIENT")
+    (out/"client-before.txt").write_text(cl)
+    ahits=set(re.findall(r"APP_ECHO fullvpn/"+token+r"/A/(\d+)",log))
+    bhits=set(re.findall(r"CLIENT_ECHO fullvpn/"+token+r"/B/(\d+)",cl))
+    if len(ahits)>=3 and len(bhits)>=3:break
+    time.sleep(1)
+else:raise RuntimeError("Fresh own sockets/independent second UID did not both produce 3 owned inner echoes; outer not started")
 (out/"connectivity-before.txt").write_text(adb("shell","dumpsys","connectivity"))
 (out/"routes-before.txt").write_text(adb("shell","ip","route","show","table","all",check=False))
 adb("shell","am","start","-n",package+"/org.wbdnext.rootlessprobe.MainActivity","--es","runner_nonce",token)

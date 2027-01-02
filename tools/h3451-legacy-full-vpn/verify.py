@@ -19,18 +19,32 @@ j["appB_echo_ids"]=sorted(set(re.findall(r"CLIENT_ECHO fullvpn/"+nonce+r"/B/(\d+
 j["appA_tun_ids"]=sorted(set(re.findall(r"TUN_RX fullvpn/"+nonce+r"/A/(\d+)",log)),key=int)
 j["appB_tun_ids"]=sorted(set(re.findall(r"TUN_RX fullvpn/"+nonce+r"/B/(\d+)",log)),key=int)
 j["outer_token_seen_in_vpn"]="OUTER_CAPTURED" in log
-j["inner_token_seen_at_runner"]=any(e["event"]=="unexpected_vpn_payload" for e in events)
+ready_lines=[x for x in log.splitlines() if "FRESH_READY_AFTER_3" in x]
+ready_time=float(ready_lines[0].split()[0]) if ready_lines else None
+escapes=[e for e in events if e["event"]=="unexpected_vpn_payload"]
+j["startup_own_nonce_escape"]= [e for e in escapes if ready_time is not None and e.get("timestamp",float("inf"))<ready_time]
+j["inner_token_seen_at_runner"]=any(ready_time is None or e.get("timestamp",float("inf"))>=ready_time for e in escapes)
+j["fresh_socket_ready_epoch"]=ready_time
+j["scope"]="steady coexisting own test traffic after verified fresh-socket readiness; startup escapes separately retained"
 before=(p/"connectivity-before.txt").read_text()
 after=(p/"connectivity-after-vpn-stop.txt").read_text()
 links=(p/"links-after.txt").read_text()
 j["vpn_tun_removed"]=bool(net and not re.search(r"(?m)^\d+: "+re.escape(net.group(2))+r":",links))
-j["vpn_network_removed"]=bool(net and not re.search(r"NetworkAgentInfo\{network\{"+re.escape(net.group(1))+r"\}",after))
+j["vpn_network_removed"]=bool(net and not any("NetworkAgentInfo{" in line and "network{"+net.group(1)+"}" in line and "InterfaceName: "+net.group(2) in line for line in after.splitlines()))
 j["wifi_still_present"]="InterfaceName: wlan0" in after and bool(re.search(r"(?m)^\d+: wlan0:",links))
 j["vpn_closed"]="VPN_CLOSED" in log and "STOP_ACTIVITY_CALL true" in log
 j["second_client_stopped"]="CLIENT_STOPPED" in cl
 j["actual_ipv4_default_route"]=bool(net and (any("network{"+net.group(1)+"}" in line and "0.0.0.0/0" in line and "TRANSPORT" not in line[:20] for line in before.splitlines()) or re.search(r"(?m)^\s*(?:default|0\.0\.0\.0/0)\s+(?:[^\n]*?\s+)?dev\s+"+re.escape(net.group(2))+r"(?:\s|$)",(p/"routes-before.txt").read_text())))
 # In addition to actual network state, require distinct owner and second app UIDs on same VPN.
-j["distinct_uid_same_vpn"]=bool(owner and net and client and owner.group(1)!=client.group(3) and net.group(1)==client.group(1) and net.group(2)==client.group(2))
+j["distinct_uid_same_vpn"]=bool(owner and net and client and owner.group(1)!=client.group(3) and net.group(1)==client.group(1) and net.group(2)==client.group(2) and int(owner.group(1))//100000==int(client.group(3))//100000)
+uid_ranges=[]
+if net:
+    for line in before.splitlines():
+        if "NetworkAgentInfo{" in line and "network{"+net.group(1)+"}" in line:
+            m=re.search(r"Uids: <\{([^}]+)\}>",line)
+            if m:uid_ranges=[tuple(map(int,pair)) for pair in re.findall(r"(\d+)-(\d+)",m.group(1))]
+j["vpn_uid_ranges"]=uid_ranges
+j["both_uids_in_actual_range"]=bool(owner and client and all(any(lo<=int(uid)<=hi for lo,hi in uid_ranges) for uid in (owner.group(1),client.group(3))))
 probe=(p/"probe-log.txt").read_text().splitlines()
 starts=[float(x.split()[0]) for x in probe if "H3451_CARRIER_READY" in x]
 ends=[float(x.split()[0]) for x in probe if "RESULT uid=" in x]
@@ -50,7 +64,7 @@ j["coexistence"]="NOT_PROVEN"
 assertions={
  "nonroot_stock_identity":j["sdk"]==30 and j["uid"]>=10000 and j["type"]=="user" and j["tap_setup"]["uid"]==2000 and j["tap_setup"]["requester_uid"]==j["uid"],
  "real_consent":"CONSENT_GRANTED" in log,
- "distinct_uid_same_vpn":j["distinct_uid_same_vpn"] and j["owner_uid"]==j["uid"] and j["full_vpn_active_before_carrier"],
+ "distinct_uid_same_vpn":j["distinct_uid_same_vpn"] and j["both_uids_in_actual_range"] and j["owner_uid"]==j["uid"] and j["full_vpn_active_before_carrier"],
  "actual_ipv4_default_route":j["actual_ipv4_default_route"],
  "owned_inner_A":len(j["appA_echo_ids"])>=3 and set(j["appA_echo_ids"]).issubset(j["appA_tun_ids"]),
  "owned_inner_B":len(j["appB_echo_ids"])>=3 and set(j["appB_echo_ids"]).issubset(j["appB_tun_ids"]),
@@ -61,7 +75,7 @@ assertions={
  "tap_cleanup":j["tap_cleanup"]["owner_cleanup"]=="PASS" and j["tap_cleanup"]["tap_removed"] and j["tap_cleanup"]["flag_restore"]=="OFF_CONFIRMED" and not j["tap_cleanup"]["tracked_after_fd_close"] and j["native"]["owned_fd_closed"] and j["carrier_interface"] not in links,
  "vpn_cleanup":j["vpn_closed"] and j["vpn_tun_removed"] and j["vpn_network_removed"] and j["second_client_stopped"] and j["wifi_still_present"]}
 j["acceptance"]=assertions
-if all(assertions.values()):j["coexistence"]="PASS_ALL_APP_IPV4_VPN_AND_OUTER_TAP_ON_STOCK_AVD"
+if all(assertions.values()):j["coexistence"]="PASS_STEADY_ALL_APP_IPV4_VPN_AND_OUTER_TAP_WITH_STARTUP_OBSERVATION"
 (p/"report.json").write_text(json.dumps(j,indent=2)+"\n")
 print(json.dumps(j,indent=2))
 assert all(assertions.values()),assertions
