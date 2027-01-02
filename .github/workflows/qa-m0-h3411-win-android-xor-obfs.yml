@@ -545,6 +545,7 @@ jobs:
       WBD_ANDROID_ARTIFACT_SOURCE: ${{ github.sha }}
       WBD_ANDROID_FIXTURE_FOREGROUND: '1'
       WBD_H3411_ANDROID_XOR: '1'
+      WBD_H3216_FEC_SETTLE_SECONDS: '35'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: {ref: '${{ github.sha }}', persist-credentials: false}
