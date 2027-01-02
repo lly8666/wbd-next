@@ -11,10 +11,10 @@ public final class ProbeActivity extends Activity{
  private int mode;
  @Override public void onCreate(Bundle b){
   super.onCreate(b);mode=getIntent().getIntExtra("mode",1);
-  LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);
+  LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(32,300,32,32);
   TextView t=new TextView(this);t.setText("H3436 local VPN callback fixture only");l.addView(t);
   Button start=new Button(this);start.setText("Start local fixture");l.addView(start);
-  start.setOnClickListener(v->{Intent grant=VpnService.prepare(this);if(grant!=null)startActivityForResult(grant,3436);else launch();});
+  start.setAllCaps(false);start.setOnClickListener(v->{Log.i("H3436","CLICK_START");Intent grant=VpnService.prepare(this);if(grant!=null)startActivityForResult(grant,3436);else launch();});
   Button stop=new Button(this);stop.setText("Stop local fixture");l.addView(stop);
   stop.setOnClickListener(v->{ProbeVpnService x=ProbeVpnService.owner;if(x!=null)x.shutdown("UI_STOP");});
   setContentView(l);

@@ -43,13 +43,14 @@ for mode,reason,rc in [(1,"NORMAL_STOP",1),(0,"CANCEL_BEFORE",2),(2,"CANCEL_AFTE
     click(pick("start-"+str(mode),lambda a:a.get("text","").lower()=="start local fixture" and a.get("package")==pkg))
     end=time.monotonic()+30
     while time.monotonic()<end:
-        raw=logs()
+        raw=logs();(out/("consent-"+str(mode)+"-log.txt")).write_text(raw)
         if "USER_CONSENT_OK" in raw:break
         nodes=ui("consent-"+str(mode))
         grant=next((n for n in nodes if n.attrib.get("package")=="com.android.vpndialogs" and (n.attrib.get("resource-id")=="android:id/button1" or n.attrib.get("text")=="OK")),None)
         if grant is not None:click(grant)
         time.sleep(.5)
-    else:raise RuntimeError("VPN dialog approval missing")
+    else:
+        (out/("consent-"+str(mode)+"-full-log.txt")).write_text(adb("logcat","-d","-s","AndroidRuntime:E","H3436:I","*:S",check=False));raise RuntimeError("VPN dialog approval missing "+raw)
     if mode==3:
         waitlog(mode,"JAVA_NONCE_ECHO_PASS mode=3")
         (out/"revoke-before-link.txt").write_text(adb("shell","ip","link"))
