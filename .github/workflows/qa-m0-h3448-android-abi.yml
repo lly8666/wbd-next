@@ -1,0 +1,81 @@
+name: H3448 frozen actual Android same-engine NDK ABI preflight
+on:
+  push:
+    branches: [experiment/h3448-engine-virtual-cold-registry]
+    paths: ['.github/workflows/qa-m0-h3448-android-abi.yml']
+permissions:
+  contents: read
+jobs:
+  real-cross-link:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, amd64]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Exact frozen product and pinned toolchains
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          git fetch --no-tags --depth 1 origin 71b38bc02b114140f06fb90e31532fe6fbbf9243
+          git diff --exit-code FETCH_HEAD -- crates r0 tools
+          printf '%s\n' 71b38bc02b114140f06fb90e31532fe6fbbf9243 > reports/PRODUCT_SOURCE
+          git rev-parse HEAD > reports/CI_SOURCE
+          git init --quiet legacy;git -C legacy remote add origin https://github.com/lly8666/wobuzhidao.git
+          git -C legacy fetch --quiet --depth 1 --no-tags origin a7a82db31fe736ffedee330795a3234d358f1984
+          git -C legacy checkout --quiet --detach FETCH_HEAD
+          rustup toolchain install 1.85.1 --profile minimal --target aarch64-linux-android,x86_64-linux-android
+          rustup override set 1.85.1
+          sudo apt-get update -qq;sudo apt-get install -y -qq nasm
+          test -d "$ANDROID_HOME/ndk/27.2.12479018" || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;27.2.12479018'
+      - name: Real frozen engine Bionic release and original Go gate cross-link (no runtime claim)
+        env:
+          WBD_ANDROID_NATIVE_PROFILE: release
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          export WBD_ANDROID_NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          # Use original pinned assembly, native ISA-L, real NDK release linker and 16 KiB flags.
+          # Only temporary CI adapter; no production source modifications.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("tools/m0_android_root_native_build.sh").read_text()
+          p=p[:p.index('(cd "$legacy"; "$g" build')]
+          old='--features m0_v4_embedded_go,fec2_product_record,native_fec_acceleration'
+          assert p.count(old)==1
+          p=p.replace(old,old+',virtual_lan_m4_experiment')
+          p+='''python3 tools/m0_install_virtual_cold_gate.py "$legacy"
+          cp tools/h3448-virtual-cold/virtual_registry_test.go "$legacy/internal/faketcp/"
+          (cd "$legacy"; "$g" test -c -trimpath -ldflags="-linkmode=external" -tags wbd_v4_embedded_go,wbd_v4_fec2_product,wbd_virtual_lan_m4_experiment -o "$stage/actual-go-actor" ./internal/faketcp)
+          "$tool/llvm-readelf" -h -l -d "$engine" "$stage/actual-go-actor" > reports/elf.txt
+          "$tool/llvm-nm" -D --defined-only "$engine" | grep 'wbd_m0_android_virtual_cold_' > reports/exports.txt
+          test "$(wc -l < reports/exports.txt)" = 12
+          "$tool/llvm-nm" -D --undefined-only "$stage/actual-go-actor" | grep 'wbd_m0_android_virtual_cold_' > reports/go-undefined-registry.txt
+          grep 'wbd_m0_android_virtual_cold_register_fd_v1' reports/go-undefined-registry.txt
+          grep 'wbd_m0_android_virtual_cold_stop_v1' reports/go-undefined-registry.txt
+          grep -F 'libwbd_engine.so' reports/elf.txt
+          grep -F "$machine" reports/elf.txt
+          ! grep -E 'libc\\.so\\.6|ld-linux' reports/elf.txt
+          python3 - "$tool/llvm-readelf" "$engine" "$stage/actual-go-actor" <<'ELF'
+          import subprocess,sys
+          for f in sys.argv[2:]:
+              loads=[l.split() for l in subprocess.check_output([sys.argv[1],"-Wl",f],text=True).splitlines() if l.split() and l.split()[0]=="LOAD"]
+              assert loads
+              for x in loads: assert int(x[-1],0)>=16384 and (int(x[1],0)-int(x[2],0))%16384==0,x
+          ELF
+          printf '%s\\n' "H3448_ANDROID_CROSS_LINK_ACTUAL_SAME_DSO_ONLY" > reports/result.txt
+          '''
+          Path("tools/.h3448-android-ci.sh").write_text(p)
+          PY
+          bash tools/.h3448-android-ci.sh "$ARCH" legacy "$RUNNER_TEMP/unused-h3448"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3448-android-abi-${{ matrix.arch }}
+          path: reports/
+          retention-days: 14
