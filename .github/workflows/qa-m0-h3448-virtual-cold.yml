@@ -46,7 +46,7 @@ jobs:
           for mode in normal cancel; do sudo unshare --net -- python3 tools/h3448-virtual-cold/fixture.py "$actor" rust "$mode" 2>&1 | tee "reports/rust-$mode.txt"; done
           cargo +1.85.1 build --locked -p wbd-engine --release --features "$features"
           nm -D --defined-only target/release/libwbd_engine.so | grep 'wbd_m0_android_virtual_cold_' | tee reports/exports.txt
-          test "$(wc -l < reports/exports.txt)" = 11
+          test "$(wc -l < reports/exports.txt)" = 12
       - name: Actual pinned Go assembly and dynamic same-engine linked ownership
         run: |
           set -euo pipefail
