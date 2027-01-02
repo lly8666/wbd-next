@@ -1,0 +1,111 @@
+name: H3417 virtual-link requalification on Android15 SDK extension images
+on:
+  push:
+    branches: [experiment/h3419-legacy-ethernet-fixture]
+    paths:
+      - '.github/workflows/qa-m0-h3419-android15-extension-virtual.yml'
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        extension: [14, 15]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Install stock Google Play user system image
+        env:
+          API: 35
+          EXT: ${{ matrix.extension }}
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME"
+          mkdir -p reports
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' "system-images;android-35-ext$EXT;google_apis_playstore;x86_64" 2>&1 | tee reports/sdk-install.log
+          test -c /dev/kvm
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+      - name: Build standalone shell probe
+        run: bash tools/android-rootless-probe/build.sh dist
+      - name: Actual non-root shell on stock user system
+        env:
+          API: 35
+          EXT: ${{ matrix.extension }}
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME"
+          mkdir -p reports
+          export PATH="$sdk/platform-tools:$sdk/emulator:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/h3417-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd --force --name h3417 --path "$ANDROID_AVD_HOME/h3417.avd" --package "system-images;android-35-ext$EXT;google_apis_playstore;x86_64" --device pixel_6 | tee reports/avd-create.log
+          test -f "$ANDROID_AVD_HOME/h3417.ini"
+          emulator -list-avds | tee reports/avd-inventory.log
+          grep -x h3417 reports/avd-inventory.log
+          # Initialize the runner's ordinary ADB authentication key before boot.
+          mkdir -p "$HOME/.android"
+          adb start-server
+          test -s "$HOME/.android/adbkey.pub"
+          emulator -avd h3417 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 > reports/emulator.log 2>&1 &
+          emu=$!
+          trap 'adb emu kill >/dev/null 2>&1 || true; kill "$emu" 2>/dev/null || true' EXIT
+          for i in $(seq 1 180); do
+            if adb devices | grep -qE "^emulator-[0-9]+[[:space:]]+device"; then break; fi
+            if ! kill -0 "$emu" 2>/dev/null; then tail -80 reports/emulator.log; exit 1; fi
+            sleep 1
+          done
+          adb devices | tee reports/adb-devices.txt
+          grep -qE "^emulator-[0-9]+[[:space:]]+device" reports/adb-devices.txt
+          for i in $(seq 1 150); do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == "1" ]]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          sleep 10
+          adb wait-for-device
+          adb shell wm dismiss-keyguard || true
+          adb shell id | tee reports/uid.txt
+          grep -q 'uid=2000(shell)' reports/uid.txt
+          adb shell getprop ro.build.type | tee reports/build-type.txt
+          grep -q '^user' reports/build-type.txt
+          adb shell getenforce | tee reports/selinux.txt
+          grep -x 'Enforcing' reports/selinux.txt
+          adb shell getprop > reports/actual-build-properties.txt
+          adb shell getprop ro.build.fingerprint | tee reports/build-fingerprint.txt
+          adb shell getprop | grep -E 'build.version.(sdk|release|extensions)|build.id|build.version.incremental' | tee reports/sdk-extension-firmware.txt
+          adb shell cat /proc/self/status | grep -E 'CapPrm:|CapEff:' | tee reports/capabilities.txt
+          test "$(grep -c '0000000000000000' reports/capabilities.txt)" = 2
+          printf 'system-images;android-35-ext%s;google_apis_playstore;x86_64\n' "$EXT" > reports/requested-image.txt
+          adb shell dumpsys package com.android.shell > reports/shell-package.txt
+          adb shell dumpsys tethering > reports/tethering-before.txt || true
+          adb shell ip link > reports/interfaces-before.txt
+          adb push dist/wbd-rootless-probe.jar /data/local/tmp/wbd-rootless-probe.jar
+          adb shell chmod 444 /data/local/tmp/wbd-rootless-probe.jar
+          timeout 60 adb shell 'CLASSPATH=/data/local/tmp/wbd-rootless-probe.jar app_process /system/bin org.wbdnext.rootlessprobe.Probe' | tee reports/read-only.log
+          timeout 90 adb shell 'CLASSPATH=/data/local/tmp/wbd-rootless-probe.jar app_process /system/bin org.wbdnext.rootlessprobe.Probe --active' | tee reports/active.log
+          adb shell dumpsys tethering > reports/tethering-after.txt || true
+          adb logcat -d -s TetheringService TetheringManager > reports/tethering-logcat.txt || true
+          adb shell pm list packages --apex-only --show-versioncode > reports/apex-modules.txt || true
+          # Independent CTS-style authorized instrumentation control, NOT a shell-UID proof.
+          adb install -t dist/wbd-rootless-probe-control.apk
+          timeout 100 adb shell am instrument -w -r org.wbdnext.rootlessprobe/.ProbeInstrumentation | tee reports/instrumentation.log
+          adb uninstall org.wbdnext.rootlessprobe
+          adb shell dumpsys tethering > reports/tethering-after-control.txt || true
+          adb logcat -d -s TetheringService TetheringManager > reports/tethering-logcat-after-control.txt || true
+          adb shell ip link > reports/interfaces-after.txt
+          adb shell rm /data/local/tmp/wbd-rootless-probe.jar
+          python3 tools/android-rootless-probe/verify.py reports "$API" "$GITHUB_SHA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3417-android15-ext${{ matrix.extension }}
+          path: |
+            dist/
+            reports/
+          if-no-files-found: error
+          retention-days: 14
