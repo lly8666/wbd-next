@@ -19,4 +19,15 @@ a,b=load("read-only"),load("active")
 assert a["mode"]=="read_only" and a["tap"]=="NOT_RUN" and b["mode"]=="isolated_active",(a,b)
 report={"source_sha":sys.argv[3],"api":api,"diagnostic_completed":True,"read_only":a,"active":b}
 (p/"report.json").write_text(json.dumps(report,indent=2)+"\n")
+lines=(p/"instrumentation.log").read_text(errors="replace").splitlines()
+ctl=[x.split("WBD_ROOTLESS_PROBE_JSON=",1)[1] for x in lines if "WBD_ROOTLESS_PROBE_JSON=" in x]
+if len(ctl)==1:
+    j=json.loads(ctl[0])
+    assert j["execution"]=="AUTHORIZED_INSTRUMENTATION" and j["uid"]>=10000 and j["sdk"]==api,j
+    if j["tap"]=="CREATED":
+        assert j.get("fd_close")=="OK" and j.get("tap_removed") is True,j
+    report["instrumentation_control"]=j
+else:
+    report["instrumentation_control"]={"status":"NO_COMPLETE_JSON","details":lines[-20:]}
+(p/"report.json").write_text(json.dumps(report,indent=2)+"\n")
 print(json.dumps(report,indent=2))

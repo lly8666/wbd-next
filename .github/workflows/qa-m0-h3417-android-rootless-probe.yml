@@ -78,6 +78,14 @@ jobs:
           timeout 60 adb shell 'CLASSPATH=/data/local/tmp/wbd-rootless-probe.jar app_process /system/bin org.wbdnext.rootlessprobe.Probe' | tee reports/read-only.log
           timeout 90 adb shell 'CLASSPATH=/data/local/tmp/wbd-rootless-probe.jar app_process /system/bin org.wbdnext.rootlessprobe.Probe --active' | tee reports/active.log
           adb shell dumpsys tethering > reports/tethering-after.txt || true
+          adb logcat -d -s TetheringService TetheringManager > reports/tethering-logcat.txt || true
+          adb shell pm list packages --apex-only --show-versioncode > reports/apex-modules.txt || true
+          # Independent CTS-style authorized instrumentation control, NOT a shell-UID proof.
+          adb install -t dist/wbd-rootless-probe-control.apk
+          timeout 100 adb shell am instrument -w -r org.wbdnext.rootlessprobe/.ProbeInstrumentation | tee reports/instrumentation.log
+          adb uninstall org.wbdnext.rootlessprobe
+          adb shell dumpsys tethering > reports/tethering-after-control.txt || true
+          adb logcat -d -s TetheringService TetheringManager > reports/tethering-logcat-after-control.txt || true
           adb shell ip link > reports/interfaces-after.txt
           adb shell rm /data/local/tmp/wbd-rootless-probe.jar
           python3 tools/android-rootless-probe/verify.py reports "$API" "$GITHUB_SHA"

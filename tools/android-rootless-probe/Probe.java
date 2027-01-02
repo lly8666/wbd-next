@@ -52,8 +52,8 @@ public final class Probe {
         return o!=null && o.getClass().isArray() && Array.getLength(o)==0;
     }
 
-    private void run(boolean active) throws Exception {
-        put("schema",1); put("uid",Process.myUid()); put("pid",Process.myPid());
+    private void run(boolean active, Context suppliedContext) throws Exception {
+        put("schema",1); put("uid",Process.myUid()); put("pid",Process.myPid()); put("execution",suppliedContext==null?"SHELL_UID":"AUTHORIZED_INSTRUMENTATION");
         put("sdk",Build.VERSION.SDK_INT); put("release",Build.VERSION.RELEASE); put("type",Build.TYPE);
         put("fingerprint",Build.FINGERPRINT); put("model",Build.MODEL);
         put("selinux_context",read("/proc/self/attr/current"));
@@ -63,11 +63,29 @@ public final class Probe {
         put("mode",active?"isolated_active":"read_only");
         put("upstream_forwarding","NOT_TESTED"); put("wbd_transport","NOT_TESTED");
         put("dhcp_roundtrip","NOT_RUN"); put("tap","NOT_RUN"); put("virtual_tether","NOT_RUN");
-        if(Process.myUid()!=2000) {put("verdict","NOT_NONROOT_SHELL"); return;}
+        if(suppliedContext==null && Process.myUid()!=2000) {put("verdict","NOT_NONROOT_SHELL"); return;}
+        if(suppliedContext!=null && Process.myUid()<10000) {put("verdict","NOT_NORMAL_APP_UID");return;}
         Context ctx;
-        try {ctx=shellContext(); put("context","OK");}
+        try {ctx=suppliedContext==null?shellContext():suppliedContext; put("context","OK");}
         catch(Throwable t) {put("context",describe(t));put("verdict","CONTEXT_UNAVAILABLE");return;}
         JSONObject p=new JSONObject();
+        String pkg=ctx.getPackageName();
+        put("context_package",pkg);
+        String[] ownPackages=ctx.getPackageManager().getPackagesForUid(Process.myUid());
+        put("uid_packages",ownPackages==null?JSONObject.NULL:new org.json.JSONArray(Arrays.asList(ownPackages)));
+        String opPkg=null;
+        try {opPkg=(String)Context.class.getMethod("getOpPackageName").invoke(ctx);}
+        catch(Throwable t){put("op_package_error",describe(t));}
+        if(opPkg==null && Build.VERSION.SDK_INT>=31)
+            try {opPkg=ctx.getAttributionSource().getPackageName();}catch(Throwable t){put("attribution_error",describe(t));}
+        put("op_package",opPkg);
+        boolean identityMatches=ownPackages!=null&&opPkg!=null&&Arrays.asList(ownPackages).contains(opPkg);
+        put("caller_attribution_matches_uid",identityMatches);
+        try {
+            int uid=ctx.getPackageManager().getApplicationInfo(pkg,0).uid;
+            put("context_package_uid",uid);
+        }catch(Throwable t){put("context_uid_error",describe(t));}
+        
         for(String name:PERMS) p.put(name,ctx.checkPermission("android.permission."+name,Process.myPid(),Process.myUid())==0);
         put("permissions",p);
         Object test=null,tether=null;
@@ -111,6 +129,7 @@ public final class Probe {
                ||!p.optBoolean("NETWORK_SETTINGS")||!p.optBoolean("TETHER_PRIVILEGED")){
                 put("verdict","TAP_ONLY_VIRTUAL_API_OR_PERMISSION_UNAVAILABLE");return;
             }
+            if(!identityMatches) {put("verdict","HARNESS_ATTRIBUTION_NOT_VERIFIED");return;}
             if(!empty(existing.invoke(tether))) {put("verdict","EXISTING_TETHERING_ACTIVE_NOT_TOUCHED");return;}
             Object b=builderCtor.newInstance(7);
             ifaceSetter.invoke(b,name);
@@ -187,11 +206,14 @@ public final class Probe {
         }
         return false;
     }
-    public static void main(String[] args) {
+    static JSONObject report(boolean active, Context context) {
         Probe p=new Probe();
-        try{p.run(args.length==1&&"--active".equals(args[0]));}
+        try{p.run(active,context);}
         catch(Throwable t){try{p.put("fatal",describe(t));p.put("verdict","PROBE_ERROR");}catch(Exception ignored){}}
-        System.out.println("WBD_ROOTLESS_PROBE_JSON="+p.out.toString());System.out.flush();
+        return p.out;
+    }
+    public static void main(String[] args) {
+        System.out.println("WBD_ROOTLESS_PROBE_JSON="+report(args.length==1&&"--active".equals(args[0]),null).toString());System.out.flush();
         System.exit(0);
     }
 }
