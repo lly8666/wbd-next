@@ -4,8 +4,9 @@
 //! No host route changes, new descriptors, tunnel protocol or forwarding service.
 //! Bounded initial lease only: expiry closes data admission; caller must stop
 //! and reacquire. No DHCP renewal, IPv6, VLAN, local peer ARP cache, or multicast.
-use super::linux_virtual_tap::{OwnedVirtualTap,TapRx,TapTx,Ready,Receive,Submit,EthernetFrame,TapLinkObservation,LocalLinkObservation,LinkObserveError};
+use super::linux_virtual_tap::{OwnedVirtualTap,TapRx,TapTx,TapLateControl,Ready,Receive,Submit,EthernetFrame,TapLinkObservation,LocalLinkObservation,LinkObserveError};
 use std::time::{Duration,Instant};
+use std::sync::atomic::{AtomicBool,Ordering};
 
 type Ip=[u8;4];type Mac=[u8;6];
 const BROADCAST:Mac=[255;6];
@@ -15,7 +16,7 @@ const ZERO:Ip=[0;4];
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
 pub struct Lease{pub address:Ip,pub gateway:Ip,pub mask:Ip,pub server:Ip,pub seconds:u32}
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
-pub enum SetupError{InvalidIdentity,DiscoverTimeout,RequestTimeout,Nak,InvalidLease,ArpTimeout,Read(i32),End,Transmit(Submit),Poll(Ready)}
+pub enum SetupError{Cancelled,InvalidIdentity,DiscoverTimeout,RequestTimeout,Nak,InvalidLease,ArpTimeout,Read(i32),End,Transmit(Submit),Poll(Ready)}
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
 pub enum LanSubmit { Copied, WouldBlock, Interrupted, Uncertain{reported:usize,expected:usize}, Failed(i32), NotGuestIpv4, UnsupportedDestination, LeaseExpired }
 #[derive(Debug,PartialEq,Eq)]
@@ -110,12 +111,17 @@ fn poll_rx(t:&mut OwnedVirtualTap)->Result<bool,SetupError>{
 fn initiate(t:&mut OwnedVirtualTap,f:&[u8])->Result<(),SetupError>{
     match t.submit_frame(f){Submit::Accepted|Submit::WouldBlock|Submit::Interrupted=>Ok(()),x=>Err(SetupError::Transmit(x))}
 }
-fn dhcp_stage(t:&mut OwnedVirtualTap,buf:&mut [u8],mac:Mac,xid:[u8;4],offer:Option<Dhcp>)->Result<Dhcp,SetupError>{
+fn setup_cancelled(cancel:Option<&AtomicBool>)->Result<(),SetupError>{
+    if cancel.is_some_and(|c|c.load(Ordering::Acquire)){Err(SetupError::Cancelled)}else{Ok(())}
+}
+fn dhcp_stage(t:&mut OwnedVirtualTap,buf:&mut [u8],mac:Mac,xid:[u8;4],offer:Option<Dhcp>,cancel:Option<&AtomicBool>)->Result<Dhcp,SetupError>{
     let end=Instant::now()+Duration::from_secs(18);let mut next=Instant::now();
     let request=dhcp_frame(mac,xid,offer);
     while Instant::now()<end{
+        setup_cancelled(cancel)?;
         if Instant::now()>=next{initiate(t,&request)?;next=Instant::now()+Duration::from_secs(2);}
         if !poll_rx(t)?{continue}
+        setup_cancelled(cancel)?;
         match t.receive(buf){
             Receive::Frame(f)=>if let Some(r)=dhcp_message(f,mac,xid){
                 if r.kind==6&&offer.is_some(){return Err(SetupError::Nak)}
@@ -126,14 +132,18 @@ fn dhcp_stage(t:&mut OwnedVirtualTap,buf:&mut [u8],mac:Mac,xid:[u8;4],offer:Opti
             Receive::Failed(e)=>return Err(SetupError::Read(e)),Receive::End=>return Err(SetupError::End),
             _=>{},
         }
-    }Err(if offer.is_some(){SetupError::RequestTimeout}else{SetupError::DiscoverTimeout})
+    }
+    setup_cancelled(cancel)?;
+    Err(if offer.is_some(){SetupError::RequestTimeout}else{SetupError::DiscoverTimeout})
 }
-fn resolve(t:&mut OwnedVirtualTap,buf:&mut [u8],mac:Mac,l:Lease)->Result<Mac,SetupError>{
+fn resolve(t:&mut OwnedVirtualTap,buf:&mut [u8],mac:Mac,l:Lease,cancel:Option<&AtomicBool>)->Result<Mac,SetupError>{
     let end=Instant::now()+Duration::from_secs(10);let mut next=Instant::now();
     let request=arp_packet(mac,l.address,BROADCAST,[0;6],l.gateway,1);
     while Instant::now()<end{
+        setup_cancelled(cancel)?;
         if Instant::now()>=next{initiate(t,&request)?;next=Instant::now()+Duration::from_secs(1);}
         if !poll_rx(t)?{continue}
+        setup_cancelled(cancel)?;
         match t.receive(buf){
             Receive::Frame(f)=>{
                 if let Some(answer)=arp_answer(f,mac,l){initiate(t,&answer)?;}
@@ -143,23 +153,36 @@ fn resolve(t:&mut OwnedVirtualTap,buf:&mut [u8],mac:Mac,l:Lease)->Result<Mac,Set
             }
             Receive::Failed(e)=>return Err(SetupError::Read(e)),Receive::End=>return Err(SetupError::End),_=>{}
         }
-    }Err(SetupError::ArpTimeout)
+    }
+    setup_cancelled(cancel)?;
+    Err(SetupError::ArpTimeout)
 }
 /// Single packet owner. Control frames consumed in the same RX path; no
 /// second reader. The caller supplies one scratch buffer per receive.
 pub struct VirtualLan{tap:OwnedVirtualTap,mac:Mac,router_mac:Mac,lease:Lease,expires:Instant}
 impl VirtualLan{
-    pub fn establish(mut tap:OwnedVirtualTap,mac:Mac,xid:[u8;4])->Result<Self,SetupError>{
+    pub fn establish(tap:OwnedVirtualTap,mac:Mac,xid:[u8;4])->Result<Self,SetupError>{
+        Self::establish_inner(tap,mac,xid,None)
+    }
+    /// Optional setup cancellation. The caller sets the flag and waits for
+    /// this owning synchronous operation to return before system cleanup;
+    /// no FD revocation while a syscall runs, bounded existing 350ms poll.
+    pub fn establish_with_cancel(tap:OwnedVirtualTap,mac:Mac,xid:[u8;4],cancel:&AtomicBool)->Result<Self,SetupError>{
+        Self::establish_inner(tap,mac,xid,Some(cancel))
+    }
+    fn establish_inner(mut tap:OwnedVirtualTap,mac:Mac,xid:[u8;4],cancel:Option<&AtomicBool>)->Result<Self,SetupError>{
+        setup_cancelled(cancel)?;
         if !valid_mac(mac)||mac[0]&2==0||xid==[0;4]{return Err(SetupError::InvalidIdentity)}
         let mut buf=vec![0;tap.rx_capacity()];
-        let o=dhcp_stage(&mut tap,&mut buf,mac,xid,None)?;
-        let a=dhcp_stage(&mut tap,&mut buf,mac,xid,Some(o))?;
+        let o=dhcp_stage(&mut tap,&mut buf,mac,xid,None,cancel)?;
+        let a=dhcp_stage(&mut tap,&mut buf,mac,xid,Some(o),cancel)?;
         let lease=Lease{address:a.addr,server:a.server.ok_or(SetupError::InvalidLease)?,
             gateway:a.router.or(o.router).ok_or(SetupError::InvalidLease)?,mask:a.mask.or(o.mask).ok_or(SetupError::InvalidLease)?,
             seconds:a.seconds.or(o.seconds).ok_or(SetupError::InvalidLease)?};
         if !valid_lease(lease){return Err(SetupError::InvalidLease)}
         let expires=Instant::now()+Duration::from_secs(lease.seconds as u64);
-        let router_mac=resolve(&mut tap,&mut buf,mac,lease)?;
+        let router_mac=resolve(&mut tap,&mut buf,mac,lease,cancel)?;
+        setup_cancelled(cancel)?;
         Ok(Self{tap,mac,router_mac,lease,expires})
     }
     pub fn lease(&self)->Lease{self.lease}
@@ -235,7 +258,7 @@ pub enum AuthorityReceive<'a>{
 struct RxAuthority {tap:TapRx,link:Link}
 pub struct ColdRx{rx:RxAuthority}
 pub struct SteadyRx{rx:RxAuthority}
-pub struct TxAuthority {tap:TapTx,link:Link}
+pub struct TxAuthority {tap:TapTx,link:Link,late_issued:bool}
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
 pub struct LanBatchOutcome{pub accepted_prefix:usize,pub uncertain_index:Option<usize>,pub error:Option<LanSubmit>}
 fn failed_item(index:usize,result:LanSubmit)->LanBatchOutcome{
@@ -249,7 +272,7 @@ impl VirtualLan{
     pub fn split(self)->(ColdRx,TxAuthority){
         let link=Link{mac:self.mac,router_mac:self.router_mac,lease:self.lease,expires:self.expires};
         let (read,write)=self.tap.split();
-        (ColdRx{rx:RxAuthority{tap:read,link}},TxAuthority{tap:write,link})
+        (ColdRx{rx:RxAuthority{tap:read,link}},TxAuthority{tap:write,link,late_issued:false})
     }
 }
 impl RxAuthority{
@@ -285,10 +308,10 @@ macro_rules! read_authority {
             pub fn receive<'a>(&mut self,buf:&'a mut [u8])->AuthorityReceive<'a>{self.rx.receive(buf)}
             /// Both owner workers must return before joining their rights.
             pub fn stop_with(self,tx:TxAuthority)->Result<(),(Self,TxAuthority)>{
-                let link=self.rx.link;let tx_link=tx.link;
+                let link=self.rx.link;let tx_link=tx.link;let late_issued=tx.late_issued;
                 match self.rx.tap.stop_with(tx.tap){
                     Ok(())=>Ok(()),
-                    Err((read,write))=>Err((Self{rx:RxAuthority{tap:read,link}},TxAuthority{tap:write,link:tx_link})),
+                    Err((read,write))=>Err((Self{rx:RxAuthority{tap:read,link}},TxAuthority{tap:write,link:tx_link,late_issued})),
                 }
             }
         }
@@ -329,6 +352,8 @@ pub enum BindingError{WrongAuthority,Expired,Readback(LinkObserveError)}
 pub struct VirtualCarrierBinding{rx:SteadyRx,tx:TxAuthority,proof:VirtualLinkProof}
 impl VirtualCarrierBinding{
     pub fn proof(&self)->VirtualLinkProof{self.proof}
+    pub fn late_guard_issued(&self)->bool{self.tx.late_issued}
+    pub fn create_late_guard(&mut self,template:LateAckTemplate)->Result<LateAckAuthority,LateAckError>{self.tx.create_late_guard(self.proof,template)}
     pub fn into_parts(self)->(SteadyRx,TxAuthority,VirtualLinkProof){(self.rx,self.tx,self.proof)}
     pub fn stop(self)->Result<(),Self>{
         let proof=self.proof;
@@ -427,9 +452,77 @@ impl SteadyRx{
     }
 }
 
+/// Actual original detached cold TCP semantic identity supplied only by the
+/// genuine same-DSO cold owner. No record/payload or arbitrary packet writer.
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+pub struct LateAckTemplate{pub src:Ip,pub dst:Ip,pub src_port:u16,pub dst_port:u16,pub seq32:u32,pub ack32:u32}
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+pub enum LateAckError{AlreadyIssued,WrongScope,Exhausted,InvalidPacket,Submit(LanSubmit)}
+/// Finite post-Detach original Go ACK guard. Not Clone, no reader and no
+/// DATA operation. The original Go timer and MarshalSegment generate each
+/// actual packet (including original changing IPv4 IP-ID/checksum); Rust
+/// never reconstructs or replays one frozen entire IPv4 datagram.
+pub struct LateAckAuthority{tap:TapLateControl,link:Link,template:LateAckTemplate,mtu:usize,remaining:u8}
+fn valid_late_ack(packet:&[u8],template:LateAckTemplate,mtu:usize)->bool{
+    // IPv4+20-byte TCP header only. Original late ACK window is zero,
+    // unlike the two immediate cold repeats with window 65535.
+    if packet.len()!=40||packet[34..36]!=[0,0]{return false}
+    let tuple=crate::ipv4_tcp::Ipv4Tuple{src_ip:&template.src,dst_ip:&template.dst,src_port:template.src_port,dst_port:template.dst_port};
+    let trusted=crate::rx_ipv4_tcp::TrustedRx{tuple,persona:crate::ipv4_tcp::PacketPersona::Legacy,mtu,authenticated_options:None};
+    match crate::rx_ipv4_tcp::parse_ack_packet(packet,trusted,false){
+        Ok(a)=>a.seq32==template.seq32&&a.ack32==template.ack32&&a.sacks().is_empty(),
+        Err(_)=>false,
+    }
+}
+impl TxAuthority{
+    /// One lifetime issuance on the actual immutable link identity, only
+    /// after the genuine cold owner has captured its detached semantics.
+    pub fn create_late_guard(&mut self,proof:VirtualLinkProof,template:LateAckTemplate)->Result<LateAckAuthority,LateAckError>{
+        if self.late_issued{return Err(LateAckError::AlreadyIssued)}
+        if proof.tap.carrier_id()!=self.carrier_id()||!proof.current()||proof.lease!=self.link.lease
+            ||proof.gateway_mac!=self.link.router_mac||template.src!=proof.lease.address
+            ||!proof.allows_destination(template.dst)||template.src_port==0||template.dst_port==0{
+            return Err(LateAckError::WrongScope)
+        }
+        let mtu=proof.tap.effective_local_mtu().min(proof.upstream.map_or(usize::MAX,|u|u.mtu() as usize));
+        if mtu<40{return Err(LateAckError::WrongScope)}
+        self.late_issued=true;
+        Ok(LateAckAuthority{tap:self.tap.late_control(),link:self.link,template,mtu,remaining:6})
+    }
+}
+impl LateAckAuthority{
+    pub fn remaining(&self)->u8{self.remaining}
+    /// At most the six original timer invocations, not six successful
+    /// syscalls. Every actual occurrence uses the original caller-supplied
+    /// whole packet, exact local receipt, never a suffix retry.
+    pub fn submit(&mut self,packet:&[u8])->Result<usize,LateAckError>{
+        if self.remaining==0{return Err(LateAckError::Exhausted)}
+        self.remaining-=1;
+        if !valid_late_ack(packet,self.template,self.mtu){return Err(LateAckError::InvalidPacket)}
+        let h=self.link.header(packet).map_err(LateAckError::Submit)?;
+        match map_submit(self.tap.submit_ip(&h,packet)){
+            LanSubmit::Copied=>Ok(packet.len()),e=>Err(LateAckError::Submit(e))
+        }
+    }
+    /// Registry must first revoke access, fence any synchronous submission
+    /// and join its original Go timer. Dropping this returned unique value
+    /// then releases the final extra FD hold, not the RX/TX authorities.
+    pub fn revoke(self){drop(self)}
+}
+
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]fn late_guard_rejects_steady_window_or_payload(){
+        let template=LateAckTemplate{src:[192,0,2,2],dst:[192,0,2,1],src_port:1234,dst_port:5678,seq32:9,ack32:10};
+        let t=crate::ipv4_tcp::Ipv4Tuple{src_ip:&template.src,dst_ip:&template.dst,src_port:1234,dst_port:5678};
+        let mut b=[0u8;80];
+        let a=crate::ipv4_tcp::build_presentation_ack(t,9,10,1,crate::ipv4_tcp::PacketPersona::Legacy,1500,&mut b).unwrap();
+        // Existing steady pure ACK builder uses 65535, and must not be
+        // accepted as the real detached late-window-zero control.
+        assert!(!valid_late_ack(a,template,1500));
+        assert!(!valid_late_ack(&[0u8;41],template,1500));
+    }
     #[test]fn accepted_prefix_uncertainty_contract(){
         for (r,u) in [(LanSubmit::WouldBlock,None),(LanSubmit::Interrupted,Some(2)),
             (LanSubmit::Failed(5),Some(2)),(LanSubmit::Uncertain{reported:8,expected:74},Some(2)),
