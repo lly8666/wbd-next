@@ -1,0 +1,193 @@
+{
+  "evidence_id": "H3446",
+  "date_utc": "2027-01-02",
+  "source": "29cd8e5269d74303d7f9f745b16fad5cdd79a8f9",
+  "run": 53327135973,
+  "job": 165148968871,
+  "artifact": 18478270018,
+  "scope": "Read-only normal shell reflection plus matching SHA256 pull of actual installed framework and service files; metadata only; no hidden API policy change, no Binder construction, no interface/Tethering operation.",
+  "actual": {
+    "sdk": 35,
+    "uid": 2000,
+    "fingerprint": "google/sdk_gcar_x86_64/emulator_car64_x86_64:15/AAI5.260516.001.A7/17031200:user/release-keys",
+    "patch": "2025-12-05",
+    "tethering_apex_version": 352090000,
+    "links_before_after": "IDENTICAL",
+    "testtap_created": false,
+    "reflection": {
+      "sdk": 35,
+      "type": "user",
+      "fingerprint": "google/sdk_gcar_x86_64/emulator_car64_x86_64:15/AAI5.260516.001.A7/17031200:user/release-keys",
+      "uid": 2000,
+      "scope": "READ_ONLY_NORMAL_REFLECTION",
+      "classes": {
+        "android.net.TetheringManager": {
+          "class": "android.net.TetheringManager",
+          "declared_visible_methods": [
+            "private void android.net.TetheringManager.lambda$startTethering$6(android.net.TetheringManager$TetheringRequest,java.lang.String,android.net.IIntResultListener,android.net.ITetheringConnector) throws android.os.RemoteException",
+            "public void android.net.TetheringManager.startTethering(int,java.util.concurrent.Executor,android.net.TetheringManager$StartTetheringCallback)",
+            "public void android.net.TetheringManager.startTethering(android.net.TetheringManager$TetheringRequest,java.util.concurrent.Executor,android.net.TetheringManager$StartTetheringCallback)"
+          ],
+          "declared_visible_fields": [
+            "public static final int android.net.TetheringManager.TETHERING_VIRTUAL",
+            "public static final int android.net.TetheringManager.TETHER_ERROR_IFACE_CFG_ERROR",
+            "public static final int android.net.TetheringManager.TETHER_ERROR_TETHER_IFACE_ERROR",
+            "public static final int android.net.TetheringManager.TETHER_ERROR_UNAVAIL_IFACE",
+            "public static final int android.net.TetheringManager.TETHER_ERROR_UNKNOWN_IFACE",
+            "public static final int android.net.TetheringManager.TETHER_ERROR_UNTETHER_IFACE_ERROR"
+          ]
+        },
+        "android.net.TetheringManager$TetheringRequest$Builder": {
+          "class": "android.net.TetheringManager$TetheringRequest$Builder",
+          "declared_visible_methods": [
+            "public android.net.TetheringManager$TetheringRequest android.net.TetheringManager$TetheringRequest$Builder.build()",
+            "public android.net.TetheringManager$TetheringRequest$Builder android.net.TetheringManager$TetheringRequest$Builder.setConnectivityScope(int)",
+            "public android.net.TetheringManager$TetheringRequest$Builder android.net.TetheringManager$TetheringRequest$Builder.setExemptFromEntitlementCheck(boolean)",
+            "public android.net.TetheringManager$TetheringRequest$Builder android.net.TetheringManager$TetheringRequest$Builder.setShouldShowEntitlementUi(boolean)",
+            "public android.net.TetheringManager$TetheringRequest$Builder android.net.TetheringManager$TetheringRequest$Builder.setSoftApConfiguration(android.net.wifi.SoftApConfiguration)",
+            "public android.net.TetheringManager$TetheringRequest$Builder android.net.TetheringManager$TetheringRequest$Builder.setStaticIpv4Addresses(android.net.LinkAddress,android.net.LinkAddress)"
+          ],
+          "declared_visible_fields": [
+            "private final android.net.TetheringRequestParcel android.net.TetheringManager$TetheringRequest$Builder.mBuilderParcel"
+          ]
+        },
+        "android.net.TetheringManager$TetheringRequest": {
+          "class": "android.net.TetheringManager$TetheringRequest",
+          "declared_visible_methods": [
+            "static boolean android.net.TetheringManager$TetheringRequest.-$$Nest$smcheckConnectivityScope(int,int)",
+            "private static boolean android.net.TetheringManager$TetheringRequest.checkConnectivityScope(int,int)",
+            "public static boolean android.net.TetheringManager$TetheringRequest.checkStaticAddressConfiguration(android.net.LinkAddress,android.net.LinkAddress)",
+            "public static int android.net.TetheringManager$TetheringRequest.getDefaultConnectivityScope(int)",
+            "public int android.net.TetheringManager$TetheringRequest.describeContents()",
+            "public boolean android.net.TetheringManager$TetheringRequest.equals(java.lang.Object)",
+            "public android.net.LinkAddress android.net.TetheringManager$TetheringRequest.getClientStaticIpv4Address()",
+            "public int android.net.TetheringManager$TetheringRequest.getConnectivityScope()",
+            "public android.net.LinkAddress android.net.TetheringManager$TetheringRequest.getLocalIpv4Address()",
+            "public android.net.TetheringRequestParcel android.net.TetheringManager$TetheringRequest.getParcel()",
+            "public boolean android.net.TetheringManager$TetheringRequest.getShouldShowEntitlementUi()",
+            "public android.net.wifi.SoftApConfiguration android.net.TetheringManager$TetheringRequest.getSoftApConfiguration()",
+            "public int android.net.TetheringManager$TetheringRequest.getTetheringType()",
+            "public int android.net.TetheringManager$TetheringRequest.hashCode()",
+            "public boolean android.net.TetheringManager$TetheringRequest.isExemptFromEntitlementCheck()",
+            "public java.lang.String android.net.TetheringManager$TetheringRequest.toString()",
+            "public void android.net.TetheringManager$TetheringRequest.writeToParcel(android.os.Parcel,int)"
+          ],
+          "declared_visible_fields": [
+            "private final android.net.TetheringRequestParcel android.net.TetheringManager$TetheringRequest.mRequestParcel",
+            "public static final android.os.Parcelable$Creator<android.net.TetheringManager$TetheringRequest> android.net.TetheringManager$TetheringRequest.CREATOR"
+          ]
+        },
+        "android.net.TetheringRequestParcel": {
+          "class": "android.net.TetheringRequestParcel",
+          "declared_visible_methods": [
+            "private int android.net.TetheringRequestParcel.describeContents(java.lang.Object)",
+            "public int android.net.TetheringRequestParcel.describeContents()",
+            "public final void android.net.TetheringRequestParcel.readFromParcel(android.os.Parcel)",
+            "public final void android.net.TetheringRequestParcel.writeToParcel(android.os.Parcel,int)"
+          ],
+          "declared_visible_fields": [
+            "public int android.net.TetheringRequestParcel.connectivityScope",
+            "public boolean android.net.TetheringRequestParcel.exemptFromEntitlementCheck",
+            "public android.net.LinkAddress android.net.TetheringRequestParcel.localIPv4Address",
+            "public boolean android.net.TetheringRequestParcel.showProvisioningUi",
+            "public android.net.wifi.SoftApConfiguration android.net.TetheringRequestParcel.softApConfig",
+            "public android.net.LinkAddress android.net.TetheringRequestParcel.staticClientAddress",
+            "public int android.net.TetheringRequestParcel.tetheringType",
+            "public static final android.os.Parcelable$Creator<android.net.TetheringRequestParcel> android.net.TetheringRequestParcel.CREATOR"
+          ]
+        },
+        "android.net.ITetheringConnector": {
+          "class": "android.net.ITetheringConnector",
+          "declared_visible_methods": [
+            "public abstract void android.net.ITetheringConnector.startTethering(android.net.TetheringRequestParcel,java.lang.String,java.lang.String,android.net.IIntResultListener) throws android.os.RemoteException"
+          ],
+          "declared_visible_fields": []
+        },
+        "com.android.networkstack.tethering.Tethering": {
+          "class_error": "java.lang.ClassNotFoundException: com.android.networkstack.tethering.Tethering"
+        }
+      },
+      "verdict": "INVENTORY_ONLY"
+    },
+    "files": [
+      {
+        "path": "/apex/com.android.tethering/javalib/framework-tethering.jar",
+        "sha256": "ab8e64599a9182f05fce84b3a4bd6da37ffe4e37ea74cd0fa78a9b88066f5e29",
+        "device_runner_hash_match": true,
+        "definitions": {
+          "builder_methods": [
+            "build",
+            "setConnectivityScope",
+            "setExemptFromEntitlementCheck",
+            "setShouldShowEntitlementUi",
+            "setSoftApConfiguration",
+            "setStaticIpv4Addresses"
+          ],
+          "builder_setInterfaceName": false,
+          "request_getInterfaceName": false,
+          "parcel_fields": [
+            "CREATOR",
+            "connectivityScope",
+            "exemptFromEntitlementCheck",
+            "localIPv4Address",
+            "showProvisioningUi",
+            "softApConfig",
+            "staticClientAddress",
+            "tetheringType"
+          ],
+          "parcel_interfaceName": false
+        }
+      },
+      {
+        "path": "/apex/com.android.tethering/javalib/framework-connectivity.jar",
+        "sha256": "5cfcd9acedd9f9a1587cf177faba7fbc61327de75ea12a86731accaf8b9f3fbd",
+        "device_runner_hash_match": true
+      },
+      {
+        "path": "/apex/com.android.tethering/priv-app/TetheringGoogle@AAI5.260516.001.A7/TetheringGoogle.apk",
+        "sha256": "5cf24b4c45837bf3a30ab2e53a13b0a47647ef025141217c68b2076a947c6b7e",
+        "device_runner_hash_match": true,
+        "definition": {
+          "class": "Lcom/android/networkstack/tethering/Tethering;",
+          "field": "mConfiguredVirtualIface Ljava/lang/String;",
+          "method": "private setVirtualMachineTethering (Z)I",
+          "method_with_string_argument": false
+        }
+      }
+    ]
+  },
+  "first_run": {
+    "run": 53326816419,
+    "job": 165147942327,
+    "artifact": 18477880347,
+    "source": "995f0a7c6a0982a52e70b17fe2039e49185c9007",
+    "failure": "Reflection succeeded; ADB pull consumed workflow iteration stdin, only unrelated framework-connectivity-t.jar downloaded; missing target DEX definitions were harness failure, not runtime proof.",
+    "corrected": "Exact known installed file paths, direct per-file pull with stdin disconnected, matching device/runner SHA256."
+  },
+  "aosp_source_comparison": {
+    "qpr1": {
+      "type7": true,
+      "builder_setInterfaceName": false,
+      "parcel_interfaceName": false,
+      "service_signature": "(boolean)",
+      "fixed_default": "avf_tap_fixed"
+    },
+    "qpr2_and_r32_r36": {
+      "type7": true,
+      "builder_setInterfaceName": true,
+      "parcel_interfaceName": true,
+      "service_signature": "(boolean,String)",
+      "empty_name_fallback": "avf_tap_fixed",
+      "api_annotation": "FlaggedApi(FLAG_TETHERING_WITH_SOFT_AP_CONFIG), SystemApi client MODULE_LIBRARIES; NETWORK_SETTINGS or network-stack permissions"
+    },
+    "urls": [
+      "https://android.googlesource.com/platform/packages/modules/Connectivity/+/refs/heads/android15-qpr1-release/Tethering/common/TetheringLib/src/android/net/TetheringManager.java",
+      "https://android.googlesource.com/platform/packages/modules/Connectivity/+/refs/heads/android15-qpr1-release/Tethering/common/TetheringLib/src/android/net/TetheringRequestParcel.aidl",
+      "https://android.googlesource.com/platform/packages/modules/Connectivity/+/refs/heads/android15-qpr1-release/Tethering/src/com/android/networkstack/tethering/Tethering.java",
+      "https://android.googlesource.com/platform/packages/modules/Connectivity/+/refs/heads/android15-qpr2-release/Tethering/common/TetheringLib/src/android/net/TetheringManager.java",
+      "https://android.googlesource.com/platform/packages/modules/Connectivity/+/refs/heads/android15-qpr2-release/Tethering/common/TetheringLib/src/android/net/TetheringRequestParcel.aidl",
+      "https://android.googlesource.com/platform/packages/modules/Connectivity/+/refs/heads/android15-qpr2-release/Tethering/src/com/android/networkstack/tethering/Tethering.java"
+    ]
+  },
+  "conclusion": "This late stock API35 actual framework DEX, parcel DEX and service DEX all lack named-virtual input; not simply hidden API exposure. Structure matches QPR1 fixed AVF interface source model; actual method body/literal was not disassembled, so exact vendor literal is not independently asserted. No proof all OEM Android15 lack feature; known AOSP QPR2 implementation differs. No official distinct later stock candidate identified in H3445; stop emulator permutations."
+}
