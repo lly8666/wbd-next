@@ -1,0 +1,102 @@
+{
+  "id": "H3443",
+  "date": "2027-01-02",
+  "scope": "actual ordinary nondebug Android16 App, official Shizuku authorized virtual TAP FD, real system NAT/wlan0 → host TAP → private original Go raw server, original verified TLS1.3/auth/automatic lease/cold snapshot and Rust sole early-marker read. Not M4/TUN product or performance.",
+  "all": {
+    "uid": 10218,
+    "selinux": "untrusted_app",
+    "cap_eff": 0,
+    "cap_prm": 0,
+    "original_peer": "10.248.79.2:443",
+    "outer_nat": "10.248.79.3:41301",
+    "guest_port": 41301,
+    "original_mss": 1420,
+    "record_limits": [
+      1400,
+      1400
+    ],
+    "official_UI_grant": true,
+    "actual_fd_transfer": true,
+    "exporter_match": true,
+    "epoch_lease_limits_match": true,
+    "actual_protected_server_commit": true,
+    "frozen_ack": true,
+    "reader_joined": true,
+    "actor_fd_close": true,
+    "shell_tap_removed": true,
+    "host_cleanup": true,
+    "arm64_x86_64_build": true,
+    "static_16kiB_elf_count": 6
+  },
+  "health": {
+    "source": "fa583fc94f01560ccf4cd1cf775b17c44339c122",
+    "run": 53327663781,
+    "arms": [
+      {
+        "gate": false,
+        "job": 165150667129,
+        "artifact": 18477399639,
+        "guest": "10.114.149.110",
+        "gw": "10.114.149.252",
+        "lease": "10.66.0.45/32",
+        "tx_boundary": 21248,
+        "detach": 21274,
+        "rx": 8,
+        "tx": 10,
+        "early_go_consumed": true
+      },
+      {
+        "gate": true,
+        "job": 165150666786,
+        "artifact": 18478265741,
+        "guest": "10.122.161.110",
+        "gw": "10.122.161.235",
+        "lease": "10.66.0.87/32",
+        "tx_boundary": 21342,
+        "detach": 21342,
+        "rx": 7,
+        "tx": 9,
+        "early_rust_retained": true
+      }
+    ]
+  },
+  "weak": {
+    "baseline": {
+      "source": "fd4a0a4313a4152942a7a5a7c4b0711e1ac6ae09",
+      "run": 53328501631,
+      "job": 165153343510,
+      "artifact": 18478442478,
+      "guest": "10.137.118.110",
+      "gw": "10.137.118.212",
+      "lease": "10.66.0.196/32",
+      "tx_boundary": 21267,
+      "detach": 21293,
+      "rx": 10,
+      "tx": 12,
+      "early_go_consumed": true,
+      "actual_split_reorder_duplicate_drop_tail_retry": true
+    },
+    "candidate": {
+      "source": "86c4e6741c976f31c9e8e39d1c816515cf41d74d",
+      "run": 53329787656,
+      "job": 165157412239,
+      "artifact": 18478128525,
+      "guest": "172.31.66.110",
+      "gw": "172.31.66.221",
+      "lease": "10.66.0.207/32",
+      "tx_boundary": 21380,
+      "detach": 21380,
+      "rx": 10,
+      "tx": 12,
+      "early_rust_retained": true,
+      "actual_split_reorder_duplicate_drop_tail_retry": true,
+      "ordinary_default_network": "100/wlan0",
+      "control_attempts": 1
+    }
+  },
+  "failed_prior": {
+    "healthy_second_arm": "same runner second AVD KVM unavailable before boot; retry fresh matrix",
+    "weak_candidate": "official UI reached but ordinary App UDP control failed before virtual TAP; host peer ready and no TCP capture; fix ordinary default WLAN readiness and UI error handling only (no protocol changes)"
+  },
+  "limits": "Header-only PCAP; no private credential/key/APK export. Sole SteadyRx local marker receipt, not authenticated M4. Functional fresh-runner comparison only."
+}
