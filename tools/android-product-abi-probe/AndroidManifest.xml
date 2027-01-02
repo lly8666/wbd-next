@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.wbdnext.productabiprobe" android:versionCode="1" android:versionName="H3422B">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+    <application android:label="WBD Product ABI Probe" android:debuggable="false" android:allowBackup="false" android:extractNativeLibs="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name=".ProbeActivity" android:exported="true"/>
+    </application>
+</manifest>
