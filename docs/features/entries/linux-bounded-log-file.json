@@ -27,20 +27,28 @@
     "tools/h3414_linux_log_cap.py"
   ],
   "doc_refs": [
-    "docs/devlog/M0/H3414-LINUX-BOUNDED-LOG-FILE-20270102.md"
+    "docs/devlog/M0/H3414-LINUX-BOUNDED-LOG-FILE-20270102.md",
+    "docs/evidence/M0/H3414-LINUX-BOUNDED-LOG-FILE-20270102.json"
   ],
   "verification": [
     {
-      "platform": "Linux x86_64 and ARM64",
-      "scope": "Source implementation, exact native product unit/cap and actual two-end log/Stop qualification pending.",
-      "status": "IMPLEMENTED_NOT_TESTED",
-      "source_sha": null,
-      "evidence": "docs/devlog/M0/H3414-LINUX-BOUNDED-LOG-FILE-20270102.md"
+      "platform": "Linux x86_64 and ARM64 native",
+      "scope": "H3414 same-source original production builds, tagged Go strict-cap/13 MiB FD tests, actual client/server XOR with both pre-existing oversized log files, exact original application exchange, real TCP/UDP & voice, Go/Rust file and owned Stop, current and previous each <=4MiB.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "00c5b8f6992e0a9aecb5b58eeebc837a31bc4277",
+      "evidence": "docs/evidence/M0/H3414-LINUX-BOUNDED-LOG-FILE-20270102.json"
+    },
+    {
+      "platform": "Linux x86_64 and ARM64 native",
+      "scope": "Default no --log-file original native H3411 Normal ChaCha/Normal XOR/Fixed/Auto actual business and Stop, 4 cases per ISA.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "00c5b8f6992e0a9aecb5b58eeebc837a31bc4277",
+      "evidence": "docs/evidence/M0/H3414-LINUX-BOUNDED-LOG-FILE-20270102.json"
     }
   ],
   "limitations": [
     "App-owned selected file only, a separate path for each process. Shell redirects are external and are not rotated. Existing journal retention is host-owned.",
-    "No default logging, network, protocol, Android or Windows behavior change; no physical or long-run qualification until evidence is recorded."
+    "No default logging, network, protocol, Android or Windows behavior change. New log mode functional qualification only: no physical/long soak or controlled CPU parity A/B."
   ],
   "promotion": null
 }

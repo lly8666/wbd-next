@@ -1,0 +1,314 @@
+{
+  "product_source": "00c5b8f6992e0a9aecb5b58eeebc837a31bc4277",
+  "run_id": 53269927758,
+  "run_url": "https://github.com/lly8666/wbd-next/actions/runs/53269927758",
+  "conclusion": "PASS_SCOPED",
+  "feature": "linux-bounded-log-file",
+  "default": "No flag: original stdout/stderr; managed systemd journal unchanged",
+  "opt_in": "--log-file PATH, PATH + PATH.previous each <=4194304 bytes; one app-owned path per process",
+  "builds": [
+    {
+      "id": 164967911178,
+      "name": "build-linux-product (ubuntu-24.04, x86_64)",
+      "conclusion": "success",
+      "tagged_go_tests": "native builder runs complete ./internal/v4productcli Go tests, inclusive strict rolling cap/tail, 13 MiB actual stdout writes, Go and native direct FD markers, restored descriptors"
+    },
+    {
+      "id": 164967911398,
+      "name": "build-linux-product (ubuntu-24.04-arm, aarch64)",
+      "conclusion": "success",
+      "tagged_go_tests": "native builder runs complete ./internal/v4productcli Go tests, inclusive strict rolling cap/tail, 13 MiB actual stdout writes, Go and native direct FD markers, restored descriptors"
+    }
+  ],
+  "logged_dual_ends": [
+    {
+      "job_id": 164970227222,
+      "job_name": "bounded-log-file (ubuntu-24.04, x86_64)",
+      "artifact": {
+        "id": 18454159296,
+        "name": "h3414-linux-log-cap-x86_64",
+        "digest": "sha256:a4b458936e808ad18406ad8a2211c1ef0311f226375292d1b85e6accb76a8d6f"
+      },
+      "source": "00c5b8f6992e0a9aecb5b58eeebc837a31bc4277",
+      "architecture": "x86_64",
+      "status": "PASS_SCOPED",
+      "cipher_receipts": {
+        "client": "V4_PUBLIC_RECORD_CIPHER role=client cipher=4 suite=xor-obfs authenticated_TLS=1",
+        "server": "V4_PUBLIC_RECORD_CIPHER role=server cipher=4 suite=xor-obfs authenticated_TLS=1"
+      },
+      "ready_caps": {
+        "client": {
+          "current_bytes": 3286,
+          "previous_bytes": 4194304,
+          "combined_bytes": 4197590,
+          "previous_tail_preserved": true,
+          "cap_bytes_each": 4194304
+        },
+        "server": {
+          "current_bytes": 3475,
+          "previous_bytes": 4194304,
+          "combined_bytes": 4197779,
+          "previous_tail_preserved": true,
+          "cap_bytes_each": 4194304
+        }
+      },
+      "owned_stop": {
+        "client": {
+          "exit": 0,
+          "owned_tun_removed": true,
+          "reader_joined": true
+        },
+        "server": {
+          "exit": 0,
+          "owned_tun_removed": true,
+          "reader_joined": true
+        }
+      },
+      "final_caps": {
+        "client": {
+          "current_bytes": 14331,
+          "previous_bytes": 4194304,
+          "combined_bytes": 4208635,
+          "previous_tail_preserved": true,
+          "cap_bytes_each": 4194304
+        },
+        "server": {
+          "current_bytes": 12927,
+          "previous_bytes": 4194304,
+          "combined_bytes": 4207231,
+          "previous_tail_preserved": true,
+          "cap_bytes_each": 4194304
+        }
+      },
+      "workloads": [
+        {
+          "protocol": "tcp",
+          "direction": "down",
+          "received_bytes": 1079771136,
+          "goodput_mbps": 1079.6432,
+          "voice": {
+            "measurement": "SAME_ORIGIN_MONOTONIC_REAL_OS_UDP_ROUNDTRIP_NOT_ONEWAY",
+            "p99_ms": 2.552,
+            "real_sent": 400,
+            "real_replied": 400,
+            "not_returned": 0,
+            "late_over_2s": 0,
+            "max_delivered_rtt_ms": 5.885,
+            "minimum_required": 200,
+            "attempted": 400,
+            "payload_bytes": 80,
+            "interval_ms": 20,
+            "p50_ms": 0.605
+          },
+          "product_cpu_s_per_gib": 20.7535,
+          "scope": "functional only, no CPU A/B"
+        },
+        {
+          "protocol": "udp",
+          "direction": "up",
+          "received_bytes": 99988800,
+          "goodput_mbps": 99.4776,
+          "voice": {
+            "measurement": "SAME_ORIGIN_MONOTONIC_REAL_OS_UDP_ROUNDTRIP_NOT_ONEWAY",
+            "p99_ms": 1.341,
+            "real_sent": 400,
+            "real_replied": 400,
+            "not_returned": 0,
+            "late_over_2s": 0,
+            "max_delivered_rtt_ms": 2.251,
+            "minimum_required": 200,
+            "attempted": 400,
+            "payload_bytes": 80,
+            "interval_ms": 20,
+            "p50_ms": 0.202
+          },
+          "product_cpu_s_per_gib": 18.4704,
+          "scope": "functional only, no CPU A/B"
+        }
+      ]
+    },
+    {
+      "job_id": 164970227279,
+      "job_name": "bounded-log-file (ubuntu-24.04-arm, aarch64)",
+      "artifact": {
+        "id": 18454836128,
+        "name": "h3414-linux-log-cap-aarch64",
+        "digest": "sha256:8d1329753cda493e1cca8e4594149c5963931102c7eec425269513cc6b83f31c"
+      },
+      "source": "00c5b8f6992e0a9aecb5b58eeebc837a31bc4277",
+      "architecture": "aarch64",
+      "status": "PASS_SCOPED",
+      "cipher_receipts": {
+        "client": "V4_PUBLIC_RECORD_CIPHER role=client cipher=4 suite=xor-obfs authenticated_TLS=1",
+        "server": "V4_PUBLIC_RECORD_CIPHER role=server cipher=4 suite=xor-obfs authenticated_TLS=1"
+      },
+      "ready_caps": {
+        "client": {
+          "current_bytes": 3286,
+          "previous_bytes": 4194304,
+          "combined_bytes": 4197590,
+          "previous_tail_preserved": true,
+          "cap_bytes_each": 4194304
+        },
+        "server": {
+          "current_bytes": 3475,
+          "previous_bytes": 4194304,
+          "combined_bytes": 4197779,
+          "previous_tail_preserved": true,
+          "cap_bytes_each": 4194304
+        }
+      },
+      "owned_stop": {
+        "client": {
+          "exit": 0,
+          "owned_tun_removed": true,
+          "reader_joined": true
+        },
+        "server": {
+          "exit": 0,
+          "owned_tun_removed": true,
+          "reader_joined": true
+        }
+      },
+      "final_caps": {
+        "client": {
+          "current_bytes": 14385,
+          "previous_bytes": 4194304,
+          "combined_bytes": 4208689,
+          "previous_tail_preserved": true,
+          "cap_bytes_each": 4194304
+        },
+        "server": {
+          "current_bytes": 13027,
+          "previous_bytes": 4194304,
+          "combined_bytes": 4207331,
+          "previous_tail_preserved": true,
+          "cap_bytes_each": 4194304
+        }
+      },
+      "workloads": [
+        {
+          "protocol": "tcp",
+          "direction": "down",
+          "received_bytes": 1720188928,
+          "goodput_mbps": 1719.9834,
+          "voice": {
+            "measurement": "SAME_ORIGIN_MONOTONIC_REAL_OS_UDP_ROUNDTRIP_NOT_ONEWAY",
+            "p99_ms": 2.478,
+            "real_sent": 400,
+            "real_replied": 400,
+            "not_returned": 0,
+            "late_over_2s": 0,
+            "max_delivered_rtt_ms": 5.383,
+            "minimum_required": 200,
+            "attempted": 400,
+            "payload_bytes": 80,
+            "interval_ms": 20,
+            "p50_ms": 0.616
+          },
+          "product_cpu_s_per_gib": 12.8398,
+          "scope": "functional only, no CPU A/B"
+        },
+        {
+          "protocol": "udp",
+          "direction": "up",
+          "received_bytes": 99988800,
+          "goodput_mbps": 99.4842,
+          "voice": {
+            "measurement": "SAME_ORIGIN_MONOTONIC_REAL_OS_UDP_ROUNDTRIP_NOT_ONEWAY",
+            "p99_ms": 2.928,
+            "real_sent": 400,
+            "real_replied": 400,
+            "not_returned": 0,
+            "late_over_2s": 0,
+            "max_delivered_rtt_ms": 3.067,
+            "minimum_required": 200,
+            "attempted": 400,
+            "payload_bytes": 80,
+            "interval_ms": 20,
+            "p50_ms": 0.927
+          },
+          "product_cpu_s_per_gib": 11.2756,
+          "scope": "functional only, no CPU A/B"
+        }
+      ]
+    }
+  ],
+  "default_output_regressions": [
+    {
+      "id": 164970227271,
+      "name": "dual-end-xor-off-and-fec (ubuntu-24.04, x86_64)",
+      "conclusion": "success",
+      "scope": "ordinary no --log-file: normal ChaCha reference, XOR Normal/Fixed/Auto actual native"
+    },
+    {
+      "id": 164970227329,
+      "name": "dual-end-xor-off-and-fec (ubuntu-24.04-arm, aarch64)",
+      "conclusion": "success",
+      "scope": "ordinary no --log-file: normal ChaCha reference, XOR Normal/Fixed/Auto actual native"
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 18455065810,
+      "name": "h3411-linux-xor-bundle-x86_64-53269927758",
+      "digest": "sha256:32ce366d5440e1a1ff57c6b2cf3e96b08d356ee4fb5b418b5f34fdd486183e60",
+      "source": "00c5b8f6992e0a9aecb5b58eeebc837a31bc4277"
+    },
+    {
+      "id": 18454836128,
+      "name": "h3414-linux-log-cap-aarch64",
+      "digest": "sha256:8d1329753cda493e1cca8e4594149c5963931102c7eec425269513cc6b83f31c",
+      "source": "00c5b8f6992e0a9aecb5b58eeebc837a31bc4277"
+    },
+    {
+      "id": 18454371999,
+      "name": "h3411-linux-xor-evidence-x86_64-53269927758",
+      "digest": "sha256:b0813150ebfd194f10ad1dfce755196c69bec7c5b0512c323a97eb0a1880693a",
+      "source": "00c5b8f6992e0a9aecb5b58eeebc837a31bc4277"
+    },
+    {
+      "id": 18454159296,
+      "name": "h3414-linux-log-cap-x86_64",
+      "digest": "sha256:a4b458936e808ad18406ad8a2211c1ef0311f226375292d1b85e6accb76a8d6f",
+      "source": "00c5b8f6992e0a9aecb5b58eeebc837a31bc4277"
+    },
+    {
+      "id": 18454008248,
+      "name": "h3411-linux-xor-evidence-aarch64-53269927758",
+      "digest": "sha256:8043d3c008b981af081b4c818a834703dff8e3f1eeed4d0c50cb22b0948ab49b",
+      "source": "00c5b8f6992e0a9aecb5b58eeebc837a31bc4277"
+    },
+    {
+      "id": 18453629678,
+      "name": "h3411-linux-xor-bundle-aarch64-53269927758",
+      "digest": "sha256:0a791c10affb0c26568706499a7d1bf0702b2f2e759010d143af8d4e6e4212ee",
+      "source": "00c5b8f6992e0a9aecb5b58eeebc837a31bc4277"
+    }
+  ],
+  "other_auto_actions": [
+    {
+      "run": 53269927824,
+      "conclusion": "success",
+      "scope": "governance"
+    },
+    {
+      "run": 53269927786,
+      "conclusion": "success",
+      "scope": "H3401 units"
+    },
+    {
+      "run": 53269927805,
+      "scope": "automatically triggered unrelated Windows/Android acceptance; at archive check Windows/Android builds pass, Windows fixed/auto and Android normal/fixed pass; Android auto stopped before product at adb root: unable to connect for root: closed; Windows normal WSL import still pending. No cross-platform full-pass claim."
+    }
+  ],
+  "limitations": [
+    "No physical or long soak; actual functional same-source Linux dual-end tests only for new log mode.",
+    "CPU metrics are functional smoke observations, not a controlled no-log-vs-log performance comparison.",
+    "Externally opened shell redirects and host system journal are not owned by this option. Same log path must not be shared by multiple processes. Journal global settings unchanged."
+  ],
+  "journald_reference": [
+    "https://www.freedesktop.org/software/systemd/man/latest/journald.conf.html",
+    "https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html"
+  ]
+}
