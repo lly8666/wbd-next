@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""UI acceptance on an isolated, user-authorized non-root emulator."""
+import json, pathlib, re, subprocess, sys, time, xml.etree.ElementTree as ET
+out=pathlib.Path(sys.argv[1]); api=int(sys.argv[2]); token=sys.argv[3]; gate=sys.argv[4]
+out.mkdir(parents=True,exist_ok=True)
+package="org.wbdnext.rootlessprobe.fdboundary"
+manager="moe.shizuku.privileged.api"
+def adb(*args,check=True,timeout=45):
+    p=subprocess.run(["adb",*args],capture_output=True,text=True,timeout=timeout)
+    if check and p.returncode: raise RuntimeError((args,p.returncode,p.stdout,p.stderr))
+    return p.stdout+p.stderr
+def dump(label):
+    try:
+        adb("shell","uiautomator","dump","/sdcard/window-h3421.xml",timeout=15)
+        s=adb("shell","cat","/sdcard/window-h3421.xml",timeout=10)
+        root=ET.fromstring(s)
+        (out/(label+".xml")).write_text(s)
+        return list(root.iter("node"))
+    except Exception:
+        return []
+def click(n):
+    p=list(map(int,re.findall(r"\d+",n.attrib["bounds"])))
+    adb("shell","input","tap",str((p[0]+p[2])//2),str((p[1]+p[3])//2))
+def find(nodes,text=None,pkg=None,res=None):
+    for n in nodes:
+        a=n.attrib
+        if text is not None and a.get("text")!=text: continue
+        if pkg is not None and a.get("package")!=pkg: continue
+        if res is not None and a.get("resource-id")!=res: continue
+        return n
+    return None
+def wait_node(label,text,pkg,seconds=60):
+    end=time.monotonic()+seconds
+    while time.monotonic()<end:
+        n=find(dump(label),text,pkg)
+        if n is not None:return n
+        time.sleep(1)
+    raise RuntimeError("Missing UI node: "+text)
+adb("shell","am","start","-n",package+"/org.wbdnext.rootlessprobe.MainActivity","--es","runner_nonce",token,"--ez","h3443_gate",gate)
+wait_node("no-shizuku","Shizuku 未运行，请打开并启动。",package)
+adb("shell","monkey","-p",manager,"-c","android.intent.category.LAUNCHER","1",check=False)
+time.sleep(2)
+# Official manager's documented ADB startup command, no adb root or permission bypass.
+cmd='apk_path=$(pm path moe.shizuku.privileged.api | sed -n "1s/^package://p") && $(dirname "$apk_path")/lib/*/libshizuku.so'
+start=adb("shell",cmd,check=False,timeout=60)
+(out/"manager-start.txt").write_text(start)
+adb("shell","am","start","-n",package+"/org.wbdnext.rootlessprobe.MainActivity","--es","runner_nonce",token,"--ez","h3443_gate",gate)
+wait_node("connected","Shizuku 已连接，请选择检测。",package,seconds=65)
+# Isolated test owner approves same ordinary UI grant as physical phone user.
+click(wait_node("buttons","实际检测",package))
+click(wait_node("active-consent","开始检测",package))
+end=time.monotonic()+90
+while time.monotonic()<end:
+    nodes=dump("permission-or-result")
+    grant=find(nodes,pkg=manager,res="android:id/button1")
+    if grant is not None:
+        (out/"grant-ui.txt").write_text(str(grant.attrib))
+        click(grant);time.sleep(2)
+    logs=adb("logcat","-d","-s","WBDRootlessProbe:I","*:S",check=False)
+    (out/"probe-log.txt").write_text(logs)
+    if "RESULT uid=" in logs:break
+    if "FAILED " in logs:raise RuntimeError(logs)
+    time.sleep(2)
+else:raise RuntimeError("No finished UI result")
+lines=[x for x in logs.splitlines() if "RESULT uid=" in x]
+last=lines[-1]
+reports=[x.split("H3443_JSON=",1)[1] for x in logs.splitlines() if "H3443_JSON=" in x]
+assert reports,logs
+r=json.loads(reports[-1])
+(out/"fd-report.json").write_text(json.dumps(r,indent=2)+"\n")
+assert r["uid"]>=10000 and r["sdk"]==36 and r["type"]=="user",r
+assert r["shell_control"]["verdict"]=="LOCAL_VIRTUAL_LINK_PASS_UPSTREAM_UNTESTED",r
+assert r["tap_cleanup"]["tap_removed"] is True,r
+assert r["tap_setup"]["shell_uid"]==2000 and r["tap_setup"]["virtual_tether"]=="STARTED",r
+# A denied FD transfer/read/write is a measured capability result, not a fixture failure.
+print('H3443 UI result received')
+final_nodes=dump("result")
+assert find(final_nodes,text="复制报告",pkg=package) is not None,final_nodes
+assert find(final_nodes,text="分享报告",pkg=package) is not None,final_nodes
+(out/"result-line.txt").write_text(last+"\n")
+assert "testtap" not in adb("shell","ip","link"),"Temporary interface remains"
+print(last)
+
+assert r["binder_fd_received"] is True and r["runner_control_before"] is True,r
+native=r["native"]
+assert r["verdict"]=="H3443_PRIVATE_REAL_COLD_TLS_PASS",r
+assert native["pass"] is True and native["real_tls_admitted"] is True,r
+assert native["uid"]==r["uid"] and native["CapEff"]=="0000000000000000" and native["CapPrm"]=="0000000000000000",r
+assert native["selinux"].startswith("u:r:untrusted_app"),r
+assert native["attach"]=="OK" and native["lease_acquired"] and native["owned_fd_closed"] and r["app_fd_close"]=="OK",r
+assert native["cold_reader_joined"] and native["handoff_consumed"] and native["frozen_ack"],r
+assert native["gate"]==(gate=="true"),r
+assert native["rust_steady_retained"] if gate=="true" else native["go_early_consumed"],r
+assert native["authenticated_inner_lease"].endswith("/32"),r
+print("H3443 UI/native private cold success")
