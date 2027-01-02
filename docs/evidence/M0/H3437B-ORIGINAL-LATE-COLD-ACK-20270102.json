@@ -1,0 +1,38 @@
+{
+  "id": "H3437B",
+  "source": "353c00a304f3643086f0fcc4be8b5062e4ed30fb",
+  "actions_run": 53327223199,
+  "job": 165149250155,
+  "artifact": 18477756770,
+  "legacy": "a7a82db31fe736ffedee330795a3234d358f1984",
+  "go_race": true,
+  "scope": "Pure original Go source control guard; exact existing game_linux function copied into local staging test unchanged. Additional owned wrapper only adds completion channel; no product changes.",
+  "actual": {
+    "immediate_window": 65535,
+    "late_window": 0,
+    "scheduled_ms": [
+      80,
+      240,
+      560,
+      1120,
+      2240,
+      4480
+    ],
+    "observed_ms": [
+      80,
+      240,
+      561,
+      1122,
+      2242,
+      4483
+    ],
+    "late_count": 6,
+    "original_ipid_increment": true,
+    "exact_tcp_no_payload": true
+  },
+  "owned_cancel": {
+    "returned": true,
+    "subsequent_submit": 0
+  },
+  "limitations": "No native late capability, TAP actual TX or M4 product integration tested."
+}
