@@ -1,0 +1,75 @@
+name: H3425 owned virtual TAP platform
+on:
+  push:
+    branches: [experiment/h3425-virtual-tap-platform]
+    paths:
+      - 'crates/wbd-platform/src/linux_virtual_tap.rs'
+      - 'crates/wbd-platform/src/lib.rs'
+      - 'crates/wbd-platform/tests/h3425_tap_linux.rs'
+      - 'tools/h3425-virtual-tap/**'
+      - '.github/workflows/qa-m0-h3425-tap-platform.yml'
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - name: Existing platform and new unit tests
+        run: |
+          set -euo pipefail
+          rustc --version
+          cargo test --locked -p wbd-platform --lib
+      - name: Compile ignored descriptor-consumer integration test
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          cargo test --locked -p wbd-platform --test h3425_tap_linux --no-run --message-format=json > reports/build.jsonl
+          python3 - <<'PY'
+          import json,pathlib
+          rows=(json.loads(x) for x in pathlib.Path("reports/build.jsonl").read_text().splitlines())
+          [exe]=[r["executable"] for r in rows if r.get("target",{}).get("name")=="h3425_tap_linux" and r.get("executable")]
+          pathlib.Path("reports/actor-path.txt").write_text(exe+"\n")
+          PY
+      - name: Real TAP, root fixture only in isolated namespace, ordinary UID consumer
+        run: |
+          set -euo pipefail
+          test -c /dev/net/tun
+          ACTOR=$(cat reports/actor-path.txt)
+          sudo unshare --net -- python3 tools/h3425-virtual-tap/fixture.py "$ACTOR" | tee reports/fixture.txt
+          grep -F 'H3425_REAL_TAP_PASS' reports/fixture.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3425-linux-evidence
+          path: reports/
+          if-no-files-found: warn
+  android-cross:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [aarch64-linux-android, x86_64-linux-android]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - name: Codegen Android platform Rust rlib (compile only, no Android link/runtime claim)
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          rustup target add "$TARGET"
+          rustc --version
+          cargo build --locked --release --target "$TARGET" -p wbd-platform
+          test -s "target/$TARGET/release/libwbd_platform.rlib"
+          mkdir -p reports
+          sha256sum "target/$TARGET/release/libwbd_platform.rlib" | tee reports/rlib-sha256.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3425-${{ matrix.target }}-compile
+          path: reports/
+          if-no-files-found: warn
