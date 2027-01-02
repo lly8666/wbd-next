@@ -77,6 +77,16 @@ pub mod linux_raw_carrier;
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[allow(unsafe_code)]
 pub mod linux_tun_sink;
+/// Authorized, preconfigured Ethernet TAP FD (standalone, not a product carrier).
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+#[allow(unsafe_code)]
+pub mod linux_virtual_tap;
+/// Isolated ordinary guest IPv4 LAN over the owned TAP; no product integration.
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+pub mod virtual_lan;
+/// Isolated borrowed existing byte builder/parse adapter; no product activation.
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+pub mod virtual_scatter_adapter;
 /// Original single Linux route/link revision watcher; not a second listener.
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[allow(unsafe_code)]

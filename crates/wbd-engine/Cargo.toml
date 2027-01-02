@@ -9,6 +9,8 @@ license.workspace = true
 crate-type = ["rlib", "cdylib"]
 
 [features]
+# H3441 isolated virtual carrier owner budget; no existing product default changes.
+virtual_lan_m4_experiment = []
 # NEVER enable on production builds: exposed raw C methods are only native
 # test probes, not independent Go TLS credential or production FecOrigin proofs.
 m0_v4_probe = []

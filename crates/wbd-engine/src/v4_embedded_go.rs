@@ -894,6 +894,141 @@ fn plan027_linux_auto_sender_window_real_kernel_census_and_matched_maturity(){
     assert_eq!(tx.counters[10],1);
     let _=QualityError::Unknown;
 }
+
+#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+struct PendingVirtualNormal{
+    binding:wbd_platform::virtual_lan::VirtualCarrierBinding,
+    budget:crate::v4_owner_crypto::ScopedVirtualBudget,
+}
+#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+#[derive(Default)]
+struct VirtualWorkerSlots{
+    rx:Option<wbd_platform::virtual_lan::SteadyRx>,
+    tx:Option<VirtualTxEndpoint>,
+}
+
+#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+#[derive(Default)]
+struct VirtualTxReceipts{copied:u64,copied_l3:u64,uncertain:u64,uncertain_l3:u64}
+#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+struct VirtualTxEndpoint{
+    tx:wbd_platform::virtual_lan::TxAuthority,
+    proof:wbd_platform::virtual_lan::VirtualLinkProof,
+    budget:crate::v4_owner_crypto::ScopedVirtualBudget,
+    generation:u32,
+    last_verified:Instant,
+    scratch:[u8;80],
+    receipts:VirtualTxReceipts,
+}
+#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+impl VirtualTxEndpoint{
+    fn refresh_existing_boundary(&mut self,now:Instant)->Result<(),i32>{
+        if !self.proof.current(){return Err(BAD_STAGE)}
+        // Same frequency cap as existing physical route refresh, invoked
+        // only in existing owner/TX turn. No added timer, reader or thread.
+        if now.saturating_duration_since(self.last_verified)>=Duration::from_secs(1){
+            self.tx.verify_same_link(self.proof).map_err(|_|BAD_STAGE)?;
+            self.last_verified=now;
+        }
+        Ok(())
+    }
+    fn same_scope(&self,flow:crate::v4_protected_handoff::GoFlow,generation:u32,server:bool)->bool{
+        generation==self.generation&&!server&&!flow.is_ipv6()&&self.proof.current()
+            &&self.tx.carrier_id()==self.proof.tap().carrier_id()&&self.proof.lease().address==flow.client_ip
+            &&self.proof.allows_destination(flow.server_ip)
+    }
+    fn send_ready<H:wbd_types::buffer_contract::FrozenRecordHandle>(&mut self,flow:crate::v4_protected_handoff::GoFlow,
+        generation:u32,server:bool,records:&[H],presentations:&[Presentation])->wbd_platform::linux_batch::KernelSendReport{
+        use wbd_platform::{TxBatchOutcome,TxError,linux_batch::{KernelSendReport,KernelSendSignal}};
+        if !self.same_scope(flow,generation,server){
+            return KernelSendReport{outcome:TxBatchOutcome{accepted_prefix:0,uncertain_index:None,error:Some(TxError::IoFailed)},signal:KernelSendSignal::RouteUnavailable}
+        }
+        let report=wbd_platform::virtual_scatter_adapter::send_original_ready(&mut self.tx,records,flow.ipv4_tuple(false),
+            presentations,None,self.budget.frame.effective_packet_mtu,&mut self.scratch);
+        let copied=report.outcome.accepted_prefix.min(records.len());
+        self.receipts.copied=self.receipts.copied.saturating_add(copied as u64);
+        for record in &records[..copied]{self.receipts.copied_l3=self.receipts.copied_l3.saturating_add((flow.overhead()+record.bytes().len()) as u64);}
+        if let Some(i)=report.outcome.uncertain_index{
+            if i>=copied&&i<records.len(){
+                self.receipts.uncertain=self.receipts.uncertain.saturating_add(1);
+                self.receipts.uncertain_l3=self.receipts.uncertain_l3.saturating_add((flow.overhead()+records[i].bytes().len()) as u64);
+            }
+        }
+        report
+    }
+}
+
+#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+#[derive(Default)]
+struct VirtualRxReceipts{frames:u64,slots:u64,filtered:u64,arp_copied:u64,arp_failed:u64,ack_copied:u64,ack_failed:u64}
+#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+enum NormalRxEndpoint{
+    Physical(Arc<ScopedRawIpv4Rx>),
+    Virtual{rx:wbd_platform::virtual_lan::SteadyRx,mtu:usize,receipts:VirtualRxReceipts},
+}
+#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+enum NormalRxBatch{
+    Physical(wbd_platform::linux_raw_carrier::RawReadyBatch),
+    Virtual(wbd_platform::virtual_scatter_adapter::VirtualReadyBatch),
+}
+#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+impl NormalRxBatch{
+    fn observed(&self)->usize{match self{Self::Physical(b)=>b.observed,Self::Virtual(b)=>b.observed}}
+    fn consumed(&self)->usize{match self{Self::Physical(b)=>b.observed,Self::Virtual(b)=>b.frames_consumed}}
+    fn would_block(&self)->bool{match self{
+        Self::Physical(b)=>b.status==wbd_platform::linux_raw_carrier::RawReadyStatus::WouldBlock,
+        Self::Virtual(b)=>b.status==wbd_platform::virtual_scatter_adapter::VirtualRxStatus::WouldBlock,
+    }}
+    fn virtual_terminal(&self)->bool{match self{
+        Self::Physical(_)=>false,
+        Self::Virtual(b)=>matches!(b.status,wbd_platform::virtual_scatter_adapter::VirtualRxStatus::End|
+            wbd_platform::virtual_scatter_adapter::VirtualRxStatus::Failed(_)|
+            wbd_platform::virtual_scatter_adapter::VirtualRxStatus::LeaseExpired|
+            wbd_platform::virtual_scatter_adapter::VirtualRxStatus::InvalidBuffers),
+    }}
+    fn entry(&self,i:usize)->Option<wbd_platform::linux_raw_carrier::RawReadyEntry>{
+        match self{Self::Physical(b)=>b.entry(i),Self::Virtual(b)=>b.entry(i)}
+    }
+}
+#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+impl NormalRxEndpoint{
+    fn receive(&mut self,slots:&mut[&mut[u8]],flow:crate::v4_protected_handoff::GoFlow,
+        generation:u32,server_side:bool,persona:PacketPersona,sack:bool)->Result<NormalRxBatch,i32>{
+        match self{
+            Self::Physical(raw)=>{
+                let r=if flow.is_ipv6(){raw.receive_kernel_multimsg_ipv6(generation,slots,flow.ipv6_tuple(!server_side),sack)}
+                    else{raw.receive_kernel_multimsg_with_sack(generation,slots,flow.ipv4_tuple(!server_side),persona,sack)};
+                r.map(NormalRxBatch::Physical).map_err(|_|INVALID)
+            }
+            Self::Virtual{rx,mtu,receipts}=>{
+                if flow.is_ipv6()||server_side{return Err(BAD_STAGE)}
+                // Inbound client receive uses server -> client exact tuple.
+                let trusted=wbd_platform::rx_ipv4_tcp::TrustedRx{tuple:flow.ipv4_tuple(!server_side),persona,mtu:*mtu,authenticated_options:None};
+                let b=wbd_platform::virtual_scatter_adapter::receive_original_slots(rx,slots,trusted,sack);
+                receipts.frames+=b.frames_consumed as u64;receipts.slots+=b.observed as u64;
+                receipts.filtered+=b.filtered as u64;receipts.arp_copied+=b.control_copied as u64;receipts.arp_failed+=b.control_failed as u64;
+                Ok(NormalRxBatch::Virtual(b))
+            }
+        }
+    }
+    #[cfg(feature="fec2_product_record")]
+    fn send_cosmetic_ack(&mut self,current_tx:&Mutex<Entry>,flow:crate::v4_protected_handoff::GoFlow,
+        generation:u32,server_side:bool,seq:u32,ack:u32,sacks:&[wbd_platform::ipv4_tcp::SackRange32])->bool{
+        match self{
+            Self::Physical(_)=>{
+                let current=current_tx.lock().ok().and_then(|entry|entry.raw_tx.as_ref().cloned());
+                current.is_some_and(|raw|flow.send_ack(&raw,generation,server_side,seq,ack,sacks).is_ok())
+            }
+            Self::Virtual{rx,mtu,receipts}=>{
+                if server_side||flow.is_ipv6(){return false}
+                let copied=rx.submit_pure_ack(flow.ipv4_tuple(false),seq,ack,sacks,*mtu).is_ok();
+                if copied{receipts.ack_copied+=1}else{receipts.ack_failed+=1}
+                copied
+            }
+        }
+    }
+}
+
 struct Entry{
     qos_priority:u8,qos_small:bool,qos_ready_turns:u64,
     generation:u32,
@@ -1067,6 +1202,10 @@ struct Entry{
     flow:crate::v4_protected_handoff::GoFlow,
     #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     raw_rx:Option<Arc<ScopedRawIpv4Rx>>,
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    pending_virtual_normal:Option<PendingVirtualNormal>,
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    virtual_worker_slots:Option<Arc<Mutex<VirtualWorkerSlots>>>,
     #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     raw_tx:Option<Arc<ScopedRawIpv4Tx>>,
     #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
@@ -1408,6 +1547,10 @@ fn prepare_side(cold:&[u8],command:&[u8],server_side:bool)->Result<u64,i32>{
         counters:Arc::new(LoopCounts::default()),
         #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         raw_rx:None,
+        #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+        pending_virtual_normal:None,
+        #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+        virtual_worker_slots:None,
         #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         raw_tx:None,
         #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
@@ -2968,6 +3111,26 @@ fn stop(handle:u64)->i32{
     let Ok(mut e)=cell.lock()else{return BAD_STAGE};
     if e.phase==PH_STOPPED{return OK}
     if e.phase!=PH_ACTIVE&&e.phase!=PH_STOPPING{return BAD_STAGE}
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    if let Some(pending)=e.pending_virtual_normal.take(){
+        let PendingVirtualNormal{binding,budget}=pending;
+        if let Err(binding)=binding.stop(){
+            e.pending_virtual_normal=Some(PendingVirtualNormal{binding,budget});return STOP_INCOMPLETE
+        }
+    }
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    if let Some(slots)=e.virtual_worker_slots.as_ref(){
+        let Ok(mut slots)=slots.lock()else{return STOP_INCOMPLETE};
+        let Some(rx)=slots.rx.take()else{return STOP_INCOMPLETE};
+        let Some(mut tx)=slots.tx.take()else{slots.rx=Some(rx);return STOP_INCOMPLETE};
+        let VirtualTxEndpoint{tx:authority,proof,budget,generation,last_verified,scratch,receipts}=tx;
+        if let Err((rx,authority))=rx.stop_with(authority){
+            tx=VirtualTxEndpoint{tx:authority,proof,budget,generation,last_verified,scratch,receipts};
+            slots.rx=Some(rx);slots.tx=Some(tx);return STOP_INCOMPLETE
+        }
+    }
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    {e.virtual_worker_slots=None;}
     // Stop the REAL M4 raw driver and TUN sink before quiescing original
     // M1 owner. Both were opened on the same verified generation, never
     // inferred from cold248. A live in-flight kernel borrow must stay held.
@@ -3094,6 +3257,8 @@ fn game_group_join_original(handles:&[u64],server:bool)->Result<u64,i32>{
            e.raw_rx.is_some()||e.tun_sink.is_some(){
             return Err(BAD_STAGE)
         }
+        #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+        if e.pending_virtual_normal.is_some()||e.virtual_worker_slots.is_some(){return Err(BAD_STAGE)}
         if let Some(prior)=client_lease{
             if prior!=e.client_lease_ipv4{return Err(INVALID)}
         }
@@ -4522,6 +4687,44 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_read_public_outer_repair(
     }
 }
 
+
+// Compare the finite late control's intent against the original protected
+// Detach, not a caller-selected scope or the advancing M4 transmit sequence.
+#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+pub(crate) fn validate_virtual_late_scope(handle:u64,t:wbd_platform::virtual_lan::LateAckTemplate)->Result<(),i32>{
+    let cell=session(handle).map_err(|_|UNKNOWN)?;
+    let e=cell.lock().map_err(|_|BAD_STAGE)?;
+    if e.phase!=PH_ACTIVE||e.server_side||e.flow.is_ipv6()||e.workers.is_some()
+        ||e.raw_rx.is_some()||e.raw_tx.is_some()||e.pending_virtual_normal.is_some(){return Err(BAD_STAGE)}
+    #[cfg(feature="fec2_product_record")]
+    if e.game_joined||e.auto_low_rate_mode||e.fixed_pending.is_some()||e.fixed_applied.is_some(){return Err(BAD_STAGE)}
+    if e.owner.exact_virtual_detached_tx_boundary()!=Some(t.seq32)||e.rx_boundary!=t.ack32
+        ||e.flow.client_ip!=t.src||e.flow.server_ip!=t.dst
+        ||e.flow.client_port!=t.src_port||e.flow.server_port!=t.dst_port{return Err(INVALID)}
+    Ok(())
+}
+
+// Private Rust ownership handoff only. No public FFI or alternate auth
+// source. A later genuine H3437 cold owner passes the same binding after
+// original protected commit; until virtual TX and inner TUN dispatch are
+// connected, start_loop refuses this pending experimental carrier.
+#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+pub(crate) fn attach_virtual_normal_binding(handle:u64,binding:wbd_platform::virtual_lan::VirtualCarrierBinding)
+    ->Result<(),(i32,wbd_platform::virtual_lan::VirtualCarrierBinding)>{
+    let Ok(cell)=session(handle)else{return Err((UNKNOWN,binding))};
+    let Ok(mut e)=cell.lock()else{return Err((BAD_STAGE,binding))};
+    if e.phase!=PH_ACTIVE||e.workers.is_some()||e.raw_rx.is_some()||e.raw_tx.is_some()
+        ||e.pending_virtual_normal.is_some()||e.server_side||e.flow.is_ipv6(){
+        return Err((BAD_STAGE,binding))
+    }
+    #[cfg(feature="fec2_product_record")]
+    if e.game_joined||e.auto_low_rate_mode||e.fixed_pending.is_some()||e.fixed_applied.is_some(){return Err((BAD_STAGE,binding))}
+    let budget=match e.owner.observe_virtual_normal_off_budget(binding.proof(),e.flow){
+        Ok(b)=>b,Err(_)=>return Err((INVALID,binding)),
+    };
+    e.pending_virtual_normal=Some(PendingVirtualNormal{binding,budget});Ok(())
+}
+
 // The same non-_test Go-verified owner now owns BOTH actual M4 device
 // handles. No shadow/test engine, no alternate AEAD/PN or delivery route.
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
@@ -4529,6 +4732,8 @@ fn attach_raw(handle:u64,ifindex:u32,ifname:&str)->i32{
     let Ok(cell)=session(handle)else{return UNKNOWN};
     let Ok(mut e)=cell.lock()else{return BAD_STAGE};
     if e.phase!=PH_ACTIVE||e.raw_rx.is_some(){return BAD_STAGE}
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    if e.pending_virtual_normal.is_some()||e.virtual_worker_slots.is_some(){return BAD_STAGE}
     // The original Go TLS-verified and frozen owner flow scopes this raw
     // socket in kernel BPF; all AEAD/PN checks remain on the Rust receiver.
     let Ok(driver)=e.flow.open_rx(ifname,ifindex,(handle>>32) as u32,e.server_side)
@@ -6886,7 +7091,7 @@ struct LoopWorkers{
     ingress:Option<JoinHandle<()>>,
     // Opt-in read-only monitor, never a packet owner.
     diagnostic:Option<JoinHandle<()>>,
-    route_events:Arc<wbd_platform::linux_route_events::RouteEvents>,
+    route_events:Option<Arc<wbd_platform::linux_route_events::RouteEvents>>,
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[repr(C)]
@@ -7172,7 +7377,11 @@ fn background_raw_once(
     flow:crate::v4_protected_handoff::GoFlow,generation:u32,
     server_side:bool,peer_persona:PacketPersona,
     authenticated_client_ip:Option<[u8;4]>,
-    raw:&ScopedRawIpv4Rx,tun:&ScopedTunSink,stop:&AtomicBool,
+    #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+    raw:&ScopedRawIpv4Rx,
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    raw:&mut NormalRxEndpoint,
+    tun:&ScopedTunSink,stop:&AtomicBool,
     rx_pending:&mut Vec<crate::memory::UniqueBuffer>,
     // Actual kernel receive count and would-block, not delivered IP count.
     raw_batch_receipt:&mut (usize,bool),
@@ -7219,6 +7428,7 @@ fn background_raw_once(
     #[cfg(not(feature="fec2_product_record"))]
     let sack_negotiated=false;
     let stage=stage_probe::Scope::new(stage_probe::Stage::RxReceive,slot_count);
+    #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
     let batch=if flow.is_ipv6(){
         raw.receive_kernel_multimsg_ipv6(generation,&mut slots[..slot_count],
             flow.ipv6_tuple(!server_side),sack_negotiated)
@@ -7226,16 +7436,25 @@ fn background_raw_once(
         raw.receive_kernel_multimsg_with_sack(generation,&mut slots[..slot_count],
             flow.ipv4_tuple(!server_side),peer_persona,sack_negotiated)
     }.map_err(|_|INVALID)?;
-    stage.finish(batch.observed);
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    let batch=raw.receive(&mut slots[..slot_count],flow,generation,server_side,peer_persona,sack_negotiated)?;
+    #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+    let (observed,consumed,would_block,virtual_terminal)=(batch.observed,batch.observed,batch.status==wbd_platform::linux_raw_carrier::RawReadyStatus::WouldBlock,false);
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    let (observed,consumed,would_block,virtual_terminal)=(batch.observed(),batch.consumed(),batch.would_block(),batch.virtual_terminal());
+    stage.finish(observed);
     drop(slots);
-    *raw_batch_receipt=(batch.observed,batch.status==wbd_platform::linux_raw_carrier::RawReadyStatus::WouldBlock);
+    *raw_batch_receipt=(consumed,would_block);
     if stop.load(Ordering::Acquire){return Err(BAD_STAGE)}
-    if batch.observed==0{return Err(INVALID)}
+    if observed==0{
+        if virtual_terminal{stop.store(true,Ordering::Release);return Err(BAD_STAGE)}
+        return if consumed>0{Ok(0)}else{Err(INVALID)}
+    }
     let mut delivered_total=0u32;
     #[cfg(feature="fec2_product_record")]
     let mut rx_chain_batch=[0u64;16];
     #[cfg(feature="fec2_product_record")]
-    {rx_chain_batch[0]=batch.observed as u64;}
+    {rx_chain_batch[0]=observed as u64;}
     #[cfg(feature="fec2_product_record")]
     let mut fec_batch=[0u64;11];
     #[cfg(feature="fec2_product_record")]
@@ -7266,7 +7485,7 @@ fn background_raw_once(
     let mut outer_reports=Vec::new(); // allocates only on a real authenticated Health report
     // Unused preposted original M1 slabs persist in this RX worker; used
     // ones return through the same bounded per-arena return path.
-    for (i,slab) in rx_pending.drain(..batch.observed).enumerate(){
+    for (i,slab) in rx_pending.drain(..observed).enumerate(){
         let (len,seq,ack32)=match batch.entry(i){
             Some(wbd_platform::linux_raw_carrier::RawReadyEntry::Unauthenticated{
                 cipher_len,seq32,ack32
@@ -7468,8 +7687,12 @@ fn background_raw_once(
                     // Resolve the live physical carrier only for an
                     // actually-due cosmetic ACK. No Entry/outer lock is
                     // held while borrowing the driver or sending.
-                    let current=sack_tx.lock().ok().and_then(|entry|entry.raw_tx.as_ref().cloned());
-                    if current.is_some_and(|raw|flow.send_ack(&raw,generation,server_side,seq32,ack32,&sacks).is_ok()){
+                    #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+                    let copied=sack_tx.lock().ok().and_then(|entry|entry.raw_tx.as_ref().cloned())
+                        .is_some_and(|raw|flow.send_ack(&raw,generation,server_side,seq32,ack32,&sacks).is_ok());
+                    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+                    let copied=raw.send_cosmetic_ack(sack_tx,flow,generation,server_side,seq32,ack32,&sacks);
+                    if copied{
                         *last_sack_tx_ns=now;
                         *last_ack_sent32=ack32;
                     }
@@ -7512,6 +7735,7 @@ fn background_raw_once(
     // An ACK-only native raw batch is a valid optional carrier turn; it
     // never refreshed Health or delivered app bytes. Before this change
     // legitimate high-rate ACK batches incremented rx_error continuously.
+    if virtual_terminal{stop.store(true,Ordering::Release);return Err(BAD_STAGE)}
     if invalid_seen || (delivered_total==0 && !pending_valid &&
         !authenticated_control && !valid_optional_ack){
         return Err(INVALID)
@@ -7604,7 +7828,7 @@ fn h3285_linux_retire_requires_fresh_evidence_and_commits_definite_copy(){
     assert_eq!(h3285_retire_action(&h,dead,false,false,0),H3285Retire::StopPeer);
 }
 #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
-fn stage_original_reverse_feedback(e:&mut Entry,now:MonoNs,turn:FirstSendTurn)->Result<bool,i32>{
+fn stage_original_reverse_feedback(e:&mut Entry,now:MonoNs,turn:FirstSendTurn,budget:wbd_codec::path_budget::FrameBudget)->Result<bool,i32>{
     if e.feedback_queued.is_some(){return Ok(false)}
     if let (Some(rx),Some(tx))=(e.quality_rx.as_ref(),e.quality_tx.as_mut()){
         let mut inbox=rx.lock().map_err(|_|BAD_STAGE)?;
@@ -7637,7 +7861,6 @@ fn stage_original_reverse_feedback(e:&mut Entry,now:MonoNs,turn:FirstSendTurn)->
     if retire&&h3285_refresh_retire(e)!=H3285Retire::Notice{return Ok(false)}
     let now=loop_now();
     let attempt=(||->Result<u64,i32>{
-        let budget=e.tx_route.as_ref().ok_or(BAD_STAGE)?.scoped.frame;
         let idle=e.native_health.as_ref().ok_or(BAD_STAGE)?
             .local_idle_ns(now.0);
         // Auto signal/report receipts also re-arm the ordinary Health
@@ -8179,14 +8402,20 @@ const M0_NORMAL_FEEDBACK_SLAB_RESERVE:usize=16;
 // the old ID forever within this generation. Bound retained jumbo memory
 // to four complete IPv4 datagrams plus one currently active plan.
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+enum JumboCarrierStamp{Physical(u64),#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))] Virtual(u64)}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 struct PendingOriginalJumbo{
     source:Vec<u8>,packet_id:u32,frame_mtu:usize,
-    issued:usize,total:usize,generation:u32,route_event_revision:u64,
+    issued:usize,total:usize,generation:u32,carrier_stamp:JumboCarrierStamp,
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl PendingOriginalJumbo{
     fn new(source:Vec<u8>,packet_id:u32,frame_mtu:usize,
         generation:u32,route_event_revision:u64)->Result<Self,i32>{
+        Self::new_scoped(source,packet_id,frame_mtu,generation,JumboCarrierStamp::Physical(route_event_revision))
+    }
+    fn new_scoped(source:Vec<u8>,packet_id:u32,frame_mtu:usize,generation:u32,carrier_stamp:JumboCarrierStamp)->Result<Self,i32>{
         if source.len()<=M0_SMALL_ARENA_PAYLOAD
             || source.len()>M0_TUN_IPV4_MAX{return Err(INVALID)}
         let plan=LinkPacketPlan::new(&source,frame_mtu,LinkMode::FixedOff,packet_id)
@@ -8194,7 +8423,7 @@ impl PendingOriginalJumbo{
         let total=plan.total_frames();
         if total<=1{return Err(INVALID)}
         Ok(Self{source,packet_id,frame_mtu,issued:0,total,
-            generation,route_event_revision})
+            generation,carrier_stamp})
     }
     fn done(&self)->bool{self.issued==self.total}
     // One authenticated generation and one original LINK stride own every
@@ -8202,9 +8431,10 @@ impl PendingOriginalJumbo{
     // never silently continue an old packet ID in a new route scope.
     fn valid_for(&self,generation:u32,route_event_revision:u64,
         frame_mtu:usize)->bool{
-        self.generation==generation
-            && self.route_event_revision==route_event_revision
-            && self.frame_mtu==frame_mtu
+        self.valid_for_scoped(generation,JumboCarrierStamp::Physical(route_event_revision),frame_mtu)
+    }
+    fn valid_for_scoped(&self,generation:u32,carrier_stamp:JumboCarrierStamp,frame_mtu:usize)->bool{
+        self.generation==generation&&self.carrier_stamp==carrier_stamp&&self.frame_mtu==frame_mtu
     }
     // The original M4 kernel copies at most a definite prefix. After any
     // partial, ambiguous, Stop or route invalidation the remaining immutable
@@ -9088,8 +9318,20 @@ fn h3281_normal_raw_fragments_allocate_before_changing_original(){
     assert_eq!(&original.writable()[14..18],&[1,2,3,4]);
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+#[derive(Clone,Copy)]
+struct PhysicalTurnRoute<'a>{ifindex:u32,ifname:&'a str,events:&'a wbd_platform::linux_route_events::RouteEvents}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
-    stop:&Arc<AtomicBool>,ifindex:u32,ifname:&str,tx_storage:&mut Vec<TxDispatch>,
+    stop:&Arc<AtomicBool>,
+    #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+    ifindex:u32,
+    #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+    ifname:&str,
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    physical_route:Option<PhysicalTurnRoute<'_>>,
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    mut virtual_tx:Option<&mut VirtualTxEndpoint>,
+    tx_storage:&mut Vec<TxDispatch>,
     tx_storage_extra:&mut Vec<TxDispatch>,dedicated_ingress:bool,h3305_sndbuf_adapt_on:bool,
     pending:&mut Vec<(crate::memory::UniqueBuffer,usize,Option<AttemptToken>,bool,SourceKind)>,
     prefetched:&mut Vec<crate::memory::UniqueBuffer>,
@@ -9097,6 +9339,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     presentations:&mut Vec<Presentation>,
     actual_firstsend:&mut Vec<(wbd_types::RecordPn,u64)>,
     settle_reuse:&mut NativeSettleReuse,
+    #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
     events:&wbd_platform::linux_route_events::RouteEvents,
     jumbo_read:&mut [u8],jumbo_queue:&mut VecDeque<Vec<u8>>,
     active_jumbo:&mut Option<PendingOriginalJumbo>,
@@ -9116,6 +9359,16 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     // Retain already-read but NOT admitted original M1 loaned small packets
     // across a route/coalescing abort. Never silently clear a kernel-consumed
     // packet on the next owner turn; it still belongs to this generation.
+    #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+    let physical_route=Some(PhysicalTurnRoute{ifindex,ifname,events});
+    #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+    let virtual_mode=false;
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    let virtual_mode=virtual_tx.is_some();
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    if physical_route.is_some()==virtual_mode||virtual_mode&&(carrier_slots>32||wide_off_enabled||wide_fixed_enabled||p1.is_some()||next_obs.is_some()){
+        return Err(BAD_STAGE)
+    }
     let requested_wide=carrier_slots>32;
     *wide_fec_counts=[0;5];
     let mut carrier_slots=carrier_slots;
@@ -9128,17 +9381,16 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     let started=Instant::now();
     let (generation,defer_route,read_cap)={
         let e=cell.lock().map_err(|_|BAD_STAGE)?;
-        let observed_event=e.flow.route_event(events);
         if e.phase!=PH_ACTIVE{return Err(BAD_STAGE)}
         #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         if e.shared_tun.as_ref().is_some_and(|shared|
             !shared.alive.load(Ordering::Acquire)){return Err(BAD_STAGE)}
-        let defer_route=e.tx_route.as_ref().is_some_and(|cache|
-            wbd_platform::linux_route_events::classify(
-                cache.route_event_revision,observed_event.revision,
-                cache.observed_at.elapsed()
-            )==wbd_platform::linux_route_events::EventRefresh::Defer
-        );
+        let defer_route=physical_route.is_some_and(|route|{
+            let observed_event=e.flow.route_event(route.events);
+            e.tx_route.as_ref().is_some_and(|cache|
+                wbd_platform::linux_route_events::classify(cache.route_event_revision,observed_event.revision,cache.observed_at.elapsed())
+                    ==wbd_platform::linux_route_events::EventRefresh::Defer)
+        });
         // Keep one genuine authenticated M2 feedback slot at all times
         // in Fixed/Auto, and reserve two <=4-row M3 quanta ONLY while
         // queued Parity or a native FEC deadline is imminent. New DATA
@@ -9340,6 +9592,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         if e.phase!=PH_ACTIVE||stop.load(Ordering::Acquire){return Err(BAD_STAGE)}
         let flow=e.flow;
         let destination=flow.destination(e.server_side);
+        let (frame_budget,jumbo_stamp)=if let Some(PhysicalTurnRoute{ifindex,ifname,events})=physical_route{
         let event=flow.route_event(events);
         if event.healthy{
             h3285_recover_stalled_raw(e,ifname,ifindex,destination,event.revision,stop);
@@ -9401,6 +9654,22 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             });
             e.counters.route_refresh.fetch_add(1,Ordering::Relaxed);
         }
+        (e.tx_route.as_ref().ok_or(BAD_STAGE)?.scoped.frame,JumboCarrierStamp::Physical(event.revision))
+        }else{
+            #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+            {
+                let v=virtual_tx.as_deref_mut().ok_or(BAD_STAGE)?;
+                if e.server_side||e.flow.is_ipv6(){return Err(BAD_STAGE)}
+                #[cfg(feature="fec2_product_record")]
+                if e.game_joined||e.auto_low_rate_mode||e.fixed_pending.is_some()||e.fixed_applied.is_some(){return Err(BAD_STAGE)}
+                if v.refresh_existing_boundary(Instant::now()).is_err(){stop.store(true,Ordering::Release);return Err(BAD_STAGE)}
+                let std::net::IpAddr::V4(dest)=destination else{return Err(BAD_STAGE)};
+                e.owner.validate_virtual_worker_budget(&v.budget,v.proof,&v.tx,dest).map_err(|_|BAD_STAGE)?;
+                (v.budget.frame,JumboCarrierStamp::Virtual(v.proof.tap().carrier_id()))
+            }
+            #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+            {return Err(BAD_STAGE)}
+        };
         #[cfg(any(target_os="linux",target_os="android"))]
         e.normal_pad_staged.clear();
         let p2_pre_scope=p1.as_ref().is_some_and(|t|t.allow_driver&&t.allow_fixed)&&h3198_fixed_scope(e,true);
@@ -9419,6 +9688,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         let control_only=if h3285_control_priority(carrier_slots,h3285_control_urgent(e,loop_now())){
             // Recheck real physical credit just before sealing, including a
             // cold/retiring carrier without an assigned native TCP owner.
+            if !virtual_mode {
             let raw=e.raw_tx.as_ref().ok_or(BAD_STAGE)?;
             if raw.uses_l4(){
                 match raw.xsk_owner_credit(){
@@ -9433,8 +9703,9 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                     },
                 }
             }
+            }
             let turn=FirstSendTurn::new(loop_now());
-            match stage_original_reverse_feedback(e,loop_now(),turn){
+            match stage_original_reverse_feedback(e,loop_now(),turn,frame_budget){
                 Ok(true)=>{accepted=1;actual_turn=Some(turn);true},
                 Ok(false)=>false,
                 Err(_)=>{failed=true;false},
@@ -9455,8 +9726,8 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         let mut fixed_wide=requested_wide&&wide_fixed_enabled&&h3193_wide_fixed6(e);
         let mut fixed_wide_stopped=false;
         if requested_wide{
-            let valid_frame=e.tx_route.as_ref().is_some_and(|route|{
-                let limit=if fixed_wide{route.scoped.frame.record_payload_mtu.saturating_sub(14).min(route.scoped.frame.link_frame_mtu)}else{route.scoped.frame.link_frame_mtu};
+            let valid_frame=Some(frame_budget).is_some_and(|frame|{
+                let limit=if fixed_wide{frame.record_payload_mtu.saturating_sub(14).min(frame.link_frame_mtu)}else{frame.link_frame_mtu};
                 pending.iter().all(|(_,n,_,_,_)|*n!=0&&*n<=limit)
             });
             if !(fixed_wide||wide_off_enabled&&h3190_wide_off(e)&&pending.len()>32)||
@@ -9499,7 +9770,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         }else{pending.len().min(read_cap)};
         // Normal Off snapshot reserves no FEC bytes. The genuine live
         // Fixed/Auto source path adds the original 14-byte SOURCE header.
-        let budget=e.tx_route.as_ref().ok_or(BAD_STAGE)?.scoped.frame;
+        let budget=frame_budget;
         #[cfg(feature="fec2_product_record")]
         let live_fec=e.protected_features==7&&(e.fixed_pending.is_some()||e.fixed_applied.is_some());
         #[cfg(not(feature="fec2_product_record"))]
@@ -9617,12 +9888,11 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             // snapshot plan, then EACH frame follows the original M1 owner,
             // real AEAD/PN, scoped raw lease and kernel syscall. Never seal
             // a naked over-budget ordinary frame.
-            let frame_mtu=e.tx_route.as_ref().ok_or(BAD_STAGE)?
-                .scoped.frame.link_frame_mtu;
+            let frame_mtu=frame_budget.link_frame_mtu;
             #[cfg(feature="fec2_product_record")]
             if e.protected_features==7 &&
                 (e.fixed_pending.is_some()||e.fixed_applied.is_some()){
-                let budget=e.tx_route.as_ref().ok_or(BAD_STAGE)?.scoped.frame;
+                let budget=frame_budget;
                 // Real TUN input already has a bounded M1 slab. Record
                 // EXACTLY where the first-source handoff fails, including
                 // the pre-offer record-size guard not covered by source_payload.
@@ -9684,8 +9954,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                 #[cfg(any(target_os="linux",target_os="android"))]
                 let result={
                     let now=loop_now();
-                    let room=e.tx_route.as_ref().ok_or(BAD_STAGE)?
-                        .scoped.frame.record_wire_mtu
+                    let room=frame_budget.record_wire_mtu
                         .min(e.normal_pad_wire_limit)
                         .min(slab.writable().len())
                         .saturating_sub(n.saturating_add(31));
@@ -9697,10 +9966,19 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                         }
                         policy.propose(&slab.writable()[14..14+n],now_ms,room)
                     }else{0};
-                    let scoped=&e.tx_route.as_ref().ok_or(BAD_STAGE)?.scoped;
-                    let result=e.owner.seal_normal_off_padded_with_worker_snapshot(
-                        slab,n,scoped,ifindex,destination,15,turn.ready_at(),pad
-                    );
+                    let result=if let Some(route)=physical_route{
+                        let scoped=&e.tx_route.as_ref().ok_or(BAD_STAGE)?.scoped;
+                        e.owner.seal_normal_off_padded_with_worker_snapshot(slab,n,scoped,route.ifindex,destination,15,turn.ready_at(),pad)
+                    }else{
+                        #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+                        {
+                            let v=virtual_tx.as_deref().ok_or(BAD_STAGE)?;
+                            let std::net::IpAddr::V4(dest)=destination else{return Err(BAD_STAGE)};
+                            e.owner.seal_normal_off_padded_with_virtual_snapshot(slab,n,&v.budget,v.proof,&v.tx,dest,15,turn.ready_at(),pad)
+                        }
+                        #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+                        {return Err(BAD_STAGE)}
+                    };
                     if let Ok((pn,_,_))=result{
                         if pad>0{e.normal_pad_staged.push((pn,pad as u16));}
                     }
@@ -9710,7 +9988,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                 let result={
                     let scoped=&e.tx_route.as_ref().ok_or(BAD_STAGE)?.scoped;
                     e.owner.seal_normal_off_with_worker_snapshot(
-                        slab,n,scoped,ifindex,destination,15,turn.ready_at()
+                        slab,n,scoped,physical_route.ok_or(BAD_STAGE)?.ifindex,destination,15,turn.ready_at()
                     )
                 };
                 if let Ok((pn,_seal_seq,_))=result{
@@ -9752,11 +10030,19 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             e.next_link_packet_id=id+1;
             for (fragment_slab,part_len) in staged{
                 if stop.load(Ordering::Acquire){failed=true;break}
-                let scoped=&e.tx_route.as_ref().ok_or(BAD_STAGE)?.scoped;
-                let result=e.owner.seal_fragment_with_worker_snapshot(
-                    fragment_slab,part_len,scoped,ifindex,destination,
-                    15,turn.ready_at()
-                );
+                let result=if let Some(route)=physical_route{
+                    let scoped=&e.tx_route.as_ref().ok_or(BAD_STAGE)?.scoped;
+                    e.owner.seal_fragment_with_worker_snapshot(fragment_slab,part_len,scoped,route.ifindex,destination,15,turn.ready_at())
+                }else{
+                    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+                    {
+                        let v=virtual_tx.as_deref().ok_or(BAD_STAGE)?;
+                        let std::net::IpAddr::V4(dest)=destination else{return Err(BAD_STAGE)};
+                        e.owner.seal_fragment_with_virtual_snapshot(fragment_slab,part_len,&v.budget,v.proof,&v.tx,dest,15,turn.ready_at())
+                    }
+                    #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+                    {return Err(BAD_STAGE)}
+                };
                 if result.is_ok(){accepted+=1}else{failed=true;break}
             }
         }
@@ -9777,7 +10063,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             if !jumbo_queue.is_empty()||active_jumbo.is_some(){
                 failed=true;jumbo_queue.clear();active_jumbo.take();
             }
-            let budget=e.tx_route.as_ref().ok_or(BAD_STAGE)?.scoped.frame;
+            let budget=frame_budget;
             let before=e.fec2_staged_pns.len();
             // All fresh sources for this exact bounded native turn have
             // already been processed. Use otherwise vacant carrier slots
@@ -9802,15 +10088,14 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         if active_jumbo.is_none(){
             if let Some(source)=jumbo_queue.pop_front(){
                 let id=e.next_link_packet_id;
-                let frame_mtu=e.tx_route.as_ref().ok_or(BAD_STAGE)?
-                    .scoped.frame.link_frame_mtu.min(M0_SMALL_ARENA_PAYLOAD);
+                let frame_mtu=frame_budget.link_frame_mtu.min(M0_SMALL_ARENA_PAYLOAD);
                 if id==0 || id==u32::MAX{failed=true}
                 else{
                     // Reserve exactly once, BEFORE first publish. Even a
                     // later route/Stop/error never reuses this packet ID.
                     e.next_link_packet_id=id+1;
-                    match PendingOriginalJumbo::new(
-                        source,id,frame_mtu,e.generation,event.revision
+                    match PendingOriginalJumbo::new_scoped(
+                        source,id,frame_mtu,e.generation,jumbo_stamp
                     ){
                         Ok(plan)=>*active_jumbo=Some(plan),
                         Err(_)=>failed=true,
@@ -9822,9 +10107,8 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             if let Some(plan)=active_jumbo.as_mut(){
                 // Route invalidation, generation change or MTU shrink is
                 // terminal for an already-issued logical LINK packet.
-                let frame_mtu=e.tx_route.as_ref().ok_or(BAD_STAGE)?
-                    .scoped.frame.link_frame_mtu.min(M0_SMALL_ARENA_PAYLOAD);
-                if !plan.valid_for(e.generation,event.revision,frame_mtu){
+                let frame_mtu=frame_budget.link_frame_mtu.min(M0_SMALL_ARENA_PAYLOAD);
+                if !plan.valid_for_scoped(e.generation,jumbo_stamp,frame_mtu){
                     failed=true;active_jumbo.take();
                 }else{
                     match plan.stage_turn(
@@ -9836,11 +10120,19 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                                 if stop.load(Ordering::Acquire){
                                     failed=true;break
                                 }
-                                let scoped=&e.tx_route.as_ref().ok_or(BAD_STAGE)?.scoped;
-                                if e.owner.seal_fragment_with_worker_snapshot(
-                                    fragment_slab,part_len,scoped,ifindex,destination,
-                                    15,turn.ready_at()
-                                ).is_ok(){accepted+=1}else{failed=true;break}
+                                if (if let Some(route)=physical_route{
+                    let scoped=&e.tx_route.as_ref().ok_or(BAD_STAGE)?.scoped;
+                    e.owner.seal_fragment_with_worker_snapshot(fragment_slab,part_len,scoped,route.ifindex,destination,15,turn.ready_at())
+                }else{
+                    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+                    {
+                        let v=virtual_tx.as_deref().ok_or(BAD_STAGE)?;
+                        let std::net::IpAddr::V4(dest)=destination else{return Err(BAD_STAGE)};
+                        e.owner.seal_fragment_with_virtual_snapshot(fragment_slab,part_len,&v.budget,v.proof,&v.tx,dest,15,turn.ready_at())
+                    }
+                    #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+                    {return Err(BAD_STAGE)}
+                }).is_ok(){accepted+=1}else{failed=true;break}
                             }
                             if failed{active_jumbo.take();}
                         }
@@ -9858,7 +10150,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         }
         #[cfg(feature="fec2_product_record")]
         if accepted<carrier_slots{
-            match stage_original_reverse_feedback(e,loop_now(),turn){
+            match stage_original_reverse_feedback(e,loop_now(),turn,frame_budget){
                 Ok(true)=>accepted+=1,
                 Ok(false)=>{},
                 Err(_)=>failed=true,
@@ -9874,7 +10166,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             drain_data_turn_returns(&mut e.arena);
             return if failed{Err(INVALID)}else{Ok(TxTurnCompletion::default())}
         }
-        let raw=Arc::clone(e.raw_tx.as_ref().ok_or(BAD_STAGE)?);
+        let raw=if virtual_mode{None}else{Some(Arc::clone(e.raw_tx.as_ref().ok_or(BAD_STAGE)?))};
         let available=std::mem::take(tx_storage);
         let batch=match e.owner.drain_tx(turn.ready_at(),available){
             Ok(batch)=>batch,
@@ -9932,14 +10224,14 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         let p1_scope=!control_only&&p1.as_ref().is_some_and(|t|t.allow_driver)&&(p2_scope||!fec_scope&&h3190_wide_off(e))&&!jumbo_staged&&first_batch.is_none()&&ready_records.len()<=32;
         if let Some(obs)=next_obs.as_deref_mut(){
             obs.seen=true;obs.old=ready_records.len();obs.scope_ok=h3202_scope(e)&&!jumbo_staged&&first_batch.is_none();
-            obs.route=h3202_route_stamp(e,events);obs.frame_mtu=e.tx_route.as_ref().map_or(0,|r|r.scoped.frame.link_frame_mtu.min(r.scoped.frame.single_business_payload_mtu));
+            obs.route=physical_route.and_then(|route|h3202_route_stamp(e,route.events));obs.frame_mtu=frame_budget.link_frame_mtu.min(frame_budget.single_business_payload_mtu);
             obs.control_ok=h3202_control_clear(e,loop_now());obs.pad_ok=e.normal_startup_padding.is_none()&&e.normal_pad_staged.is_empty();
             obs.stop_ok=e.phase==PH_ACTIVE&&!stop.load(Ordering::Acquire);
         }
         (batch,first_batch,raw,flow,e.server_side,e.generation,ready_records.len(),failed,jumbo_staged,fec_scope,p1_scope)
     };
     stage.finish(admitted);
-    if let Some(obs)=next_obs.as_deref_mut(){obs.credit=raw.xsk_observe_ready_credit().map(|(_,_,seat,free)|(seat,free));}
+    if let (Some(obs),Some(raw))=(next_obs.as_deref_mut(),raw.as_ref()){obs.credit=raw.xsk_observe_ready_credit().map(|(_,_,seat,free)|(seat,free));}
     let stage=stage_probe::Scope::new(stage_probe::Stage::TxDriver,admitted);
     let mut m4_submit_at=if native_m4_clock&&!native_clock_receipts.is_empty(){Some(Instant::now())}else{None};
     // Only an original checked <=32-record immutable Off or eligible Fixed6 P2 L4 batch may
@@ -9949,16 +10241,16 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     let mut p1_handled=false;
     let mut p1_report=None;
     let mut p2_async_report=false;
-    if let Some(turn)=p1.as_deref_mut(){
-        if turn.cache.scope(&raw,generation){turn.stats.cache_resets+=1;}
+    if let (Some(turn),Some(raw))=(p1.as_deref_mut(),raw.as_ref()){
+        if turn.cache.scope(raw,generation){turn.stats.cache_resets+=1;}
         turn.stats.scope_checks+=1;
         if turn.allow_fixed&&fec_scope{turn.stats.fixed_scope_checks+=1;if p1_scope{turn.stats.fixed_scope_eligible+=1;}}
         if !p1_scope||admitted==0||stop.load(Ordering::Acquire){
             turn.stats.scope_skip+=1;
         }else{
-            if let Some(worker)=turn.worker(&raw,generation){
+            if let Some(worker)=turn.worker(raw,generation){
                 let records=std::mem::take(ready_records);let presents=std::mem::take(presentations);
-                let driver=Arc::clone(&raw);let stop_job=Arc::clone(stop);
+                let driver=Arc::clone(raw);let stop_job=Arc::clone(stop);
                 let job=move||{
                     let cpu_origin=owner_thread_cpu_ns();let begin=Instant::now();
                     let report=if stop_job.load(Ordering::Acquire){None}else{
@@ -10049,7 +10341,8 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     }
     let report=if p1_handled{p1_report}else if stop.load(Ordering::Acquire)||admitted==0{None}else{
         let driver_begin=child_driver_window.as_ref().map(|_|Instant::now());
-        let report=if flow.is_ipv6(){
+        let report=if let Some(raw)=raw.as_ref(){
+        if flow.is_ipv6(){
             raw.send_kernel_multimsg_ipv6(generation,ready_records.as_slice(),flow.ipv6_tuple(server_side),presentations.as_slice())
         }else if admitted>32&&fec_scope{
             raw.send_fec_multimsg_wide_at(generation,ready_records.as_slice(),flow.ipv4_tuple(server_side),presentations.as_slice())
@@ -10059,12 +10352,21 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             raw.send_fec_multimsg_at(generation,ready_records.as_slice(),flow.ipv4_tuple(server_side),presentations.as_slice(),None)
         }else{
             raw.send_kernel_multimsg_at(generation,ready_records.as_slice(),flow.ipv4_tuple(server_side),presentations.as_slice(),None)
+        }
+        }else{
+            #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+            {
+                let v=virtual_tx.as_deref_mut().ok_or(BAD_STAGE)?;
+                v.send_ready(flow,generation,server_side,ready_records.as_slice(),presentations.as_slice())
+            }
+            #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+            {return Err(BAD_STAGE)}
         };
         if let (Some(begin),Some(window))=(driver_begin,child_driver_window.as_mut()){**window=Some((begin,Instant::now(),report.outcome.accepted_prefix.min(admitted)));}
         Some(report)
     };
     stage.finish(report.as_ref().map_or(0,|r|r.outcome.accepted_prefix.min(admitted)));
-    if h3305_sndbuf_adapt_on{if let Some(r)=report.as_ref(){h3305_sndbuf_after_report(cell,&raw,stop,r,admitted);}}
+    if h3305_sndbuf_adapt_on{if let (Some(r),Some(raw))=(report.as_ref(),raw.as_ref()){h3305_sndbuf_after_report(cell,raw,stop,r,admitted);}}
     let stage=stage_probe::Scope::new(stage_probe::Stage::TxSettle,admitted);
     let pn_index=ReadyPnIndex::new(actual_firstsend,settle_reuse.enabled);
     settle_reuse.observe(&pn_index);
@@ -10395,7 +10697,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         }
     }
     actual_firstsend.clear();
-    if finish.invalidate_route{e.tx_route=None}
+    if finish.invalidate_route{if virtual_mode{stop.store(true,Ordering::Release)}else{e.tx_route=None}}
     // The kernel's scoped prefix is the only positive send proof. Never
     // resume a mixed-stride/ambiguous/partially copied logical packet.
     if jumbo_staged && active_jumbo.as_ref().is_some_and(
@@ -10602,24 +10904,45 @@ const LINUX_ORIGINAL_V3_RETAIN_FLOOR_NS:u64=1_200_000_000;
 #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
     any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn background_original_repair_once(
-    cell:&Mutex<Entry>,stop:&AtomicBool
+    cell:&Mutex<Entry>,stop:&AtomicBool,
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    mut virtual_tx:Option<&mut VirtualTxEndpoint>,
 )->Result<u32,i32>{
     use wbd_recovery::{
         reserve_frozen_submission,complete_driver_prefix,
         DriverPrefixObservation,BatchSuffixEvidence,RepairSendResult
     };
     if stop.load(Ordering::Acquire){return Ok(0)}
+    #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+    let virtual_mode=false;
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    let virtual_mode=virtual_tx.is_some();
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    if let Some(v)=virtual_tx.as_deref_mut(){
+        if v.refresh_existing_boundary(Instant::now()).is_err(){stop.store(true,Ordering::Release);return Err(BAD_STAGE)}
+    }
     let (shared,raw,flow,server,generation,mature,ack32,outer_quality)={
         let e=cell.lock().map_err(|_|BAD_STAGE)?;
         if e.phase!=PH_ACTIVE||e.workers.is_none()||
             !e.outer_repair_enabled{return Ok(0)}
         let Some(shared)=e.original_outer.as_ref().map(Arc::clone)
             else{return Ok(0)};
-        let Some(raw)=e.raw_tx.as_ref().map(Arc::clone)
-            else{return Err(BAD_STAGE)};
+        let raw=if virtual_mode{None}else{Some(e.raw_tx.as_ref().map(Arc::clone).ok_or(BAD_STAGE)?)};
         let Some(mature)=e.normal_firstsend_m2.as_ref().map(Arc::clone)
             else{return Err(BAD_STAGE)};
-        if raw.is_stopping()||e.tx_route.is_none(){return Ok(0)}
+        if let Some(raw)=raw.as_ref(){
+            if raw.is_stopping()||e.tx_route.is_none(){return Ok(0)}
+        }else{
+            #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+            {
+                let v=virtual_tx.as_deref().ok_or(BAD_STAGE)?;
+                if e.server_side||e.flow.is_ipv6(){return Err(BAD_STAGE)}
+                let std::net::IpAddr::V4(dest)=e.flow.destination(false) else{return Err(BAD_STAGE)};
+                e.owner.validate_virtual_worker_budget(&v.budget,v.proof,&v.tx,dest).map_err(|_|BAD_STAGE)?;
+            }
+            #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+            {return Err(BAD_STAGE)}
+        }
         (shared,raw,e.flow,e.server_side,e.generation,mature,
          e.counters.outer_presentation_ack.load(Ordering::Acquire),e.native_outer_quality.as_ref().map(Arc::clone))
     };
@@ -10724,14 +11047,26 @@ fn background_original_repair_once(
         };
         let Some((lease,id,route))=reserved else{continue};
         // No owner, quota, or RX lock held across the genuine raw socket IO.
-        let copied=flow.send_one(&raw,generation,server,candidate.frozen(),presentation,false);
-        // The real one-record native syscall proof, not a quota settlement.
-        if let Some(quality)=outer_quality.as_ref(){quality.note_tx(u64::from(copied),u64::from(!copied));}
+        let (copied,uncertain,suffix)=if let Some(raw)=raw.as_ref(){
+            let copied=flow.send_one(raw,generation,server,candidate.frozen(),presentation,false);
+            (copied,if copied{None}else{Some(0)},BatchSuffixEvidence::Unproven)
+        }else{
+            #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+            {
+                let v=virtual_tx.as_deref_mut().ok_or(BAD_STAGE)?;
+                let r=v.send_ready(flow,generation,server,std::slice::from_ref(candidate.frozen()),std::slice::from_ref(&presentation));
+                // One real synchronous writev, no unobserved suffix. If
+                // syscall was interrupted/short/failed, the one slot is
+                // conservative uncertain. Admission/EAGAIN never submitted.
+                (r.outcome.accepted_prefix==1,r.outcome.uncertain_index,BatchSuffixEvidence::ProvenNotAttempted)
+            }
+            #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+            {return Err(BAD_STAGE)}
+        };
+        // Same existing immutable quota owner; actual kernel result only.
+        if let Some(quality)=outer_quality.as_ref(){quality.note_tx(u64::from(copied),u64::from(uncertain.is_some()));}
         let now=loop_now();
-        let observation=DriverPrefixObservation::checked(
-            1,usize::from(copied),if copied{None}else{Some(0)},
-            BatchSuffixEvidence::Unproven
-        ).map_err(|_|BAD_STAGE)?;
+        let observation=DriverPrefixObservation::checked(1,usize::from(copied),uncertain,suffix).map_err(|_|BAD_STAGE)?;
         // Complete quota/accounting under the established outer->global
         // lock order, then release both before touching maturity. RX uses
         // maturity->outer->global, so never invert that order here.
@@ -10757,7 +11092,7 @@ fn background_original_repair_once(
             if copied && status==RepairSendResult::Accepted{
                 repaired+=1;
                 own.repair_copied=own.repair_copied.saturating_add(1);
-            }else{
+            }else if !virtual_mode||status==RepairSendResult::Uncertain{
                 own.repair_uncertain=own.repair_uncertain.saturating_add(1);
             }
             status
@@ -10788,40 +11123,81 @@ fn background_original_repair_once(
     Ok(repaired)
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
-fn start_loop(handle:u64,ifindex:u32)->i32{
-    // One shared Linux link/route listener for all live owner sessions.
-    // This is only an invalidation signal; M4 still checks every raw send.
-    let events=wbd_platform::linux_route_events::subscribe();
+enum StartRequest{
+    Physical(u32),
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    Virtual,
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn start_loop(handle:u64,ifindex:u32)->i32{start_loop_request(handle,StartRequest::Physical(ifindex))}
+#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+pub(crate) fn start_virtual_normal_loop(handle:u64)->i32{start_loop_request(handle,StartRequest::Virtual)}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn start_loop_request(handle:u64,request:StartRequest)->i32{
+    let physical_ifindex=match request{StartRequest::Physical(i)=>Some(i),
+        #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+        StartRequest::Virtual=>None};
+    let virtual_mode=physical_ifindex.is_none();
+    // Only the physical carrier uses an actual host route listener.
+    let events=physical_ifindex.map(|_|wbd_platform::linux_route_events::subscribe());
     let Ok(cell)=session(handle)else{return UNKNOWN};
     let Ok(mut e)=cell.lock()else{return BAD_STAGE};
     if e.phase!=PH_ACTIVE||e.workers.is_some(){return BAD_STAGE}
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    if virtual_mode!=e.pending_virtual_normal.is_some(){return BAD_STAGE}
+    #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+    if virtual_mode{return BAD_STAGE}
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    if virtual_mode{
+        #[cfg(feature="fec2_product_record")]
+        if e.game_joined||e.auto_low_rate_mode||e.fixed_pending.is_some()||e.fixed_applied.is_some(){return BAD_STAGE}
+        let pending=e.pending_virtual_normal.as_ref().unwrap();
+        if !pending.binding.late_guard_issued()||e.client_lease_ipv4.is_none()||e.shared_tun.is_none()||e.tun_sink.is_none()
+            ||e.server_side||e.flow.is_ipv6()||e.raw_rx.is_some()||e.raw_tx.is_some(){return BAD_STAGE}
+        let shared=e.shared_tun.as_ref().unwrap();
+        if shared.authenticated_lease!=e.client_lease_ipv4.unwrap()||shared.generation!=e.generation
+            ||pending.binding.verify_same_link().is_err(){return BAD_STAGE}
+        let Ok(updated)=e.owner.observe_virtual_normal_off_budget(pending.binding.proof(),e.flow)else{return INVALID};
+        e.pending_virtual_normal.as_mut().unwrap().budget=updated;
+    }
     // Grouped Game2/4 consumes these TLS keys into a different SINGLE
     // GameAdapter. Starting a second Normal owner would duplicate PN/AEAD.
     #[cfg(feature="fec2_product_record")]
     if e.game_joined{return BAD_STAGE}
-    let (Some(raw),Some(tun))=(e.raw_rx.as_ref(),e.tun_sink.as_ref())
-    else{return BAD_STAGE};
-    let Some(ifname)=e.raw_ifname.clone()else{return BAD_STAGE};
-    let raw=Arc::clone(raw);
+    let Some(tun)=e.tun_sink.as_ref()else{return BAD_STAGE};
+    let raw=e.raw_rx.as_ref().map(Arc::clone);
+    let ifname=e.raw_ifname.clone();
+    if !virtual_mode&&(raw.is_none()||ifname.is_none()){return BAD_STAGE}
     let tun=Arc::clone(tun);
-    let raw_fd=raw.readiness_fd();
+    let raw_fd=raw.as_ref().map(|r|r.readiness_fd());
     let tun_fd=tun.readiness_fd();
     let dual_tcp=std::env::var("WBD_M0_DUAL_RUST_TCP").ok().as_deref()==Some("1");
+    if virtual_mode&&!dual_tcp&&e.shared_tun.as_ref().is_some_and(|sh|sh.receiver.is_none()){return BAD_STAGE}
     if e.shared_tun.as_ref().and_then(|sh|shared_tun_reader(sh.router).ok()).is_some_and(|r|r.gso_rx_mtu.is_some())&&(!dual_tcp||e.server_side){return BAD_STAGE}
-    if e.raw_tx.is_none(){
-        let Ok(tx)=e.flow.open_tx(&ifname,ifindex,(handle>>32) as u32,e.server_side) else{return INVALID};
-        let Ok(observed)=wbd_platform::linux_packet_preflight::observe_interface_mtu(
-            &ifname,ifindex) else{return INVALID};
-        e.raw_tx_lease_mtu=observed.kernel_mtu;
-        e.raw_tx=Some(Arc::new(tx));
-    }
-    if e.raw_tx_lease_mtu==0{return BAD_STAGE}
-    let qos_carrier=e.raw_tx.as_ref().unwrap();
-    if e.server_side&&qos_carrier.configure_client_priority(e.qos_priority).is_err(){return INVALID}
-    let qos_l4_mixed=e.server_side.then(||qos_carrier.xsk_qos_contended_flag()).flatten();
-    let line=format!("WBD_CLIENT_QOS_APPLIED server={} priority={} small={} carrier=normal backend={}\n",
-        e.server_side,e.qos_priority,e.qos_small,if qos_carrier.uses_l4(){"l4"}else{"raw"});
-    let _=std::io::Write::write_all(&mut std::io::stderr().lock(),line.as_bytes());
+    let (qos_l4_mixed,repair_outer_mtu)=if let Some(ifindex)=physical_ifindex{
+        let ifname=ifname.as_deref().unwrap();
+        if e.raw_tx.is_none(){
+            let Ok(tx)=e.flow.open_tx(ifname,ifindex,(handle>>32) as u32,e.server_side) else{return INVALID};
+            let Ok(observed)=wbd_platform::linux_packet_preflight::observe_interface_mtu(ifname,ifindex) else{return INVALID};
+            e.raw_tx_lease_mtu=observed.kernel_mtu;
+            e.raw_tx=Some(Arc::new(tx));
+        }
+        if e.raw_tx_lease_mtu==0{return BAD_STAGE}
+        let qos_carrier=e.raw_tx.as_ref().unwrap();
+        if e.server_side&&qos_carrier.configure_client_priority(e.qos_priority).is_err(){return INVALID}
+        let mixed=e.server_side.then(||qos_carrier.xsk_qos_contended_flag()).flatten();
+        eprintln!("WBD_CLIENT_QOS_APPLIED server={} priority={} small={} carrier=normal backend={}",e.server_side,e.qos_priority,e.qos_small,if qos_carrier.uses_l4(){"l4"}else{"raw"});
+        (mixed,u64::from(e.raw_tx_lease_mtu))
+    }else{
+        #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+        {
+            let p=e.pending_virtual_normal.as_ref().unwrap();
+            eprintln!("WBD_CLIENT_QOS_APPLIED server=false priority={} small={} carrier=normal backend=virtual",e.qos_priority,e.qos_small);
+            (None,p.budget.frame.effective_packet_mtu as u64)
+        }
+        #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+        {return BAD_STAGE}
+    };
     let (native_tcp_logical,native_tcp_mtu)=if dual_tcp{
         let destination=e.flow.destination(e.server_side);
         use wbd_codec::path_budget::FecReservation;
@@ -10831,8 +11207,16 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             else{FecReservation::FixedOff};
         #[cfg(not(feature="fec2_product_record"))]
         let fec=FecReservation::FixedOff;
-        let Ok(budget)=e.owner.observe_linux_route_budget(&ifname,ifindex,destination,fec)else{return INVALID};
-        let Ok(mtu)=u16::try_from(budget.frame.single_business_payload_mtu)else{return INVALID};
+        let frame=if let Some(ifindex)=physical_ifindex{
+            let Ok(budget)=e.owner.observe_linux_route_budget(ifname.as_deref().unwrap(),ifindex,destination,fec)else{return INVALID};
+            budget.frame
+        }else{
+            #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+            {e.pending_virtual_normal.as_ref().unwrap().budget.frame}
+            #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+            {return BAD_STAGE}
+        };
+        let Ok(mtu)=u16::try_from(frame.single_business_payload_mtu)else{return INVALID};
         let server=e.server_side;
         let Some((_,epoch))=e.owner.normal_firstsend_identity()else{return BAD_STAGE};
         let Some(sh)=e.shared_tun.as_mut()else{return BAD_STAGE};
@@ -10840,11 +11224,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             Ok(tcp)=>(Some(tcp),mtu),Err(e)=>return e,
         }
     }else{(None,0)};
-    if !e.server_side{
+    if !e.server_side&&!virtual_mode{
         let ledger=if let Some(logical)=&native_tcp_logical{logical.wire_ledger.clone()}else{wbd_platform::linux_raw_carrier::ScopedWireLedger::enabled()};
         if let Some(ledger)=ledger{if e.raw_tx.as_ref().unwrap().bind_wire_ledger(ledger).is_err(){return BAD_STAGE}}
     }
-    let direct_tun=if std::env::var_os("WBD_M0_ARCH_L3").as_deref()==Some(std::ffi::OsStr::new("1")){
+    let direct_tun=if !virtual_mode&&std::env::var_os("WBD_M0_ARCH_L3").as_deref()==Some(std::ffi::OsStr::new("1")){
         if !dual_tcp||e.server_side{return BAD_STAGE}
         let Some(sh)=e.shared_tun.as_ref()else{return BAD_STAGE};
         match shared_tun_reader(sh.router){Ok(r)=>Some(r),Err(rc)=>return rc}
@@ -10916,7 +11300,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
         // sparse/10% epoch ledger. The large configured ceiling remains only
         // an absolute safety cap; it is not extra repair credit or fresh HOL.
         if global.register(direction,wbd_recovery::RepairBudgetConfig{
-            outer_mtu:u64::from(e.raw_tx_lease_mtu),
+            outer_mtu:repair_outer_mtu,
             max_repair_bytes_per_epoch:8*1024*1024,
             max_pending_reservations:128,max_pending_bytes:4*1024*1024,
             io_timeout_ns:100_000_000,
@@ -11037,7 +11421,20 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
         (e.fixed_pending.is_some()||e.fixed_applied.is_some());
     let stop_rx=Arc::clone(&shutdown);
     let stats_rx=Arc::clone(&stats);
-    let raw_for_rx=Arc::clone(&raw);
+    let raw_for_rx=raw.as_ref().map(Arc::clone);
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    let virtual_slots=if let Some(PendingVirtualNormal{binding,budget})=e.pending_virtual_normal.take(){
+        let (rx,tx,proof)=binding.into_parts();
+        let tx=VirtualTxEndpoint{tx,proof,budget,generation,last_verified:Instant::now(),scratch:[0;80],receipts:VirtualTxReceipts::default()};
+        let slots=Arc::new(Mutex::new(VirtualWorkerSlots{rx:Some(rx),tx:Some(tx)}));
+        e.virtual_worker_slots=Some(Arc::clone(&slots));Some(slots)
+    }else{None};
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    let rx_slots=virtual_slots.as_ref().map(Arc::clone);
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    let tx_slots=virtual_slots.as_ref().map(Arc::clone);
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    let rx_virtual_mtu=e.virtual_worker_slots.as_ref().and_then(|s|s.lock().ok().and_then(|s|s.tx.as_ref().map(|t|t.proof.tap().effective_local_mtu() as usize))).unwrap_or(0);
     let tun_for_rx=Arc::clone(&tun);
     // Whole native lease registration survives RX/TX/TUN-ingress joins.
     #[cfg(feature="fec2_product_record")]
@@ -11048,6 +11445,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let mut reclaim_tx=reclaim_registration.publisher(0);
     let Ok(rx)=thread::Builder::new().name("wbd-original-m4-rx".into())
         .spawn(move||{
+            #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+            let mut carrier_for_rx=match rx_slots.as_ref(){
+                Some(s)=>NormalRxEndpoint::Virtual{rx:s.lock().unwrap().rx.take().unwrap(),mtu:rx_virtual_mtu,receipts:VirtualRxReceipts::default()},
+                None=>NormalRxEndpoint::Physical(raw_for_rx.as_ref().unwrap().clone())
+            };
             let cpu_origin=owner_thread_cpu_ns();
             let mut last_cpu_sample=Instant::now();
             #[cfg(feature="fec2_product_record")]
@@ -11155,7 +11557,22 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     true
                 }else{
                     rx_followup_budget=if client_rx_drain{3}else{0};
-                    loop_readiness(raw_fd,&stop_rx,10)
+                    if let Some(fd)=raw_fd{loop_readiness(fd,&stop_rx,10)}else{
+                        #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+                        {
+                            use wbd_platform::linux_virtual_tap::Ready;
+                            match &mut carrier_for_rx{
+                                NormalRxEndpoint::Virtual{rx,..}=>match rx.wait_read(10){
+                                    Ready::Events{readable:true,error:false,hangup:false,invalid:false,..}=>true,
+                                    Ready::Timeout|Ready::Interrupted=>false,
+                                    _=>{stop_rx.store(true,Ordering::Release);false}
+                                },
+                                _=>false,
+                            }
+                        }
+                        #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+                        {false}
+                    }
                 };
                 #[cfg(feature="fec2_product_record")]
                 if egress_diag&&!followup{
@@ -11207,7 +11624,12 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 let result=background_raw_once(
                     &mut original_rx,&mut rx_arena,&mut rx_anchor,
                     rx_flow,generation,rx_server_side,rx_peer_persona,
-                    rx_assigned_ip,&raw_for_rx,&tun_for_rx,
+                    rx_assigned_ip,
+                    #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+                    raw_for_rx.as_ref().unwrap(),
+                    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+                    &mut carrier_for_rx,
+                    &tun_for_rx,
                     &stop_rx,&mut rx_pending,&mut raw_batch_receipt,
                     if native_tcp_rx.is_some(){Some(&mut native_tcp_input)}else{None},&mature,
                     #[cfg(feature="fec2_product_record")]
@@ -11299,8 +11721,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 eprintln!("WBD_M0_CLIENT_RX_DRAIN enabled={} skipped_polls={} packets={} full_batches={} empty={}",client_rx_drain,rx_drain_skipped_polls,rx_drain_packets,rx_drain_full,rx_drain_empty);
                 // Fixture-only boundary receipt, once at existing RX Stop.
                 // It is not a delivery/controller input or periodic monitor.
-                if h3303_diag||std::env::var_os("WBD_M0_RX_PACKET_STATS").as_deref()==Some(std::ffi::OsStr::new("1")){
-                    match raw_for_rx.diagnostic_packet_rx_counts(){
+                if !virtual_mode&&(h3303_diag||std::env::var_os("WBD_M0_RX_PACKET_STATS").as_deref()==Some(std::ffi::OsStr::new("1"))){
+                    match raw_for_rx.as_ref().unwrap().diagnostic_packet_rx_counts(){
                         Ok((packets,drops))=>eprintln!("WBD_M0_RAW_RX_PACKET_STATS packets={} drops={}",packets,drops),
                         Err(e)=>eprintln!("WBD_M0_RAW_RX_PACKET_STATS unavailable={:?}",e),
                     }
@@ -11314,6 +11736,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             // and STOP joins this thread before retiring original drivers.
             rx_pending.clear();
             rx_arena.drain_returns_bounded(M0_DATA_RETURN_TURN_CAP);
+            #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+            if let (Some(s),NormalRxEndpoint::Virtual{rx,receipts,..})=(rx_slots,carrier_for_rx){
+                eprintln!("H3441_VIRTUAL_RX_STOP generation={} frame={} slot={} filtered={} arp_copied={} arp_failed={} ack_copied={} ack_failed={}",generation,receipts.frames,receipts.slots,receipts.filtered,receipts.arp_copied,receipts.arp_failed,receipts.ack_copied,receipts.ack_failed);
+                s.lock().unwrap().rx=Some(rx);
+            }
             stats_rx.rx_thread_cpu_ns.store(
                 owner_thread_cpu_ns().saturating_sub(cpu_origin),Ordering::Relaxed);
         })
@@ -11348,7 +11775,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     // original bounded TunSink remains one object/one generation/one FD.
     let tun_for_ingress=Arc::clone(&tun);
     let stop_tx=Arc::clone(&shutdown);
-    let tx_events=Arc::clone(&events);
+    let tx_events=events.as_ref().map(Arc::clone);
     let tx_cell=Arc::clone(&cell);
     #[cfg(feature="fec2_product_record")]
     let diag_ifname=ifname.clone();
@@ -11361,10 +11788,12 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let relay_fixed=if e.auto_low_rate_mode{None}else{match e.fixed_applied.or(e.fixed_pending){None=>Some(false),Some((6,_))=>Some(true),_=>None}};
     #[cfg(not(feature="fec2_product_record"))]
     let relay_fixed=Some(false);
-    let relay_config=if e.server_side{None}else{crate::v4_uplink_wire_budget::linux_relay_configured_rate().zip(relay_fixed).and_then(|(rate,fixed)|native_tcp_logical.as_ref().and_then(|l|l.wire_ledger.clone()).map(|ledger|(rate,fixed,ledger)))};
-    let tx_cpu=e.shared_tun.as_ref().and_then(|sh|sh.tx_cpu.clone());
+    let relay_config=if e.server_side||virtual_mode{None}else{crate::v4_uplink_wire_budget::linux_relay_configured_rate().zip(relay_fixed).and_then(|(rate,fixed)|native_tcp_logical.as_ref().and_then(|l|l.wire_ledger.clone()).map(|ledger|(rate,fixed,ledger)))};
+    let tx_cpu=if virtual_mode{None}else{e.shared_tun.as_ref().and_then(|sh|sh.tx_cpu.clone())};
     let Ok(tx)=thread::Builder::new().name("wbd-original-m4-tx".into())
         .spawn(move||{
+            #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+            let mut virtual_tx=tx_slots.as_ref().map(|s|s.lock().unwrap().tx.take().unwrap());
             let p1_cpu=tx_cpu.clone();
             let mut cpu=tx_cpu.clone().map(|a|a.pin(generation,if tx_server_side{"normal"}else{"normal-client"}));
             let split_role=tx_cpu.clone();
@@ -11437,11 +11866,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut direct_loans=Vec::<crate::memory::UniqueBuffer>::with_capacity(if direct_tun.is_some(){4}else{0});
             let mut direct_raw_blocked=false;
             let h3305_sndbuf_adapt_mode=std::env::var_os("WBD_H3305_RAW_SNDBUF_ADAPT").and_then(|s|match s.to_str(){Some("0")=>Some(false),Some("1")=>Some(true),_=>None});
-            let h3305_sndbuf_adapt_on=h3305_sndbuf_adapt_selected(cfg!(target_os="android"),tx_server_side,h3305_sndbuf_adapt_mode,
+            let h3305_sndbuf_adapt_on=!virtual_mode&&h3305_sndbuf_adapt_selected(cfg!(target_os="android"),tx_server_side,h3305_sndbuf_adapt_mode,
                 std::env::var_os("WBD_H3305_RAW_SNDBUF").as_deref()==Some(std::ffi::OsStr::new("1")));
             // Each L4 sender has one TX owner. Apply the existing opt-in
             // credit before M1/FEC admission on server downlink as on client uplink.
-            let xsk_credit_enabled=dual_tcp&&std::env::var_os("WBD_M0_ARCH_L7").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let xsk_credit_enabled=!virtual_mode&&dual_tcp&&std::env::var_os("WBD_M0_ARCH_L7").as_deref()==Some(std::ffi::OsStr::new("1"));
             let mut qos_ready=false;
             let mut credit_limited=0u64;let mut credit_zero=0u64;let mut credit_ring_wait=0u64;let mut credit_cq_wait=0u64;let mut credit_source_limited=0u64;let mut credit_min=32usize;
             if xsk_credit_enabled{eprintln!("WBD_M0_ARCH_L7 active=1 real_xsk_credit=1");}
@@ -12131,7 +12560,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                     {
                                         let Ok(mut e)=tx_cell.lock()else{break 'native_tx};
                                         if e.phase!=PH_ACTIVE{break 'native_tx}
-                                        let event=e.flow.route_event(&tx_events);
+                                        let event=e.flow.route_event(tx_events.as_ref().expect("physical direct TUN"));
                                         let defer=e.tx_route.as_ref().is_some_and(|cache|
                                             wbd_platform::linux_route_events::classify(cache.route_event_revision,event.revision,cache.observed_at.elapsed())==
                                             wbd_platform::linux_route_events::EventRefresh::Defer);
@@ -12353,7 +12782,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     let thread_cpu=owner_thread_cpu_ns().saturating_sub(cpu_origin);
                     stats.tx_thread_cpu_ns.store(thread_cpu,Ordering::Relaxed);
                     stage_probe::maybe_report(if tx_server_side{"server"}else{"client"},generation,"tx",thread_cpu);
-                    wbd_platform::linux_raw_carrier::report_driver_profile(if tx_server_side{"server"}else{"client"},generation,"live",thread_cpu);
+                    if !virtual_mode{wbd_platform::linux_raw_carrier::report_driver_profile(if tx_server_side{"server"}else{"client"},generation,"live",thread_cpu);}
                     last_cpu_sample=Instant::now();
                 }
                 // Snapshot actual FEC close / pending parity and authentic
@@ -12565,7 +12994,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     #[cfg(feature="fec2_product_record")]
                     if {
                         let stage=stage_probe::Scope::new(stage_probe::Stage::Repair,0);
-                        let out=background_original_repair_once(&tx_cell,&stop_tx);
+                        let out=background_original_repair_once(&tx_cell,&stop_tx,
+                            #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+                            virtual_tx.as_mut(),
+                        );
                         stage.finish(0);out
                     }.is_err(){
                         stats.tx_error.fetch_add(1,Ordering::Relaxed);
@@ -12684,10 +13116,22 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     };
                     let mut p1=H3197Turn{cpu:p1_cpu.as_ref(),cache:&mut h3197_cache,stats:&mut h3197_stats,service:&mut p1_service,deferred:p1_deferred_service,fatal:false,allow_driver:p1_driver_allowed,allow_fixed:h3198_fixed};
                     let result=background_tun_once(
-                    &tx_cell,&tun,&stop_tx,ifindex,&tx_ifname,&mut tx_storage,&mut tx_storage_extra,
+                    &tx_cell,&tun,&stop_tx,
+                    #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+                    physical_ifindex.unwrap(),
+                    #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+                    tx_ifname.as_deref().unwrap(),
+                    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+                    physical_ifindex.zip(tx_ifname.as_deref()).zip(tx_events.as_deref()).map(|((ifindex,ifname),events)|PhysicalTurnRoute{ifindex,ifname,events}),
+                    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+                    virtual_tx.as_mut(),
+                    &mut tx_storage,&mut tx_storage_extra,
                     split_ingress,h3305_sndbuf_adapt_on,&mut tx_pending,&mut tx_prefetched,
                     &mut tx_records,&mut tx_presentations,
-                    &mut tx_actual_firstsend,&mut settle_reuse,&tx_events,&mut jumbo_read,&mut jumbo_queue,&mut active_jumbo,&mut mtu_slow,
+                    &mut tx_actual_firstsend,&mut settle_reuse,
+                    #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
+                    tx_events.as_deref().unwrap(),
+                    &mut jumbo_read,&mut jumbo_queue,&mut active_jumbo,&mut mtu_slow,
                     native_m4_clock,native_tcp_logical.as_ref().is_some_and(|l|l.tokenized),&mut token_fault,&mut native_clock_receipts,copies.enabled(),native_tcp_logical.as_deref(),
                     if child_m4_borrowed{Some(&mut child_driver_window)}else{None},if p1_active{Some(&mut p1)}else{None},carrier_slots,h3190_wide,h3193_wide,&mut wide_fec_counts,if h3202_stable{Some(&mut h3202_turn)}else{None},
                     #[cfg(feature="fec2_product_record")]
@@ -12734,7 +13178,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     if h3202_stable&&h3202_turn.seen{
                         if let Some(owner)=native_tcp_owner.as_ref(){
                             let (route_post,control_post,pad_post)=tx_cell.lock().ok().map_or((false,false,false),|e|{
-                                (e.phase==PH_ACTIVE&&h3202_turn.route.is_some()&&h3202_route_stamp(&e,&tx_events)==h3202_turn.route&&h3202_scope(&e),h3202_control_clear(&e,loop_now()),e.normal_startup_padding.is_none()&&e.normal_pad_staged.is_empty())});
+                                (e.phase==PH_ACTIVE&&h3202_turn.route.is_some()&&h3202_route_stamp(&e,tx_events.as_ref().expect("physical diagnostic"))==h3202_turn.route&&h3202_scope(&e),h3202_control_clear(&e,loop_now()),e.normal_startup_padding.is_none()&&e.normal_pad_staged.is_empty())});
                             h3202_stats.observe(&h3202_turn,&result,owner,&mut tx_pending,&tcp_out,&native_clock_receipts,route_post,control_post,pad_post,!stop_tx.load(Ordering::Acquire),mixed||qos_l4_mixed.as_ref().is_some_and(|q|q.load(Ordering::Relaxed)));
                         }else{h3202_stats.excluded+=1;}
                     }else{h3202_stats.excluded+=1;}
@@ -12844,7 +13288,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 #[cfg(feature="fec2_product_record")]
                 if {
                         let stage=stage_probe::Scope::new(stage_probe::Stage::Repair,0);
-                        let out=background_original_repair_once(&tx_cell,&stop_tx);
+                        let out=background_original_repair_once(&tx_cell,&stop_tx,
+                            #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+                            virtual_tx.as_mut(),
+                        );
                         stage.finish(0);out
                     }.is_err(){
                     stats.tx_error.fetch_add(1,Ordering::Relaxed);
@@ -12936,7 +13383,12 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 if tx_server_side{"server"}else{"client"},stats.h3285_health_tx[0].load(Ordering::Relaxed),
                 stats.h3285_health_tx[1].load(Ordering::Relaxed),stats.h3285_health_tx[2].load(Ordering::Relaxed));
             stage_probe::report(if tx_server_side{"server"}else{"client"},generation,"tx","stop",owner_thread_cpu_ns().saturating_sub(cpu_origin));
-            wbd_platform::linux_raw_carrier::report_driver_profile(if tx_server_side{"server"}else{"client"},generation,"stop",owner_thread_cpu_ns().saturating_sub(cpu_origin));
+            #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+            if let (Some(s),Some(tx))=(tx_slots,virtual_tx){
+                eprintln!("H3441_VIRTUAL_TX_STOP generation={} copied={} copied_l3={} uncertain={} uncertain_l3={}",generation,tx.receipts.copied,tx.receipts.copied_l3,tx.receipts.uncertain,tx.receipts.uncertain_l3);
+                s.lock().unwrap().tx=Some(tx);
+            }
+            if !virtual_mode{wbd_platform::linux_raw_carrier::report_driver_profile(if tx_server_side{"server"}else{"client"},generation,"stop",owner_thread_cpu_ns().saturating_sub(cpu_origin));}
             stats.tx_thread_cpu_ns.store(
                 owner_thread_cpu_ns().saturating_sub(cpu_origin),Ordering::Relaxed);
         })
@@ -12972,11 +13424,12 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     // existing atomic stage counters from an independent, opt-in observer.
     // Its CLOCK_MONOTONIC timestamp aligns with the real 10ms traffic bins.
     #[cfg(feature="fec2_product_record")]
-    let diagnostic=if std::env::var("WBD_PLAN028_EXTERNAL_STAGE_DIAG")
+    let diagnostic=if !virtual_mode&&std::env::var("WBD_PLAN028_EXTERNAL_STAGE_DIAG")
         .ok().as_deref()==Some("1"){
         let diag_stats=Arc::clone(&e.counters);
         let diag_stop=Arc::clone(&shutdown);
-        let diag_raw=Arc::clone(&raw);
+        let diag_raw=raw.as_ref().unwrap().clone();
+        let diag_ifname=diag_ifname.as_deref().unwrap();
         // Native Linux sysfs counters of the validated physical RAW NIC.
         let diag_nic_rx=format!("/sys/class/net/{diag_ifname}/statistics/rx_packets");
         let diag_nic_tx=format!("/sys/class/net/{diag_ifname}/statistics/tx_packets");
@@ -13276,7 +13729,8 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_loop_route_events(
     let Ok(cell)=session(h)else{return UNKNOWN};
     let Ok(e)=cell.lock()else{return BAD_STAGE};
     let Some(w)=e.workers.as_ref()else{return BAD_STAGE};
-    let snapshot=e.flow.route_event(&w.route_events);
+    let Some(events)=w.route_events.as_ref()else{return BAD_STAGE};
+    let snapshot=e.flow.route_event(events);
     unsafe{
         out_revision.write(snapshot.revision);
         out_healthy.write(u32::from(snapshot.healthy));
@@ -14198,7 +14652,7 @@ mod tests{
         let mut pending=PendingOriginalJumbo::new(
             input.clone(),715,1400,715,22
         ).unwrap();
-        assert_eq!((pending.generation,pending.route_event_revision),(715,22));
+        assert_eq!((pending.generation,pending.carrier_stamp),(715,JumboCarrierStamp::Physical(22)));
         assert_eq!(pending.total,48);
         let mut table=ReassemblyTable::new(1400,1400,LinkMode::FixedOff).unwrap();
         let scope=ReassemblyScope{
@@ -14249,6 +14703,12 @@ mod tests{
         println!("M0_BACKGROUND_OWNED_JUMBO_65K_32_PLUS_16_MTU_STOP_NOHOL_NATIVE_PASS real_tun_tls_m4_kernel=NOT_RUN");
     }
 
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    #[test]
+    fn h3441_jumbo_physical_and_virtual_stamp_distinct(){
+        assert_ne!(JumboCarrierStamp::Physical(22),JumboCarrierStamp::Virtual(22));
+    }
     #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     #[test]
     fn m0_pending_jumbo_midflight_scope_stop_prefix_matrix(){
