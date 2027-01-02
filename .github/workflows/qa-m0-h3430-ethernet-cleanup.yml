@@ -1,0 +1,97 @@
+name: H3430 Ethernet tracker exact cleanup isolated AVD
+on:
+  push:
+    branches: [experiment/h3430-android-unified-diagnostic]
+    paths:
+      - '.github/workflows/qa-m0-h3430-ethernet-cleanup.yml'
+      - 'tools/h3430-flag-cleanup/**'
+permissions:
+  contents: read
+jobs:
+  cleanup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {mode: flag, flags: "", cls: FlagCleanupProbe}
+          - {mode: legacy, flags: "-no-ethernet", cls: LegacyCleanupProbe}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Official Android14 TV isolated exact cleanup
+        env:
+          MODE: ${{ matrix.mode }}
+          FLAGS: ${{ matrix.flags }}
+          CLS: ${{ matrix.cls }}
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME"
+          mkdir -p reports
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-34;android-tv;x86'
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          mkdir -p work/classes work/dex
+          javac -encoding UTF-8 -source 8 -target 8 -cp "$sdk/platforms/android-35/android.jar" -d work/classes tools/android-rootless-probe/Probe.java tools/h3430-flag-cleanup/*.java
+          jar cf work/classes.jar -C work/classes .
+          "$sdk/build-tools/35.0.0/d8" --min-api 29 --lib "$sdk/platforms/android-35/android.jar" --output work/dex work/classes.jar
+          (cd work/dex; zip -q ../probe.jar classes.dex)
+          export PATH="$sdk/platform-tools:$sdk/emulator:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/h3430-flag-avd"
+          mkdir -p "$ANDROID_AVD_HOME" "$HOME/.android"
+          echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd --force --name h3430 --path "$ANDROID_AVD_HOME/h3430.avd" --package 'system-images;android-34;android-tv;x86'
+          adb start-server
+          emulator -avd h3430 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 $FLAGS > reports/emulator.log 2>&1 &
+          emu=$!
+          trap 'adb emu kill >/dev/null 2>&1 || true; kill "$emu" 2>/dev/null || true' EXIT
+          for i in $(seq 1 150); do
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == "1" ]]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          sleep 10
+          adb shell id | tee reports/shell-id.txt
+          grep -F 'uid=2000(shell)' reports/shell-id.txt
+          adb shell dumpsys ethernet > reports/ethernet-before.txt
+          adb shell dumpsys tethering > reports/tether-before.txt
+          adb shell ip link > reports/ip-before.txt
+          adb push work/probe.jar /data/local/tmp/wbd-flag-probe.jar
+          adb shell chmod 444 /data/local/tmp/wbd-flag-probe.jar
+          timeout 150 adb shell "CLASSPATH=/data/local/tmp/wbd-flag-probe.jar app_process /system/bin org.wbdnext.rootlessprobe.$CLS --isolated-avd" | tee reports/probe.log
+          adb shell rm /data/local/tmp/wbd-flag-probe.jar
+          adb shell dumpsys ethernet > reports/ethernet-after.txt
+          adb shell dumpsys tethering > reports/tether-after.txt
+          adb shell ip link > reports/ip-after.txt
+          sleep 2
+          adb shell dumpsys ethernet > reports/ethernet-after-stable.txt
+          python3 - "$MODE" <<'PY'
+          import json,pathlib,sys,re
+          mode=sys.argv[1]
+          reports=pathlib.Path('reports')
+          prefix='WBD_FLAG_JSON=' if mode=='flag' else 'WBD_LEGACY_ETHERNET_JSON='
+          j=json.loads(next(x.split('=',1)[1] for x in (reports/'probe.log').read_text().splitlines() if x.startswith(prefix)))
+          print(j)
+          after=(reports/'ethernet-after-stable.txt').read_text()
+          before=(reports/'ethernet-before.txt').read_text()
+          assert j['uid']==2000 and j['tap_removed'],j
+          if mode=='flag':
+              assert j['verdict']=='FLAG_FILTER_AND_TRACKER_CLEANUP_PASS' and j['tracked_before_close'] and j['tap_removed_while_on'] and not j['tracked_after_close_while_on'] and j['tethering']=='NOT_STARTED',j
+              assert j['initial_filter_list']==j['off_list']==j['off_restored_list']==j['final_off']==j['final_filter_list'],j
+              assert (reports/'ip-before.txt').read_bytes()==(reports/'ip-after.txt').read_bytes()
+          else:
+              assert j['verdict']=='LEGACY_ETHERNET_LOCAL_LINK_PASS_UPSTREAM_UNTESTED' and j['dhcp_roundtrip']=='PASS_MATCHED_OFFER' and j['own_tap_untethered'] and j['request_release']=='OK' and j['tracked_before_close'] and not j['tracked_after_fd_close_while_on'] and j['include_test_interfaces_restored']=='OFF',j
+          assert 'testtap' not in (reports/'ip-after.txt').read_text()
+          assert not re.search(r'(?m)^\s*testtap\d+:',after),after
+          for field in ('Ethernet interface name filter','Interface used for tethering','Tethering interface mode','Tethered interface requests'):
+              pattern=rf'(?m)^\s*{re.escape(field)}:.*$'
+              assert re.findall(pattern,before)==re.findall(pattern,after),(field,before,after)
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3430-cleanup-api34-${{ matrix.mode }}
+          path: reports/
+          if-no-files-found: error
+          retention-days: 14
