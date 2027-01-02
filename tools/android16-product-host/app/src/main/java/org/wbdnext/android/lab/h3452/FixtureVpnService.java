@@ -1,0 +1,128 @@
+package org.wbdnext.android.lab.h3452;
+import android.app.*;
+import android.content.*;
+import android.content.pm.PackageManager;
+import android.net.*;
+import android.os.*;
+import android.util.Log;
+import org.json.JSONObject;
+import java.io.File;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.wbdnext.android.AndroidInnerTunOwner;
+import org.wbdnext.android.outer.*;
+import rikka.shizuku.Shizuku;
+
+/** Owner host shell. GoNativeProductPort must be the actual frozen JNI adapter; no fallback. */
+public final class FixtureVpnService extends VpnService {
+    public static final String START="org.wbdnext.android.lab.h3452.START";
+    private static FixtureProfile pending;
+    private static volatile FixtureVpnService current;
+    private static volatile String state="IDLE";
+    public static synchronized boolean offerProfile(FixtureProfile p){if(current!=null||pending!=null)return false;pending=p;state="WAIT_SERVICE";return true;}
+    public static synchronized void cancelPending(){if(pending!=null){pending.close();pending=null;}state="IDLE";}
+    public static synchronized boolean isOwned(){return current!=null||pending!=null;}
+    public static String status(){return state;}
+    public static void stopCurrent(){FixtureVpnService s=current;if(s!=null)s.stopRequested();}
+    private static synchronized FixtureProfile take(){FixtureProfile p=pending;pending=null;return p;}
+    private final Handler main=new Handler(Looper.getMainLooper());
+    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final AtomicBoolean stopping=new AtomicBoolean();
+    private final OwnershipState ledger=new OwnershipState();
+    private volatile AndroidInnerTunOwner inner;
+    private volatile NativeProductPort.Prepared prepared;
+    private volatile OuterCarrierAppOwner outer;
+    private FixtureProfile profile;
+    private Shizuku.UserServiceArgs args;private volatile boolean bound;
+    private volatile NativeProductPort.AuthReceipt auth;
+    private volatile boolean detached;
+    private final ServiceConnection connection=new ServiceConnection(){
+        @Override public void onServiceConnected(ComponentName name,IBinder binder){bound=true;worker.execute(()->open(IOuterCarrierControl.Stub.asInterface(binder)));}
+        @Override public void onServiceDisconnected(ComponentName name){bound=false;ledger.ownershipUncertain();state="STOP_INCOMPLETE_BINDER_LOST";stopRequested();}
+    };
+    @Override public int onStartCommand(Intent i,int flags,int id){
+        if(i==null||!START.equals(i.getAction())){stopSelf();return START_NOT_STICKY;}
+        synchronized(FixtureVpnService.class){if(current!=null&&current!=this)return START_NOT_STICKY;current=this;}
+        if(profile!=null)return START_NOT_STICKY;profile=take();
+        NotificationManager nm=getSystemService(NotificationManager.class);nm.createNotificationChannel(new NotificationChannel("fixture","Private fixture session",NotificationManager.IMPORTANCE_LOW));
+        startForeground(3452,new Notification.Builder(this,"fixture").setContentTitle("H3452 private fixture").setContentText("Authorized test session").setSmallIcon(android.R.drawable.stat_sys_warning).build());
+        if(profile==null||VpnService.prepare(this)!=null||!Shizuku.pingBinder()||Shizuku.getUid()!=2000||Shizuku.checkSelfPermission()!=PackageManager.PERMISSION_GRANTED){finishNoOwner();return START_NOT_STICKY;}
+        try{
+            args=new Shizuku.UserServiceArgs(new ComponentName(getPackageName(),OuterCarrierService.class.getName())).daemon(false).processNameSuffix("outer").version(3452).debuggable(false);
+            state="BINDING_ACTUAL_SHIZUKU";Shizuku.bindUserService(args,connection);
+        }catch(Throwable t){finishNoOwner();}
+        return START_NOT_STICKY;
+    }
+    private void open(IOuterCarrierControl control){
+        try{
+            if(stopping.get()||VpnService.prepare(this)!=null||!Shizuku.pingBinder()||Shizuku.getUid()!=2000||Shizuku.checkSelfPermission()!=PackageManager.PERMISSION_GRANTED){finishNoOwner();return;}
+            inner=new AndroidInnerTunOwner(this,"H3452 owned IPv4 fixture",builder->builder.addRoute("0.0.0.0",0));
+            NativeProductPort port=new GoNativeProductPort(); // final real adapter required; no mock or native stub.
+            prepared=port.prepare(profile,new File(getFilesDir(),"h3452-installation-id"),inner,observer);
+            ledger.prepared(prepared.ticket(),true,true);
+            if(stopping.get()){onTerminal(prepared.abortBeforeSubmission());return;}
+            outer=new OuterCarrierAppOwner(control);OuterCarrierLease lease=outer.lease();
+            if(lease==null||!lease.hasData()||!OuterCarrierLease.VIRTUAL_7.equals(lease.kind)||lease.interfaceName==null||!lease.interfaceName.matches("testtap[0-9]+")){
+                onTerminal(prepared.abortBeforeSubmission());return;
+            }
+            ledger.outerHeld();Log.i("H3452Host","H3452_OUTER_ACQUIRED session="+lease.sessionId+" iface="+lease.interfaceName+" kind="+lease.kind);
+            if(stopping.get()){onTerminal(prepared.abortBeforeSubmission());return;}
+            int fd=outer.detachForNative();detached=true;ledger.submitted();state="NATIVE_SUBMITTED";
+            prepared.submitOwnedOuterFd(fd,lease.interfaceName,lease.kind);
+        }catch(Throwable e){
+            if(detached){ledger.ownershipUncertain();state="STOP_INCOMPLETE_NATIVE_SUBMISSION";return;}
+            if(prepared!=null)try{onTerminal(prepared.abortBeforeSubmission());}catch(Throwable x){ledger.ownershipUncertain();state="STOP_INCOMPLETE_PREPARED";}
+            else if(outer==null)finishNoOwner();else{ledger.ownershipUncertain();state="STOP_INCOMPLETE_OUTER_OWNER";}
+        }
+    }
+    private final NativeProductPort.Observer observer=new NativeProductPort.Observer(){
+        @Override public void authenticated(NativeProductPort.AuthReceipt r){main.post(()->{if(ledger.authenticated(r)){auth=r;state="AUTH_LEASE_CONFIRMED";}});}
+        @Override public void ready(NativeProductPort.ReadyReceipt r){main.post(()->pollReady(r,SystemClock.elapsedRealtime()+8000));}
+        @Override public void terminal(NativeProductPort.TerminalReceipt r){worker.execute(()->onTerminal(r));}
+    };
+    private void pollReady(NativeProductPort.ReadyReceipt r,long deadline){
+        if(stopping.get())return;
+        try{
+            NativeProductPort.AuthReceipt a=auth;if(a!=null&&inner!=null&&inner.established()){
+                ConnectivityManager cm=getSystemService(ConnectivityManager.class);Network n=cm.getActiveNetwork();
+                NetworkCapabilities c=n==null?null:cm.getNetworkCapabilities(n);LinkProperties lp=n==null?null:cm.getLinkProperties(n);
+                String prefix=a.lease.endsWith("/32")?a.lease:a.lease+"/32";
+                String real=inner.readbackForNative(a.iface);
+                if(c!=null&&c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)&&lp!=null&&a.iface.equals(lp.getInterfaceName())&&(prefix+" "+a.appliedMtu).equals(real)){
+                    if(ledger.ready(r,true)){Log.i("H3452Host","H3452_OS_VPN_READBACK lease="+prefix+" iface="+a.iface+" handle="+n.getNetworkHandle()+" mtu="+a.appliedMtu);state="READY";}return;
+                }
+            }
+        }catch(Throwable e){stopRequested();return;}
+        if(SystemClock.elapsedRealtime()<deadline)main.postDelayed(()->pollReady(r,deadline),100);
+        else stopRequested();
+    }
+    private void stopRequested(){
+        if(!stopping.compareAndSet(false,true))return;
+        if(inner!=null)inner.disableAcquisition();ledger.requestStop();state="STOP_REQUESTED";
+        worker.execute(()->{NativeProductPort.Prepared p=prepared;if(p!=null)try{p.requestStop();}catch(Throwable t){ledger.ownershipUncertain();state="STOP_INCOMPLETE_CANCEL";}});
+    }
+    @Override public void onRevoke(){stopRequested();}
+    private void onTerminal(NativeProductPort.TerminalReceipt r){
+        Log.i("H3452Host","H3452_NATIVE_TERMINAL state="+(r.mayStopOuter()?"DRAINED":"STOP_INCOMPLETE")+" adopted="+bit(r.adoptedByRun)+" closed="+bit(r.closedByRun)+" worker_joined="+bit(r.workerJoined)+" outer_fd_closed="+bit(r.outerFdClosed)+" inner_owner_closed="+bit(r.innerOwnerClosed)+" registry_released="+bit(r.registryReleased));
+        if(!ledger.nativeTerminal(r)||inner!=null&&inner.established()){ledger.ownershipUncertain();state="STOP_INCOMPLETE_NATIVE";return;}
+        try{
+            if(outer!=null){
+                OuterCarrierLease l=outer.lease();
+                String raw=outer.stopAfterNativeDrain(detached);JSONObject j=new JSONObject(raw);
+                boolean clean="PASS".equals(j.optString("owner_cleanup"))&&j.optBoolean("tap_removed");
+                if(l!=null&&l.sessionId==null)clean=false; // no claimed matching owner cleanup
+                Log.i("H3452Host","H3452_OUTER_CLEANUP owner_cleanup="+(clean?"PASS":"INCOMPLETE_OR_UNCONFIRMED")+" tap_removed="+j.optBoolean("tap_removed"));
+                ledger.outerTerminal(clean,j.optBoolean("tap_removed"));if(!clean){state="STOP_INCOMPLETE_SHELL";return;}
+            }else ledger.outerTerminal(true,true);
+            finishNoOwner();
+        }catch(Throwable e){ledger.ownershipUncertain();state="STOP_INCOMPLETE_SHELL";}
+    }
+    private static int bit(boolean b){return b?1:0;}
+    private void finishNoOwner(){main.post(()->{
+        if(args!=null)try{Shizuku.unbindUserService(args,connection,true);}catch(Throwable t){state="STOP_INCOMPLETE_BINDER_RELEASE";return;}
+        args=null;bound=false;if(profile!=null){profile.close();profile=null;}
+        synchronized(FixtureVpnService.class){if(current==this)current=null;}
+        state="STOPPED";stopForeground(true);stopSelf();
+    });}
+    @Override public void onDestroy(){if(current==this){stopRequested();state="STOP_INCOMPLETE_SERVICE_DESTROYED";}else worker.shutdown();super.onDestroy();}
+}
