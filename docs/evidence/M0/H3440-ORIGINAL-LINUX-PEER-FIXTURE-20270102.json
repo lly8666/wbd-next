@@ -1,0 +1,506 @@
+{
+  "date": "2027-01-02",
+  "run": 53324029353,
+  "artifact": 18476761106,
+  "actions_conclusion": "success",
+  "product_source": "f331a891593953a43bf372c6ae3057174a416f69",
+  "harness_source": "6685995f2325be0a90896b50b2059a5b8df06026",
+  "scope": "original server READY/Stop and private origin control only",
+  "rootless_client": "NOT_RUN",
+  "wbd_business": "NOT_RUN",
+  "status": "PASS_SERVER_FIXTURE_ONLY",
+  "host_peer_routes": [
+    {
+      "dst": "10.248.79.0/24",
+      "dev": "wan0",
+      "protocol": "kernel",
+      "scope": "link",
+      "prefsrc": "10.248.79.2",
+      "flags": []
+    },
+    {
+      "dst": "198.19.79.2",
+      "dev": "wan0",
+      "scope": "link",
+      "flags": []
+    }
+  ],
+  "stock_identity": {
+    "ro.build.type": "user",
+    "ro.debuggable": "0",
+    "ro.build.fingerprint": "google/sdk_gphone64_x86_64/emu64xa:16/BE2A.250530.026.D1/13818094:user/release-keys",
+    "ro.product.cpu.abi": "x86_64",
+    "ro.build.version.sdk": "36",
+    "ro.kernel.qemu": "1",
+    "ro.boot.qemu": "1",
+    "uid": "2000"
+  },
+  "stock_wifi_lease": "1798908036 02:15:b2:00:00:00 10.248.79.3 sdk-gphone64-x86-64 01:02:15:b2:00:00:00\n",
+  "bundle": {
+    "schema_version": 1,
+    "source_sha": "f331a891593953a43bf372c6ae3057174a416f69",
+    "original_go_sha": "a7a82db31fe736ffedee330795a3234d358f1984",
+    "isa_l_source": "c387163fcbca62701d646149564c550c78a4f985",
+    "rust": "1.85.1",
+    "rustc_vV": "rustc 1.85.1 (4eb161250 2025-03-15)\nbinary: rustc\ncommit-hash: 4eb161250e340c8f48f66e2b929ef4a5bed7c181\ncommit-date: 2025-03-15\nhost: x86_64-unknown-linux-gnu\nrelease: 1.85.1\nLLVM version: 19.1.7\n",
+    "go": "1.23.12",
+    "build_glibc": "glibc 2.31",
+    "elf_version_needs": {
+      "wbd-v4-client": {
+        "max_glibc": "2.3.2",
+        "needed": [
+          "libwbd_engine.so",
+          "libresolv.so.2",
+          "libpthread.so.0",
+          "libc.so.6"
+        ]
+      },
+      "wbd-v4-server": {
+        "max_glibc": "2.3.2",
+        "needed": [
+          "libwbd_engine.so",
+          "libresolv.so.2",
+          "libpthread.so.0",
+          "libc.so.6"
+        ]
+      },
+      "libwbd_engine.so": {
+        "max_glibc": "2.29",
+        "needed": [
+          "libgcc_s.so.1",
+          "libpthread.so.0",
+          "libm.so.6",
+          "libdl.so.2",
+          "libc.so.6",
+          "ld-linux-x86-64.so.2"
+        ]
+      }
+    },
+    "architecture": "x86_64",
+    "sha256": {
+      "wbd-v4-client": "bfe7e2b3b524662b9c6155b1639c00b8ed26a11ae078f0ae19e008b1e9354fd6",
+      "wbd-v4-server": "ddb8043a0b1c87a9bd52f96094a39ba81de2d946a9772074ebbf0c9a743dd523",
+      "libwbd_engine.so": "e38a8314ad9d64c85375fb4ae9025b87793619be05cca2252061f6197bb5edeb"
+    },
+    "rust_native_fec_acceleration": true,
+    "rust_features": [
+      "m0_v4_embedded_go",
+      "fec2_product_record",
+      "native_fec_acceleration"
+    ],
+    "production_release": true,
+    "test_probe_exports": false,
+    "original_go_faketcp": "13-source-locked-records",
+    "original_go_native_client_and_server": "all-current-v4productcli-overlay-files",
+    "native_server_cold_cohort": "exact protected epoch PLUS original adjacent 5tuple",
+    "scope": "NATIVE_LINUX_DUAL_ISA_BINARY_BUILD_ONLY",
+    "raw_tun_tls_app_stop": "NOT_RUN",
+    "android_vpn": "NOT_RUN",
+    "openwrt_device": "NOT_RUN",
+    "build_container_image_id": "sha256:fbcdd3c28db64d829cd6ccbd3d8e6ed69d2189203e2f4b235a9de55fb4d1e08b"
+  },
+  "server_before": {
+    "links": [
+      "lo",
+      "wan0"
+    ],
+    "ip4_routes": [
+      "10.248.79.0/24 dev wan0 proto kernel scope link src 10.248.79.2 ",
+      "198.19.79.2 dev wan0 scope link "
+    ],
+    "ip4_forward": "1",
+    "iptables": {
+      "filter": [
+        "-P INPUT ACCEPT",
+        "-P FORWARD ACCEPT",
+        "-P OUTPUT ACCEPT"
+      ],
+      "nat": [
+        "-P PREROUTING ACCEPT",
+        "-P INPUT ACCEPT",
+        "-P OUTPUT ACCEPT",
+        "-P POSTROUTING ACCEPT"
+      ],
+      "mangle": [
+        "-P PREROUTING ACCEPT",
+        "-P INPUT ACCEPT",
+        "-P FORWARD ACCEPT",
+        "-P OUTPUT ACCEPT",
+        "-P POSTROUTING ACCEPT"
+      ],
+      "raw": [
+        "-P PREROUTING ACCEPT",
+        "-P OUTPUT ACCEPT"
+      ]
+    },
+    "ip6tables": {
+      "filter": [
+        "-P INPUT ACCEPT",
+        "-P FORWARD ACCEPT",
+        "-P OUTPUT ACCEPT"
+      ],
+      "nat": [
+        "-P PREROUTING ACCEPT",
+        "-P INPUT ACCEPT",
+        "-P OUTPUT ACCEPT",
+        "-P POSTROUTING ACCEPT"
+      ],
+      "mangle": [
+        "-P PREROUTING ACCEPT",
+        "-P INPUT ACCEPT",
+        "-P FORWARD ACCEPT",
+        "-P OUTPUT ACCEPT",
+        "-P POSTROUTING ACCEPT"
+      ],
+      "raw": [
+        "-P PREROUTING ACCEPT",
+        "-P OUTPUT ACCEPT"
+      ]
+    }
+  },
+  "server_with_fixture": {
+    "links": [
+      "lo",
+      "wan0"
+    ],
+    "ip4_routes": [
+      "10.248.79.0/24 dev wan0 proto kernel scope link src 10.248.79.2 ",
+      "198.19.79.2 dev wan0 scope link "
+    ],
+    "ip4_forward": "1",
+    "iptables": {
+      "filter": [
+        "-P INPUT ACCEPT",
+        "-P FORWARD ACCEPT",
+        "-P OUTPUT ACCEPT",
+        "-A OUTPUT -s 10.248.79.2/32 -d 10.248.79.3/32 -o wan0 -p tcp -m tcp --sport 443 --tcp-flags RST RST -j DROP"
+      ],
+      "nat": [
+        "-P PREROUTING ACCEPT",
+        "-P INPUT ACCEPT",
+        "-P OUTPUT ACCEPT",
+        "-P POSTROUTING ACCEPT"
+      ],
+      "mangle": [
+        "-P PREROUTING ACCEPT",
+        "-P INPUT ACCEPT",
+        "-P FORWARD ACCEPT",
+        "-P OUTPUT ACCEPT",
+        "-P POSTROUTING ACCEPT"
+      ],
+      "raw": [
+        "-P PREROUTING ACCEPT",
+        "-P OUTPUT ACCEPT"
+      ]
+    },
+    "ip6tables": {
+      "filter": [
+        "-P INPUT ACCEPT",
+        "-P FORWARD ACCEPT",
+        "-P OUTPUT ACCEPT"
+      ],
+      "nat": [
+        "-P PREROUTING ACCEPT",
+        "-P INPUT ACCEPT",
+        "-P OUTPUT ACCEPT",
+        "-P POSTROUTING ACCEPT"
+      ],
+      "mangle": [
+        "-P PREROUTING ACCEPT",
+        "-P INPUT ACCEPT",
+        "-P FORWARD ACCEPT",
+        "-P OUTPUT ACCEPT",
+        "-P POSTROUTING ACCEPT"
+      ],
+      "raw": [
+        "-P PREROUTING ACCEPT",
+        "-P OUTPUT ACCEPT"
+      ]
+    }
+  },
+  "server_ready_marker": "V4_PUBLIC_MULTI_SERVER_READY",
+  "server_active": {
+    "links": [
+      "lo",
+      "wan0",
+      "wbds0"
+    ],
+    "ip4_routes": [
+      "10.248.79.0/24 dev wan0 proto kernel scope link src 10.248.79.2 ",
+      "10.66.0.0/24 dev wbds0 proto kernel scope link src 10.66.0.1 ",
+      "198.19.79.2 dev wan0 scope link "
+    ],
+    "ip4_forward": "1",
+    "iptables": {
+      "filter": [
+        "-P INPUT ACCEPT",
+        "-P FORWARD ACCEPT",
+        "-P OUTPUT ACCEPT",
+        "-A OUTPUT -s 10.248.79.2/32 -d 10.248.79.3/32 -o wan0 -p tcp -m tcp --sport 443 --tcp-flags RST RST -j DROP"
+      ],
+      "nat": [
+        "-P PREROUTING ACCEPT",
+        "-P INPUT ACCEPT",
+        "-P OUTPUT ACCEPT",
+        "-P POSTROUTING ACCEPT",
+        "-A POSTROUTING -s 10.66.0.0/24 -o wan0 ! -p udp -m comment --comment wbd-v4-1372507807e726a9 -j MASQUERADE"
+      ],
+      "mangle": [
+        "-P PREROUTING ACCEPT",
+        "-P INPUT ACCEPT",
+        "-P FORWARD ACCEPT",
+        "-P OUTPUT ACCEPT",
+        "-P POSTROUTING ACCEPT"
+      ],
+      "raw": [
+        "-P PREROUTING ACCEPT",
+        "-P OUTPUT ACCEPT"
+      ]
+    },
+    "ip6tables": {
+      "filter": [
+        "-P INPUT ACCEPT",
+        "-P FORWARD ACCEPT",
+        "-P OUTPUT ACCEPT"
+      ],
+      "nat": [
+        "-P PREROUTING ACCEPT",
+        "-P INPUT ACCEPT",
+        "-P OUTPUT ACCEPT",
+        "-P POSTROUTING ACCEPT"
+      ],
+      "mangle": [
+        "-P PREROUTING ACCEPT",
+        "-P INPUT ACCEPT",
+        "-P FORWARD ACCEPT",
+        "-P OUTPUT ACCEPT",
+        "-P POSTROUTING ACCEPT"
+      ],
+      "raw": [
+        "-P PREROUTING ACCEPT",
+        "-P OUTPUT ACCEPT"
+      ]
+    }
+  },
+  "server_tun": [
+    {
+      "ifindex": 3,
+      "ifname": "wbds0",
+      "flags": [
+        "POINTOPOINT",
+        "MULTICAST",
+        "NOARP",
+        "UP",
+        "LOWER_UP"
+      ],
+      "mtu": 1389,
+      "qdisc": "fq_codel",
+      "operstate": "UNKNOWN",
+      "group": "default",
+      "txqlen": 2048,
+      "link_type": "none",
+      "addr_info": [
+        {
+          "family": "inet",
+          "local": "10.66.0.1",
+          "prefixlen": 24,
+          "scope": "global",
+          "label": "wbds0",
+          "valid_life_time": 4294967295,
+          "preferred_life_time": 4294967295
+        }
+      ]
+    }
+  ],
+  "server_profile": "normal/off",
+  "record_cipher": "original default, no override",
+  "public_test_parameters": {
+    "peer_ip": "10.248.79.2",
+    "peer_port": "443",
+    "tls_server_name": "wbd-listen.example.test",
+    "username": "bench",
+    "tls_verify_server": "True",
+    "profile": "normal/off",
+    "origin_ip": "198.19.79.2",
+    "origin_udp_port": "45911",
+    "origin_tcp_port": "45912",
+    "lease_pool": "10.66.0.128/25",
+    "gateway": "10.66.0.1/24"
+  },
+  "origin_local_control": "PASS_ORDINARY_NOT_WBD",
+  "origin_result": {
+    "udp_up": "e4c81211b9634e953a80574fb8fdda7b00a386f3f5f7f3a92174953238ebfd9d",
+    "udp_down": "30327bf11825b036671452ac6777cece8bc8a46d8490e453849ca4898825800e",
+    "udp_datagrams": "4",
+    "udp_peer": [
+      [
+        "10.248.79.2",
+        52837
+      ],
+      [
+        "10.248.79.2",
+        52837
+      ],
+      [
+        "10.248.79.2",
+        52837
+      ],
+      [
+        "10.248.79.2",
+        52837
+      ]
+    ],
+    "udp_bytes_each": 2746,
+    "tcp_up": "212bc686398f35113c3580cc47c90f34e8ff1913f9cd3496c012aff79a5e5dd8",
+    "tcp_down": "5cba25353d0089711a39d52ba2bd88735b6926c4a210f6588ca1f7610969ff7a",
+    "tcp_eof": "true",
+    "tcp_bytes": [
+      65573,
+      131101
+    ],
+    "tcp_peer": [
+      "10.248.79.2",
+      38330
+    ]
+  },
+  "server_exit": 0,
+  "server_after_stop_before_fixture_rule_removal": {
+    "links": [
+      "lo",
+      "wan0"
+    ],
+    "ip4_routes": [
+      "10.248.79.0/24 dev wan0 proto kernel scope link src 10.248.79.2 ",
+      "198.19.79.2 dev wan0 scope link "
+    ],
+    "ip4_forward": "1",
+    "iptables": {
+      "filter": [
+        "-P INPUT ACCEPT",
+        "-P FORWARD ACCEPT",
+        "-P OUTPUT ACCEPT",
+        "-A OUTPUT -s 10.248.79.2/32 -d 10.248.79.3/32 -o wan0 -p tcp -m tcp --sport 443 --tcp-flags RST RST -j DROP"
+      ],
+      "nat": [
+        "-P PREROUTING ACCEPT",
+        "-P INPUT ACCEPT",
+        "-P OUTPUT ACCEPT",
+        "-P POSTROUTING ACCEPT"
+      ],
+      "mangle": [
+        "-P PREROUTING ACCEPT",
+        "-P INPUT ACCEPT",
+        "-P FORWARD ACCEPT",
+        "-P OUTPUT ACCEPT",
+        "-P POSTROUTING ACCEPT"
+      ],
+      "raw": [
+        "-P PREROUTING ACCEPT",
+        "-P OUTPUT ACCEPT"
+      ]
+    },
+    "ip6tables": {
+      "filter": [
+        "-P INPUT ACCEPT",
+        "-P FORWARD ACCEPT",
+        "-P OUTPUT ACCEPT"
+      ],
+      "nat": [
+        "-P PREROUTING ACCEPT",
+        "-P INPUT ACCEPT",
+        "-P OUTPUT ACCEPT",
+        "-P POSTROUTING ACCEPT"
+      ],
+      "mangle": [
+        "-P PREROUTING ACCEPT",
+        "-P INPUT ACCEPT",
+        "-P FORWARD ACCEPT",
+        "-P OUTPUT ACCEPT",
+        "-P POSTROUTING ACCEPT"
+      ],
+      "raw": [
+        "-P PREROUTING ACCEPT",
+        "-P OUTPUT ACCEPT"
+      ]
+    }
+  },
+  "server_after": {
+    "links": [
+      "lo",
+      "wan0"
+    ],
+    "ip4_routes": [
+      "10.248.79.0/24 dev wan0 proto kernel scope link src 10.248.79.2 ",
+      "198.19.79.2 dev wan0 scope link "
+    ],
+    "ip4_forward": "1",
+    "iptables": {
+      "filter": [
+        "-P INPUT ACCEPT",
+        "-P FORWARD ACCEPT",
+        "-P OUTPUT ACCEPT"
+      ],
+      "nat": [
+        "-P PREROUTING ACCEPT",
+        "-P INPUT ACCEPT",
+        "-P OUTPUT ACCEPT",
+        "-P POSTROUTING ACCEPT"
+      ],
+      "mangle": [
+        "-P PREROUTING ACCEPT",
+        "-P INPUT ACCEPT",
+        "-P FORWARD ACCEPT",
+        "-P OUTPUT ACCEPT",
+        "-P POSTROUTING ACCEPT"
+      ],
+      "raw": [
+        "-P PREROUTING ACCEPT",
+        "-P OUTPUT ACCEPT"
+      ]
+    },
+    "ip6tables": {
+      "filter": [
+        "-P INPUT ACCEPT",
+        "-P FORWARD ACCEPT",
+        "-P OUTPUT ACCEPT"
+      ],
+      "nat": [
+        "-P PREROUTING ACCEPT",
+        "-P INPUT ACCEPT",
+        "-P OUTPUT ACCEPT",
+        "-P POSTROUTING ACCEPT"
+      ],
+      "mangle": [
+        "-P PREROUTING ACCEPT",
+        "-P INPUT ACCEPT",
+        "-P FORWARD ACCEPT",
+        "-P OUTPUT ACCEPT",
+        "-P POSTROUTING ACCEPT"
+      ],
+      "raw": [
+        "-P PREROUTING ACCEPT",
+        "-P OUTPUT ACCEPT"
+      ]
+    }
+  },
+  "private_session_removed": true,
+  "server_tun_removed": true,
+  "server_policy_restored": true,
+  "host_links_removed": true,
+  "host_namespaces_removed": true,
+  "server_log_evidence": {
+    "raw_ready": "V4_PUBLIC_RAW_AF_PACKET_READY role=server attempt=1 interface=wan0 port=443",
+    "ready": "V4_PUBLIC_MULTI_SERVER_READY role=server port=443 cold_association_slots=64 native_owner_slots=32 shared_rust_tun=1 decoy_max_splices=0",
+    "shared_tun_stop": "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1",
+    "stop_drained": "V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=server",
+    "masquerade_stop": "V4_PUBLIC_SERVER_MASQUERADE_STOP_DRAINED owned_rule_deleted=1",
+    "full_cone_stop": "V4_PUBLIC_SERVER_FULL_CONE_STOP_DRAINED owned_table_deleted=1 backend=nft-netlink",
+    "note": "nft full-cone cleanup is original server log receipt; independent iptables tables, routes, links and forwarding state restored, independent nft ruleset not captured in this initial gate."
+  },
+  "limitations": [
+    "No WBD client connected; no actual TLS handshake, authenticated data record result, WBD business or no-HOL validated.",
+    "Private origin traffic is a standard ordinary socket local control from the server namespace, not traffic through WBD.",
+    "Stock isolated Play Android 16 AVD only, wifi lease observed, no guest privilege or policy change.",
+    "No production source changed, no user-space TCP proxy or emulator host alias."
+  ]
+}
