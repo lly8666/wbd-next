@@ -38,7 +38,17 @@ fn h3433_virtual_scatter_actor(){
     let lan=VirtualLan::establish(tap,MAC,[1,2,3,4]).unwrap();
     assert_eq!(lan.lease().address,GUEST);assert_eq!(lan.lease().gateway,GW);
     let gm=lan.gateway_mac();
-    let (cold,mut tx)=lan.split();let mut rx=cold.into_steady();
+    let (cold,tx)=lan.split();let steady=cold.into_steady();
+    let binding=match steady.bind_virtual(tx,None){
+        Ok(b)=>b,Err((rx,tx,error))=>{assert!(rx.stop_with(tx).is_ok());panic!("actual LINK readback failed: {error:?}")}
+    };
+    let (mut rx,mut tx,proof)=binding.into_parts();
+    assert_eq!(proof.tap().local().mtu(),2000);assert!(proof.tap().local().ifindex()>0);
+    assert_eq!(proof.tap().effective_local_mtu(),1500);assert_eq!(proof.tap().carrier_id(),tx.carrier_id());
+    assert_eq!(proof.lease().address,GUEST);assert_eq!(proof.local_upstream_ceiling(),None);
+    assert!(proof.allows_destination(GW));assert!(!proof.allows_destination([192,0,2,3]));
+    println!("H3441_ACTUAL_BOUND_TAP name=h3433tap ifindex={} mtu={} effective={} scope={} upstream=UNKNOWN",
+        proof.tap().local().ifindex(),proof.tap().local().mtu(),proof.tap().effective_local_mtu(),proof.tap().carrier_id());
     let r0=record(7,0xffff_fffe,99);let r1=record(40,100,100);let r2=record(511,200,101);
     let ts=[1,1,8,10,0,0,0,1,0,0,0,2];
     let item0=FrozenItem{tuple:tuple(true),presentation:present(11),record:&r0,authenticated_options:None,mtu:1500};

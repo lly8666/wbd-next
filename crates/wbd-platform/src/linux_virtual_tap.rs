@@ -19,11 +19,14 @@ type Nfds=u32;
 #[cfg(target_os="linux")]
 type Nfds=usize;
 use std::io;
-use std::sync::Arc;
+use std::sync::{Arc,atomic::{AtomicU64,Ordering}};
 use std::os::fd::{AsRawFd,OwnedFd};
 
 const IFNAMSIZ:usize=16;
 const TUNGETIFF:IoctlRequest=0x800454d2u32 as IoctlRequest;
+const SIOCGIFINDEX:IoctlRequest=0x8933u32 as IoctlRequest;
+const SIOCGIFMTU:IoctlRequest=0x8921u32 as IoctlRequest;
+static NEXT_TAP_ID:AtomicU64=AtomicU64::new(1);
 const IFF_TUN:u16=0x0001;
 const IFF_TAP:u16=0x0002;
 const IFF_MULTI_QUEUE:u16=0x0100;
@@ -62,7 +65,7 @@ fn errno()->i32{io::Error::last_os_error().raw_os_error().unwrap_or(5)}
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum AttachError {
-    InvalidName, InvalidBudget, GetInterface(i32), NameMismatch, UnsupportedFrameMode(u16),
+    InvalidName, InvalidBudget, GetInterface(i32), NameMismatch, UnsupportedFrameMode(u16), IdentityExhausted,
     DescriptorFlags(i32), NotReadWrite, SetDescriptorFlags(i32),
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
@@ -176,6 +179,7 @@ fn check_mode(flags:u16)->Result<(),AttachError>{
 /// (the latter belongs to the shared open-file description).
 pub struct OwnedVirtualTap{
     fd:OwnedFd,
+    identity:u64,
     name:[u8;IFNAMSIZ],
     name_len:usize,
     flags:u16,
@@ -212,7 +216,9 @@ impl OwnedVirtualTap{
         if status&O_NONBLOCK==0 && unsafe{fcntl(raw,F_SETFL,status|O_NONBLOCK)}<0{
             return Err(AttachError::SetDescriptorFlags(errno()))
         }
-        Ok(Self{fd,name,name_len,flags,max_l3})
+        let identity=NEXT_TAP_ID.fetch_update(Ordering::Relaxed,Ordering::Relaxed,|x|x.checked_add(1))
+            .map_err(|_|AttachError::IdentityExhausted)?;
+        Ok(Self{fd,identity,name,name_len,flags,max_l3})
     }
     pub fn interface_name(&self)->&str{
         // Verified equal to caller-provided UTF-8.
@@ -307,6 +313,66 @@ impl OwnedVirtualTap{
     pub fn stop(self){drop(self)}
 }
 
+/// Local read-only Linux/Bionic interface observation. A verified ifindex
+/// here is an interface identity, never a physical socket/route or PMTU.
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+pub struct LocalLinkObservation{ifindex:u32,mtu:u32}
+impl LocalLinkObservation{
+    pub fn ifindex(self)->u32{self.ifindex}
+    pub fn mtu(self)->u32{self.mtu}
+}
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+pub enum LinkObserveError{InvalidName,OpenSocket(i32),Ioctl(i32),Changed,InvalidIndex,InvalidMtu,WrongAuthority}
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+pub struct TapLinkObservation{identity:u64,local:LocalLinkObservation,consumer_cap:usize}
+impl TapLinkObservation{
+    pub fn carrier_id(self)->u64{self.identity}
+    pub fn local(self)->LocalLinkObservation{self.local}
+    pub fn consumer_cap(self)->usize{self.consumer_cap}
+    pub fn effective_local_mtu(self)->usize{self.consumer_cap.min(self.local.mtu as usize)}
+}
+fn query_local_name(socket:&std::net::UdpSocket,name:&[u8],cmd:IoctlRequest)->Result<c_int,LinkObserveError>{
+    let mut req=IfReq([0;40]);req.0[..name.len()].copy_from_slice(name);
+    // SAFETY: owned ordinary socket, initialized 64-bit Linux/Bionic
+    // ifreq and read-only SIOCGIF* query. No network write or route change.
+    if unsafe{ioctl(socket.as_raw_fd(),cmd,&mut req as *mut IfReq)}!=0{return Err(LinkObserveError::Ioctl(errno()))}
+    Ok(c_int::from_ne_bytes(req.0[16..20].try_into().unwrap()))
+}
+/// Read-only observation on one actual named local interface. Caller must
+/// separately establish that the selected upstream callback names this
+/// interface; the returned MTU is never proof of an end-to-end route PMTU.
+pub fn observe_local_link(name:&str,expected_ifindex:Option<u32>)->Result<LocalLinkObservation,LinkObserveError>{
+    let name=name.as_bytes();
+    if name.is_empty()||name.len()>=IFNAMSIZ||name.contains(&0){return Err(LinkObserveError::InvalidName)}
+    // Ordinary unprivileged local socket only, scoped to loopback bind; no
+    // connect or packet send. The ioctls perform interface readback.
+    let socket=std::net::UdpSocket::bind((std::net::Ipv4Addr::LOCALHOST,0))
+        .map_err(|e|LinkObserveError::OpenSocket(e.raw_os_error().unwrap_or(5)))?;
+    let before=query_local_name(&socket,name,SIOCGIFINDEX)?;
+    if before<=0{return Err(LinkObserveError::InvalidIndex)}
+    if expected_ifindex.is_some_and(|n|n!=before as u32){return Err(LinkObserveError::Changed)}
+    let mtu=query_local_name(&socket,name,SIOCGIFMTU)?;
+    let after=query_local_name(&socket,name,SIOCGIFINDEX)?;
+    if before!=after{return Err(LinkObserveError::Changed)}
+    if !(68..=65535).contains(&mtu){return Err(LinkObserveError::InvalidMtu)}
+    Ok(LocalLinkObservation{ifindex:before as u32,mtu:mtu as u32})
+}
+impl OwnedVirtualTap{
+    fn same_descriptor_mode(&self)->Result<(),LinkObserveError>{
+        let mut req=IfReq([0;40]);
+        // SAFETY: live owned TAP descriptor and initialized ABI ifreq.
+        if unsafe{ioctl(self.fd.as_raw_fd(),TUNGETIFF,&mut req as *mut IfReq)}!=0{return Err(LinkObserveError::Ioctl(errno()))}
+        if req.0[..IFNAMSIZ]!=self.name||u16::from_ne_bytes([req.0[16],req.0[17]])!=self.flags{return Err(LinkObserveError::Changed)}
+        Ok(())
+    }
+    pub fn observe_link(&self)->Result<TapLinkObservation,LinkObserveError>{
+        self.same_descriptor_mode()?;
+        let local=observe_local_link(self.interface_name(),None)?;
+        self.same_descriptor_mode()?;
+        Ok(TapLinkObservation{identity:self.identity,local,consumer_cap:self.max_l3})
+    }
+}
+
 /// One-time split of an already-authorized descriptor. Exactly one physical
 /// OwnedFd remains inside a private Arc. No dup, exposed raw FD, cloneable
 /// authority, per-packet lock or Arc clone. One RX authority and one TX
@@ -320,6 +386,13 @@ impl OwnedVirtualTap{
     }
 }
 impl TapRx{
+    pub(crate) fn observe_same_link(&self,tx:&TapTx)->Result<TapLinkObservation,LinkObserveError>{
+        if !Arc::ptr_eq(&self.shared,&tx.shared){return Err(LinkObserveError::WrongAuthority)}
+        self.shared.observe_link()
+    }
+    // Crate-private only; virtual LAN exposes typed fixed control operations.
+    pub(crate) fn control_frame(&mut self,frame:&[u8])->Submit{self.shared.submit_frame_inner(frame)}
+    pub(crate) fn control_ip(&mut self,header:&[u8;ETH_HEADER],ip:&[u8])->Submit{self.shared.submit_ip_inner(header,ip)}
     pub fn rx_capacity(&self)->usize{self.shared.rx_capacity()}
     pub fn receive<'a>(&mut self,buffer:&'a mut [u8])->Receive<'a>{self.shared.receive_inner(buffer)}
     pub fn wait_read(&mut self,ms:u16)->Ready{self.shared.wait_inner(true,false,ms)}
@@ -332,6 +405,7 @@ impl TapRx{
     }
 }
 impl TapTx{
+    pub(crate) fn carrier_id(&self)->u64{self.shared.identity}
     pub(crate) fn l3_budget(&self)->usize{self.shared.l3_budget()}
     pub(crate) fn submit_ipv4_parts(&mut self,eth:&[u8;ETH_HEADER],header:&[u8],payload:&[u8])->Submit{
         self.shared.submit_ipv4_parts_inner(eth,header,payload)

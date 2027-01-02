@@ -41,6 +41,8 @@ use wbd_platform::linux_packet_preflight::{
 };
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 use std::net::{IpAddr,Ipv4Addr};
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+use wbd_platform::virtual_lan::{VirtualLinkProof,TxAuthority};
 use wbd_codec::link_reassembly::{
     LinkDelivery,LinkDirection,ReassemblyScope,ReassemblyTable,
 };
@@ -681,6 +683,43 @@ pub(crate) struct ScopedLinuxBudget {
     route_destination:Option<IpAddr>,
 }
 
+
+/// Separate authorized virtual IPv4 link scope; never a physical raw route.
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+pub(crate) struct ScopedVirtualBudget{
+    pub(crate) frame:FrameBudget,
+    owner_id:u64,generation:u32,epoch:[u8;16],proof:VirtualLinkProof,destination:Ipv4Addr,
+}
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+impl ScopedVirtualBudget{
+    pub(crate) fn proof(&self)->VirtualLinkProof{self.proof}
+    pub(crate) fn upstream_path_pmtu(&self)->Option<u32>{None}
+}
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+fn virtual_normal_off_frame(local:usize,upstream_ceiling:Option<u32>,configured:Option<u16>,peer_mss:Option<u16>,wire:usize)
+    ->Result<FrameBudget,ProtectedCryptoError>{
+    let observed=local.min(upstream_ceiling.map_or(usize::MAX,|x|x as usize));
+    FrameBudget::derive(FrameBudgetInput{
+        connection_mtu:local_tx_connection_mtu(observed,configured),
+        local_packet_mtu:local,ipv4_header_len:20,tcp_header_len:20,
+        peer_mss,record_wire_limit:wire,fec:FecReservation::FixedOff,game:false,
+    }).map_err(|_|ProtectedCryptoError::Tx)
+}
+#[cfg(all(test,any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+#[test]
+fn h3441_virtual_budget_ceilings_are_original_frame_derivation(){
+    // Pure arithmetic only; never fabricate protected owner or actual route.
+    let p=virtual_normal_off_frame(1500,None,Some(1460),Some(1420),1420).unwrap();
+    let expected=FrameBudget::derive(FrameBudgetInput{connection_mtu:1460,local_packet_mtu:1500,
+        ipv4_header_len:20,tcp_header_len:20,peer_mss:Some(1420),record_wire_limit:1420,fec:FecReservation::FixedOff,game:false}).unwrap();
+    assert_eq!(p,expected);
+    let smaller=virtual_normal_off_frame(1500,Some(1280),Some(1460),Some(1420),1420).unwrap();
+    assert_eq!(smaller.effective_packet_mtu,1280);
+    let local=virtual_normal_off_frame(1200,Some(1500),Some(1460),Some(1420),1420).unwrap();
+    assert_eq!(local.effective_packet_mtu,1200);
+    assert!(virtual_normal_off_frame(100,None,None,Some(1420),1420).is_err());
+}
+
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn local_tx_connection_mtu(observed:usize,configured:Option<u16>)->usize{
     observed.min(MAX_CONNECTION_MTU).min(configured.map_or(usize::MAX,usize::from))
@@ -923,6 +962,36 @@ impl ProtectedScopedOwner {
     #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     fn local_tx_connection_mtu(&self,observed:usize)->usize{
         local_tx_connection_mtu(observed,self.local_tx_outer_mtu)
+    }
+
+    /// Owner-scoped observation built only after genuine cold activation and
+    /// detachment. The caller passes its original protected Go flow, not a
+    /// substitute guest address. No product start path consumes this yet.
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    pub(crate) fn observe_virtual_normal_off_budget(&self,proof:VirtualLinkProof,flow:crate::v4_protected_handoff::GoFlow)
+        ->Result<ScopedVirtualBudget,ProtectedCryptoError>{
+        if self.state!=OwnerPhase::Active||!self.rx_tx.detached()||self.server||flow.is_ipv6()
+            ||proof.lease().address!=flow.client_ip||!proof.allows_destination(flow.server_ip){
+            return Err(ProtectedCryptoError::Inactive)
+        }
+        let frame=virtual_normal_off_frame(proof.tap().effective_local_mtu(),proof.local_upstream_ceiling().map(|x|x.mtu()),
+            self.local_tx_outer_mtu,if self.peer_mss_advertised{Some(self.peer_mss)}else{None},self.tx_wire_limit)?;
+        Ok(ScopedVirtualBudget{frame,owner_id:self.token.owner_id(),generation:self.generation,epoch:self.epoch,
+            proof,destination:Ipv4Addr::from(flow.server_ip)})
+    }
+    /// Snapshot verification for prospective same-owner worker use. An
+    /// authorized link change/renewal must trigger a fresh observation;
+    /// this never substitutes for live route/MTU invalidation in the loop.
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    pub(crate) fn validate_virtual_worker_budget(&self,scope:&ScopedVirtualBudget,proof:VirtualLinkProof,tx:&TxAuthority,
+        expected_destination:Ipv4Addr)->Result<(),ProtectedCryptoError>{
+        if self.state!=OwnerPhase::Active||!self.rx_tx.detached()||self.server
+            ||self.generation!=scope.generation||self.epoch!=scope.epoch||self.token.owner_id()!=scope.owner_id
+            ||scope.proof!=proof||!proof.current()||tx.carrier_id()!=proof.tap().carrier_id()
+            ||scope.destination!=expected_destination||!proof.allows_destination(expected_destination.octets()){
+            return Err(ProtectedCryptoError::Inactive)
+        }
+        Ok(())
     }
 
     /// Observe the actual Linux kernel's LOCAL interface MTU and bind the

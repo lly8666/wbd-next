@@ -4,7 +4,7 @@
 //! No host route changes, new descriptors, tunnel protocol or forwarding service.
 //! Bounded initial lease only: expiry closes data admission; caller must stop
 //! and reacquire. No DHCP renewal, IPv6, VLAN, local peer ARP cache, or multicast.
-use super::linux_virtual_tap::{OwnedVirtualTap,TapRx,TapTx,Ready,Receive,Submit,EthernetFrame};
+use super::linux_virtual_tap::{OwnedVirtualTap,TapRx,TapTx,Ready,Receive,Submit,EthernetFrame,TapLinkObservation,LocalLinkObservation,LinkObserveError};
 use std::time::{Duration,Instant};
 
 type Ip=[u8;4];type Mac=[u8;6];
@@ -303,7 +303,48 @@ impl ColdRx{
     /// descriptor closure/reopen, no dup, and no second read authority.
     pub fn into_steady(self)->SteadyRx{SteadyRx{rx:self.rx}}
 }
+/// Cold proof of this actual single descriptor and its acquired ordinary
+/// virtual IPv4 lease. No raw physical carrier identity or route PMTU.
+/// Optional upstream local-link observation may only be supplied from the
+/// authorized system's selected-upstream callback; it tightens the ceiling,
+/// never claims that network's end-to-end PMTU.
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+pub struct VirtualLinkProof{tap:TapLinkObservation,lease:Lease,gateway_mac:Mac,expires:Instant,upstream:Option<LocalLinkObservation>}
+impl VirtualLinkProof{
+    pub fn tap(self)->TapLinkObservation{self.tap}
+    pub fn lease(self)->Lease{self.lease}
+    pub fn gateway_mac(self)->Mac{self.gateway_mac}
+    pub fn local_upstream_ceiling(self)->Option<LocalLinkObservation>{self.upstream}
+    pub fn current(self)->bool{Instant::now()<self.expires}
+    pub fn allows_destination(self,dst:Ip)->bool{
+        self.current()&&is_unicast(dst)&&(!same_net(dst,self.lease.address,self.lease.mask)||dst==self.lease.gateway)
+    }
+}
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+pub enum BindingError{WrongAuthority,Expired,Readback(LinkObserveError)}
+/// Holds the sole returned steady RX and sole DATA TX immediately after
+/// the real cold handoff. No Clone, no production activation, no fake
+/// ownership from bytes alone. The two authorities stay available on error
+/// so the outer owner can close the same pair before system cleanup.
+pub struct VirtualCarrierBinding{rx:SteadyRx,tx:TxAuthority,proof:VirtualLinkProof}
+impl VirtualCarrierBinding{
+    pub fn proof(&self)->VirtualLinkProof{self.proof}
+    pub fn into_parts(self)->(SteadyRx,TxAuthority,VirtualLinkProof){(self.rx,self.tx,self.proof)}
+}
+impl SteadyRx{
+    pub fn bind_virtual(self,tx:TxAuthority,upstream:Option<LocalLinkObservation>)->Result<VirtualCarrierBinding,(Self,TxAuthority,BindingError)>{
+        if self.rx.link!=tx.link{return Err((self,tx,BindingError::WrongAuthority))}
+        if Instant::now()>=self.rx.link.expires{return Err((self,tx,BindingError::Expired))}
+        let tap=match self.rx.tap.observe_same_link(&tx.tap){
+            Ok(t)=>t,Err(e)=>return Err((self,tx,BindingError::Readback(e)))
+        };
+        let proof=VirtualLinkProof{tap,lease:self.rx.link.lease,gateway_mac:self.rx.link.router_mac,expires:self.rx.link.expires,upstream};
+        Ok(VirtualCarrierBinding{rx:self,tx,proof})
+    }
+}
+
 impl TxAuthority{
+    pub fn carrier_id(&self)->u64{self.tap.carrier_id()}
     pub(crate) fn l3_budget(&self)->usize{self.tap.l3_budget()}
     /// Only the existing isolated adapter uses this borrowed split IPv4
     /// boundary. Validate the true header + payload total and guest route.
@@ -341,6 +382,36 @@ impl TxAuthority{
         map_submit(self.tap.submit_frame(&reply.bytes))
     }
     pub fn wait_write(&mut self,ms:u16)->Ready{self.tap.wait_write(ms)}
+}
+
+/// Failure of the exact original fixed pure-ACK builder or local syscall.
+/// This capability has no entry accepting arbitrary DATA/frozen payload.
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+pub enum ControlSubmitError{Envelope(crate::ipv4_tcp::PacketError),Lan(LanSubmit)}
+impl SteadyRx{
+    /// Narrow same-FD synchronous ARP control capability. Only a standard
+    /// reply produced by this link's own receive path can be submitted.
+    pub fn submit_arp_control(&mut self,reply:ArpReply)->LanSubmit{
+        if reply.link!=self.rx.link{return LanSubmit::UnsupportedDestination}
+        if Instant::now()>=self.rx.link.expires{return LanSubmit::LeaseExpired}
+        map_submit(self.rx.tap.control_frame(&reply.bytes))
+    }
+    /// Original fixed pure presentation ACK/SACK builder only, no DATA API,
+    /// allocations or cross-worker mailbox. The caller retains actual prior
+    /// authenticated evidence and updates ACK state only on real success.
+    pub fn submit_pure_ack(&mut self,tuple:crate::ipv4_tcp::Ipv4Tuple<'_>,seq32:u32,ack32:u32,sacks:&[crate::ipv4_tcp::SackRange32],
+        mtu:usize)->Result<usize,ControlSubmitError>{
+        let mut scratch=[0u8;80];
+        // Original ScopedRawIpv4Tx presentation ACK uses IPID43/Legacy.
+        let packet=crate::ipv4_tcp::build_presentation_ack_sack(tuple,seq32,ack32,43,
+            crate::ipv4_tcp::PacketPersona::Legacy,mtu,sacks,&mut scratch);
+        // Actual stack data only; existing builder uses caller borrowed sacks.
+        let packet=packet.map_err(ControlSubmitError::Envelope)?;
+        let h=self.rx.link.header(packet).map_err(ControlSubmitError::Lan)?;
+        match map_submit(self.rx.tap.control_ip(&h,packet)){
+            LanSubmit::Copied=>Ok(packet.len()),e=>Err(ControlSubmitError::Lan(e))
+        }
+    }
 }
 
 #[cfg(test)]
