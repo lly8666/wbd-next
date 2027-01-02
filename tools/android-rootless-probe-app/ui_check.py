@@ -3,7 +3,7 @@
 import pathlib, re, subprocess, sys, time, xml.etree.ElementTree as ET
 out=pathlib.Path(sys.argv[1]); api=int(sys.argv[2])
 out.mkdir(parents=True,exist_ok=True)
-package="org.wbdnext.rootlessprobe.h3430"
+package="org.wbdnext.rootlessprobe.h3439"
 manager="moe.shizuku.privileged.api"
 def adb(*args,check=True,timeout=45):
     p=subprocess.run(["adb",*args],capture_output=True,text=True,timeout=timeout)
@@ -11,8 +11,8 @@ def adb(*args,check=True,timeout=45):
     return p.stdout+p.stderr
 def dump(label):
     try:
-        adb("shell","uiautomator","dump","/sdcard/window-h3430.xml",timeout=15)
-        s=adb("shell","cat","/sdcard/window-h3430.xml",timeout=10)
+        adb("shell","uiautomator","dump","/sdcard/window-h3439.xml",timeout=15)
+        s=adb("shell","cat","/sdcard/window-h3439.xml",timeout=10)
         root=ET.fromstring(s)
         (out/(label+".xml")).write_text(s)
         return list(root.iter("node"))
@@ -74,6 +74,8 @@ else:
 final_nodes=dump("result")
 assert find(final_nodes,text="复制报告",pkg=package) is not None,final_nodes
 assert find(final_nodes,text="分享报告",pkg=package) is not None,final_nodes
+assert find(final_nodes,text="旧版 Ethernet 隔离实测",pkg=package) is not None,final_nodes
+assert find(final_nodes,text="停止 / 恢复本次",pkg=package) is not None,final_nodes
 (out/"result-line.txt").write_text(last+"\n")
 assert "testtap" not in adb("shell","ip","link"),"Temporary interface remains"
 print(last)

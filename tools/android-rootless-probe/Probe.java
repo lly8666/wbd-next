@@ -22,6 +22,7 @@ import java.util.concurrent.atomic.AtomicReference;
 /** Non-root shell capability diagnostic. Never changes hidden-API policy or tether entitlement. */
 public final class Probe {
     private final JSONObject out = new JSONObject();
+    private java.util.concurrent.atomic.AtomicBoolean cancel=new java.util.concurrent.atomic.AtomicBoolean();
     private static final String[] PERMS = {"MANAGE_TEST_NETWORKS","NETWORK_SETTINGS","TETHER_PRIVILEGED","NETWORK_STACK","CONNECTIVITY_INTERNAL","MAINLINE_NETWORK_STACK"};
 
     private void put(String k, Object v) throws Exception { out.put(k, v == null ? JSONObject.NULL : v); }
@@ -40,7 +41,7 @@ public final class Probe {
             return s.toString().trim();
         } catch(Exception e) {return describe(e);}
     }
-    private Context shellContext() throws Exception {
+    Context shellContext() throws Exception {
         Class<?> at=Class.forName("android.app.ActivityThread");
         if(Looper.getMainLooper()==null) Looper.prepareMainLooper();
         Object thread=at.getMethod("currentActivityThread").invoke(null);
@@ -77,7 +78,7 @@ public final class Probe {
 
     // H3430: inventory only for historical system services. Do not invoke NMS
     // mutators or reserve Ethernet; the legacy test flag is global, not owned.
-    private JSONObject legacyInventory(Context ctx, JSONObject permissions) throws Exception {
+    JSONObject legacyInventory(Context ctx, JSONObject permissions) throws Exception {
         JSONObject j=new JSONObject();
         j.put("scope","READ_ONLY");j.put("active_probe","NOT_RUN");
         j.put("nms_policy",Build.VERSION.SDK_INT==29?"API29_LEGACY_GLOBAL_NO_OWNER":
@@ -143,13 +144,18 @@ public final class Probe {
                 dump=new ProcessBuilder("dumpsys","-t","2","ethernet").redirectErrorStream(true).start();
                 String filter=null,owner=null,mode=null,requests=null;
                 boolean existingTestData=false;int size=0;
+                java.util.TreeSet<String> testNames=new java.util.TreeSet<>();
                 try(BufferedReader br=new BufferedReader(new java.io.InputStreamReader(dump.getInputStream()))) {
                     String line;
                     while((line=br.readLine())!=null) {
                         size+=line.length();
                         if(size>128*1024)throw new java.io.IOException("Ethernet dump too large");
                         String v=line.trim();
-                        if(v.contains("testtap")&&!v.startsWith("Ethernet interface name filter:"))existingTestData=true;
+                        if(v.contains("testtap")&&!v.startsWith("Ethernet interface name filter:")){
+                            existingTestData=true;
+                            java.util.regex.Matcher names=java.util.regex.Pattern.compile("\\btesttap\\d+\\b").matcher(v);
+                            while(names.find())testNames.add(names.group());
+                        }
                         if(v.startsWith("Ethernet interface name filter:"))filter=v.substring(v.indexOf(':')+1).trim();
                         if(v.startsWith("Default interface:")||v.startsWith("Interface used for tethering:"))owner=v.substring(v.indexOf(':')+1).trim();
                         if(v.startsWith("Default interface mode:")||v.startsWith("Tethering interface mode:"))mode=v.substring(v.indexOf(':')+1).trim();
@@ -162,6 +168,7 @@ public final class Probe {
                 j.put("dump_mode",mode==null?JSONObject.NULL:mode);
                 j.put("dump_requests",requests==null?JSONObject.NULL:requests);
                 j.put("dump_existing_test_data",existingTestData);
+                j.put("dump_test_names",new org.json.JSONArray(testNames));
                 String matchState="UNKNOWN";
                 org.json.JSONArray physical=new org.json.JSONArray(), tests=new org.json.JSONArray();
                 if(filter!=null&&!filter.isEmpty()){
@@ -259,6 +266,7 @@ public final class Probe {
             put("virtual_api","AVAILABLE");
         }catch(Throwable t){put("virtual_api",describe(t));}
         if(!active){put("verdict","INVENTORY_ONLY");return;}
+        if(cancel.get()){put("verdict","CANCELLED_BEFORE_ACTIVE");return;}
         if(Build.VERSION.SDK_INT<=29){put("verdict","API29_INVENTORY_ONLY");return;}
         if(!identityMatches){put("verdict","HARNESS_ATTRIBUTION_NOT_VERIFIED");return;}
         if(!"AVAILABLE".equals(out.optString("virtual_api"))||!p.optBoolean("MANAGE_TEST_NETWORKS")||!p.optBoolean("NETWORK_SETTINGS")||!p.optBoolean("TETHER_PRIVILEGED")) {
@@ -280,6 +288,7 @@ public final class Probe {
             }
             if(!identityMatches) {put("verdict","HARNESS_ATTRIBUTION_NOT_VERIFIED");return;}
             if(!empty(existing.invoke(tether))) {put("verdict","EXISTING_TETHERING_ACTIVE_NOT_TOUCHED");return;}
+            if(cancel.get()){put("verdict","CANCELLED_BEFORE_START");return;}
             Object b=builderCtor.newInstance(7);
             ifaceSetter.invoke(b,name);
             Object request=builder.getMethod("build").invoke(b);
@@ -297,10 +306,13 @@ public final class Probe {
             // Default provisioning/entitlement checks are deliberately left in place.
             starter.invoke(tether,request,(Executor)Runnable::run,callback);
             started=true;
-            latch.await(15,TimeUnit.SECONDS);
+            long startEnd=System.nanoTime()+TimeUnit.SECONDS.toNanos(15);
+            while(!cancel.get()&&System.nanoTime()<startEnd&&!latch.await(200,TimeUnit.MILLISECONDS)){}
+            if(cancel.get()){put("verdict","CANCELLED_ACTIVE");return;}
             put("virtual_tether",result.get());
             if(!"STARTED".equals(result.get())) {put("verdict","VIRTUAL_TETHER_NOT_STARTED");return;}
-            boolean connected=dhcp(fd);
+            boolean connected=dhcp(fd,cancel);
+            if(cancel.get()){put("verdict","CANCELLED_ACTIVE");return;}
             put("dhcp_roundtrip",connected?"PASS_MATCHED_OFFER":"NOT_OBSERVED");
             put("verdict",connected?"LOCAL_VIRTUAL_LINK_PASS_UPSTREAM_UNTESTED":"VIRTUAL_STARTED_LOCAL_ROUNDTRIP_NOT_OBSERVED");
         }catch(Throwable t){put("active_error",describe(t));put("verdict","ACTIVE_PROBE_FAILED");}
@@ -325,7 +337,8 @@ public final class Probe {
         while((sum>>>16)!=0)sum=(sum&65535)+(sum>>>16);
         return (int)(~sum)&65535;
     }
-    private static boolean dhcp(ParcelFileDescriptor fd)throws Exception{
+    private static boolean dhcp(ParcelFileDescriptor fd)throws Exception{return dhcp(fd,new java.util.concurrent.atomic.AtomicBoolean());}
+    private static boolean dhcp(ParcelFileDescriptor fd,java.util.concurrent.atomic.AtomicBoolean stop)throws Exception{
         byte[] mac=new byte[6], xid=new byte[4];SecureRandom rand=new SecureRandom();rand.nextBytes(mac);rand.nextBytes(xid);
         mac[0]=(byte)((mac[0]&0xfc)|2);
         byte[] b=new byte[14+20+8+300];
@@ -338,7 +351,7 @@ public final class Probe {
         b[d+240]=53;b[d+241]=1;b[d+242]=1;b[d+243]=(byte)255;
         byte[] rx=new byte[4096];StructPollfd poll=new StructPollfd();poll.fd=fd.getFileDescriptor();poll.events=(short)OsConstants.POLLIN;
         long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(12),next=0;
-        while(System.nanoTime()<end){
+        while(!stop.get()&&System.nanoTime()<end){
             if(System.nanoTime()>=next){Os.write(fd.getFileDescriptor(),b,0,b.length);next=System.nanoTime()+TimeUnit.SECONDS.toNanos(2);}
             poll.revents=0;if(Os.poll(new StructPollfd[]{poll},400)<=0)continue;
             if((poll.revents&OsConstants.POLLIN)==0)continue;
@@ -355,8 +368,9 @@ public final class Probe {
         }
         return false;
     }
-    static JSONObject report(boolean active, Context context) {
-        Probe p=new Probe();
+    static JSONObject report(boolean active, Context context) {return report(active,context,new java.util.concurrent.atomic.AtomicBoolean());}
+    static JSONObject report(boolean active, Context context, java.util.concurrent.atomic.AtomicBoolean cancel) {
+        Probe p=new Probe();p.cancel=cancel;
         try{p.run(active,context);}
         catch(Throwable t){try{p.put("fatal",describe(t));p.put("verdict","PROBE_ERROR");}catch(Exception ignored){}}
         return p.out;

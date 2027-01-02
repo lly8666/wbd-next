@@ -1,0 +1,223 @@
+name: H3439 installable Android Shizuku diagnostic APK
+on:
+  push:
+    branches: [experiment/h3439-android-unified-diagnostic]
+    paths:
+      - '.github/workflows/qa-m0-h3439-unified-diagnostic.yml'
+      - 'tools/android-rootless-probe-app/**'
+      - 'tools/android-rootless-probe/**'
+      - 'tools/h3439-legacy-fixture/**'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Compile normal release APK with pinned official Shizuku SDK
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools'
+          ver=8.10.2
+          curl -fL --retry 3 "https://services.gradle.org/distributions/gradle-$ver-bin.zip" -o "$RUNNER_TEMP/gradle.zip"
+          curl -fL --retry 3 "https://services.gradle.org/distributions/gradle-$ver-bin.zip.sha256" -o "$RUNNER_TEMP/gradle.sha"
+          echo "$(cat "$RUNNER_TEMP/gradle.sha")  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          app="$PWD/tools/android-rootless-probe-app"
+          (cd "$app"; "$RUNNER_TEMP/gradle-$ver/bin/gradle" --no-daemon assembleRelease)
+          mkdir dist
+          unsigned="$app/app/build/outputs/apk/release/app-release-unsigned.apk"
+          bt="$sdk/build-tools/35.0.0"
+          "$bt/zipalign" -f 4 "$unsigned" "$RUNNER_TEMP/aligned.apk"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/release.p12" -storetype PKCS12 -storepass diagnostic-local -keypass diagnostic-local -alias wbdprobe -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=WBD Rootless Diagnostic"
+          apk=dist/WBD-Android-Rootless-Probe-H3439.apk
+          "$bt/apksigner" sign --ks "$RUNNER_TEMP/release.p12" --ks-pass pass:diagnostic-local --key-pass pass:diagnostic-local --out "$apk" "$RUNNER_TEMP/aligned.apk"
+          "$bt/apksigner" verify --verbose --print-certs "$apk" | tee dist/signature.txt
+          "$bt/aapt2" dump badging "$apk" | tee dist/badging.txt
+          grep -F "package: name='org.wbdnext.rootlessprobe.h3439' versionCode='3439'" dist/badging.txt
+          grep -F "launchable-activity: name='org.wbdnext.rootlessprobe.MainActivity'" dist/badging.txt
+          ! grep -F 'application-debuggable' dist/badging.txt
+          "$bt/aapt2" dump xmltree "$apk" --file AndroidManifest.xml > dist/manifest.txt
+          ! grep -E 'android:testOnly.*0xffffffff|android:debuggable.*0xffffffff' dist/manifest.txt
+          (cd dist; sha256sum *.apk > SHA256SUMS)
+          git rev-parse HEAD > dist/SOURCE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3439-installable-apk
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+  actual:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 27
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29,33,36]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3439-installable-apk, path: dist}
+      - name: Stock Android user system and official Shizuku manager
+        env:
+          API: ${{ matrix.api }}
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' "system-images;android-$API;google_apis_playstore;x86_64"
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          (cd dist; sha256sum -c SHA256SUMS)
+          curl -fL --retry 3 'https://github.com/RikkaApps/Shizuku/releases/download/v13.6.0/shizuku-v13.6.0.r1086.2650830c-release.apk' -o "$RUNNER_TEMP/shizuku.apk"
+          test "$(stat -c %s "$RUNNER_TEMP/shizuku.apk")" = 2571773
+      - name: Install without -t and exercise actual Shizuku consent and shell service
+        env:
+          API: ${{ matrix.api }}
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME"
+          mkdir -p reports
+          export PATH="$sdk/platform-tools:$sdk/emulator:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/h3439-avd"
+          mkdir -p "$ANDROID_AVD_HOME" "$HOME/.android"
+          echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd --force --name h3439 --path "$ANDROID_AVD_HOME/h3439.avd" --package "system-images;android-$API;google_apis_playstore;x86_64" --device pixel_6
+          test -f "$ANDROID_AVD_HOME/h3439.ini"
+          emulator -list-avds | grep -x h3439
+          adb start-server
+          test -s "$HOME/.android/adbkey.pub"
+          emulator -avd h3439 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 > reports/emulator.log 2>&1 &
+          emu=$!
+          trap 'adb emu kill >/dev/null 2>&1 || true; kill "$emu" 2>/dev/null || true' EXIT
+          for i in $(seq 1 180); do
+            if adb devices | grep -qE "^emulator-[0-9]+[[:space:]]+device"; then break; fi
+            if ! kill -0 "$emu" 2>/dev/null; then tail -80 reports/emulator.log; exit 1; fi
+            sleep 1
+          done
+          for i in $(seq 1 150); do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == "1" ]]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          adb shell wm dismiss-keyguard || true
+          adb shell id | tee reports/shell-id.txt
+          grep -F 'uid=2000(shell)' reports/shell-id.txt
+          adb shell getprop ro.build.type | grep -x user
+          adb install "$RUNNER_TEMP/shizuku.apk"
+          adb install dist/WBD-Android-Rootless-Probe-H3439.apk | tee reports/install.txt
+          grep -x Success reports/install.txt
+          python3 -u tools/android-rootless-probe-app/ui_check.py reports "$API"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3439-ui-api-${{ matrix.api }}
+          path: reports/
+          if-no-files-found: error
+          retention-days: 14
+  legacy-actual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {api: 30, image: 'android-30;android-automotive-playstore;x86_64', channel: 1, flags: '', case: pass}
+          - {api: 33, image: 'android-33;android-tv;x86', channel: 0, flags: '-no-ethernet', case: pass}
+          - {api: 33, image: 'android-33;android-tv;x86', channel: 0, flags: '-no-ethernet', case: cancel}
+          - {api: 34, image: 'android-34;android-tv;x86', channel: 0, flags: '-no-ethernet', case: unknown}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Isolated normal shell case using exactly the APK legacy implementation
+        env:
+          API: ${{ matrix.api }}
+          IMAGE: ${{ matrix.image }}
+          CHANNEL: ${{ matrix.channel }}
+          FLAGS: ${{ matrix.flags }}
+          CASE: ${{ matrix.case }}
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME"
+          mkdir -p reports work/classes work/dex
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --channel="$CHANNEL" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' "system-images;$IMAGE"
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          dir=tools/android-rootless-probe-app/app/src/main/java/org/wbdnext/rootlessprobe
+          javac -encoding UTF-8 -source 8 -target 8 -cp "$sdk/platforms/android-35/android.jar" -d work/classes tools/android-rootless-probe/Probe.java "$dir/LegacySession.java" "$dir/LocalDhcp.java"
+          jar cf work/classes.jar -C work/classes .
+          "$sdk/build-tools/35.0.0/d8" --min-api 29 --lib "$sdk/platforms/android-35/android.jar" --output work/dex work/classes.jar
+          (cd work/dex; zip -q ../probe.jar classes.dex)
+          export PATH="$sdk/platform-tools:$sdk/emulator:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/h3439-avd"
+          mkdir -p "$ANDROID_AVD_HOME" "$HOME/.android"
+          echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd --force --name h3439 --path "$ANDROID_AVD_HOME/h3439.avd" --package "system-images;$IMAGE"
+          adb start-server
+          emulator -avd h3439 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 $FLAGS > reports/emulator.log 2>&1 &
+          emu=$!
+          trap 'adb emu kill >/dev/null 2>&1 || true; kill "$emu" 2>/dev/null || true' EXIT
+          for i in $(seq 1 150); do
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == "1" ]]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          sleep 10
+          adb shell id | tee reports/uid.txt
+          grep -F 'uid=2000(shell)' reports/uid.txt
+          adb shell dumpsys ethernet > reports/ethernet-before.txt
+          adb shell dumpsys tethering > reports/tether-before.txt
+          adb shell ip link > reports/links-before.txt
+          if grep -qE '^.*: eth[0-9]+:' reports/links-before.txt; then echo unexpected Ethernet candidate;exit 1;fi
+          adb push work/probe.jar /data/local/tmp/wbd-h3439-probe.jar
+          adb shell chmod 444 /data/local/tmp/wbd-h3439-probe.jar
+          more=""
+          if [[ "$CASE" == cancel ]]; then more="--cancel-on-selected"; fi
+          timeout 165 adb shell "CLASSPATH=/data/local/tmp/wbd-h3439-probe.jar app_process /system/bin org.wbdnext.rootlessprobe.LegacySession --isolated-avd $more" | tee reports/probe.log
+          retry_adb() {
+            local i
+            for i in $(seq 1 8); do
+              if adb "$@"; then return 0; fi
+              adb reconnect offline >&2 || true
+              timeout 12 adb wait-for-device >&2 || true
+              sleep 2
+            done
+            return 1
+          }
+          retry_adb shell rm -f /data/local/tmp/wbd-h3439-probe.jar
+          sleep 2
+          retry_adb shell dumpsys ethernet > reports/ethernet-after.txt
+          retry_adb shell dumpsys tethering > reports/tether-after.txt
+          retry_adb shell ip link > reports/links-after.txt
+          python3 - "$CASE" "$API" <<'PY'
+          import json,pathlib,sys,re
+          case,api=sys.argv[1],int(sys.argv[2]);p=pathlib.Path('reports')
+          j=json.loads(next(x.split('=',1)[1] for x in (p/'probe.log').read_text().splitlines() if x.startswith('H3439_LEGACY_JSON=')))
+          (p/'report.json').write_text(json.dumps(j,indent=2)+'\n')
+          print(j)
+          assert j['sdk']==api and j['uid']==2000 and j['caller_attribution_matches_uid'],j
+          assert j['owner_cleanup']=='PASS' and j['tap_removed'] and not j['tracked_after_fd_close'],j
+          if case=='pass':
+              assert j['verdict']=='LEGACY_LOCAL_DORA_PASS_UPSTREAM_UNTESTED' and j['dhcp_roundtrip']=='PASS_DORA_MATCHED_ACK' and j['own_tap_tethered'] and j['flag_restore']=='OFF_CONFIRMED',j
+          elif case=='cancel':
+              assert j['verdict']=='USER_STOP_REQUESTED' and j['own_tap_tethered'] and j['flag_restore']=='OFF_CONFIRMED',j
+          else:
+              assert j['verdict']=='LEGACY_FLAG_UNKNOWN_NO_POSITIVE_FILTER_EVIDENCE' and j['flag_restore']=='UNCHANGED' and 'flag_write_requested' not in j,j
+          assert 'testtap' not in (p/'links-after.txt').read_text()
+          before=(p/'ethernet-before.txt').read_text();after=(p/'ethernet-after.txt').read_text()
+          assert not re.search(r'(?m)^\s*testtap\d+:',after),after
+          for field in ('Ethernet interface name filter','Default interface','Default interface mode','Interface used for tethering','Tethering interface mode','Tethered interface requests'):
+              pattern=rf'(?m)^\s*{re.escape(field)}:.*$'
+              assert re.findall(pattern,before)==re.findall(pattern,after),(field,j)
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3439-legacy-api-${{ matrix.api }}-${{ matrix.case }}
+          path: reports/
+          if-no-files-found: error
+          retention-days: 14
