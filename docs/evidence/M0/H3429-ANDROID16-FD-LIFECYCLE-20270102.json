@@ -1,0 +1,182 @@
+{
+  "schema": 1,
+  "experiment": "H3429",
+  "source": "838da30484aa51d364cfbe7ab4a3ca51188a8f6c",
+  "run": 53322064609,
+  "date_utc": "2027-01-02",
+  "environment": "Stock Android 16 Google Play user x86_64 AVD, official Shizuku 13.6.0, ordinary app UID and Shell UID2000, user-approved grant, local DHCP only; separate fresh AVD for each arm",
+  "artifacts": {
+    "apk": 18476065236,
+    "normal": 18475013451,
+    "app_force_stop": 18475896215,
+    "manager_stop": 18475533375
+  },
+  "snapshots": {
+    "normal": {
+      "before": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "after_1": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "after_2": [
+        false,
+        true,
+        false,
+        false
+      ],
+      "after_3": [
+        false,
+        true,
+        false,
+        false
+      ],
+      "after_4": [
+        false,
+        true,
+        false,
+        false
+      ],
+      "after_5": [
+        false,
+        true,
+        false,
+        false
+      ],
+      "app_fd_close": "OK",
+      "stop_request": "SENT",
+      "shell_fd_close": "OK",
+      "tap_removed": true
+    },
+    "app_force_stop": {
+      "before": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "after_1": [
+        false,
+        false,
+        false,
+        false
+      ],
+      "after_2": [
+        false,
+        false,
+        false,
+        false
+      ],
+      "after_3": [
+        false,
+        false,
+        false,
+        false
+      ],
+      "after_4": [
+        false,
+        false,
+        false,
+        false
+      ],
+      "after_5": [
+        false,
+        false,
+        false,
+        false
+      ],
+      "note": "App, Shell process, interface and current tether state absent from first independent post-stop snapshot; no explicit App cleanup log as its process was killed."
+    },
+    "manager_stop": {
+      "before": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "after_1": [
+        true,
+        true,
+        false,
+        true
+      ],
+      "after_2": [
+        false,
+        true,
+        false,
+        false
+      ],
+      "after_3": [
+        false,
+        true,
+        false,
+        false
+      ],
+      "after_4": [
+        false,
+        true,
+        false,
+        false
+      ],
+      "after_5": [
+        false,
+        true,
+        false,
+        false
+      ],
+      "end_reason": "CONTROL_BINDER_DEAD",
+      "control_binder_alive": false,
+      "post_event_fstat_valid": true,
+      "native": {
+        "ifreq_size": 40,
+        "ioctl_rc": 0,
+        "ioctl_errno": 0,
+        "ifname": "testtap1",
+        "iff_flags": 4098,
+        "initial_getfl": 34818,
+        "nonblock_readback": true,
+        "flags_restored": true
+      },
+      "post_control_stop_local_dhcp": "PASS_MATCHED_OFFER",
+      "app_fd_close": "OK",
+      "tap_cleanup_error": "android.os.DeadObjectException",
+      "note": "The app report's legacy APP_TAP_DHCP_NOT_PASSED combines app DHCP and explicit remote stop acknowledgement; local DHCP succeeded, remote cleanup IPC unavailable, and independent system snapshots proved TAP and current tether state gone by next snapshot. No control restart required."
+    }
+  },
+  "snapshot_columns": [
+    "link_present",
+    "app_pid_present",
+    "shell_pid_present",
+    "tether_current"
+  ],
+  "snapshot_delays_s": [
+    0,
+    2,
+    5,
+    10,
+    15
+  ],
+  "limitations": [
+    "No physical device data for this lifecycle test",
+    "One sample per scenario, no universal cleanup guarantee across OEM or future releases",
+    "Manager Stop is not permission revocation; no revoke test",
+    "One bounded local DHCP check after normal manager stop; no business traffic or persistence, and app immediately closes existing FD",
+    "No claim of WBD performance or full VPN, no unauthorized reconnect"
+  ],
+  "earlier_runs": [
+    {
+      "run": 53320846388,
+      "issue": "wrong isolated provider ID, failed before binder connection"
+    },
+    {
+      "run": 53321484203,
+      "issue": "runner regex false negative despite raw ip link, ps and dumpsys positive; fixed parser"
+    }
+  ]
+}
