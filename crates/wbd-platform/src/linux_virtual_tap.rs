@@ -379,6 +379,8 @@ impl OwnedVirtualTap{
 /// authority may perform concurrent syscalls on this same open description.
 pub struct TapRx{shared:Arc<OwnedVirtualTap>}
 pub struct TapTx{shared:Arc<OwnedVirtualTap>}
+/// Narrow backing handle for a single finite cold ACK guard. No reader.
+pub(crate) struct TapLateControl{shared:Arc<OwnedVirtualTap>}
 impl OwnedVirtualTap{
     pub fn split(self)->(TapRx,TapTx){
         let shared=Arc::new(self);
@@ -400,11 +402,18 @@ impl TapRx{
     /// mismatched pair is returned unchanged; matching consumes both and
     /// closes the one FD. No I/O can be launched after this consuming call.
     pub fn stop_with(self,tx:TapTx)->Result<(),(Self,TapTx)>{
-        if !Arc::ptr_eq(&self.shared,&tx.shared){return Err((self,tx))}
+        // During product handoff a finite late-cold control authority may
+        // also retain this FD. Its explicit revoke/fence/join must finish
+        // before the last two rights can honestly report closed.
+        if !Arc::ptr_eq(&self.shared,&tx.shared)||Arc::strong_count(&self.shared)!=2{return Err((self,tx))}
         drop(tx);drop(self);Ok(())
     }
 }
+impl TapLateControl{
+    pub(crate) fn submit_ip(&mut self,header:&[u8;ETH_HEADER],ip:&[u8])->Submit{self.shared.submit_ip_inner(header,ip)}
+}
 impl TapTx{
+    pub(crate) fn late_control(&self)->TapLateControl{TapLateControl{shared:Arc::clone(&self.shared)}}
     pub(crate) fn carrier_id(&self)->u64{self.shared.identity}
     pub(crate) fn observe_link(&self)->Result<TapLinkObservation,LinkObserveError>{self.shared.observe_link()}
     pub(crate) fn l3_budget(&self)->usize{self.shared.l3_budget()}
