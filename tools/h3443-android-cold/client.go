@@ -23,7 +23,7 @@ func(c *h3443Conn)H3428BArmProtectedReplyGate()error{return c.arm()}
 
 // This helper is copied only into the isolated Android test assembly.
 // It does not activate product M4, configure VPN routes or create a TUN.
-func H3443RunCold(fd int,name string,gate bool) (answer string){
+func H3443RunCold(fd int,name string,gate bool,nonce string) (answer string){
  rep:=map[string]any{"gate":gate,"uid":os.Geteuid(),"attach":"NOT_RUN","lease_acquired":false,"owned_fd_closed":false,"pass":false,"scope":"PRIVATE_COLD_TLS_FIXTURE_NOT_M4"}
  finish:=func(){b,_:=json.Marshal(rep);answer=string(b)}
  defer finish()
@@ -38,7 +38,7 @@ func H3443RunCold(fd int,name string,gate bool) (answer string){
  carrier,err:=h3437Open(fd,name)
  if err!=nil{rep["failure"]=err.Error();_,e:=unix.FcntlInt(uintptr(fd),unix.F_GETFD,0);rep["owned_fd_closed"]=e==unix.EBADF;return}
  defer func(){e:=carrier.stop();_,f:=unix.FcntlInt(uintptr(fd),unix.F_GETFD,0);rep["owned_fd_closed"]=e==nil&&f==unix.EBADF;if e!=nil{rep["failure"]=e.Error();rep["pass"]=false}}()
- rep["attach"]="OK";rep["lease_acquired"]=true;rep["guest"]=carrier.guest;rep["gateway"]=carrier.gateway
+ rep["attach"]="OK";rep["lease_acquired"]=true;rep["guest"]=carrier.guest;rep["gateway"]=carrier.gateway;rep["guest_port"]=41301;rep["peer_ip"]=[4]byte{10,248,79,2};rep["peer_port"]=443
  flow:=faketcp.ClientFlow{LocalIP:carrier.guest,PeerIP:[4]byte{10,248,79,2},LocalPort:41301,PeerPort:443}
  marker:=[]byte("LOCAL-FIXTURE-EARLY-NOT-M4")
  var capture atomic.Bool
@@ -91,14 +91,14 @@ func H3443RunCold(fd int,name string,gate bool) (answer string){
  if err!=nil{select{case pe:=<-errCh:rep["failure"]=fmt.Sprintf("client admission failed: %v / packet %v",err,pe);default:rep["failure"]=err.Error()};return}
  rep["real_tls_admitted"]=true
  snap,err:=cs.ColdSnapshot();if err!=nil{rep["failure"]=err.Error();return}
- epoch:=snap.Epoch();rep["epoch"]=hex.EncodeToString(epoch[:])
+ epoch:=snap.Epoch();rep["epoch"]=hex.EncodeToString(epoch[:]);rep["snapshot_proof"]=h3443Proof(snap,nonce);cl,sl:=snap.RecordLimits();rep["record_limits"]=[2]uint16{cl,sl}
  lease,err:=cs.AuthenticatedLeaseIPv4();if err!=nil{rep["failure"]=err.Error();return};rep["authenticated_inner_lease"]=lease
  if gate{select{case <-earlyConsumed:rep["failure"]="candidate cold consumed early marker";return;case <-time.After(200*time.Millisecond):}}else{
   select{case <-earlyConsumed:rep["go_early_consumed"]=true;case <-ctx.Done():rep["failure"]="baseline early marker not arrived";return;case e:=<-errCh:rep["failure"]=e.Error();return}
  }
  stop()
  h,err:=client.Detach();if err!=nil{rep["failure"]=err.Error();return}
- rep["detach_next"]=h.ReceiveNext
+ rep["detach_next"]=h.ReceiveNext;rep["peer_mss"]=h.Peer.MSS
  if err=carrier.handoff();err!=nil{rep["failure"]=err.Error();return};rep["handoff_consumed"]=true
  if gate{retained,e:=carrier.expect(flow,h.ReceiveNext,marker);if e!=nil||!retained{rep["failure"]=fmt.Sprintf("Rust steady receipt retained=%t err=%v",retained,e);return};rep["rust_steady_retained"]=true}
  capture.Store(true)
