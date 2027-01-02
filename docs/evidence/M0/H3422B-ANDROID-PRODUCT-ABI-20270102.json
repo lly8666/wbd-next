@@ -1,0 +1,150 @@
+{
+  "id": "H3422B",
+  "date": "2027-01-02",
+  "source_sha": "8649929531c311163e44ca6318576a0f42dc5c31",
+  "base_h3422": "45505817de61e9ee8c55098254d50099fa2311b7",
+  "branch": "experiment/h3422b-android-product-abi",
+  "actions_run": 53319746623,
+  "native_builds": [
+    {
+      "job": 165125531479,
+      "manifest": {
+        "architecture": "aarch64",
+        "go_arch": "arm64",
+        "source_sha": "8649929531c311163e44ca6318576a0f42dc5c31",
+        "legacy_source_sha": "a7a82db31fe736ffedee330795a3234d358f1984",
+        "target": "aarch64-linux-android",
+        "android_api": 26,
+        "profile": "release",
+        "ndk": "27.2.12479018",
+        "go": "1.23.12",
+        "rust": "1.85.1",
+        "rust_features": [
+          "m0_v4_embedded_go",
+          "fec2_product_record",
+          "native_fec_acceleration"
+        ],
+        "production_release": false,
+        "test_probe_exports": false,
+        "isa_l": {
+          "source": "c387163fcbca62701d646149564c550c78a4f985",
+          "target": "aarch64-linux-android",
+          "archive_sha256": "ad793b621778a7f564a2026f4730f433519dffac58ddf46cd66e81a5e06b18ea",
+          "unit": "erasure_code",
+          "native_preferred": true
+        },
+        "sha256": {
+          "libwbd_go.so": "30dedbba4c3522d394e3bd862c7f0baf9ae26278ad8955be0051a8bbeca2bf7d",
+          "libwbd_engine.so": "060c464da52e9f7f5b9ee44594cfc656f24d5f45144295ba1824b04fcf4bb9f7"
+        },
+        "elf_16k_layout": {
+          "libwbd_go.so": {
+            "load_count": 4,
+            "min_load_align": 16384,
+            "relro": [
+              "page_aligned_end"
+            ]
+          },
+          "libwbd_engine.so": {
+            "load_count": 4,
+            "min_load_align": 16384,
+            "relro": [
+              "page_aligned_end"
+            ]
+          }
+        },
+        "scope": "Experimental c-shared packaging of the original product assembly; no network startup; not a release."
+      }
+    },
+    {
+      "job": 165125531718,
+      "manifest": {
+        "architecture": "x86_64",
+        "go_arch": "amd64",
+        "source_sha": "8649929531c311163e44ca6318576a0f42dc5c31",
+        "legacy_source_sha": "a7a82db31fe736ffedee330795a3234d358f1984",
+        "target": "x86_64-linux-android",
+        "android_api": 26,
+        "profile": "release",
+        "ndk": "27.2.12479018",
+        "go": "1.23.12",
+        "rust": "1.85.1",
+        "rust_features": [
+          "m0_v4_embedded_go",
+          "fec2_product_record",
+          "native_fec_acceleration"
+        ],
+        "production_release": false,
+        "test_probe_exports": false,
+        "isa_l": {
+          "source": "c387163fcbca62701d646149564c550c78a4f985",
+          "target": "x86_64-linux-android",
+          "archive_sha256": "117592189121b8e15b08be3c346284189cc1ddee9162c9180e915c545d15ffda",
+          "unit": "erasure_code",
+          "native_preferred": true
+        },
+        "sha256": {
+          "libwbd_go.so": "056e620c3022696172bcea6dea3905015aa46de3d77cc70bd5d043ce55cf5524",
+          "libwbd_engine.so": "0b276c15d4c3f92e98576bf1b19dacd8da9888864291d79c8c557f025524a848"
+        },
+        "elf_16k_layout": {
+          "libwbd_go.so": {
+            "load_count": 4,
+            "min_load_align": 16384,
+            "relro": [
+              "page_aligned_end"
+            ]
+          },
+          "libwbd_engine.so": {
+            "load_count": 4,
+            "min_load_align": 16384,
+            "relro": [
+              "page_aligned_end"
+            ]
+          }
+        },
+        "scope": "Experimental c-shared packaging of the original product assembly; no network startup; not a release."
+      }
+    }
+  ],
+  "app_job": 165126351075,
+  "artifact_id": 18474727936,
+  "artifact_zip_bytes": 20323083,
+  "scope": "Exact original Go assembly and engine build, with only staging c-shared marker export; ordinary APK load and read-only entry identity; no root CLI call or network startup or product source modifications.",
+  "apk": {
+    "abis": [
+      "arm64-v8a",
+      "x86_64"
+    ],
+    "elf_16k_pass": 6,
+    "apk_zipalign_16k_pass": true,
+    "dt_needed": {
+      "libwbd_product_probe.so": "libwbd_go.so",
+      "libwbd_go.so": "libwbd_engine.so"
+    },
+    "normal_install": true,
+    "signature_verification": true,
+    "normal_uninstall": true
+  },
+  "runtime": {
+    "image": "google/sdk_gphone64_x86_64/emu64xa:16/BE2A.250530.026.D1/13818094:user/release-keys",
+    "uid": 10217,
+    "go": "go1.23.12",
+    "entry": "github.com/lly8666/wobuzhidao/internal/v4productcli.RunAndroidRootClient",
+    "jni_uid": 10217,
+    "engine_symbols": true,
+    "engine_check": "RTLD_NOLOAD + dlsym commit,stop; no symbol invocation",
+    "debug": false,
+    "capeff": 0,
+    "capprm": 0,
+    "selinux": "u:r:untrusted_app:s0:c217,c256,c512,c768",
+    "abi": "x86_64",
+    "actual_page_size": 4096,
+    "source_dir": "/data/app/~~kxNhX0ED442IbvHolZivJg==/org.wbdnext.productabiprobe-KT8389N_LPfjWSEfw2Zf8Q==/base.apk"
+  },
+  "limitations": [
+    "ARM64 build only",
+    "Actual device page size 4 KiB; static 16KiB layout check not 16KiB runtime proof",
+    "Product root entry identity read, not invoked; no real WBD connection, protocol, network, performance, or Shizuku FD validation"
+  ]
+}
