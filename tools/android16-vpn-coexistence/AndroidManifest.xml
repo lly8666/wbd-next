@@ -5,6 +5,7 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
   <application android:theme="@android:style/Theme.Material.Light" android:label="H3420 isolated VPN lab" android:allowBackup="false" android:debuggable="false">
     <activity android:name=".ConsentActivity" android:exported="true" android:screenOrientation="portrait" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|density|smallestScreenSize|locale|layoutDirection|fontScale"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+    <activity android:name=".StopActivity" android:exported="true"/>
     <service android:name=".LabVpn" android:permission="android.permission.BIND_VPN_SERVICE" android:exported="true"><intent-filter><action android:name="android.net.VpnService"/></intent-filter></service>
   </application>
 </manifest>

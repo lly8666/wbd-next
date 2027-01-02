@@ -61,7 +61,7 @@ public final class LabVpn extends VpnService {
             boolean ready=false;
             while(running.get()&&SystemClock.elapsedRealtime()<deadline){
                 Network n=cm.getActiveNetwork();NetworkCapabilities c=n==null?null:cm.getNetworkCapabilities(n);
-                if(c!=null&&c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)){ready=true;Log.i(TAG,"APP_VPN_NETWORK "+n);break;}
+                if(c!=null&&c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)){ready=true;LinkProperties lp=cm.getLinkProperties(n);Log.i(TAG,"APP_VPN_NETWORK "+n+" iface="+(lp==null?"null":lp.getInterfaceName()));break;}
                 Thread.sleep(200);
             }
             if(!ready){Log.e(TAG,"NO_APP_VPN_NETWORK");return;}
@@ -77,6 +77,7 @@ public final class LabVpn extends VpnService {
                 }
             }
         }catch(Throwable t){if(running.get())Log.e(TAG,"APP_FAILURE",t);}
+        finally{if(running.get()){Log.i(TAG,"SENDER_DONE_SELF_STOP");stopSelf();}}
     }
     @Override public void onDestroy(){
         running.set(false);

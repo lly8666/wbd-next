@@ -33,7 +33,7 @@ jobs:
           sha256sum dist/upstream-probe.jar > reports/jar.sha256
           bt="$ANDROID_HOME/build-tools/35.0.0"
           mkdir -p dist/vpn_classes dist/vpn_dex
-          javac -source 8 -target 8 -encoding UTF-8 -classpath "$ANDROID_HOME/platforms/android-35/android.jar" -d dist/vpn_classes tools/android16-vpn-coexistence/ConsentActivity.java tools/android16-vpn-coexistence/LabVpn.java 2>&1 | tee reports/vpn-javac.log
+          javac -source 8 -target 8 -encoding UTF-8 -classpath "$ANDROID_HOME/platforms/android-35/android.jar" -d dist/vpn_classes tools/android16-vpn-coexistence/ConsentActivity.java tools/android16-vpn-coexistence/LabVpn.java tools/android16-vpn-coexistence/StopActivity.java 2>&1 | tee reports/vpn-javac.log
           jar cf dist/vpn_classes.jar -C dist/vpn_classes .
           "$bt/d8" --min-api 28 --lib "$ANDROID_HOME/platforms/android-35/android.jar" --output dist/vpn_dex dist/vpn_classes.jar
           "$bt/aapt2" link -o dist/vpn_unsigned.apk -I "$ANDROID_HOME/platforms/android-35/android.jar" --manifest tools/android16-vpn-coexistence/AndroidManifest.xml --min-sdk-version 28 --target-sdk-version 28
@@ -99,13 +99,15 @@ jobs:
           cat reports/probe.log
           sleep 2
           adb logcat -v epoch -d -s H3420VPN > reports/vpn-after.txt
-          adb shell am start -n org.wbdnext.vpncoexistence/.ConsentActivity --es command stop
+          adb shell am start -W -n org.wbdnext.vpncoexistence/.StopActivity | tee reports/vpn-stop-activity.txt
           for i in $(seq 1 15); do
             adb logcat -v epoch -d -s H3420VPN > reports/vpn-log.txt
             if grep -F VPN_CLOSED reports/vpn-log.txt; then break; fi
             sleep 1
           done
           grep -F VPN_CLOSED reports/vpn-log.txt
+          adb shell dumpsys connectivity > reports/connectivity-after-vpn-stop.txt
+          adb shell ip link > reports/links-after-vpn-stop.txt
           adb uninstall org.wbdnext.vpncoexistence
           adb shell rm /data/local/tmp/h3420-upstream-probe.jar
           adb shell ip link > reports/links-after.txt

@@ -25,6 +25,11 @@ log=(p/"vpn-log.txt").read_text()
 assert "CONSENT_GRANTED" in log and "VPN_ESTABLISHED uid=" in log and "APP_VPN_NETWORK " in log and "VPN_CLOSED" in log,log[-4000:]
 assert not any(e["event"]=="unexpected_vpn_payload" for e in events),events
 assert "OUTER_CAPTURED" not in log
+assert "STOP_ACTIVITY_CALL true" in log or "SENDER_DONE_SELF_STOP" in log,log[-4000:]
+match=re.search(r"APP_VPN_NETWORK \d+ iface=([A-Za-z0-9_.-]+)",log)
+assert match and match.group(1)!="null",log[:2000]
+j["vpn_tun_iface"]=match.group(1)
+assert not re.search(r"(?m)^\d+: "+re.escape(match.group(1))+r":",(p/"links-after-vpn-stop.txt").read_text()),"VPN interface leaked"
 assert "APP_ECHO vpn/"+nonce+"/" in (p/"vpn-before.txt").read_text(), "no app TUN echo before test"
 assert "APP_ECHO vpn/"+nonce+"/" in (p/"vpn-after.txt").read_text(), "no app TUN echo after test"
 tun=set(re.findall(r"TUN_RX vpn/"+nonce+r"/(\d+)",log))
