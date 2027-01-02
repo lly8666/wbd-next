@@ -335,7 +335,9 @@ public final class SimulatedProbe {
             }
             android.net.LinkAddress addr=android.net.LinkAddress.class.getConstructor(String.class).newInstance("198.51.100.1/24");
             java.util.List<android.net.LinkAddress> addrs=java.util.Collections.singletonList(addr);
-            Object iface=test.getClass().getMethod("createTunInterface",java.util.List.class).invoke(test,addrs);
+            Object iface;
+            try {iface=test.getClass().getMethod("createTunInterface",Collection.class).invoke(test,addrs);put("test_tun_api","COLLECTION");}
+            catch(NoSuchMethodException e){iface=test.getClass().getMethod("createTunInterface",android.net.LinkAddress[].class).invoke(test,(Object)new android.net.LinkAddress[]{addr});put("test_tun_api","ARRAY");}
             tun=(ParcelFileDescriptor)call(iface,"getFileDescriptor",new Class<?>[]{});
             name=(String)call(iface,"getInterfaceName",new Class<?>[]{});
             put("upstream_test_iface",name);put("upstream_test_addr","198.51.100.1/24");
