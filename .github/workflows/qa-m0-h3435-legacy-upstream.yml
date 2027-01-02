@@ -14,7 +14,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [33,34]
+        include:
+          - {api: 30, image: 'android-30;android-automotive-playstore;x86_64', channel: 1, flags: ''}
+          - {api: 31, image: 'android-31;android-tv;x86', channel: 0, flags: '-no-ethernet'}
+          - {api: 34, image: 'android-34;android-tv;x86', channel: 0, flags: '-no-ethernet'}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false}
@@ -23,10 +26,13 @@ jobs:
       - name: Install unmodified official TV AVD
         env:
           API: ${{ matrix.api }}
+          IMAGE: ${{ matrix.image }}
+          CHANNEL: ${{ matrix.channel }}
+          FLAGS: ${{ matrix.flags }}
         run: |
           set -euo pipefail
           mkdir -p reports
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install platform-tools emulator 'platforms;android-35' 'build-tools;35.0.0' "system-images;android-$API;android-tv;x86" 2>&1 | tee reports/sdk-install.log
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --channel="$CHANNEL" --install platform-tools emulator 'platforms;android-35' 'build-tools;35.0.0' "system-images;$IMAGE" 2>&1 | tee reports/sdk-install.log
           if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
       - name: Build isolated upstream lab
         run: |
@@ -40,15 +46,18 @@ jobs:
       - name: Actual nonroot shell, private runner UDP echo and own Ethernet TAP
         env:
           API: ${{ matrix.api }}
+          IMAGE: ${{ matrix.image }}
+          CHANNEL: ${{ matrix.channel }}
+          FLAGS: ${{ matrix.flags }}
         run: |
           set -euo pipefail
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           export ANDROID_AVD_HOME="$RUNNER_TEMP/h3435-avd"
           mkdir -p "$ANDROID_AVD_HOME" "$HOME/.android"
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name h3435 --path "$ANDROID_AVD_HOME/h3435.avd" --package "system-images;android-$API;android-tv;x86" 
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name h3435 --path "$ANDROID_AVD_HOME/h3435.avd" --package "system-images;$IMAGE" 
           adb start-server
           test -s "$HOME/.android/adbkey.pub"
-          emulator -avd h3435 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -no-ethernet > reports/emulator.log 2>&1 &
+          emulator -avd h3435 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 $FLAGS > reports/emulator.log 2>&1 &
           emu=$!
           token=$(python3 -c 'import secrets;print(secrets.token_hex(16))')
           printf '%s\n' "$token" > reports/nonce.txt
@@ -90,11 +99,22 @@ jobs:
           adb shell dumpsys tethering > reports/tethering-during-2.txt || true
           wait "$probe"
           cat reports/probe.log
-          adb shell rm /data/local/tmp/h3435-upstream-probe.jar
+          # Transport can transiently go offline after boot; retry readback only.
+          retry_adb() {
+            local i
+            for i in $(seq 1 8); do
+              if adb "$@"; then return 0; fi
+              adb reconnect offline >&2 || true
+              timeout 12 adb wait-for-device >&2 || true
+              sleep 2
+            done
+            return 1
+          }
+          retry_adb shell rm -f /data/local/tmp/h3435-upstream-probe.jar
           sleep 2
-          adb shell ip link > reports/links-after.txt
-          adb shell dumpsys ethernet > reports/ethernet-after.txt
-          adb shell dumpsys tethering > reports/tethering-after.txt
+          retry_adb shell ip link > reports/links-after.txt
+          retry_adb shell dumpsys ethernet > reports/ethernet-after.txt
+          retry_adb shell dumpsys tethering > reports/tethering-after.txt
           adb logcat -d -s Tethering TetheringService IpServer TetheringManager > reports/network-logcat.txt || true
           python3 tools/h3435-legacy-upstream-probe/verify.py reports "$API" "$GITHUB_SHA"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
