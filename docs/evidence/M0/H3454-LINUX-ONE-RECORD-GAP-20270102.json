@@ -61,5 +61,66 @@
     "server_tun_removed": true,
     "readers_joined": true
   },
-  "note": "Raw artifact ZIP read directly and both Ethernet PCAPs independently parsed; all timestamps relative to first missing pre-router record. Classifier separates distinct facts without rewriting original witness verdict."
+  "note": "Raw artifact ZIP read directly and both Ethernet PCAPs independently parsed; all timestamps relative to first missing pre-router record. Classifier separates distinct facts without rewriting original witness verdict.",
+  "second_independent_run": {
+    "source": "f03683484b6f3d0863d639f312510c2306826bc6",
+    "run_id": 53331629196,
+    "job_id": 165163292625,
+    "artifact_id": 18479715844,
+    "nft_drop": {
+      "packets": 1,
+      "bytes": 1211
+    },
+    "pcap": {
+      "pre_frames": 9,
+      "post_frames": 8,
+      "both_kernel_drops": 0,
+      "last_matching_after_ms": 223.098
+    },
+    "wire": {
+      "missing_seq": 3080247525,
+      "ip_id": 43,
+      "protected_payload_bytes": 1171,
+      "protected_sha256": "878845e515e8249aa70ea8118bd7385f83cd8e1aebe5c2657105d8061e664ae5",
+      "next_seq": 3080248696,
+      "next_payload_bytes": 75,
+      "next_after_ms": 10.1,
+      "identical_record_replay": "NOT_OBSERVED_IN_CAPTURE",
+      "other_record": {
+        "seq": 3080248771,
+        "protected_bytes": 1171,
+        "sha256_prefix": "2a5cb02cacb9c7d4",
+        "after_ms": 202.931
+      }
+    },
+    "business": {
+      "udp_origin_b_ms": 10.266796,
+      "udp_echo_ms": 10.437168,
+      "tcp_a_first_ms": 203.13633,
+      "tcp_a_complete_ms": 203.199495,
+      "hashes_exact": true
+    },
+    "verdict": {
+      "original_fixture": "PASS_BUSINESS_INDEPENDENT_RECOVERY_RECORD_NOT_PROVEN",
+      "no_outer_hol": "PASS_DURING_OBSERVED_EXACT_GAP",
+      "exact_record_replay": "NOT_OBSERVED",
+      "A_business_recovery": "PASS",
+      "causal_attribution": "not mapped to protected record content",
+      "outer_pn": "NOT_OBSERVED"
+    },
+    "stop": {
+      "client_exit": 0,
+      "server_exit": 0,
+      "client_tun_removed": true,
+      "server_tun_removed": true,
+      "readers_joined": true
+    }
+  },
+  "android_witness_compile": {
+    "source": "b82a9fba58a72c8438677e4589efac7dbe540721",
+    "run_id": 53332261157,
+    "artifact_id": 18480090246,
+    "verdict": "COMPILE_AND_SIGN_ONLY",
+    "runtime": "NOT_RUN_PENDING_ACTUAL_ROOTLESS_READY"
+  }
 }
