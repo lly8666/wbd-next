@@ -29,6 +29,9 @@ jobs:
           rustc --version
           cargo test --locked -p wbd-platform --lib
           cargo test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record,m1_rtrb,virtual_lan_m4_experiment --lib h3441_virtual_budget_ceilings_are_original_frame_derivation
+          cargo test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record,m1_rtrb,virtual_lan_m4_experiment --lib jumbo
+          cargo test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record,m1_rtrb,virtual_lan_m4_experiment --lib m0_tx_turn_completion_preserves_prefix_tail_and_typed_path
+          cargo test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record,m1_rtrb,virtual_lan_m4_experiment --lib h2270_original_linux_presentation_ack_restores_one_shot_repair_without_m2_receipt
           cargo check --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record,m1_rtrb
           cargo check --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record,m1_rtrb,virtual_lan_m4_experiment
       - name: Compile ignored isolated actor

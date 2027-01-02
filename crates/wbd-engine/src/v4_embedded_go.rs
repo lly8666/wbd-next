@@ -14519,7 +14519,7 @@ mod tests{
         let mut pending=PendingOriginalJumbo::new(
             input.clone(),715,1400,715,22
         ).unwrap();
-        assert_eq!((pending.generation,pending.route_event_revision),(715,22));
+        assert_eq!((pending.generation,pending.carrier_stamp),(715,JumboCarrierStamp::Physical(22)));
         assert_eq!(pending.total,48);
         let mut table=ReassemblyTable::new(1400,1400,LinkMode::FixedOff).unwrap();
         let scope=ReassemblyScope{
@@ -14571,6 +14571,11 @@ mod tests{
     }
 
     #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    #[test]
+    fn h3441_jumbo_physical_and_virtual_stamp_distinct(){
+        assert_ne!(JumboCarrierStamp::Physical(22),JumboCarrierStamp::Virtual(22));
+    }
     #[test]
     fn m0_pending_jumbo_midflight_scope_stop_prefix_matrix(){
         use wbd_platform::linux_batch::{KernelSendReport,KernelSendSignal as S};
