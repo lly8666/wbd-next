@@ -17,9 +17,9 @@ public final class OuterCarrierAppOwner {
     }
     /** Host calls after its original workers join and native confirms data FD drain. */
     public synchronized String stopAfterNativeDrain(boolean nativeFdClosed)throws RemoteException,IOException{
-        if(stopped)return "{"verdict":"ALREADY_STOPPED"}";
+        if(stopped)return "{\"verdict\":\"ALREADY_STOPPED\"}";
         if(lease==null||lease.sessionId==null){stopped=true;return lease==null?"{}":lease.controlState;}
-        if((detached||lease.wasDetached())&&!nativeFdClosed)return "{"verdict":"NATIVE_DRAIN_UNCONFIRMED_NO_STOP_REQUEST"}";
+        if((detached||lease.wasDetached())&&!nativeFdClosed)return "{\"verdict\":\"NATIVE_DRAIN_UNCONFIRMED_NO_STOP_REQUEST\"}";
         if(!detached&&!lease.wasDetached())lease.close();
         String result=control.stopOuterCarrier(lease.sessionId);stopped=true;return result;
     }
