@@ -12,6 +12,8 @@ PACKAGE_ZIP_SHA="57205824d664c24206718d42b96a0e20c0d75f6d3cf705893b54023ddb6ae3f
 ORIGINAL_REPORT_ARTIFACT=18480549831
 ORIGINAL_REPORT_SHA="3cc19cabf6cb4df5933ef6b44ae14ecc0e62c74c82a7acf8992b582e4942406a"
 BASELINE_RUN=53336636652
+BASELINE_REPORT_ARTIFACT=18479984312
+BASELINE_REPORT_ZIP_SHA="4eaab908af202ac09c6d3b78b29ce86897c6adf7dbdaa8b731b46086f66255de"
 BASELINE_HARNESS_SOURCE="526dd0f26b75a312f8fbc017d9c25dc36f1e1d60"
 SERVER_SOURCE="f331a891593953a43bf372c6ae3057174a416f69"
 WITNESS_SOURCE="b82a9fba58a72c8438677e4589efac7dbe540721"
@@ -94,6 +96,7 @@ def prior_gate(a):
     q=find_artifacts(arts,"h3452-exact-apk-header-recheck-report",BASELINE_RUN,BASELINE_HARNESS_SOURCE)
     pd=check_zip(a.package_zip,p);qd=check_zip(a.report_zip,q)
     assert p["id"]==PACKAGE_ARTIFACT and pd==PACKAGE_ZIP_SHA
+    assert q["id"]==BASELINE_REPORT_ARTIFACT and qd==BASELINE_REPORT_ZIP_SHA
     with zipfile.ZipFile(a.package_zip) as z:
         manifest=member(z,"manifest.json")
         assert a.manifest.read_bytes()==manifest
