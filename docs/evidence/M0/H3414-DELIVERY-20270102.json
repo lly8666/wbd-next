@@ -1,0 +1,56 @@
+{
+  "date": "2027-01-02",
+  "product_source": "00c5b8f6992e0a9aecb5b58eeebc837a31bc4277",
+  "product_tree": "2b99c17a162d0c0795a4f45b19c0005c1ad3d353",
+  "packaging_workflow_commit": "dcd11618761f468902840c73da84436e50939ea7",
+  "build_runs": {
+    "linux": 53269927758,
+    "windows_android": 53280979035
+  },
+  "same_source_functional_run": {
+    "id": 53269927805,
+    "retry": "failed infrastructure jobs retried; current attempt all 9 jobs passed",
+    "scope": "Windows WinXDP and Android x86_64 emulator actual XOR Normal off/fixed/auto, six modes, Linux peer"
+  },
+  "packages": [
+    {
+      "platform": "linux-arm64-server",
+      "name": "WBD-Linux-arm64-server-H3414-00c5b8f6.tar.gz",
+      "artifact_id": 18453629678,
+      "bytes": 8397131,
+      "sha256": "e54728281e5b6c069e3f80e87d7b92bd22b2e4bab0ea001f60fd30541af56020",
+      "elf_engine_max_glibc": "2.29"
+    },
+    {
+      "platform": "linux-x86_64-server",
+      "name": "WBD-Linux-x86_64-server-H3414-00c5b8f6.tar.gz",
+      "artifact_id": 18455065810,
+      "bytes": 9079915,
+      "sha256": "2d44c4528222e3d996b396a8c25c957621e56361521681c9729fc4dbf9b39fb3",
+      "elf_engine_max_glibc": "2.29"
+    },
+    {
+      "platform": "windows-x64",
+      "name": "WBD-Windows-x64-H3414-00c5b8f6-WinXDP-WinDivert.zip",
+      "artifact_id": 18459386885,
+      "bytes": 14047018,
+      "sha256": "5cf0ab106e2db1ef77b7762f95135b718e5ee2829817621b7aae3f19c2dc6223",
+      "gui_self_test_checks": 511,
+      "package_file_hashes_verified": 24,
+      "driver_signatures": "Wintun, WinXDP SYS/CAT, WinDivert 2.2.2 SYS valid",
+      "scope": "build plus bundled GUI self-test, verified package identity; same-source WinXDP real-business separate; WinDivert physical business not verified in this delivery"
+    },
+    {
+      "platform": "android-arm64",
+      "name": "WBD-Root-H3414-00c5b8f6-arm64.apk",
+      "artifact_id": 18459515934,
+      "bytes": 9787115,
+      "sha256": "322dd324822149e6e7cc9b2a5b7cf376e53e455bdddd0effadf72b48835fed28",
+      "apk_signature": "v3 verified",
+      "signer_cert_sha256": "a7987bc6c4047a694e070e9340fa706331dfd3d07b428157498d5694fcd13d40",
+      "previous_h3371_cert_sha256": "556fefce420dcbad6450291b1c71a5036611c0a6eae261d46544408e0d172cdb",
+      "scope": "ARM64 build, signing, native payload identity; physical handset traffic not tested"
+    }
+  ],
+  "linux_package_format": "bare server binary + matching Rust .so + source and checksums; optional H3414 rolling log supported; managed journald namespace was proposal only"
+}
