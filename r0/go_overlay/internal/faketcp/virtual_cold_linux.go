@@ -24,6 +24,7 @@ extern int32_t wbd_m0_android_virtual_cold_submit_ipv4_v1(uint64_t,const uint8_t
 extern int32_t wbd_m0_android_virtual_cold_wait_write_v1(uint64_t,uint16_t);
 extern int32_t wbd_m0_android_virtual_cold_quiesce_rx_v1(uint64_t);
 extern int32_t wbd_m0_android_virtual_cold_consume_entry_v1(uint64_t,uint64_t,const WbdVirtualLateScopeV1*,size_t);
+extern int32_t wbd_m0_android_virtual_cold_start_entry_v1(uint64_t,uint64_t);
 extern int32_t wbd_m0_android_virtual_cold_late_ack_v1(uint64_t,const uint8_t*,size_t);
 extern int32_t wbd_m0_android_virtual_cold_revoke_late_v1(uint64_t);
 extern int32_t wbd_m0_android_virtual_cold_stop_v1(uint64_t);
@@ -158,6 +159,12 @@ func(e *VirtualColdEndpoint) AttachAuthenticatedEntry(entry uint64,flow ClientFl
     rc:=C.wbd_m0_android_virtual_cold_consume_entry_v1(e.handle(),C.uint64_t(entry),&scope,C.size_t(unsafe.Sizeof(scope)))
     if rc!=0{return fmt.Errorf("virtual original authenticated Entry consume=%d",int(rc))}
     e.transferred=true;return nil
+}
+func(e *VirtualColdEndpoint) StartAuthenticatedEntry(entry uint64)error{
+    e.txMu.Lock();defer e.txMu.Unlock()
+    if !e.transferred||e.lateRevoked||e.handle()==0{return fmt.Errorf("virtual original entry not consumed")}
+    if rc:=C.wbd_m0_android_virtual_cold_start_entry_v1(e.handle(),C.uint64_t(entry));rc!=0{return fmt.Errorf("virtual original authenticated start=%d",int(rc))}
+    return nil
 }
 func(e *VirtualColdEndpoint) RevokeLateGuard()error{
     e.txMu.Lock();defer e.txMu.Unlock()
