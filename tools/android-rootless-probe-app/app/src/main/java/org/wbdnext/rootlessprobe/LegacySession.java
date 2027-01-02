@@ -184,7 +184,8 @@ public final class LegacySession {
         });
         request=eth.getClass().getMethod("requestTetheredInterface",Executor.class,ethCb).invoke(eth,(Executor)Runnable::run,callback);
         String chosen=await(latch,selected,10000);put("selected_interface",chosen);
-        if(!name.equals(chosen)||!ownNoOthers(snapshot(),name,"1")||!sharingIdle()){
+        JSONObject beforeStart=snapshot();put("legacy_before_start",beforeStart);
+        if(!name.equals(chosen)||!ownNoOthers(beforeStart,name,"1")||!sharingIdle()){
             put("verdict","OWN_TAP_RESERVATION_NOT_EXCLUSIVE");return;
         }
         cancelled();
@@ -204,6 +205,10 @@ public final class LegacySession {
         until=System.nanoTime()+TimeUnit.SECONDS.toNanos(12);
         while(System.nanoTime()<until){cancelled();if(active().equals(Collections.singleton(name)))break;Thread.sleep(150);}
         if(!active().equals(Collections.singleton(name))){put("verdict","OWN_TAP_TETHER_NOT_EXCLUSIVE");return;}
+        JSONObject afterStart=snapshot();put("legacy_after_start",afterStart);
+        // Android Tethering acquires its own internal mEthernetIfaceRequest after type5 start.
+        // We require the exact selected own interface and two total reservations, not arbitrary count.
+        if(!ownNoOthers(afterStart,name,"2")){put("verdict","LEGACY_INTERNAL_REQUEST_COUNT_UNCONFIRMED");return;}
         put("own_tap_tethered",true);if(fixtureCancelOnSelected)cancel.set(true);cancelled();
         LocalDhcp.Lease lease=new LocalDhcp(out,cancel).dhcpLease(fd);
         cancelled();
@@ -213,11 +218,16 @@ public final class LegacySession {
         if(startRequested){
             try{
                 JSONObject s=snapshot();Set<String> a=active();
-                if(ownNoOthers(s,name,"1")&&onlyOwn(a,name)){
+                put("legacy_before_stop",s);put("active_before_stop",new JSONArray(a));
+                boolean expectedInternal=ownNoOthers(s,name,"2")&&a.equals(Collections.singleton(name));
+                boolean pendingOwn=ownNoOthers(s,name,"1")&&a.isEmpty();
+                if(name.equals(out.optString("selected_interface"))&&(expectedInternal||pendingOwn)){
                     stop.invoke(tether,5);put("stop_request","SENT");
                     long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(12);
-                    while(active().contains(name)&&System.nanoTime()<until)Thread.sleep(150);
-                    stopConfirmed=!active().contains(name);
+                    JSONObject stopped=snapshot();
+                    while(System.nanoTime()<until&&(!active().isEmpty()||!ownNoOthers(stopped,name,"1"))){Thread.sleep(150);stopped=snapshot();}
+                    stopConfirmed=active().isEmpty()&&ownNoOthers(stopped,name,"1");
+                    put("legacy_after_stop_before_release",stopped);
                 }else put("stop_request","NOT_SENT_OTHER_OWNER_OR_STATE_UNKNOWN");
                 put("own_tap_untethered",stopConfirmed);
                 if(!stopConfirmed)cleanupFailed=true;
@@ -226,7 +236,11 @@ public final class LegacySession {
         if(request!=null)try{request.getClass().getMethod("release").invoke(request);requestReleased=true;put("request_release","OK");}
         catch(Throwable t){put("request_release",err(t));cleanupFailed=true;}
         if(fd!=null){
-            try{if(name!=null&&available!=null)put("tracked_before_fd_close",(Boolean)available.invoke(eth,name));}catch(Throwable t){put("tracked_before_fd_close_error",err(t));}
+            try{if(name!=null&&available!=null){
+                long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);
+                if(requestReleased)while(!(Boolean)available.invoke(eth,name)&&System.nanoTime()<until)Thread.sleep(100);
+                put("tracked_before_fd_close",(Boolean)available.invoke(eth,name));
+            }}catch(Throwable t){put("tracked_before_fd_close_error",err(t));}
             try{fd.close();fdClosed=true;put("fd_close","OK");}
             catch(Throwable t){put("fd_close",err(t));cleanupFailed=true;}
         }
