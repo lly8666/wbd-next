@@ -1,0 +1,49 @@
+name: H3454 exact private Normal Off record gap witness
+on:
+  push:
+    branches: [experiment/h3454-no-hol-calibration]
+    paths:
+      - '.github/workflows/qa-m0-h3454-no-hol.yml'
+      - 'tools/h3454_no_hol.py'
+permissions: {contents: read}
+jobs:
+  physical:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: x86_64
+      WBD_RUST_TOOLCHAIN: '1.85.1'
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Native Linux prerequisites
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq autoconf automake libtool make gcc g++ nasm iproute2 iptables nftables ethtool iputils-ping openssl python3 tcpdump
+          test -c /dev/net/tun
+      - name: Exact-source production build
+        run: |
+          set -euo pipefail
+          WBD_PRODUCT_RELEASE=1 bash tools/m0_plan029_linux_dual_native_build.sh > linux-build.log 2>&1 || { tail -150 linux-build.log; exit 1; }
+          (cd linux-plan029-public-bundle; sha256sum -c SHA256SUMS)
+      - name: Private original dual product, verified TLS, Normal Off, exact record gap
+        run: |
+          mkdir -p h3454
+          sudo -n env "PATH=$PATH" GITHUB_ACTIONS=true "PRODUCT_SOURCE=$GITHUB_SHA" "H3415_OUT=$PWD/h3454" python3 tools/h3454_no_hol.py
+      - name: Evidence ownership
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" h3454 2>/dev/null || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3454-no-hol
+          path: |
+            h3454/
+            linux-build.log
+            linux-plan029-public-bundle/manifest.json
+          if-no-files-found: warn
+          retention-days: 14
