@@ -28,8 +28,7 @@ def arp_request(gm):
     return bytes([255]*6)+gm+b"\x08\x06"+struct.pack("!HHBBH",1,0x0800,6,4,1)+gm+GW+bytes(6)+GUEST
 def expected_guest_arp(gm):
     return gm+MAC+b"\x08\x06"+struct.pack("!HHBBH",1,0x0800,6,4,2)+MAC+GUEST+gm+GW
-def confirmation(gm):
-    payload=b"H3441-ROOT-EXACT"
+def confirmation(gm,payload=b"H3441-ROOT-EXACT"):
     u=struct.pack("!HHHH",34333,34334,8+len(payload),0)+payload
     h=struct.pack("!BBHHHBBH4s4s",0x45,0,20+len(u),0,0,64,17,0,GW,GUEST)
     return MAC+gm+b"\x08\x00"+h[:10]+struct.pack("!H",sum16(h))+h[12:]+u
@@ -56,7 +55,7 @@ def main():
             for line in actor.stdout:q.put(line.rstrip("\n"))
         reader=threading.Thread(target=pump,daemon=True);reader.start()
         lines=[];expected=[];incoming=[];actual=[];stages=[];arp=0;sent=False;ready=False
-        exp_data=[];exp_ctrl=[];arp_control=[];confirmed=False;slot_incoming=[]
+        exp_data=[];exp_ctrl=[];arp_control=[];confirmed=False;slot_incoming=[];expected_late=[];late_confirmed=False
         deadline=time.monotonic()+25
         while time.monotonic()<deadline:
             while True:
@@ -67,11 +66,12 @@ def main():
                 if line.startswith("IN_FRAME "):incoming.append(bytes.fromhex(line.split(" ",1)[1]))
                 if line.startswith("IN_SLOT_FRAME "):slot_incoming.append(bytes.fromhex(line.split(" ",1)[1]))
                 if line.startswith("EXPECT_CONCURRENT_DATA "):exp_data.append(bytes.fromhex(line.split(" ",1)[1]))
-                if line.startswith("EXPECT_CONCURRENT_CONTROL "):exp_ctrl.append(bytes.fromhex(line.split(" ",1)[1]))
+                if line.startswith("EXPECT_CONCURRENT_CONTROL ","EXPECT_LATE_FIXED "):exp_ctrl.append(bytes.fromhex(line.split(" ",1)[1]))
+                if line.startswith("EXPECT_LATE_FIXED "):expected_late.append(bytes.fromhex(line.split(" ",1)[1]))
                 if line=="ACTOR_RX_READY":
                     assert len(incoming)==7 and len(expected)==2 and len(slot_incoming)==2
                     ready=True
-                if not line.startswith(("EXPECT_OUT ","IN_FRAME ","IN_SLOT_FRAME ","EXPECT_CONCURRENT_DATA ","EXPECT_CONCURRENT_CONTROL ")):print("ACTOR:",line,flush=True)
+                if not line.startswith(("EXPECT_OUT ","IN_FRAME ","IN_SLOT_FRAME ","EXPECT_CONCURRENT_DATA ","EXPECT_CONCURRENT_CONTROL ","EXPECT_LATE_FIXED ")):print("ACTOR:",line,flush=True)
             # Ensure raw peer observed exact two complete emitted frames
             # before injecting any return frames and allowing actor Stop.
             if ready and not sent and len(actual)>=2:
@@ -85,16 +85,27 @@ def main():
                 assert [x for x in actual[2:] if x[47]==0x18]==exp_data
                 assert [x for x in actual[2:] if x[47]==0x10]==exp_ctrl
                 assert len(actual)==66 and arp_control==[expected_guest_arp(gm)]
+                signal=confirmation(gm);assert peer.send(signal)==len(signal)
+                confirmed=True;print("H3441_ROOT_CONTROL_DATA_EXACT 32 32 ARP 1",flush=True)
+            if confirmed and not late_confirmed and len(expected_late)==6 and len(actual)>=72:
+                late_frames=actual[66:]
+                assert late_frames==expected_late and len(late_frames)==6
+                ids=[]
+                for frame in late_frames:
+                    ip=frame[14:];assert len(ip)==40 and ip[33]==0x10 and ip[34:36]==bytes(2)
+                    assert sum16(ip[:20])==0 and sum16(ip[12:20]+bytes([0,6])+struct.pack("!H",20)+ip[20:])==0
+                    ids.append(struct.unpack("!H",ip[4:6])[0])
+                assert ids==list(range(900,906))
                 subprocess.run(["ip","link","set","dev",IFACE,"mtu","1400"],check=True)
                 link_after=json.loads(run("ip","-j","link","show","dev",IFACE))[0]
                 assert link_after["mtu"]==1400
-                signal=confirmation(gm);assert peer.send(signal)==len(signal)
-                confirmed=True;print("H3441_ROOT_CONTROL_DATA_EXACT 32 32 ARP 1",flush=True)
+                signal=confirmation(gm,b"H3441-LATE-EXACT");assert peer.send(signal)==len(signal)
+                late_confirmed=True;print("H3441_ROOT_LATE_EXACT_SIX_WINDOW0_IPID",ids,flush=True)
             if actor.poll() is not None and not reader.is_alive() and q.empty():break
             try:f=peer.recv(4096)
             except TimeoutError:continue
             except OSError as e:
-                if e.errno==100 and confirmed and len(actual)==66:
+                if e.errno==100 and late_confirmed and len(actual)==72:
                     print("ROOT_PEER_ENETDOWN_AFTER_ALL_FIXTURES",flush=True)
                     break
                 if actor.poll() is None:
@@ -118,11 +129,11 @@ def main():
         actor.wait(timeout=5);reader.join(timeout=2)
         while not q.empty():lines.append(q.get_nowait())
         for line in lines:
-            if line.startswith(("EXPECT_OUT ","IN_FRAME ","IN_SLOT_FRAME ","EXPECT_CONCURRENT_DATA ","EXPECT_CONCURRENT_CONTROL ")):continue
+            if line.startswith(("EXPECT_OUT ","IN_FRAME ","IN_SLOT_FRAME ","EXPECT_CONCURRENT_DATA ","EXPECT_CONCURRENT_CONTROL ","EXPECT_LATE_FIXED ")):continue
             print(line)
         assert actor.returncode==0,(actor.returncode,lines)
         assert sent and 2 in stages and 5 in stages and arp>=1,(sent,stages,arp)
-        assert confirmed and actual[:2]==expected and len(actual)==66 and len(arp_control)==1
+        assert confirmed and late_confirmed and actual[:2]==expected and len(actual)==72 and len(arp_control)==1
         assert "ACTOR_STOP_CLOSED" in lines and "H3441_INDEPENDENT_PEER_CONFIRMED" in lines
         peer.close();peer=None
         end=time.monotonic()+3
@@ -132,7 +143,7 @@ def main():
             time.sleep(.1)
         assert ifaces==["lo"] and json.loads(run("ip","-j","route","show"))==[]
         print(json.dumps({"verdict":"H3433_PRIVATE_REAL_TAP_EXACT_BYTES_PASS","actor_uid":65534,"actual_outgoing":len(actual),"bytes_each":[len(x) for x in actual],
-            "exact_full_ethernet_match":True,"incoming_fixture_frames":len(incoming),"slot_fixture_frames":len(slot_incoming),"concurrent_data_exact":32,"concurrent_control_exact":32,"direct_arp_exact":1,"dhcp_stages":stages,"gateway_arp":arp,"tap_removed":True,"isolated_netns":True}))
+            "exact_full_ethernet_match":True,"incoming_fixture_frames":len(incoming),"slot_fixture_frames":len(slot_incoming),"concurrent_data_exact":32,"concurrent_control_exact":32,"direct_arp_exact":1,"finite_late_exact":6,"dhcp_stages":stages,"gateway_arp":arp,"tap_removed":True,"isolated_netns":True}))
     finally:
         if actor is not None and actor.poll() is None:actor.kill();actor.wait()
         if peer is not None:peer.close()

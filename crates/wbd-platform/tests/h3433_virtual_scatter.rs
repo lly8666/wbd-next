@@ -46,6 +46,9 @@ fn h3433_virtual_scatter_actor(){
     assert_eq!(proof.tap().local().mtu(),2000);assert!(proof.tap().local().ifindex()>0);
     assert_eq!(proof.tap().effective_local_mtu(),1500);assert_eq!(proof.tap().carrier_id(),tx.carrier_id());
     assert!(tx.verify_same_link(proof).is_ok());
+    let late_template=wbd_platform::virtual_lan::LateAckTemplate{src:GUEST,dst:GW,src_port:34331,dst_port:34332,seq32:9000,ack32:9100};
+    let mut late=tx.create_late_guard(proof,late_template).unwrap();
+    assert_eq!(tx.create_late_guard(proof,late_template).err(),Some(wbd_platform::virtual_lan::LateAckError::AlreadyIssued));
     assert_eq!(proof.lease().address,GUEST);assert_eq!(proof.local_upstream_ceiling(),None);
     assert!(proof.allows_destination(GW));assert!(!proof.allows_destination([192,0,2,3]));
     println!("H3441_ACTUAL_BOUND_TAP name=h3433tap ifindex={} mtu={} effective={} scope={} upstream=UNKNOWN",
@@ -202,8 +205,42 @@ fn h3433_virtual_scatter_actor(){
         }
     }
     assert!(confirmed);println!("H3441_INDEPENDENT_PEER_CONFIRMED");
+    // Local standard pure-ACK test bytes only; actual original Go timer
+    // and marshaler were measured separately by H3437B. These fixture
+    // packets exercise the narrow cap and exact full-frame receipt.
+    let mut late_buf=[0u8;80];
+    for i in 0..6{
+        let n=ipv4_tcp::build_presentation_ack(tuple(true),late_template.seq32,late_template.ack32,900+i,
+            PacketPersona::Legacy,1500,&mut late_buf).unwrap().len();
+        // Fixture-specific detached window zero rather than existing
+        // steady pure ACK builder's 65535; recalc standard checksum.
+        late_buf[34..36].fill(0);late_buf[36..38].fill(0);
+        let mut sum=ipv4_tcp::sum_words(&late_buf[12..20])+6+(n-20) as u64+ipv4_tcp::sum_words(&late_buf[20..n]);
+        while sum>>16!=0{sum=(sum&65535)+(sum>>16);}
+        late_buf[36..38].copy_from_slice((!(sum as u16)).to_be_bytes().as_slice());
+        println!("EXPECT_LATE_FIXED {}",hex(&frame(gm,MAC,&late_buf[..n])));
+        assert_eq!(late.submit(&late_buf[..n]),Ok(40));
+    }
+    assert_eq!(late.remaining(),0);
+    assert_eq!(late.submit(&late_buf[..40]),Err(wbd_platform::virtual_lan::LateAckError::Exhausted));
+    println!("H3441_LATE_FIXED_SIX_COPIED_SEVENTH_REJECTED");
+    let end=Instant::now()+Duration::from_secs(5);let mut late_confirmed=false;
+    while Instant::now()<end{
+        if !matches!(rx.wait_read(250),Ready::Events{readable:true,error:false,hangup:false,invalid:false,..}){continue}
+        match rx.receive(&mut buf){
+            wbd_platform::virtual_lan::AuthorityReceive::Datagram(ip) if ip.len()>=28&&ip[9]==17&&&ip[28..]==b"H3441-LATE-EXACT"=>{late_confirmed=true;break},
+            wbd_platform::virtual_lan::AuthorityReceive::Filtered|wbd_platform::virtual_lan::AuthorityReceive::WouldBlock=>{},
+            x=>panic!("late guard capture confirmation fixture {x:?}"),
+        }
+    }
+    assert!(late_confirmed);
     assert_eq!(tx.verify_same_link(proof),Err(wbd_platform::virtual_lan::BindingError::Readback(wbd_platform::linux_virtual_tap::LinkObserveError::Changed)));
     println!("H3441_ACTUAL_TAP_MTU_CHANGE_INVALIDATES_PROOF");
+    let (rx,tx)=match rx.stop_with(tx){Err(pair)=>pair,Ok(())=>panic!("false close with outstanding late control cap")};
+    println!("H3441_STOP_FENCED_WHILE_LATE_CAP_HELD");
+    // In actual product this point follows Go context cancel/done and
+    // same-DSO registry revoke fence. Fixture is already synchronous.
+    late.revoke();
     assert!(rx.stop_with(tx).is_ok());println!("ACTOR_STOP_CLOSED");
 
 }

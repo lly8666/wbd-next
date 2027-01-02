@@ -4,7 +4,7 @@
 //! No host route changes, new descriptors, tunnel protocol or forwarding service.
 //! Bounded initial lease only: expiry closes data admission; caller must stop
 //! and reacquire. No DHCP renewal, IPv6, VLAN, local peer ARP cache, or multicast.
-use super::linux_virtual_tap::{OwnedVirtualTap,TapRx,TapTx,Ready,Receive,Submit,EthernetFrame,TapLinkObservation,LocalLinkObservation,LinkObserveError};
+use super::linux_virtual_tap::{OwnedVirtualTap,TapRx,TapTx,TapLateControl,Ready,Receive,Submit,EthernetFrame,TapLinkObservation,LocalLinkObservation,LinkObserveError};
 use std::time::{Duration,Instant};
 
 type Ip=[u8;4];type Mac=[u8;6];
@@ -235,7 +235,7 @@ pub enum AuthorityReceive<'a>{
 struct RxAuthority {tap:TapRx,link:Link}
 pub struct ColdRx{rx:RxAuthority}
 pub struct SteadyRx{rx:RxAuthority}
-pub struct TxAuthority {tap:TapTx,link:Link}
+pub struct TxAuthority {tap:TapTx,link:Link,late_issued:bool}
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
 pub struct LanBatchOutcome{pub accepted_prefix:usize,pub uncertain_index:Option<usize>,pub error:Option<LanSubmit>}
 fn failed_item(index:usize,result:LanSubmit)->LanBatchOutcome{
@@ -249,7 +249,7 @@ impl VirtualLan{
     pub fn split(self)->(ColdRx,TxAuthority){
         let link=Link{mac:self.mac,router_mac:self.router_mac,lease:self.lease,expires:self.expires};
         let (read,write)=self.tap.split();
-        (ColdRx{rx:RxAuthority{tap:read,link}},TxAuthority{tap:write,link})
+        (ColdRx{rx:RxAuthority{tap:read,link}},TxAuthority{tap:write,link,late_issued:false})
     }
 }
 impl RxAuthority{
@@ -285,10 +285,10 @@ macro_rules! read_authority {
             pub fn receive<'a>(&mut self,buf:&'a mut [u8])->AuthorityReceive<'a>{self.rx.receive(buf)}
             /// Both owner workers must return before joining their rights.
             pub fn stop_with(self,tx:TxAuthority)->Result<(),(Self,TxAuthority)>{
-                let link=self.rx.link;let tx_link=tx.link;
+                let link=self.rx.link;let tx_link=tx.link;let late_issued=tx.late_issued;
                 match self.rx.tap.stop_with(tx.tap){
                     Ok(())=>Ok(()),
-                    Err((read,write))=>Err((Self{rx:RxAuthority{tap:read,link}},TxAuthority{tap:write,link:tx_link})),
+                    Err((read,write))=>Err((Self{rx:RxAuthority{tap:read,link}},TxAuthority{tap:write,link:tx_link,late_issued})),
                 }
             }
         }
@@ -427,9 +427,77 @@ impl SteadyRx{
     }
 }
 
+/// Actual original detached cold TCP semantic identity supplied only by the
+/// genuine same-DSO cold owner. No record/payload or arbitrary packet writer.
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+pub struct LateAckTemplate{pub src:Ip,pub dst:Ip,pub src_port:u16,pub dst_port:u16,pub seq32:u32,pub ack32:u32}
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+pub enum LateAckError{AlreadyIssued,WrongScope,Exhausted,InvalidPacket,Submit(LanSubmit)}
+/// Finite post-Detach original Go ACK guard. Not Clone, no reader and no
+/// DATA operation. The original Go timer and MarshalSegment generate each
+/// actual packet (including original changing IPv4 IP-ID/checksum); Rust
+/// never reconstructs or replays one frozen entire IPv4 datagram.
+pub struct LateAckAuthority{tap:TapLateControl,link:Link,template:LateAckTemplate,mtu:usize,remaining:u8}
+fn valid_late_ack(packet:&[u8],template:LateAckTemplate,mtu:usize)->bool{
+    // IPv4+20-byte TCP header only. Original late ACK window is zero,
+    // unlike the two immediate cold repeats with window 65535.
+    if packet.len()!=40||packet[34..36]!=[0,0]{return false}
+    let tuple=crate::ipv4_tcp::Ipv4Tuple{src_ip:&template.src,dst_ip:&template.dst,src_port:template.src_port,dst_port:template.dst_port};
+    let trusted=crate::rx_ipv4_tcp::TrustedRx{tuple,persona:crate::ipv4_tcp::PacketPersona::Legacy,mtu,authenticated_options:None};
+    match crate::rx_ipv4_tcp::parse_ack_packet(packet,trusted,false){
+        Ok(a)=>a.seq32==template.seq32&&a.ack32==template.ack32&&a.sacks().is_empty(),
+        Err(_)=>false,
+    }
+}
+impl TxAuthority{
+    /// One lifetime issuance on the actual immutable link identity, only
+    /// after the genuine cold owner has captured its detached semantics.
+    pub fn create_late_guard(&mut self,proof:VirtualLinkProof,template:LateAckTemplate)->Result<LateAckAuthority,LateAckError>{
+        if self.late_issued{return Err(LateAckError::AlreadyIssued)}
+        if proof.tap.carrier_id()!=self.carrier_id()||!proof.current()||proof.lease!=self.link.lease
+            ||proof.gateway_mac!=self.link.router_mac||template.src!=proof.lease.address
+            ||!proof.allows_destination(template.dst)||template.src_port==0||template.dst_port==0{
+            return Err(LateAckError::WrongScope)
+        }
+        let mtu=proof.tap.effective_local_mtu().min(proof.upstream.map_or(usize::MAX,|u|u.mtu() as usize));
+        if mtu<40{return Err(LateAckError::WrongScope)}
+        self.late_issued=true;
+        Ok(LateAckAuthority{tap:self.tap.late_control(),link:self.link,template,mtu,remaining:6})
+    }
+}
+impl LateAckAuthority{
+    pub fn remaining(&self)->u8{self.remaining}
+    /// At most the six original timer invocations, not six successful
+    /// syscalls. Every actual occurrence uses the original caller-supplied
+    /// whole packet, exact local receipt, never a suffix retry.
+    pub fn submit(&mut self,packet:&[u8])->Result<usize,LateAckError>{
+        if self.remaining==0{return Err(LateAckError::Exhausted)}
+        self.remaining-=1;
+        if !valid_late_ack(packet,self.template,self.mtu){return Err(LateAckError::InvalidPacket)}
+        let h=self.link.header(packet).map_err(LateAckError::Submit)?;
+        match map_submit(self.tap.submit_ip(&h,packet)){
+            LanSubmit::Copied=>Ok(packet.len()),e=>Err(LateAckError::Submit(e))
+        }
+    }
+    /// Registry must first revoke access, fence any synchronous submission
+    /// and join its original Go timer. Dropping this returned unique value
+    /// then releases the final extra FD hold, not the RX/TX authorities.
+    pub fn revoke(self){drop(self)}
+}
+
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]fn late_guard_rejects_steady_window_or_payload(){
+        let template=LateAckTemplate{src:[192,0,2,2],dst:[192,0,2,1],src_port:1234,dst_port:5678,seq32:9,ack32:10};
+        let t=crate::ipv4_tcp::Ipv4Tuple{src_ip:&template.src,dst_ip:&template.dst,src_port:1234,dst_port:5678};
+        let mut b=[0u8;80];
+        let a=crate::ipv4_tcp::build_presentation_ack(t,9,10,1,crate::ipv4_tcp::PacketPersona::Legacy,1500,&mut b).unwrap();
+        // Existing steady pure ACK builder uses 65535, and must not be
+        // accepted as the real detached late-window-zero control.
+        assert!(!valid_late_ack(a,template,1500));
+        assert!(!valid_late_ack(&[0u8;41],template,1500));
+    }
     #[test]fn accepted_prefix_uncertainty_contract(){
         for (r,u) in [(LanSubmit::WouldBlock,None),(LanSubmit::Interrupted,Some(2)),
             (LanSubmit::Failed(5),Some(2)),(LanSubmit::Uncertain{reported:8,expected:74},Some(2)),
