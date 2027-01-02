@@ -8,6 +8,7 @@ int32_t h3437_cold_poll(void*,uint16_t);
 int32_t h3437_cold_receive(void*,uint8_t*,size_t,size_t*);
 int32_t h3437_control(void*,void*);
 int32_t h3437_tx(void*,const uint8_t*,size_t);
+int32_t h3437_wait_write(void*,uint16_t);
 void* h3437_into_steady(void*);
 int32_t h3437_steady_expect(void*,void*,const uint8_t*,const uint8_t*,uint16_t,uint16_t,uint32_t,const uint8_t*,size_t);
 int32_t h3437_stop_cold(void*,void*);
@@ -43,7 +44,12 @@ func h3437Open(fd int,name string)(*h3437Carrier,error){
 func(c *h3437Carrier)write(seg faketcp.Segment)error{
  c.txMu.Lock();defer c.txMu.Unlock()
  packet:=faketcp.MarshalSegment(seg,c.id,faketcp.PacketPersonaLegacy);c.id++
- rc:=C.h3437_tx(c.tx,(*C.uint8_t)(unsafe.Pointer(&packet[0])),C.size_t(len(packet)))
+ var rc C.int32_t
+ for i:=0;i<40;i++{
+  rc=C.h3437_tx(c.tx,(*C.uint8_t)(unsafe.Pointer(&packet[0])),C.size_t(len(packet)))
+  if rc!=1{break} // only definite EAGAIN; never retry uncertain submission
+  if r:=C.h3437_wait_write(c.tx,5);r<0{return fmt.Errorf("cold writable poll=%d",r)}
+ }
  if rc!=0{return fmt.Errorf("cold IPv4 TX result=%d",rc)}
  c.rawTX.Add(1);return nil
 }
