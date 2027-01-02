@@ -15,15 +15,14 @@ jobs:
         arch: [arm64, amd64]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with: {persist-credentials: false}
+        with: {persist-credentials: false, fetch-depth: 12}
       - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
         with: {go-version: '1.23.12', cache: false}
       - name: Exact frozen product and pinned toolchains
         run: |
           set -euo pipefail
           mkdir -p reports
-          git fetch --no-tags --depth 1 origin 71b38bc02b114140f06fb90e31532fe6fbbf9243
-          git diff --exit-code FETCH_HEAD -- crates r0 tools
+          git diff --exit-code 71b38bc02b114140f06fb90e31532fe6fbbf9243 -- crates r0 tools
           printf '%s\n' 71b38bc02b114140f06fb90e31532fe6fbbf9243 > reports/PRODUCT_SOURCE
           git rev-parse HEAD > reports/CI_SOURCE
           git init --quiet legacy;git -C legacy remote add origin https://github.com/lly8666/wobuzhidao.git
@@ -32,7 +31,7 @@ jobs:
           rustup toolchain install 1.85.1 --profile minimal --target aarch64-linux-android,x86_64-linux-android
           rustup override set 1.85.1
           sudo apt-get update -qq;sudo apt-get install -y -qq nasm
-          test -d "$ANDROID_HOME/ndk/27.2.12479018" || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;27.2.12479018'
+          if ! test -d "$ANDROID_HOME/ndk/27.2.12479018"; then (set +o pipefail; yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;27.2.12479018'); fi
       - name: Real frozen engine Bionic release and original Go gate cross-link (no runtime claim)
         env:
           WBD_ANDROID_NATIVE_PROFILE: release
