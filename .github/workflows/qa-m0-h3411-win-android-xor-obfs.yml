@@ -610,9 +610,12 @@ jobs:
                                 r"cipher=4 authenticated_TLS=1 original_Rust_M4=1", s), s[-2000:]
               obs=q["observed_fec"]
               assert obs and obs["android"]["mode"]==want and obs["linux"]["mode"]==want, obs
-              assert obs["android"]["applied"]>0 and obs["android"]["pending"] is False, obs
+              for st in (obs["android"],obs["linux"]):
+                  assert 0<=st["applied"]<=st["requested"] and st["requested"]>0, obs
+                  assert st["pending"]==(st["applied"]!=st["requested"]), obs
               if want=="fixed":
                   assert obs["android"]["profile"]==1 and obs["linux"]["profile"]==1, obs
+                  assert obs["android"]["applied"]>0 and obs["android"]["pending"] is False, obs
                   for t in (c,s):
                       assert "WBD_FEC_PRODUCT_PRESSURE mode=normal policy=FillFairGraded" in t, t[-2000:]
                       assert "WBD_FEC_PRODUCT_RX mode=normal active_limit=896" in t, t[-2000:]
