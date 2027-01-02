@@ -1,0 +1,41 @@
+name: H3437 exact Go cold TLS with real virtual TAP carrier
+on:
+  push:
+    branches: [experiment/h3437-real-virtual-cold-carrier]
+    paths:
+      - '.github/workflows/qa-m0-h3437-real-virtual-cold.yml'
+      - 'tools/h3437-real-cold/**'
+permissions:
+  contents: read
+jobs:
+  isolated-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Pinned native toolchain and private interface fixtures
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq dnsmasq-base iptables tcpdump iproute2
+          rustup toolchain install 1.85.1 --profile minimal
+          test -c /dev/net/tun
+          LEGACY=a7a82db31fe736ffedee330795a3234d358f1984
+          git init --quiet legacy
+          git -C legacy remote add origin https://github.com/lly8666/wobuzhidao.git
+          git -C legacy fetch --quiet --depth 1 --no-tags origin "$LEGACY"
+          git -C legacy checkout --quiet --detach FETCH_HEAD
+      - name: Actual isolated private TAP A/B healthy and real reply loss
+        run: |
+          export GOTOOLCHAIN=local
+          bash tools/h3437-real-cold/test.sh legacy
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3437-real-tap-cold-reports
+          path: reports/
+          if-no-files-found: warn
+          retention-days: 14
