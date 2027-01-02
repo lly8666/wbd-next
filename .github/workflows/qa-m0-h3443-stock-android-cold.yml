@@ -12,6 +12,10 @@ jobs:
   actual-stock-app:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        gate: ['0', '1']
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false}
@@ -48,14 +52,12 @@ jobs:
           adb start-server
           test -s "$HOME/.android/adbkey.pub"
           P="$RUNNER_TEMP/h3443-private"
-          for gate in 0 1;do
-            for i in $(seq 1 30);do [[ "$(adb devices | tail -n +2 | grep -c . || true)" = 0 ]] && break; sleep 1;done
-            python3 -u tools/h3443-android-cold/fixture.py --out "reports/gate$gate-weak0" --private "$P" --gate "$gate" --weak 0
-          done
+          gate='${{ matrix.gate }}'
+          python3 -u tools/h3443-android-cold/fixture.py --out "reports/gate$gate-weak0" --private "$P" --gate "$gate" --weak 0
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: h3443-private-headers-and-receipts
+          name: h3443-private-headers-and-receipts-gate-${{ matrix.gate }}
           path: reports/
           if-no-files-found: warn
           retention-days: 14
