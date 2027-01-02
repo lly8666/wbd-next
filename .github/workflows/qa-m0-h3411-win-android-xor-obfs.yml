@@ -545,7 +545,6 @@ jobs:
       WBD_ANDROID_ARTIFACT_SOURCE: ${{ github.sha }}
       WBD_ANDROID_FIXTURE_FOREGROUND: '1'
       WBD_H3411_ANDROID_XOR: '1'
-      RUNNER_ENVIRONMENT: ${{ runner.environment }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: {ref: '${{ github.sha }}', persist-credentials: false}
@@ -580,6 +579,8 @@ jobs:
           unzip -p android-root-native/wbd-root-debug.apk assets/native-amd64/libwbd_engine-amd64.so | cmp - android-root-native/libwbd_engine.so
           (cd android-root-native && sha256sum wbd-root-debug.apk > APK_SHA256)
       - name: Actual Android xor-obfs client against Linux shared server
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
           set -euo pipefail
           python3 -u tools/m0_android_root_fixture.py --business "$CASE" --medium wifi --classic-wifi --android-api 36 --android-native android-root-native --linux-native linux-peer --out result
