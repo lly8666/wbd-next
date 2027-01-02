@@ -38,6 +38,11 @@ func TestH3428DemandModelKeepsEarlyPayloadForNativeOwner(t *testing.T) {
     // Exact source Sender demand permits pure ACKs while TLS has no read demand.
     pending:=a.sender.Enqueue([]byte{42},now)
     if pending==nil||!g.canRead(a){t.Fatal("missing pending sender demand")}
+    beforeRetry:=len(emitted)
+    retried,err:=a.EmitRetransmitDue(now.Add(3*time.Second))
+    if err!=nil||!retried||len(emitted)!=beforeRetry+1||emitted[len(emitted)-1].Seq!=pending.Seq || !bytes.Equal(emitted[len(emitted)-1].Payload,pending.Payload) {
+      t.Fatal("original sender retry changed")
+    }
     ack:=synack;ack.Flags=FlagACK;ack.Seq=201;ack.Ack=a.sender.NextSeq()
     if err=g.feed(a,ack,now);err!=nil{t.Fatal(err)}
     if a.sender.Pending()!=0||g.canRead(a){t.Fatal("pure ACK should clear sender demand without TLS bytes")}
@@ -45,10 +50,14 @@ func TestH3428DemandModelKeepsEarlyPayloadForNativeOwner(t *testing.T) {
     // the event explicitly. Future out-of-order DATA leaves current next
     // unchanged and must not stop reading the missing segment.
     g.needMore()
+    // The first reply frame may cumulatively acknowledge the outstanding
+    // request. Keep this exact pending request state until the piggyback.
+    if a.sender.Enqueue([]byte{43},now)==nil{t.Fatal("request pending")}
+    ack.Ack=a.sender.NextSeq()
     future:=ack;future.Flags=FlagACK|FlagPSH;future.Seq=203;future.Payload=[]byte{3,4}
     if !g.canRead(a){t.Fatal("missing read demand")}
     if err=g.feed(a,future,now);err!=nil{t.Fatal(err)}
-    if a.bootstrap.NextSeq()!=201||!g.canRead(a){t.Fatal("out-of-order frame must leave demand live")}
+    if a.bootstrap.NextSeq()!=201||!g.canRead(a)||a.sender.Pending()!=0{t.Fatal("out-of-order reply must clear piggyback ACK and leave read demand live")}
     if err=g.feed(a,future,now);err!=nil{t.Fatal(err)}
     if !g.canRead(a){t.Fatal("duplicate out-of-order frame must leave demand live")}
     first:=future;first.Seq=201;first.Payload=[]byte{1,2}
@@ -81,5 +90,5 @@ func TestH3428DemandModelKeepsEarlyPayloadForNativeOwner(t *testing.T) {
     if frozen.Seq!=h.SendNext||frozen.Ack!=h.ReceiveNext||frozen.Flags!=FlagACK||len(frozen.Payload)!=0{t.Fatalf("unexpected final ACK %+v",frozen)}
     handled,err=a.RepeatGameColdFinalACK(&early)
     if handled||err!=nil{t.Fatal("native early datagram treated as old TLS")}
-    t.Logf("H3428_DEMAND_MODEL: final_tls_boundary=%d native_early_unfed=true sender_ack=true out_of_order=true duplicate=true stop=true",h.ReceiveNext)
+    t.Logf("H3428_DEMAND_MODEL: final_tls_boundary=%d native_early_unfed=true sender_ack=true retry=true piggyback_ack=true out_of_order=true duplicate=true stop=true",h.ReceiveNext)
 }
