@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """UI acceptance on an isolated, user-authorized non-root emulator."""
 import json, pathlib, re, subprocess, sys, time, xml.etree.ElementTree as ET
-out=pathlib.Path(sys.argv[1]); api=int(sys.argv[2])
+out=pathlib.Path(sys.argv[1]); api=int(sys.argv[2]); token=sys.argv[3]
 out.mkdir(parents=True,exist_ok=True)
 package="org.wbdnext.rootlessprobe.fdboundary"
 manager="moe.shizuku.privileged.api"
@@ -36,7 +36,7 @@ def wait_node(label,text,pkg,seconds=60):
         if n is not None:return n
         time.sleep(1)
     raise RuntimeError("Missing UI node: "+text)
-adb("shell","am","start","-n",package+"/org.wbdnext.rootlessprobe.MainActivity")
+adb("shell","am","start","-n",package+"/org.wbdnext.rootlessprobe.MainActivity","--es","runner_nonce",token)
 wait_node("no-shizuku","Shizuku 未运行，请打开并启动。",package)
 adb("shell","monkey","-p",manager,"-c","android.intent.category.LAUNCHER","1",check=False)
 time.sleep(2)
@@ -44,7 +44,7 @@ time.sleep(2)
 cmd='apk_path=$(pm path moe.shizuku.privileged.api | sed -n "1s/^package://p") && $(dirname "$apk_path")/lib/*/libshizuku.so'
 start=adb("shell",cmd,check=False,timeout=60)
 (out/"manager-start.txt").write_text(start)
-adb("shell","am","start","-n",package+"/org.wbdnext.rootlessprobe.MainActivity")
+adb("shell","am","start","-n",package+"/org.wbdnext.rootlessprobe.MainActivity","--es","runner_nonce",token)
 wait_node("connected","Shizuku 已连接，请选择检测。",package,seconds=65)
 # Isolated test owner approves same ordinary UI grant as physical phone user.
 click(wait_node("buttons","实际检测",package))
@@ -64,7 +64,7 @@ while time.monotonic()<end:
 else:raise RuntimeError("No finished UI result")
 lines=[x for x in logs.splitlines() if "RESULT uid=" in x]
 last=lines[-1]
-reports=[x.split("H3426_JSON=",1)[1] for x in logs.splitlines() if "H3426_JSON=" in x]
+reports=[x.split("H3427_JSON=",1)[1] for x in logs.splitlines() if "H3427_JSON=" in x]
 assert reports,logs
 r=json.loads(reports[-1])
 (out/"fd-report.json").write_text(json.dumps(r,indent=2)+"\n")
@@ -83,17 +83,17 @@ print(last)
 
 
 assert r["binder_fd_received"] is True,r
+
+assert r["runner_control_before"] is True,r
 native=r["native"]
 assert native["owned_fd_closed"] is True and r["app_fd_close"]=="OK",r
-if native["attach"]=="OK":
-    assert native["tungetiff_confirmed"] is True,r
-    assert native["interface_flags"] & 0x1003 == 0x1002,r
-    assert native["matched_offer"] is True and native["accepted_writes"]>=1,r
-    assert native["offer_frame_len"]==14+native["offer_ip_len"],r
-    assert native["offer_udp_len"]>=248 and native["complete_ip_frames"]>=1,r
-    assert r["verdict"]=="RUST_APP_TAP_DHCP_PASS",r
-    print("H3426 RUST_NATIVE_DHCP_PASS")
-else:
-    assert native["matched_offer"] is False and native["attach_errno"]>0,r
-    assert r["verdict"]=="RUST_APP_TAP_DHCP_NOT_PASSED",r
-    print("H3426 OBSERVED_NATIVE_ATTACH_DENIAL",native)
+assert native["attach"]=="OK",r
+assert (native["interface_flags"] & 0x1003)==0x1002,r
+assert native["lease_acquired"] is True and native["udp_echoes"]==3 and native["accepted_ipv4_writes"]>=3,r
+assert native["received_datagrams"]>=3 and all(x>28 for x in native["echo_ip_lengths"]),r
+assert native["failure"]=="NONE" and r["verdict"]=="RUST_APP_VIRTUAL_LAN_PRIVATE_ECHO_PASS",r
+host=[json.loads(x) for x in (out/"runner-endpoint.jsonl").read_text().splitlines() if x.strip()]
+rx={x["payload"] for x in host if x["event"]=="rx_and_reply" and x["local"]==["127.0.0.1",34320]}
+assert "control/"+token in rx,host
+assert all(f"h3420/{token}/{i}" in rx for i in range(3)),host
+print("H3427 RUST_APP_PRIVATE_RUNNER_PASS", sorted(rx))

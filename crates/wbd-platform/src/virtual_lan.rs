@@ -1,0 +1,224 @@
+//! Standalone ordinary IPv4 guest LAN on an authorized TAP. The platform
+//! creator retains link lifecycle and routing. This owner alone consumes
+//! frames; DHCP acquisition and gateway ARP are local standard protocols.
+//! No host route changes, new descriptors, tunnel protocol or forwarding service.
+//! Bounded initial lease only: expiry closes data admission; caller must stop
+//! and reacquire. No DHCP renewal, IPv6, VLAN, local peer ARP cache, or multicast.
+use super::linux_virtual_tap::{OwnedVirtualTap,Ready,Receive,Submit,EthernetFrame};
+use std::time::{Duration,Instant};
+
+type Ip=[u8;4];type Mac=[u8;6];
+const BROADCAST:Mac=[255;6];
+const ALL:Ip=[255;4];
+const ZERO:Ip=[0;4];
+
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+pub struct Lease{pub address:Ip,pub gateway:Ip,pub mask:Ip,pub server:Ip,pub seconds:u32}
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+pub enum SetupError{InvalidIdentity,DiscoverTimeout,RequestTimeout,Nak,InvalidLease,ArpTimeout,Read(i32),End,Transmit(Submit),Poll(Ready)}
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+pub enum LanSubmit { Copied, WouldBlock, Interrupted, Uncertain{reported:usize,expected:usize}, Failed(i32), NotGuestIpv4, UnsupportedDestination, LeaseExpired }
+#[derive(Debug,PartialEq,Eq)]
+pub enum LanReceive<'a>{Datagram(&'a[u8]),Filtered,ArpAnswered,ArpNotAnswered(Submit),WouldBlock,Interrupted,End,Failed(i32),BufferTooSmall,Malformed,LeaseExpired}
+
+#[derive(Clone,Copy,Debug,Default)]
+struct Dhcp {kind:u8,addr:Ip,server:Option<Ip>,router:Option<Ip>,mask:Option<Ip>,seconds:Option<u32>}
+fn u16at(b:&[u8],p:usize)->u16{u16::from_be_bytes([b[p],b[p+1]])}
+fn put16(b:&mut [u8],p:usize,v:u16){b[p..p+2].copy_from_slice(&v.to_be_bytes());}
+fn sum(b:&[u8])->u16{
+    let mut s=0u32;
+    for c in b.chunks(2){s+=u16::from_be_bytes([c[0],*c.get(1).unwrap_or(&0)]) as u32;}
+    while s>>16!=0{s=(s&65535)+(s>>16);} !(s as u16)
+}
+fn eth(dst:Mac,src:Mac,kind:u16)->[u8;14]{
+    let mut b=[0;14];b[..6].copy_from_slice(&dst);b[6..12].copy_from_slice(&src);put16(&mut b,12,kind);b
+}
+fn ip_header(b:&[u8])->Option<usize>{
+    if b.len()<20||b[0]>>4!=4||u16at(b,2) as usize!=b.len(){return None}
+    let h=(b[0]&15) as usize*4;
+    if h<20||h>b.len()||sum(&b[..h])!=0{return None}Some(h)
+}
+fn is_unicast(a:Ip)->bool{a!=ZERO&&a!=ALL&&a[0]!=0&&a[0]!=127&&a[0]<224}
+fn valid_mac(a:Mac)->bool{a!=[0;6]&&(a[0]&1)==0}
+fn same_net(a:Ip,b:Ip,m:Ip)->bool{(u32::from_be_bytes(a)^u32::from_be_bytes(b))&u32::from_be_bytes(m)==0}
+fn valid_lease(l:Lease)->bool{
+    let m=u32::from_be_bytes(l.mask);let host=!m;
+    let a=u32::from_be_bytes(l.address)&host;
+    let g=u32::from_be_bytes(l.gateway)&host;
+    m!=0&&host>=3&&host&host.wrapping_add(1)==0&&a!=0&&a!=host&&g!=0&&g!=host&&is_unicast(l.address)&&is_unicast(l.gateway)
+        &&is_unicast(l.server)&&l.address!=l.gateway&&same_net(l.address,l.gateway,l.mask)&&l.seconds>0
+}
+fn dhcp_frame(mac:Mac,xid:[u8;4],offer:Option<Dhcp>)->[u8;342]{
+    let mut f=[0u8;342];f[..14].copy_from_slice(&eth(BROADCAST,mac,0x0800));
+    f[14]=0x45;put16(&mut f,16,328);f[22]=64;f[23]=17;f[30..34].fill(255);
+    let c=sum(&f[14..34]);put16(&mut f,24,c);
+    put16(&mut f,34,68);put16(&mut f,36,67);put16(&mut f,38,308);
+    let d=&mut f[42..];d[0]=1;d[1]=1;d[2]=6;d[4..8].copy_from_slice(&xid);
+    put16(d,10,0x8000);d[28..34].copy_from_slice(&mac);
+    d[236..240].copy_from_slice(&[99,130,83,99]);
+    let mut i=240;
+    d[i..i+3].copy_from_slice(&[53,1,if offer.is_some(){3}else{1}]);i+=3;
+    d[i..i+3].copy_from_slice(&[61,7,1]);d[i+3..i+9].copy_from_slice(&mac);i+=9;
+    if let Some(o)=offer{
+        d[i..i+2].copy_from_slice(&[50,4]);d[i+2..i+6].copy_from_slice(&o.addr);i+=6;
+        d[i..i+2].copy_from_slice(&[54,4]);d[i+2..i+6].copy_from_slice(&o.server.unwrap());i+=6;
+    }
+    d[i..i+7].copy_from_slice(&[55,4,1,3,6,51,255]);f
+}
+fn dhcp_message(f:EthernetFrame<'_>,mac:Mac,xid:[u8;4])->Option<Dhcp>{
+    if f.destination()!=BROADCAST&&f.destination()!=mac{return None}
+    let ip=f.ip_packet().ok()??;let h=ip_header(ip)?;
+    if ip[9]!=17||u16at(ip,6)&0x3fff!=0||h+8+240>ip.len(){return None}
+    let u=&ip[h..];if u16at(u,0)!=67||u16at(u,2)!=68||u16at(u,4) as usize!=u.len(){return None}
+    let d=&u[8..];if d[0]!=2||d[1]!=1||d[2]!=6||d[4..8]!=xid||d[28..34]!=mac||d[236..240]!=[99,130,83,99]{return None}
+    let mut o=Dhcp{addr:d[16..20].try_into().unwrap(),..Dhcp::default()};
+    let mut i=240;
+    while i<d.len(){
+        let tag=d[i];i+=1;if tag==255{return Some(o)}if tag==0{continue}if i>=d.len(){return None}
+        let n=d[i] as usize;i+=1;if i+n>d.len(){return None}let v=&d[i..i+n];i+=n;
+        match tag{
+            53 if n==1=>o.kind=v[0],
+            54 if n==4=>o.server=Some(v.try_into().unwrap()),
+            1 if n==4=>o.mask=Some(v.try_into().unwrap()),
+            3 if n>=4&&n%4==0=>o.router=Some(v[..4].try_into().unwrap()),
+            51 if n==4=>o.seconds=Some(u32::from_be_bytes(v.try_into().unwrap())),
+            _=>{}
+        }
+    }None
+}
+fn arp_packet(mac:Mac,addr:Ip,dst:Mac,target_mac:Mac,target:Ip,op:u16)->[u8;42]{
+    let mut f=[0u8;42];f[..14].copy_from_slice(&eth(dst,mac,0x0806));
+    put16(&mut f,14,1);put16(&mut f,16,0x0800);f[18]=6;f[19]=4;put16(&mut f,20,op);
+    f[22..28].copy_from_slice(&mac);f[28..32].copy_from_slice(&addr);f[32..38].copy_from_slice(&target_mac);f[38..42].copy_from_slice(&target);f
+}
+fn arp_payload(f:EthernetFrame<'_>)->Option<&[u8]>{
+    let p=f.payload();
+    if f.ethertype()!=0x0806||p.len()<28||p.len()>46||u16at(p,0)!=1||u16at(p,2)!=0x0800||p[4]!=6||p[5]!=4||p[8..14]!=f.source()||!valid_mac(f.source()){return None}Some(p)
+}
+fn arp_answer(f:EthernetFrame<'_>,mac:Mac,l:Lease)->Option<[u8;42]>{
+    let p=arp_payload(f)?;
+    if u16at(p,6)!=1||p[24..28]!=l.address||p[14..18]!=l.gateway||(f.destination()!=BROADCAST&&f.destination()!=mac){return None}
+    Some(arp_packet(mac,l.address,f.source(),f.source(),l.gateway,2))
+}
+fn poll_rx(t:&mut OwnedVirtualTap)->Result<bool,SetupError>{
+    match t.wait_ready(true,false,350){
+        Ready::Timeout|Ready::Interrupted=>Ok(false),
+        Ready::Events{readable,error:false,hangup:false,invalid:false,..}=>Ok(readable),
+        x=>Err(SetupError::Poll(x))
+    }
+}
+fn initiate(t:&mut OwnedVirtualTap,f:&[u8])->Result<(),SetupError>{
+    match t.submit_frame(f){Submit::Accepted|Submit::WouldBlock|Submit::Interrupted=>Ok(()),x=>Err(SetupError::Transmit(x))}
+}
+fn dhcp_stage(t:&mut OwnedVirtualTap,buf:&mut [u8],mac:Mac,xid:[u8;4],offer:Option<Dhcp>)->Result<Dhcp,SetupError>{
+    let end=Instant::now()+Duration::from_secs(18);let mut next=Instant::now();
+    let request=dhcp_frame(mac,xid,offer);
+    while Instant::now()<end{
+        if Instant::now()>=next{initiate(t,&request)?;next=Instant::now()+Duration::from_secs(2);}
+        if !poll_rx(t)?{continue}
+        match t.receive(buf){
+            Receive::Frame(f)=>if let Some(r)=dhcp_message(f,mac,xid){
+                if r.kind==6&&offer.is_some(){return Err(SetupError::Nak)}
+                if let Some(o)=offer{
+                    if r.kind==5&&r.addr==o.addr&&r.server==o.server{return Ok(r)}
+                }else if r.kind==2&&is_unicast(r.addr)&&r.server.map(is_unicast)==Some(true){return Ok(r)}
+            },
+            Receive::Failed(e)=>return Err(SetupError::Read(e)),Receive::End=>return Err(SetupError::End),
+            _=>{},
+        }
+    }Err(if offer.is_some(){SetupError::RequestTimeout}else{SetupError::DiscoverTimeout})
+}
+fn resolve(t:&mut OwnedVirtualTap,buf:&mut [u8],mac:Mac,l:Lease)->Result<Mac,SetupError>{
+    let end=Instant::now()+Duration::from_secs(10);let mut next=Instant::now();
+    let request=arp_packet(mac,l.address,BROADCAST,[0;6],l.gateway,1);
+    while Instant::now()<end{
+        if Instant::now()>=next{initiate(t,&request)?;next=Instant::now()+Duration::from_secs(1);}
+        if !poll_rx(t)?{continue}
+        match t.receive(buf){
+            Receive::Frame(f)=>{
+                if let Some(answer)=arp_answer(f,mac,l){initiate(t,&answer)?;}
+                if let Some(p)=arp_payload(f){
+                    if u16at(p,6)==2&&p[14..18]==l.gateway&&p[18..24]==mac&&p[24..28]==l.address&&f.destination()==mac{return Ok(f.source())}
+                }
+            }
+            Receive::Failed(e)=>return Err(SetupError::Read(e)),Receive::End=>return Err(SetupError::End),_=>{}
+        }
+    }Err(SetupError::ArpTimeout)
+}
+/// Single packet owner. Control frames consumed in the same RX path; no
+/// second reader. The caller supplies one scratch buffer per receive.
+pub struct VirtualLan{tap:OwnedVirtualTap,mac:Mac,router_mac:Mac,lease:Lease,expires:Instant}
+impl VirtualLan{
+    pub fn establish(mut tap:OwnedVirtualTap,mac:Mac,xid:[u8;4])->Result<Self,SetupError>{
+        if !valid_mac(mac)||mac[0]&2==0||xid==[0;4]{return Err(SetupError::InvalidIdentity)}
+        let mut buf=vec![0;tap.rx_capacity()];
+        let o=dhcp_stage(&mut tap,&mut buf,mac,xid,None)?;
+        let a=dhcp_stage(&mut tap,&mut buf,mac,xid,Some(o))?;
+        let lease=Lease{address:a.addr,server:a.server.ok_or(SetupError::InvalidLease)?,
+            gateway:a.router.or(o.router).ok_or(SetupError::InvalidLease)?,mask:a.mask.or(o.mask).ok_or(SetupError::InvalidLease)?,
+            seconds:a.seconds.or(o.seconds).ok_or(SetupError::InvalidLease)?};
+        if !valid_lease(lease){return Err(SetupError::InvalidLease)}
+        let expires=Instant::now()+Duration::from_secs(lease.seconds as u64);
+        let router_mac=resolve(&mut tap,&mut buf,mac,lease)?;
+        Ok(Self{tap,mac,router_mac,lease,expires})
+    }
+    pub fn lease(&self)->Lease{self.lease}
+    pub fn gateway_mac(&self)->Mac{self.router_mac}
+    pub fn rx_capacity(&self)->usize{self.tap.rx_capacity()}
+    pub fn wait_read(&mut self,ms:u16)->Ready{self.tap.wait_ready(true,false,ms)}
+    pub fn send_ipv4(&mut self,ip:&[u8])->LanSubmit{
+        if Instant::now()>=self.expires{return LanSubmit::LeaseExpired}
+        if ip_header(ip).is_none()||ip[12..16]!=self.lease.address{return LanSubmit::NotGuestIpv4}
+        let dst:Ip=ip[16..20].try_into().unwrap();
+        // Route only to learned next hop; no arbitrary on-link peer resolution.
+        if !is_unicast(dst)||(same_net(dst,self.lease.address,self.lease.mask)&&dst!=self.lease.gateway){return LanSubmit::UnsupportedDestination}
+        let h=eth(self.router_mac,self.mac,0x0800);
+        match self.tap.submit_ip(&h,ip){
+            Submit::Accepted=>LanSubmit::Copied,Submit::WouldBlock=>LanSubmit::WouldBlock,Submit::Interrupted=>LanSubmit::Interrupted,
+            Submit::Uncertain{reported,expected}=>LanSubmit::Uncertain{reported,expected},Submit::Failed(e)=>LanSubmit::Failed(e),
+            Submit::Rejected(_)=>LanSubmit::NotGuestIpv4,
+        }
+    }
+    pub fn receive<'a>(&mut self,buf:&'a mut [u8])->LanReceive<'a>{
+        if Instant::now()>=self.expires{return LanReceive::LeaseExpired}
+        match self.tap.receive(buf){
+            Receive::Frame(f)=>{
+                if let Some(answer)=arp_answer(f,self.mac,self.lease){
+                    if f.source()!=self.router_mac{return LanReceive::Filtered}
+                    return match self.tap.submit_frame(&answer){Submit::Accepted=>LanReceive::ArpAnswered,x=>LanReceive::ArpNotAnswered(x)}
+                }
+                if f.ethertype()!=0x0800||f.destination()!=self.mac||f.source()!=self.router_mac{return LanReceive::Filtered}
+                match f.ip_packet(){
+                    Ok(Some(ip)) if ip_header(ip).is_some()&&ip[16..20]==self.lease.address=>LanReceive::Datagram(ip),
+                    Ok(Some(ip)) if ip_header(ip).is_some()=>LanReceive::Filtered,
+                    _=>LanReceive::Malformed,
+                }
+            }
+            Receive::WouldBlock=>LanReceive::WouldBlock,Receive::Interrupted=>LanReceive::Interrupted,
+            Receive::End=>LanReceive::End,Receive::Failed(e)=>LanReceive::Failed(e),Receive::BufferTooSmall=>LanReceive::BufferTooSmall,
+            Receive::Malformed(_)|Receive::OversizeOrTruncated=>LanReceive::Malformed,
+        }
+    }
+    pub fn stop(self){self.tap.stop();}
+}
+
+#[cfg(test)]
+mod tests{
+    use super::*;
+    #[test]fn standard_discovery_request(){
+        let mac=[2,1,2,3,4,5];let x=[1,2,3,4];
+        let d=dhcp_frame(mac,x,None);assert_eq!(d.len(),342);assert_eq!(sum(&d[14..34]),0);
+        assert_eq!(&d[42+4..42+8],&x);assert_eq!(&d[42+240..42+243],&[53,1,1]);
+        let o=Dhcp{addr:[192,168,1,2],server:Some([192,168,1,1]),..Dhcp::default()};
+        let r=dhcp_frame(mac,x,Some(o));assert_eq!(&r[42+240..42+243],&[53,1,3]);
+        assert_eq!(&r[42+252..42+258],&[50,4,192,168,1,2]);
+    }
+    #[test]fn lease_and_arp_boundaries(){
+        let mut l=Lease{address:[192,168,1,2],gateway:[192,168,1,1],mask:[255,255,255,0],server:[192,168,1,1],seconds:300};
+        assert!(valid_lease(l));l.mask=[255,255,0,255];assert!(!valid_lease(l));l.mask=[255,255,255,0];
+        let a=[2,0,0,0,0,1];let b=[2,0,0,0,0,2];
+        let req=arp_packet(a,l.gateway,BROADCAST,[0;6],l.address,1);
+        let f=EthernetFrame::parse(&req,1500).unwrap();let resp=arp_answer(f,b,l).unwrap();
+        assert_eq!(&resp[..6],&a);assert_eq!(&resp[22..28],&b);assert_eq!(&resp[28..32],&l.address);assert_eq!(u16at(&resp,20),2);
+    }
+}
