@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicReference;
 /** Non-root shell capability diagnostic. Never changes hidden-API policy or tether entitlement. */
 public final class Probe {
     private final JSONObject out = new JSONObject();
-    private static final String[] PERMS = {"MANAGE_TEST_NETWORKS","NETWORK_SETTINGS","TETHER_PRIVILEGED","NETWORK_STACK"};
+    private static final String[] PERMS = {"MANAGE_TEST_NETWORKS","NETWORK_SETTINGS","TETHER_PRIVILEGED","NETWORK_STACK","CONNECTIVITY_INTERNAL","MAINLINE_NETWORK_STACK"};
 
     private void put(String k, Object v) throws Exception { out.put(k, v == null ? JSONObject.NULL : v); }
     private static Throwable cause(Throwable t) {
@@ -74,8 +74,129 @@ public final class Probe {
         return o!=null && o.getClass().isArray() && Array.getLength(o)==0;
     }
 
+
+    // H3430: inventory only for historical system services. Do not invoke NMS
+    // mutators or reserve Ethernet; the legacy test flag is global, not owned.
+    private JSONObject legacyInventory(Context ctx, JSONObject permissions) throws Exception {
+        JSONObject j=new JSONObject();
+        j.put("scope","READ_ONLY");j.put("active_probe","NOT_RUN");
+        j.put("nms_policy",Build.VERSION.SDK_INT==29?"API29_LEGACY_GLOBAL_NO_OWNER":
+            Build.VERSION.SDK_INT>=35?"NMS_TETHER_OPERATIONS_UNSUPPORTED_V_PLUS":"NETWORK_STACK_ONLY");
+        j.put("feature_ethernet",ctx.getPackageManager().hasSystemFeature("android.hardware.ethernet"));
+        j.put("feature_usb_host",ctx.getPackageManager().hasSystemFeature("android.hardware.usb.host"));
+        try {
+            Class<?> sm=Class.forName("android.os.ServiceManager");
+            Method check=sm.getMethod("checkService",String.class);
+            j.put("nms_service",check.invoke(null,"network_management")!=null?"AVAILABLE":"ABSENT");
+            j.put("netd_service",check.invoke(null,"netd")!=null?"AVAILABLE":"ABSENT");
+            Class<?> nms=Class.forName("android.os.INetworkManagementService");
+            boolean present=false;
+            for(Method m:nms.getMethods())if(m.getName().equals("startTethering"))present=true;
+            j.put("nms_legacy_method_present",present);
+        } catch(Throwable t){j.put("nms_inventory_error",describe(t));}
+        Object eth=null;
+        try {eth=ctx.getSystemService("ethernet");j.put("ethernet_service",eth!=null?"AVAILABLE":"ABSENT");}
+        catch(Throwable t){j.put("ethernet_service",describe(t));}
+        if(eth!=null) {
+            try{
+                eth.getClass().getMethod("setIncludeTestInterfaces",boolean.class);
+                Class<?> cb=Class.forName("android.net.EthernetManager$TetheredInterfaceCallback");
+                eth.getClass().getMethod("requestTetheredInterface",Executor.class,cb);
+                j.put("ethernet_test_api","AVAILABLE");
+            }catch(Throwable t){j.put("ethernet_test_api",describe(t));}
+            try{
+                Object ifaces=eth.getClass().getMethod("getAvailableInterfaces").invoke(eth);
+                org.json.JSONArray list=new org.json.JSONArray();
+                if(ifaces instanceof Collection)for(Object x:(Collection<?>)ifaces)list.put(String.valueOf(x));
+                else if(ifaces!=null&&ifaces.getClass().isArray())for(int i=0;i<Array.getLength(ifaces);i++)list.put(String.valueOf(Array.get(ifaces,i)));
+                else throw new IllegalStateException("Unknown inventory result");
+                j.put("ethernet_interfaces",list);
+            }catch(Throwable t){j.put("ethernet_interfaces_error",describe(t));}
+        }
+        try{
+            Object tether=ctx.getSystemService("tethering");
+            if(tether!=null){
+                int type=tether.getClass().getField("TETHERING_ETHERNET").getInt(null);
+                Class<?> b=Class.forName("android.net.TetheringManager$TetheringRequest$Builder");
+                Class<?> req=Class.forName("android.net.TetheringManager$TetheringRequest");
+                Class<?> cb=Class.forName("android.net.TetheringManager$StartTetheringCallback");
+                b.getConstructor(int.class);tether.getClass().getMethod("startTethering",req,Executor.class,cb);
+                tether.getClass().getMethod("stopTethering",int.class);
+                j.put("ethernet_type",type);
+                j.put("ethernet_tether_api",type==5?"AVAILABLE":"UNEXPECTED_TYPE");
+            }
+        }catch(Throwable t){j.put("ethernet_tether_api",describe(t));}
+
+        if(eth!=null){
+            try {
+                Object filtered=eth.getClass().getMethod("getInterfaceList").invoke(eth);
+                if(!(filtered instanceof Collection))throw new IllegalStateException("Unknown interface list type");
+                j.put("ethernet_filtered_kernel_interfaces",new org.json.JSONArray((Collection<?>)filtered));
+                j.put("ethernet_filter_flag_observation","NO_OWN_TEST_TAP_FLAG_UNKNOWN");
+            }catch(Throwable t){j.put("ethernet_filtered_kernel_interfaces_error",describe(t));}
+        }
+        if(eth!=null) {
+            // Read-only framework diagnostics. The 14+ tracker deliberately no
+            // longer exposes the include-test flag in this dump.
+            java.lang.Process dump=null;
+            try {
+                dump=new ProcessBuilder("dumpsys","-t","2","ethernet").redirectErrorStream(true).start();
+                String filter=null,owner=null,mode=null,requests=null;
+                boolean existingTestData=false;int size=0;
+                try(BufferedReader br=new BufferedReader(new java.io.InputStreamReader(dump.getInputStream()))) {
+                    String line;
+                    while((line=br.readLine())!=null) {
+                        size+=line.length();
+                        if(size>128*1024)throw new java.io.IOException("Ethernet dump too large");
+                        String v=line.trim();
+                        if(v.contains("testtap")&&!v.startsWith("Ethernet interface name filter:"))existingTestData=true;
+                        if(v.startsWith("Ethernet interface name filter:"))filter=v.substring(v.indexOf(':')+1).trim();
+                        if(v.startsWith("Default interface:")||v.startsWith("Interface used for tethering:"))owner=v.substring(v.indexOf(':')+1).trim();
+                        if(v.startsWith("Default interface mode:")||v.startsWith("Tethering interface mode:"))mode=v.substring(v.indexOf(':')+1).trim();
+                        if(v.startsWith("Tethered interface requests:"))requests=v.substring(v.indexOf(':')+1).trim();
+                    }
+                }
+                if(!dump.waitFor(3,TimeUnit.SECONDS)||dump.exitValue()!=0)throw new java.io.IOException("Ethernet dump unavailable");
+                j.put("dump_filter",filter==null?JSONObject.NULL:filter);
+                j.put("dump_owner",owner==null?JSONObject.NULL:owner);
+                j.put("dump_mode",mode==null?JSONObject.NULL:mode);
+                j.put("dump_requests",requests==null?JSONObject.NULL:requests);
+                j.put("dump_existing_test_data",existingTestData);
+                String matchState="UNKNOWN";
+                org.json.JSONArray physical=new org.json.JSONArray(), tests=new org.json.JSONArray();
+                if(filter!=null&&!filter.isEmpty()){
+                    java.util.regex.Pattern pattern=java.util.regex.Pattern.compile(filter);
+                    java.util.Enumeration<NetworkInterface> nets=NetworkInterface.getNetworkInterfaces();
+                    if(nets!=null)while(nets.hasMoreElements()){
+                        String n=nets.nextElement().getName();
+                        if(n.startsWith("testtap"))tests.put(n);
+                        else if(pattern.matcher(n).matches())physical.put(n);
+                    }
+                    if(Build.VERSION.SDK_INT>=30&&Build.VERSION.SDK_INT<=33)
+                        matchState=pattern.matcher("testtap0").matches()?"MATCHES_TEST_TAP":"DOES_NOT_MATCH_TEST_TAP";
+                }
+                j.put("dump_filter_test_match",matchState);
+                j.put("matching_non_test_interfaces",physical);
+                j.put("existing_test_interfaces",tests);
+                j.put("legacy_empty_baseline_observed",Build.VERSION.SDK_INT>=30&&Build.VERSION.SDK_INT<=33
+                    &&"DOES_NOT_MATCH_TEST_TAP".equals(matchState)&&"null".equals(owner)&&("1".equals(mode)||"CLIENT".equals(mode))&&"0".equals(requests)
+                    &&!existingTestData&&physical.length()==0&&tests.length()==0);
+            }catch(Throwable t){j.put("ethernet_dump_error",describe(t));}
+            finally{if(dump!=null)dump.destroy();}
+        }
+
+        boolean candidate=Build.VERSION.SDK_INT>=30&&"AVAILABLE".equals(j.optString("ethernet_test_api"))
+            &&"AVAILABLE".equals(j.optString("ethernet_tether_api"))
+            &&permissions.optBoolean("MANAGE_TEST_NETWORKS")&&permissions.optBoolean("NETWORK_SETTINGS")
+            &&permissions.optBoolean("TETHER_PRIVILEGED");
+        j.put("legacy_candidate",candidate);
+        j.put("legacy_verdict",Build.VERSION.SDK_INT==29?"NO_VERIFIED_MANAGED_LEGACY_PATH":
+            candidate?"CANDIDATE_ISOLATED_FIXTURE_REQUIRED":"LEGACY_API_OR_PERMISSION_UNAVAILABLE");
+        return j;
+    }
+
     private void run(boolean active, Context suppliedContext) throws Exception {
-        put("schema",1); put("uid",Process.myUid()); put("pid",Process.myPid()); put("execution",suppliedContext==null?"SHELL_UID":"AUTHORIZED_INSTRUMENTATION");
+        put("schema",2); put("uid",Process.myUid()); put("pid",Process.myPid()); put("execution",suppliedContext==null?"SHELL_UID":"AUTHORIZED_INSTRUMENTATION");
         put("sdk",Build.VERSION.SDK_INT); put("release",Build.VERSION.RELEASE); put("type",Build.TYPE);
         put("fingerprint",Build.FINGERPRINT); put("model",Build.MODEL);
         put("selinux_context",read("/proc/self/attr/current"));
@@ -110,6 +231,7 @@ public final class Probe {
         
         for(String name:PERMS) p.put(name,ctx.checkPermission("android.permission."+name,Process.myPid(),Process.myUid())==0);
         put("permissions",p);
+        JSONObject legacy=legacyInventory(ctx,p); put("legacy",legacy);
         Object test=null,tether=null;
         try {test=ctx.getSystemService("test_network"); put("test_network",test!=null?"AVAILABLE":"ABSENT");}
         catch(Throwable t){put("test_network",describe(t));}
@@ -137,6 +259,11 @@ public final class Probe {
             put("virtual_api","AVAILABLE");
         }catch(Throwable t){put("virtual_api",describe(t));}
         if(!active){put("verdict","INVENTORY_ONLY");return;}
+        if(Build.VERSION.SDK_INT<=29){put("verdict","API29_INVENTORY_ONLY");return;}
+        if(!identityMatches){put("verdict","HARNESS_ATTRIBUTION_NOT_VERIFIED");return;}
+        if(!"AVAILABLE".equals(out.optString("virtual_api"))||!p.optBoolean("MANAGE_TEST_NETWORKS")||!p.optBoolean("NETWORK_SETTINGS")||!p.optBoolean("TETHER_PRIVILEGED")) {
+            put("verdict",legacy.optBoolean("legacy_candidate")?"LEGACY_CANDIDATE_ISOLATED_FIXTURE_REQUIRED":"NO_NAMED_VIRTUAL_INVENTORY_ONLY");return;
+        }
         if(create==null || !p.optBoolean("MANAGE_TEST_NETWORKS")) {put("verdict","TAP_API_OR_PERMISSION_UNAVAILABLE");return;}
         ParcelFileDescriptor fd=null; String name=null; boolean started=false;
         try {

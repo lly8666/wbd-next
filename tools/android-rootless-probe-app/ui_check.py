@@ -3,7 +3,7 @@
 import pathlib, re, subprocess, sys, time, xml.etree.ElementTree as ET
 out=pathlib.Path(sys.argv[1]); api=int(sys.argv[2])
 out.mkdir(parents=True,exist_ok=True)
-package="org.wbdnext.rootlessprobe.app"
+package="org.wbdnext.rootlessprobe.h3430"
 manager="moe.shizuku.privileged.api"
 def adb(*args,check=True,timeout=45):
     p=subprocess.run(["adb",*args],capture_output=True,text=True,timeout=timeout)
@@ -11,8 +11,8 @@ def adb(*args,check=True,timeout=45):
     return p.stdout+p.stderr
 def dump(label):
     try:
-        adb("shell","uiautomator","dump","/sdcard/window-h3418.xml",timeout=15)
-        s=adb("shell","cat","/sdcard/window-h3418.xml",timeout=10)
+        adb("shell","uiautomator","dump","/sdcard/window-h3430.xml",timeout=15)
+        s=adb("shell","cat","/sdcard/window-h3430.xml",timeout=10)
         root=ET.fromstring(s)
         (out/(label+".xml")).write_text(s)
         return list(root.iter("node"))
@@ -64,11 +64,13 @@ while time.monotonic()<end:
 else:raise RuntimeError("No finished UI result")
 lines=[x for x in logs.splitlines() if "RESULT uid=" in x]
 last=lines[-1]
-assert "uid=2000" in last and f"sdk={api}" in last and "tap=CREATED" in last and "removed=true" in last and "attribution=true" in last,last
+assert "uid=2000" in last and f"sdk={api}" in last and "attribution=true" in last and "legacy=" in last and "legacy=MISSING" not in last,last
 if api==36:
-    assert "verdict=LOCAL_VIRTUAL_LINK_PASS_UPSTREAM_UNTESTED" in last and "virtual_tether=STARTED" in last and "dhcp=PASS_MATCHED_OFFER" in last,last
+    assert "verdict=LOCAL_VIRTUAL_LINK_PASS_UPSTREAM_UNTESTED" in last and "virtual_tether=STARTED" in last and "dhcp=PASS_MATCHED_OFFER" in last and "tap=CREATED" in last and "removed=true" in last,last
+elif api==29:
+    assert "verdict=API29_INVENTORY_ONLY" in last and "tap=NOT_RUN" in last,last
 else:
-    assert "verdict=TAP_ONLY_VIRTUAL_API_OR_PERMISSION_UNAVAILABLE" in last,last
+    assert "verdict=NO_NAMED_VIRTUAL_INVENTORY_ONLY" in last and "tap=NOT_RUN" in last,last
 final_nodes=dump("result")
 assert find(final_nodes,text="复制报告",pkg=package) is not None,final_nodes
 assert find(final_nodes,text="分享报告",pkg=package) is not None,final_nodes

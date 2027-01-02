@@ -3,11 +3,11 @@ android {
     namespace 'org.wbdnext.rootlessprobe.app'
     compileSdk 35
     defaultConfig {
-        applicationId 'org.wbdnext.rootlessprobe.app'
-        minSdk 28
+        applicationId 'org.wbdnext.rootlessprobe.h3430'
+        minSdk 29
         targetSdk 35
-        versionCode 3418
-        versionName '1.0.3418'
+        versionCode 3430
+        versionName '1.0.3430'
     }
     buildFeatures { aidl true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

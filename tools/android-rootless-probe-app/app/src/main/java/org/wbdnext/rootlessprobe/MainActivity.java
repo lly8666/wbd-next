@@ -13,8 +13,8 @@ import java.util.concurrent.*;
 import rikka.shizuku.Shizuku;
 
 public final class MainActivity extends Activity {
-    private static final int REQUEST=3418;
-    private static final String PKG="org.wbdnext.rootlessprobe.app";
+    private static final int REQUEST=3430;
+    private static final String PKG="org.wbdnext.rootlessprobe.h3430";
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private TextView status,report;
@@ -50,15 +50,15 @@ public final class MainActivity extends Activity {
         layout.setBackgroundColor(Color.rgb(249,251,254));
         TextView title=new TextView(this);title.setText("WBD 无 Root 检测");title.setTextSize(24);title.setTextColor(Color.rgb(23,51,84));title.setTypeface(null,android.graphics.Typeface.BOLD);
         layout.addView(title);
-        TextView sub=new TextView(this);sub.setText("H3418 · Shizuku 虚拟网络能力诊断");sub.setTextSize(14);sub.setPadding(0,dp(6),0,dp(12));layout.addView(sub);
+        TextView sub=new TextView(this);sub.setText("H3430 · Shizuku 虚拟 / Ethernet 能力诊断");sub.setTextSize(14);sub.setPadding(0,dp(6),0,dp(12));layout.addView(sub);
         status=new TextView(this);status.setTextSize(16);status.setPadding(0,dp(8),0,dp(8));layout.addView(status);
         open=button("打开 Shizuku");open.setOnClickListener(v->{
             Intent it=getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
-            if(it!=null)startActivity(it);else status.setText("请先安装并通过无线调试启动官方 Shizuku。");
+            if(it!=null)startActivity(it);else status.setText("请先安装并通过 ADB（Android 11+ 可用无线调试）启动官方 Shizuku。");
         });layout.addView(open);
         inspect=button("只读检查");inspect.setOnClickListener(v->begin(false));layout.addView(inspect);
         active=button("实际检测");active.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("实际检测")
-            .setMessage("会创建临时虚拟网络，仅发送本地 DHCP 测试包，检测结束后清理。请先确保没有正在使用的热点或网络共享。")
+            .setMessage("仅在具名虚拟联网 API 可用时创建临时网络并测试本地 DHCP。旧版 Ethernet 仅作只读判别，不改变全局设置。请先确保没有正在使用的热点或网络共享。")
             .setNegativeButton("取消",null).setPositiveButton("开始检测",(d,w)->begin(true)).show());layout.addView(active);
         LinearLayout actions=new LinearLayout(this);actions.setOrientation(LinearLayout.HORIZONTAL);
         copy=button("复制报告");copy.setEnabled(false);copy.setOnClickListener(v->{
@@ -102,10 +102,10 @@ public final class MainActivity extends Activity {
     private void bindProbe(){
         if(!busy||destroyed)return;
         try{
-            if(Shizuku.getUid()!=2000){finishFailure("当前 Shizuku 不是未 Root 的 ADB UID2000；请用无线调试方式启动。");return;}
+            if(Shizuku.getUid()!=2000){finishFailure("当前 Shizuku 不是未 Root 的 ADB UID2000；请用 ADB 方式启动。");return;}
             status.setText("Shell UID2000，正在检测…");
             args=new Shizuku.UserServiceArgs(new ComponentName(PKG,ProbeService.class.getName()))
-                .daemon(false).processNameSuffix("diagnostic").version(3418).debuggable(false);
+                .daemon(false).processNameSuffix("diagnostic").version(3430).debuggable(false);
             Shizuku.bindUserService(args,connection);
             main.postDelayed(()->{if(busy&&!bound)finishFailure("Shizuku 检测服务启动超时");},40000);
         }catch(Throwable e){finishFailure("无法启动 Shizuku 检测服务："+e);}
@@ -121,7 +121,9 @@ public final class MainActivity extends Activity {
             JSONObject j=new JSONObject(data);
             String verdict=j.optString("verdict","UNKNOWN");
             String human=verdict.equals("LOCAL_VIRTUAL_LINK_PASS_UPSTREAM_UNTESTED")?"本地虚拟网络双向交互成功；上游未测试"
-                :verdict.equals("TAP_ONLY_VIRTUAL_API_OR_PERMISSION_UNAVAILABLE")?"TAP 可用；该系统虚拟联网 API 不可用"
+                :verdict.equals("API29_INVENTORY_ONLY")?"Android 10：未验证受管理的旧版转发路径，仅库存"
+                :verdict.equals("LEGACY_CANDIDATE_ISOLATED_FIXTURE_REQUIRED")?"旧版 Ethernet API 候选；需明确隔离条件，不改全局设置"
+                :verdict.equals("NO_NAMED_VIRTUAL_INVENTORY_ONLY")?"无具名虚拟联网 API；只读检查完成"
                 :verdict.equals("INVENTORY_ONLY")?"只读检查完成"
                 :verdict.equals("HARNESS_ATTRIBUTION_NOT_VERIFIED")?"调用身份归属无法验证，未发起虚拟联网请求"
                 :verdict.equals("VIRTUAL_TETHER_NOT_STARTED")?"系统未允许启动虚拟联网"
@@ -129,7 +131,8 @@ public final class MainActivity extends Activity {
             status.setText(human);report.setText(human+"\n\n"+j.toString(2));
             android.util.Log.i("WBDRootlessProbe","RESULT uid="+j.optInt("uid",-1)+" sdk="+j.optInt("sdk",-1)+" verdict="+verdict
                 +" tap="+j.optString("tap")+" virtual_tether="+j.optString("virtual_tether")+" dhcp="+j.optString("dhcp_roundtrip")
-                +" removed="+j.optBoolean("tap_removed")+" attribution="+j.optBoolean("caller_attribution_matches_uid"));
+                +" removed="+j.optBoolean("tap_removed")+" attribution="+j.optBoolean("caller_attribution_matches_uid")
+                +" legacy="+(j.optJSONObject("legacy")==null?"MISSING":j.optJSONObject("legacy").optString("legacy_verdict")));
         }catch(Throwable e){status.setText("检测报告格式异常");report.setText(data);}
         copy.setEnabled(true);share.setEnabled(true);releaseService();
         inspect.setEnabled(Shizuku.pingBinder());active.setEnabled(Shizuku.pingBinder());
