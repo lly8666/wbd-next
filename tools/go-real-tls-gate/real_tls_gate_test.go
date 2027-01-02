@@ -60,6 +60,10 @@ func TestH3428BRealTLSGate(t *testing.T){
 func TestH3428BRealTLSGateCancel(t *testing.T){ h3428bRun(t,true,false,true) }
 func h3428bRun(t *testing.T,useGate,weak,cancelAtArm bool){
  ctx,cancel:=context.WithTimeout(context.Background(),12*time.Second); defer cancel()
+ // The existing explicit pre-SYN product setter is mandatory. This
+ // isolated packet channel has no physical MTU lookup; use a fixed 1460B
+ // IPv4 fixture envelope minus 40B IPv4/TCP, identically in both arms.
+ if e:=faketcp.SetPublicV4AdvertisedMSS(1420);e!=nil{t.Fatal(e)}
  const earlyText="LOCAL-FIXTURE-EARLY-NOT-M4"
  payload:=[]byte(earlyText)
  flow:=faketcp.ClientFlow{LocalIP:[4]byte{192,0,2,2},PeerIP:[4]byte{192,0,2,1},LocalPort:41301,PeerPort:443}
