@@ -11,6 +11,7 @@ on:
       - 'crates/wbd-engine/Cargo.toml'
       - 'crates/wbd-platform/tests/h3433_virtual_scatter.rs'
       - 'tools/h3433-virtual-scatter/**'
+      - 'tools/h3441-virtual-m4/**'
       - '.github/workflows/qa-m0-h3441-virtual-m4-binding.yml'
 permissions:
   contents: read
@@ -45,9 +46,11 @@ jobs:
           set -euo pipefail
           test -c /dev/net/tun
           ACTOR=$(cat reports/actor-path.txt)
-          sudo unshare --net -- python3 tools/h3433-virtual-scatter/fixture.py "$ACTOR" | tee reports/fixture.txt
+          sudo unshare --net -- python3 tools/h3441-virtual-m4/fixture.py "$ACTOR" | tee reports/fixture.txt
           grep -F 'H3433_PRIVATE_REAL_TAP_EXACT_BYTES_PASS' reports/fixture.txt
           grep -F 'H3441_ACTUAL_BOUND_TAP' reports/fixture.txt
+          grep -F 'H3441_ROOT_CONTROL_DATA_EXACT' reports/fixture.txt
+          grep -F 'H3441_CONCURRENT_SUBMIT_CALL_OVERLAPS' reports/fixture.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

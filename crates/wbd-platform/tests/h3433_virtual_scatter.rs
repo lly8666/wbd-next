@@ -112,6 +112,82 @@ fn h3433_virtual_scatter_actor(){
         }
         idx+=1;
     }
+
     assert_eq!(idx,7);
+    // Real standard gateway ARP request is injected by our isolated peer.
+    let end=Instant::now()+Duration::from_secs(4);
+    let mut arp_done=false;
+    while Instant::now()<end{
+        if !matches!(rx.wait_read(300),Ready::Events{readable:true,error:false,hangup:false,invalid:false,..}){continue}
+        match rx.receive(&mut buf){
+            wbd_platform::virtual_lan::AuthorityReceive::ArpControl(reply)=>{
+                assert_eq!(rx.submit_arp_control(reply),LanSubmit::Copied);arp_done=true;break
+            }
+            wbd_platform::virtual_lan::AuthorityReceive::Filtered|wbd_platform::virtual_lan::AuthorityReceive::WouldBlock=>{},
+            x=>panic!("ARP fixture {x:?}"),
+        }
+    }
+    assert!(arp_done);println!("H3441_DIRECT_RX_ARP_COPIED");
+    // Fixture-only two-way synchronization. No such barrier or timestamps
+    // exist in the product carrier. Each role issues its independent actual
+    // submission calls; root peer compares every original full frame.
+    const N:usize=32;
+    let mut records=Vec::new();
+    for i in 0..N{
+        let r=record(101+i,100000+i as u64*200,1000+i as u64);
+        let pres=present(300+i as u16);
+        let out=ipv4_tcp::build(tuple(true),pres,&r,None,1500,&mut contiguous).unwrap();
+        println!("EXPECT_CONCURRENT_DATA {}",hex(&frame(gm,MAC,out)));
+        records.push(r);
+        let ss=[SackRange32{start:900+i as u32,end:950+i as u32}];
+        let sacks=if i%2==0{&ss[..0]}else{&ss[..]};
+        let a=ipv4_tcp::build_presentation_ack_sack(tuple(true),500+i as u32,700+i as u32,43,
+            PacketPersona::Legacy,1500,sacks,&mut contiguous).unwrap();
+        println!("EXPECT_CONCURRENT_CONTROL {}",hex(&frame(gm,MAC,a)));
+    }
+    let barrier=std::sync::Arc::new(std::sync::Barrier::new(2));
+    let other=barrier.clone();
+    let worker=std::thread::spawn(move||{
+        let mut times=Vec::with_capacity(N);let mut control_ok=0;
+        for i in 0..N{
+            let ss=[SackRange32{start:900+i as u32,end:950+i as u32}];
+            let sacks=if i%2==0{&ss[..0]}else{&ss[..]};
+            other.wait();
+            let start=Instant::now();
+            let n=rx.submit_pure_ack(tuple(true),500+i as u32,700+i as u32,sacks,1500);
+            let end=Instant::now();
+            if n==Ok(if i%2==0{40}else{52}){control_ok+=1}else{eprintln!("CONTROL_FIXTURE_ERROR {n:?}");}
+            times.push((start,end));
+        }
+        (rx,times,control_ok)
+    });
+    let mut tx_times=Vec::with_capacity(N);let mut data_ok=0;
+    for (i,r) in records.iter().enumerate(){
+        let item=FrozenItem{tuple:tuple(true),presentation:present(300+i as u16),record:r,authenticated_options:None,mtu:1500};
+        barrier.wait();
+        let start=Instant::now();
+        let copied=virtual_scatter_adapter::send_frozen(&mut tx,&item,&mut scratch);
+        if copied==Ok(()){data_ok+=1}else{eprintln!("DATA_FIXTURE_ERROR {copied:?}");}
+        tx_times.push((start,Instant::now()));
+    }
+    let (mut rx,rx_times,control_ok)=worker.join().unwrap();
+    assert_eq!(data_ok,N);assert_eq!(control_ok,N);
+    let overlaps=tx_times.iter().zip(rx_times.iter()).filter(|((a,b),(x,y))|*a<*y&&*x<*b).count();
+    assert!(overlaps>0,"no actual submission call intervals overlapped");
+    println!("H3441_CONCURRENT_SUBMIT_CALL_OVERLAPS {} DATA {} CONTROL {}",overlaps,N,N);
+    // Sole read authority returned from worker; wait for peer's independent
+    // capture confirmation before allowing descriptor Stop.
+    let end=Instant::now()+Duration::from_secs(5);
+    let mut confirmed=false;
+    while Instant::now()<end{
+        if !matches!(rx.wait_read(250),Ready::Events{readable:true,error:false,hangup:false,invalid:false,..}){continue}
+        match rx.receive(&mut buf){
+            wbd_platform::virtual_lan::AuthorityReceive::Datagram(ip) if ip.len()>=28&&ip[9]==17&&&ip[28..]==b"H3441-ROOT-EXACT"=>{confirmed=true;break},
+            wbd_platform::virtual_lan::AuthorityReceive::Filtered|wbd_platform::virtual_lan::AuthorityReceive::WouldBlock=>{},
+            x=>panic!("capture confirmation fixture {x:?}"),
+        }
+    }
+    assert!(confirmed);println!("H3441_INDEPENDENT_PEER_CONFIRMED");
     assert!(rx.stop_with(tx).is_ok());println!("ACTOR_STOP_CLOSED");
+
 }

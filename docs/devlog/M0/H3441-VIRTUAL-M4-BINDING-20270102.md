@@ -6,3 +6,5 @@ Narrow RX synchronous controls candidate: same descriptor, typed own-link standa
 ```
 
 Follow-up adds explicit opt-in engine feature virtual_lan_m4_experiment, checks existing feature build without it and with it, and real Android16 authorized App read-only local link proof via prior H3431 private UDP fixture. If SIOCGIF* denied, report actual failure and retain right to normal Stop; no permission/policy change. No selected-upstream observation supplied in this fixture (explicit Unknown/None). No TCP-like bytes sent in Android AVD.
+
+Isolated concurrent control fixture: existing H3433 actor owns one TAP; root peer sends one real gateway ARP request, RX's typed reply copied and byte-matched. Two worker roles submit 32 original frozen DATA frames and 32 fixed original pureACK/SACK frames with test-only barrier; independently compare complete root peer frames in each role's exact order/bytes, and measure overlapping submission-call intervals (not a perf result or kernel-time instrumentation). Root sends local confirmation only after all expected frames matched, then both authorities Stop. No public or Android synthetic TCP fixture.
