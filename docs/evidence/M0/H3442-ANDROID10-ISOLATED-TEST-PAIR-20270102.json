@@ -1,0 +1,78 @@
+{
+  "id": "H3442",
+  "date": "2027-01-02",
+  "source_sha": "f850ed89e9dbdc80d5e43fbfa808dda7309fed42",
+  "run_id": 53326649419,
+  "artifact_id": 18477057599,
+  "actions_conclusion": "success",
+  "result": "READONLY_GATE_STOP_WITHOUT_GLOBAL_CHANGE",
+  "scope": "Disposable Android 10 stock Google Play API29 user AVD inside isolated host network namespace. No actual data-forwarding verification.",
+  "identity": {
+    "fingerprint": "google/sdk_gphone_x86_64/generic_x86_64:10/QSR1.211112.011/13135432:user/release-keys",
+    "uid": 2000,
+    "CapPrm": "0000000000000000",
+    "CapEff": "0000000000000000",
+    "op_package": "com.android.shell",
+    "permissions": {
+      "CONNECTIVITY_INTERNAL": true,
+      "MANAGE_TEST_NETWORKS": true,
+      "NETWORK_STACK": false,
+      "TETHER_PRIVILEGED": false
+    }
+  },
+  "source_findings": {
+    "nms": "Android10 NMS forwards selected interface-pair routing calls via CONNECTIVITY_INTERNAL, but a global forwarding flag is tied to fixed shared tethering requester; no per-client binder ownership.",
+    "netd": "ipfwdEnabled reflects requester-set nonempty. Direct requester and pair methods require NETWORK_STACK or MAINLINE_NETWORK_STACK. Global flag toggles IPv4 and IPv6 forwarding; turning it off additionally disables accepted ICMP redirects.",
+    "test_network": "TestNetworkService can create bound, non-default, non-Internet test networks with binder/death ownership, but does not confer global forwarding owner.",
+    "links": [
+      "https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android10-release/services/core/java/com/android/server/NetworkManagementService.java",
+      "https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android10-release/services/core/java/com/android/server/TestNetworkService.java",
+      "https://android.googlesource.com/platform/system/netd/+/refs/heads/android10-release/server/NetdNativeService.cpp",
+      "https://android.googlesource.com/platform/system/netd/+/refs/heads/android10-release/server/TetherController.cpp",
+      "https://android.googlesource.com/platform/system/netd/+/refs/heads/android10-release/server/RouteController.cpp",
+      "https://android.googlesource.com/platform/system/netd/+/refs/heads/android10-release/server/InterfaceController.cpp"
+    ]
+  },
+  "gate": {
+    "host_namespace_isolated": true,
+    "host_links": [
+      "lo",
+      "q3442eth",
+      "q3442wifi"
+    ],
+    "host_default_route": false,
+    "modem_voice": "unregistered",
+    "modem_data": "unregistered",
+    "actual_q_default_network": "101 MOBILE LTE SUSPENDED; eth0 link-local IPv6 only; no default route/DNS/VALIDATED",
+    "requester_nonempty_before": false,
+    "sharing_before": false,
+    "shared_interfaces_before": [],
+    "reason": "default Network present; before any test interfaces, route pair, forwarding toggle or sysctl gate",
+    "requester_nonempty_after": false,
+    "sharing_after": false,
+    "shared_interfaces_after": [],
+    "guest_interfaces_identical": true,
+    "host_cleanup": "normal",
+    "host_namespace_removed": true
+  },
+  "active_forwarding": "NOT_RUN",
+  "kernel_forward_redirect_state_read": "NOT_RUN (default-network gate precedes sysctl read)",
+  "prior_runs": [
+    {
+      "run": 53325968372,
+      "source": "e74fc34951d8ce7620430bee0f5b9131d60d2aa6",
+      "stage": "compile only; SDK stub LinkAddress(String) unavailable; no guest boot"
+    },
+    {
+      "run": 53326264381,
+      "artifact": 18476519923,
+      "source": "a47cd16cd408a7c16d2f861ce2eb7bfd5b18f2b7",
+      "stage": "stock API29 boot succeeded; strict gate default simulated LTE network100 present; no active forwarding operations; host cleanup PIDS_REMAIN not a verified teardown"
+    }
+  ],
+  "limitations": [
+    "No user/device/public network traffic; no permission/security/entitlement/firewall/NAT changes.",
+    "No test pair or global forwarding setter invoked; not evidence of transfer success or refusal.",
+    "No physical Huawei/EMUI evidence and no production ownership/rollback claim."
+  ]
+}
