@@ -53,11 +53,12 @@ func h3428bCert(t *testing.T)(tls.Certificate,*x509.CertPool){
 func TestH3428BRealTLSGate(t *testing.T){
  for _,gate:=range []bool{false,true}{
   for _,weak:=range []bool{false,true}{
-   t.Run(fmt.Sprintf("gate=%t_weak=%t",gate,weak),func(t *testing.T){ h3428bRun(t,gate,weak) })
+   t.Run(fmt.Sprintf("gate=%t_weak=%t",gate,weak),func(t *testing.T){ h3428bRun(t,gate,weak,false) })
   }
  }
 }
-func h3428bRun(t *testing.T,useGate,weak bool){
+func TestH3428BRealTLSGateCancel(t *testing.T){ h3428bRun(t,true,false,true) }
+func h3428bRun(t *testing.T,useGate,weak,cancelAtArm bool){
  ctx,cancel:=context.WithTimeout(context.Background(),12*time.Second); defer cancel()
  const earlyText="LOCAL-FIXTURE-EARLY-NOT-M4"
  payload:=[]byte(earlyText)
@@ -175,7 +176,10 @@ func h3428bRun(t *testing.T,useGate,weak bool){
   conn=&h3428bConn{Conn:stream,arm:func()error{
    a:=make(chan struct{})
    select{case armReq<-a:case <-ctx.Done():return ctx.Err()}
-   select{case <-a:return nil;case <-ctx.Done():return ctx.Err()}
+   select{case <-a:
+    if cancelAtArm {cancel();return ctx.Err()}
+    return nil
+   case <-ctx.Done():return ctx.Err()}
   }}
  }
  cs,ce:=EstablishClientV4(ctx,conn,ClientAdmissionConfig{
@@ -183,6 +187,16 @@ func h3428bRun(t *testing.T,useGate,weak bool){
   Username:"fixture",Password:"secret",TunnelID:[]byte("0123456789abcdef"),
   ClientLimit:1400,LaneID:1,DesiredLanes:1,Policy:policy,
  },V4ClientOptions{DataPlaneReady:true})
+ if cancelAtArm{
+  if ce==nil||cs!=nil{t.Fatal("canceled armed fixture produced authenticated session")}
+  begin:=time.Now();stop();<-serverDone
+  if time.Since(begin)>time.Second{t.Fatal("canceled scheduler join exceeded 1s")}
+  if b.txBoundary.Load()!=0{t.Fatal("canceled request reached server commit")}
+  select{case r:=<-res: if r.e==nil||r.s!=nil{t.Fatal("server produced session after canceled request")}
+  case <-time.After(2*time.Second):t.Fatal("server TLS cancellation did not return")}
+  t.Log("H3428B_CANCEL armed=true joined=true server_commit=false")
+  return
+ }
  if ce!=nil{select{case pe:=<-errCh:t.Fatalf("client %v packet %v",ce,pe);default:t.Fatal(ce)}}
  var ss reply
  select{case ss=<-res:case <-ctx.Done():t.Fatal("server commit timeout")}
