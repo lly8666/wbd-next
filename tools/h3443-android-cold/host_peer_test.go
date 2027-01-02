@@ -90,7 +90,8 @@ func TestH3443HostPeer(t *testing.T){
  snap,e:=ss.ColdSnapshot();if e!=nil{t.Fatal(e)}
  epoch:=snap.Epoch();lease,e:=ss.AuthenticatedLeaseIPv4();if e!=nil{t.Fatal(e)}
  if weak&&(!fragmented.Load()||!retried.Load()){t.Fatal("weak fixture missing actual split/RTO")}
- r:=map[string]any{"uid":os.Geteuid(),"real_server_commit":true,"peer_tls_end":b.tx.Load(),"epoch":hex.EncodeToString(epoch[:]),"authenticated_inner_lease":lease,"nat_ip":syn.SrcIP,"nat_port":syn.SrcPort,"original_syn_mss":syn.MSS,"weak":weak,"fragmented":fragmented.Load(),"actual_retry":retried.Load(),"test_marker_len":len(marker),"scope":"PRIVATE_GO_TLS_FIXTURE_OWNER_NOT_M4"}
+ cl,sl:=snap.RecordLimits()
+ r:=map[string]any{"snapshot_proof":h3443Proof(snap,os.Getenv("H3443_NONCE")),"record_limits":[2]uint16{cl,sl},"uid":os.Geteuid(),"real_server_commit":true,"peer_tls_end":b.tx.Load(),"epoch":hex.EncodeToString(epoch[:]),"authenticated_inner_lease":lease,"nat_ip":syn.SrcIP,"nat_port":syn.SrcPort,"original_syn_mss":syn.MSS,"weak":weak,"fragmented":fragmented.Load(),"actual_retry":retried.Load(),"test_marker_len":len(marker),"scope":"PRIVATE_GO_TLS_FIXTURE_OWNER_NOT_M4"}
  j,_:=json.Marshal(r);fmt.Printf("H3443_SERVER_JSON=%s\n",j)
  // Keep the legitimate raw test owner available for the client's final ACK.
  time.Sleep(4*time.Second)
