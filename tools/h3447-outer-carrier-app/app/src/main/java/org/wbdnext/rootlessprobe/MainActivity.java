@@ -79,9 +79,14 @@ public final class MainActivity extends Activity {
         boolean controlOnly=getIntent().getBooleanExtra("control_only",false)&&Build.VERSION.SDK_INT==33&&Build.FINGERPRINT.contains("google/sdk_google_atv_");
         if(!(Build.FINGERPRINT.contains("google/sdk_gphone")||Build.FINGERPRINT.contains("google/sdk_google_atv_")||Build.FINGERPRINT.toLowerCase(java.util.Locale.ROOT).contains("google/sdk_gcar_"))||token==null||!token.matches("[0-9a-f]{32}")){
             j.put("verdict","AVD_PRIVATE_RUNNER_ONLY");return j.toString();}
+        android.net.ConnectivityManager cm=getSystemService(android.net.ConnectivityManager.class);
+        android.net.Network net=cm.getActiveNetwork();
+        android.net.NetworkCapabilities caps=net==null?null:cm.getNetworkCapabilities(net);
+        boolean fullVpn=Build.VERSION.SDK_INT==30&&caps!=null&&caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN);
+        j.put("full_vpn_active_before_carrier",fullVpn);
         boolean control=false;
         j.put("control_only",controlOnly);
-        if(!controlOnly)try(java.net.DatagramSocket socket=new java.net.DatagramSocket()){
+        if(!controlOnly&&!fullVpn)try(java.net.DatagramSocket socket=new java.net.DatagramSocket()){
             socket.setSoTimeout(1500);socket.connect(java.net.InetAddress.getByAddress(new byte[]{10,0,2,2}),34320);
             byte[] p=("control/"+token).getBytes(java.nio.charset.StandardCharsets.US_ASCII);
             byte[] want=("reply/control/"+token).getBytes(java.nio.charset.StandardCharsets.US_ASCII);
@@ -89,7 +94,7 @@ public final class MainActivity extends Activity {
                 try{byte[] b=new byte[256];java.net.DatagramPacket packet=new java.net.DatagramPacket(b,b.length);socket.receive(packet);
                     control=java.util.Arrays.equals(want,java.util.Arrays.copyOf(b,packet.getLength()));}catch(java.net.SocketTimeoutException ignored){}}
         }
-        j.put("runner_control_before",control);if(!controlOnly&&!control){j.put("verdict","PRIVATE_RUNNER_CONTROL_FAILED");return j.toString();}
+        j.put("runner_control_before",control);if(!controlOnly&&!control&&!fullVpn){j.put("verdict","PRIVATE_RUNNER_CONTROL_FAILED");return j.toString();}
         OuterCarrierAppOwner owner=null;boolean nativeClosed=false;
         j.put("binder_fd_received",false);
         try{
@@ -97,7 +102,7 @@ public final class MainActivity extends Activity {
             owner=new OuterCarrierAppOwner(svc);OuterCarrierLease lease=owner.lease();
             if(lease==null||!lease.hasData()){j.put("tap_setup",lease==null?"NONE":new JSONObject(lease.controlState));j.put("verdict","CARRIER_NOT_AVAILABLE");return j.toString();}
             j.put("tap_setup",new JSONObject(lease.controlState));j.put("binder_fd_received",true);
-            j.put("carrier_kind",lease.kind);j.put("carrier_interface",lease.interfaceName);
+            j.put("carrier_kind",lease.kind);if(fullVpn){android.util.Log.i("WBDRootlessProbe","H3451_CARRIER_READY "+lease.interfaceName);Thread.sleep(12000);}j.put("carrier_interface",lease.interfaceName);
             if(!controlOnly)NativeTap.load();
             byte[] seed=new byte[10];new java.security.SecureRandom().nextBytes(seed);
             int fd=owner.detachForNative();

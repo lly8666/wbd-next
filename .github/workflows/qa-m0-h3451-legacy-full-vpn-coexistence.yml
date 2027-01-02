@@ -1,0 +1,192 @@
+name: H3451 stock Android11 IPv4 VPN and legacy carrier coexistence
+on:
+  push:
+    branches: [experiment/h3451-legacy-full-vpn-coexistence]
+    paths:
+      - '.github/workflows/qa-m0-h3451-legacy-full-vpn-coexistence.yml'
+      - 'tools/h3447-outer-carrier-app/**'
+      - 'tools/h3451-legacy-full-vpn/**'
+      - 'android/app/src/main/java/org/wbdnext/android/outer/**'
+      - 'android/app/src/main/aidl/org/wbdnext/android/outer/**'
+      - 'crates/wbd-platform/src/linux_virtual_tap.rs'
+      - 'crates/wbd-platform/src/virtual_lan.rs'
+      - 'tools/h3451-legacy-full-vpn/echo.py'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Compile normal release APK with pinned official Shizuku SDK
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'ndk;27.2.12479018'
+          ver=8.10.2
+          curl -fL --retry 3 "https://services.gradle.org/distributions/gradle-$ver-bin.zip" -o "$RUNNER_TEMP/gradle.zip"
+          curl -fL --retry 3 "https://services.gradle.org/distributions/gradle-$ver-bin.zip.sha256" -o "$RUNNER_TEMP/gradle.sha"
+          echo "$(cat "$RUNNER_TEMP/gradle.sha")  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          app="$PWD/tools/h3447-outer-carrier-app"
+          native="$PWD/tools/android-rootless-probe-app/native"
+          rustup toolchain install 1.85.1 --profile minimal
+          cargo +1.85.1 test --locked -p wbd-platform --lib
+          rustup target add --toolchain 1.85.1 aarch64-linux-android x86_64-linux-android
+          ndk="$sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          for target in aarch64-linux-android x86_64-linux-android; do
+            abi=x86_64
+            if [[ "$target" = aarch64-linux-android ]]; then abi=arm64-v8a; fi
+            cargo +1.85.1 build --locked --release -p wbd-platform --target "$target"
+            deps="$PWD/target/$target/release/deps"
+            rustc +1.85.1 --edition=2021 --crate-type=staticlib --target "$target" -C opt-level=3 \
+              -L "dependency=$deps" --extern "wbd_platform=$PWD/target/$target/release/libwbd_platform.rlib" \
+              "$native/h3431.rs" -o "$RUNNER_TEMP/libh3431-$abi.a"
+            lib="$app/app/src/main/jniLibs/$abi/libh3431tap.so"
+            mkdir -p "$(dirname "$lib")"
+            "$ndk/${target}28-clang" -O2 -shared -fPIC -Wl,--no-undefined -Wl,-z,max-page-size=16384 \
+              "$native/h3431_jni.c" "$RUNNER_TEMP/libh3431-$abi.a" -ldl -llog -lm -o "$lib"
+            "$ndk/llvm-readelf" -h "$lib"
+            "$ndk/llvm-nm" -D "$lib" | grep -F Java_org_wbdnext_rootlessprobe_NativeTap_run
+            sha256sum "$lib"
+          done
+          (cd "$app"; "$RUNNER_TEMP/gradle-$ver/bin/gradle" --no-daemon assembleRelease)
+          mkdir dist
+          unsigned="$app/app/build/outputs/apk/release/app-release-unsigned.apk"
+          bt="$sdk/build-tools/35.0.0"
+          "$bt/zipalign" -P 16 -f 4 "$unsigned" "$RUNNER_TEMP/aligned.apk"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/release.p12" -storetype PKCS12 -storepass diagnostic-local -keypass diagnostic-local -alias wbdprobe -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=WBD Rootless Diagnostic"
+          apk=dist/WBD-Outer-Carrier-H3447-Fixture.apk
+          "$bt/apksigner" sign --ks "$RUNNER_TEMP/release.p12" --ks-pass pass:diagnostic-local --key-pass pass:diagnostic-local --out "$apk" "$RUNNER_TEMP/aligned.apk"
+          "$bt/apksigner" verify --verbose --print-certs "$apk" | tee dist/signature.txt
+          "$bt/aapt2" dump badging "$apk" | tee dist/badging.txt
+          grep -F "package: name='org.wbdnext.rootlessprobe.h3447' versionCode='3447'" dist/badging.txt
+          unzip -l "$apk" | grep -E "lib/(arm64-v8a|x86_64)/libh3431tap.so"
+          grep -F "launchable-activity: name='org.wbdnext.rootlessprobe.MainActivity'" dist/badging.txt
+          ! grep -F 'application-debuggable' dist/badging.txt
+          "$bt/aapt2" dump xmltree "$apk" --file AndroidManifest.xml > dist/manifest.txt
+          ! grep -E 'android:testOnly.*0xffffffff|android:debuggable.*0xffffffff' dist/manifest.txt
+          mkdir -p dist/second_classes dist/second_dex
+          javac -source 8 -target 8 -encoding UTF-8 -classpath "$sdk/platforms/android-35/android.jar" -d dist/second_classes tools/h3451-legacy-full-vpn/ClientActivity.java tools/h3451-legacy-full-vpn/ClientStopActivity.java
+          jar cf dist/second_classes.jar -C dist/second_classes .
+          "$bt/d8" --min-api 28 --lib "$sdk/platforms/android-35/android.jar" --output dist/second_dex dist/second_classes.jar
+          "$bt/aapt2" link -o dist/second_unsigned.apk -I "$sdk/platforms/android-35/android.jar" --manifest tools/h3451-legacy-full-vpn/ClientManifest.xml --min-sdk-version 28 --target-sdk-version 28
+          (cd dist/second_dex; zip -q ../second_unsigned.apk classes.dex)
+          "$bt/zipalign" -f 4 dist/second_unsigned.apk dist/second_aligned.apk
+          "$bt/apksigner" sign --ks "$RUNNER_TEMP/release.p12" --ks-pass pass:diagnostic-local --key-pass pass:diagnostic-local --out dist/second-lab.apk dist/second_aligned.apk
+          rm dist/second_unsigned.apk dist/second_aligned.apk
+          (cd dist; sha256sum *.apk > SHA256SUMS)
+          git rev-parse HEAD > dist/SOURCE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3447-installable-apk
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+  actual:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 27
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {api: 30, image: 'android-30;android-automotive-playstore;x86_64', channel: 1, flags: '', device: ''}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3447-installable-apk, path: dist}
+      - name: Stock Android user system and official Shizuku manager
+        env:
+          API: ${{ matrix.api }}
+          IMAGE: ${{ matrix.image }}
+          CHANNEL: ${{ matrix.channel }}
+          FLAGS: ${{ matrix.flags }}
+          DEVICE: ${{ matrix.device }}
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --channel="$CHANNEL" --install 'platform-tools' 'emulator' "system-images;$IMAGE"
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          (cd dist; sha256sum -c SHA256SUMS)
+          curl -fL --retry 3 'https://github.com/RikkaApps/Shizuku/releases/download/v13.6.0/shizuku-v13.6.0.r1086.2650830c-release.apk' -o "$RUNNER_TEMP/shizuku.apk"
+          test "$(stat -c %s "$RUNNER_TEMP/shizuku.apk")" = 2571773
+      - name: Install without -t and exercise actual Shizuku consent and shell service
+        env:
+          API: ${{ matrix.api }}
+          IMAGE: ${{ matrix.image }}
+          CHANNEL: ${{ matrix.channel }}
+          FLAGS: ${{ matrix.flags }}
+          DEVICE: ${{ matrix.device }}
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME"
+          mkdir -p reports
+          export PATH="$sdk/platform-tools:$sdk/emulator:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/h3447-avd"
+          mkdir -p "$ANDROID_AVD_HOME" "$HOME/.android"
+          echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd --force --name h3447 --path "$ANDROID_AVD_HOME/h3447.avd" --package "system-images;$IMAGE" $DEVICE
+          test -f "$ANDROID_AVD_HOME/h3447.ini"
+          emulator -list-avds | grep -x h3447
+          adb start-server
+          test -s "$HOME/.android/adbkey.pub"
+          emulator -avd h3447 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 $FLAGS > reports/emulator.log 2>&1 &
+          emu=$!
+          token=$(python3 -c 'import secrets;print(secrets.token_hex(16))')
+          printf '%s\n' "$token" > reports/nonce.txt
+          python3 -u tools/h3451-legacy-full-vpn/echo.py "$token" > reports/runner-endpoint.jsonl 2>&1 &
+          endpoint=$!
+          trap 'adb emu kill >/dev/null 2>&1 || true; kill "$emu" "$endpoint" 2>/dev/null || true' EXIT
+          for i in $(seq 1 180); do
+            if adb devices | grep -qE "^emulator-[0-9]+[[:space:]]+device"; then break; fi
+            if ! kill -0 "$emu" 2>/dev/null; then tail -80 reports/emulator.log; exit 1; fi
+            sleep 1
+          done
+          for i in $(seq 1 150); do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == "1" ]]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          sleep 10
+          adb shell wm dismiss-keyguard || true
+          adb shell ip link > reports/links-before.txt
+          adb shell dumpsys ethernet > reports/ethernet-before.txt || true
+          adb shell dumpsys tethering > reports/tether-before.txt
+          adb shell id | tee reports/shell-id.txt
+          grep -F 'uid=2000(shell)' reports/shell-id.txt
+          adb shell getprop ro.build.type | grep -x user
+          adb install "$RUNNER_TEMP/shizuku.apk"
+          apk=dist/WBD-Outer-Carrier-H3447-Fixture.apk
+          adb install "$apk" | tee reports/install.txt
+          grep -x Success reports/install.txt
+          adb install dist/second-lab.apk
+          rc=0
+          python3 -u tools/h3451-legacy-full-vpn/ui_check.py reports "$API" "$token" || rc=$?
+          adb shell dumpsys tethering > reports/tether-after-outer.txt || true
+          adb shell dumpsys connectivity > reports/connectivity-after-outer.txt || true
+          adb shell ip link > reports/links-after-outer.txt || true
+          adb shell am start -W -n org.wbdnext.fullvpnclient/.ClientStopActivity || true
+          adb shell am start -W -n org.wbdnext.rootlessprobe.h3447/org.wbdnext.fullvpn.StopActivity || true
+          sleep 3
+          adb logcat -v epoch -d -s H3451VPN > reports/vpn-log.txt
+          adb logcat -v epoch -d -s H3451CLIENT > reports/client-log.txt
+          adb shell dumpsys connectivity > reports/connectivity-after-vpn-stop.txt
+          adb shell ip link > reports/links-after.txt
+          test "$rc" = 0
+          python3 tools/h3451-legacy-full-vpn/verify.py reports "$GITHUB_SHA"
+          cat reports/runner-endpoint.jsonl
+          adb shell ip link > reports/links-after.txt
+          adb shell dumpsys ethernet > reports/ethernet-after.txt || true
+          adb shell dumpsys tethering > reports/tether-after.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3447-ui-api-${{ matrix.api }}
+          path: reports/
+          if-no-files-found: error
+          retention-days: 14
