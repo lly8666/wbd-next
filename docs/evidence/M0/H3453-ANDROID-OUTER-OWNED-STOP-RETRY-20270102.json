@@ -1,0 +1,1340 @@
+{
+  "schema": 1,
+  "date": "2027-01-02",
+  "source_sha": "708213f58ec63caf0273a60858956b7b1e032c3b",
+  "run_id": 53331732032,
+  "governance_run_id": 53331732019,
+  "governance": "success",
+  "actual": [
+    {
+      "job": 165163610575,
+      "report": {
+        "sdk": 33,
+        "uid": 2000,
+        "fingerprint": "google/sdk_google_atv_x86/generic_x86_arm:13/TTT5.221206.003/9379539:user/dev-keys",
+        "setup": {
+          "schema": 1,
+          "mode": "LEGACY_OUTER_CONTROL_ONLY",
+          "shell_packet_io": false,
+          "uid": 2000,
+          "sdk": 33,
+          "fingerprint": "google/sdk_google_atv_x86/generic_x86_arm:13/TTT5.221206.003/9379539:user/dev-keys",
+          "tap": "CREATED",
+          "ethernet_tether": "STARTED",
+          "kind": "ETHERNET_5",
+          "caller_attribution_matches_uid": true,
+          "permissions": {
+            "MANAGE_TEST_NETWORKS": true,
+            "NETWORK_SETTINGS": true,
+            "TETHER_PRIVILEGED": true,
+            "NETWORK_STACK": false,
+            "CONNECTIVITY_INTERNAL": true
+          },
+          "legacy_before": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "eth\\d",
+            "dump_owner": "null",
+            "dump_mode": "1",
+            "dump_requests": "0",
+            "dump_existing_test_data": false,
+            "dump_test_names": [],
+            "dump_filter_test_match": "DOES_NOT_MATCH_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [],
+            "legacy_empty_baseline_observed": true,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "original_flag": "OBSERVED_OFF",
+          "tap_name": "testtap0",
+          "legacy_after_tap": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "eth\\d",
+            "dump_owner": "null",
+            "dump_mode": "1",
+            "dump_requests": "0",
+            "dump_existing_test_data": false,
+            "dump_test_names": [],
+            "dump_filter_test_match": "DOES_NOT_MATCH_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [
+              "testtap0"
+            ],
+            "legacy_empty_baseline_observed": false,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "flag_write_requested": true,
+          "flag_write": "ON",
+          "legacy_own_default": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [
+              "testtap0"
+            ],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "(eth\\d|testtap\\d+)",
+            "dump_owner": "testtap0",
+            "dump_mode": "1",
+            "dump_requests": "0",
+            "dump_existing_test_data": true,
+            "dump_test_names": [
+              "testtap0"
+            ],
+            "dump_filter_test_match": "MATCHES_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [
+              "testtap0"
+            ],
+            "legacy_empty_baseline_observed": false,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "selected_interface": "testtap0",
+          "legacy_before_start": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [
+              "testtap0"
+            ],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "(eth\\d|testtap\\d+)",
+            "dump_owner": "testtap0",
+            "dump_mode": "2",
+            "dump_requests": "1",
+            "dump_existing_test_data": true,
+            "dump_test_names": [
+              "testtap0"
+            ],
+            "dump_filter_test_match": "MATCHES_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [
+              "testtap0"
+            ],
+            "legacy_empty_baseline_observed": false,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "legacy_after_start": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [
+              "testtap0"
+            ],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "(eth\\d|testtap\\d+)",
+            "dump_owner": "testtap0",
+            "dump_mode": "2",
+            "dump_requests": "2",
+            "dump_existing_test_data": true,
+            "dump_test_names": [
+              "testtap0"
+            ],
+            "dump_filter_test_match": "MATCHES_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [
+              "testtap0"
+            ],
+            "legacy_empty_baseline_observed": false,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "own_tap_tethered": true,
+          "verdict": "OUTER_CARRIER_READY",
+          "session_id": "75700c1e-143e-4ba8-a81b-1f4c017453fc",
+          "requester_uid": 2000,
+          "shell_control_fd_retained": true,
+          "data_fd_dup": "OK"
+        },
+        "kind": "ETHERNET_5",
+        "name": "testtap0",
+        "first": {
+          "schema": 1,
+          "mode": "LEGACY_OUTER_CONTROL_ONLY",
+          "shell_packet_io": false,
+          "uid": 2000,
+          "sdk": 33,
+          "fingerprint": "google/sdk_google_atv_x86/generic_x86_arm:13/TTT5.221206.003/9379539:user/dev-keys",
+          "tap": "CREATED",
+          "ethernet_tether": "STARTED",
+          "kind": "ETHERNET_5",
+          "caller_attribution_matches_uid": true,
+          "permissions": {
+            "MANAGE_TEST_NETWORKS": true,
+            "NETWORK_SETTINGS": true,
+            "TETHER_PRIVILEGED": true,
+            "NETWORK_STACK": false,
+            "CONNECTIVITY_INTERNAL": true
+          },
+          "legacy_before": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "eth\\d",
+            "dump_owner": "null",
+            "dump_mode": "1",
+            "dump_requests": "0",
+            "dump_existing_test_data": false,
+            "dump_test_names": [],
+            "dump_filter_test_match": "DOES_NOT_MATCH_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [],
+            "legacy_empty_baseline_observed": true,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "original_flag": "OBSERVED_OFF",
+          "tap_name": "testtap0",
+          "legacy_after_tap": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "eth\\d",
+            "dump_owner": "null",
+            "dump_mode": "1",
+            "dump_requests": "0",
+            "dump_existing_test_data": false,
+            "dump_test_names": [],
+            "dump_filter_test_match": "DOES_NOT_MATCH_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [
+              "testtap0"
+            ],
+            "legacy_empty_baseline_observed": false,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "flag_write_requested": true,
+          "flag_write": "ON",
+          "legacy_own_default": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [
+              "testtap0"
+            ],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "(eth\\d|testtap\\d+)",
+            "dump_owner": "testtap0",
+            "dump_mode": "1",
+            "dump_requests": "0",
+            "dump_existing_test_data": true,
+            "dump_test_names": [
+              "testtap0"
+            ],
+            "dump_filter_test_match": "MATCHES_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [
+              "testtap0"
+            ],
+            "legacy_empty_baseline_observed": false,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "selected_interface": "testtap0",
+          "legacy_before_start": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [
+              "testtap0"
+            ],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "(eth\\d|testtap\\d+)",
+            "dump_owner": "testtap0",
+            "dump_mode": "2",
+            "dump_requests": "1",
+            "dump_existing_test_data": true,
+            "dump_test_names": [
+              "testtap0"
+            ],
+            "dump_filter_test_match": "MATCHES_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [
+              "testtap0"
+            ],
+            "legacy_empty_baseline_observed": false,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "legacy_after_start": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [
+              "testtap0"
+            ],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "(eth\\d|testtap\\d+)",
+            "dump_owner": "testtap0",
+            "dump_mode": "2",
+            "dump_requests": "2",
+            "dump_existing_test_data": true,
+            "dump_test_names": [
+              "testtap0"
+            ],
+            "dump_filter_test_match": "MATCHES_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [
+              "testtap0"
+            ],
+            "legacy_empty_baseline_observed": false,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "own_tap_tethered": true,
+          "verdict": "OUTER_CARRIER_READY",
+          "session_id": "75700c1e-143e-4ba8-a81b-1f4c017453fc",
+          "requester_uid": 2000,
+          "shell_control_fd_retained": true,
+          "data_fd_dup": "OK",
+          "legacy_before_stop": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [
+              "testtap0"
+            ],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "(eth\\d|testtap\\d+)",
+            "dump_owner": "testtap0",
+            "dump_mode": "2",
+            "dump_requests": "2",
+            "dump_existing_test_data": true,
+            "dump_test_names": [
+              "testtap0"
+            ],
+            "dump_filter_test_match": "MATCHES_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [
+              "testtap0"
+            ],
+            "legacy_empty_baseline_observed": false,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "active_before_stop": [
+            "testtap0"
+          ],
+          "stop_request": "SENT",
+          "legacy_after_stop_before_release": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [
+              "testtap0"
+            ],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "(eth\\d|testtap\\d+)",
+            "dump_owner": "testtap0",
+            "dump_mode": "2",
+            "dump_requests": "1",
+            "dump_existing_test_data": true,
+            "dump_test_names": [
+              "testtap0"
+            ],
+            "dump_filter_test_match": "MATCHES_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [
+              "testtap0"
+            ],
+            "legacy_empty_baseline_observed": false,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "own_tap_untethered": true,
+          "request_release": "OK",
+          "tracked_before_fd_close": true,
+          "fd_close": "OK",
+          "tap_removed": true,
+          "tracked_after_fd_close": false,
+          "legacy_before_flag_restore": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "(eth\\d|testtap\\d+)",
+            "dump_owner": "null",
+            "dump_mode": "1",
+            "dump_requests": "0",
+            "dump_existing_test_data": false,
+            "dump_test_names": [],
+            "dump_filter_test_match": "MATCHES_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [],
+            "legacy_empty_baseline_observed": false,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "flag_restore_error": "java.lang.NullPointerException: Attempt to invoke virtual method 'java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[])' on a null object reference",
+          "owner_cleanup": "INCOMPLETE_OR_UNCONFIRMED",
+          "service_destroyed": false
+        },
+        "live_session_retained": true,
+        "session_id_matches": true,
+        "wrong_uid": {
+          "verdict": "OWNER_NOT_VERIFIED_NO_RESET",
+          "detail": "No matching live session; no system change"
+        },
+        "wrong_id": {
+          "verdict": "OWNER_NOT_VERIFIED_NO_RESET",
+          "detail": "No matching live session; no system change"
+        },
+        "reacquire_blocked": {
+          "verdict": "CARRIER_ALREADY_OWNED",
+          "detail": "stop the current owner before reacquiring"
+        },
+        "tap_present_after_first": false,
+        "injection_stage": "FLAG_RESTORE_INVOCATION",
+        "second": {
+          "schema": 1,
+          "mode": "LEGACY_OUTER_CONTROL_ONLY",
+          "shell_packet_io": false,
+          "uid": 2000,
+          "sdk": 33,
+          "fingerprint": "google/sdk_google_atv_x86/generic_x86_arm:13/TTT5.221206.003/9379539:user/dev-keys",
+          "tap": "CREATED",
+          "ethernet_tether": "STARTED",
+          "kind": "ETHERNET_5",
+          "caller_attribution_matches_uid": true,
+          "permissions": {
+            "MANAGE_TEST_NETWORKS": true,
+            "NETWORK_SETTINGS": true,
+            "TETHER_PRIVILEGED": true,
+            "NETWORK_STACK": false,
+            "CONNECTIVITY_INTERNAL": true
+          },
+          "legacy_before": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "eth\\d",
+            "dump_owner": "null",
+            "dump_mode": "1",
+            "dump_requests": "0",
+            "dump_existing_test_data": false,
+            "dump_test_names": [],
+            "dump_filter_test_match": "DOES_NOT_MATCH_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [],
+            "legacy_empty_baseline_observed": true,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "original_flag": "OBSERVED_OFF",
+          "tap_name": "testtap0",
+          "legacy_after_tap": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "eth\\d",
+            "dump_owner": "null",
+            "dump_mode": "1",
+            "dump_requests": "0",
+            "dump_existing_test_data": false,
+            "dump_test_names": [],
+            "dump_filter_test_match": "DOES_NOT_MATCH_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [
+              "testtap0"
+            ],
+            "legacy_empty_baseline_observed": false,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "flag_write_requested": true,
+          "flag_write": "ON",
+          "legacy_own_default": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [
+              "testtap0"
+            ],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "(eth\\d|testtap\\d+)",
+            "dump_owner": "testtap0",
+            "dump_mode": "1",
+            "dump_requests": "0",
+            "dump_existing_test_data": true,
+            "dump_test_names": [
+              "testtap0"
+            ],
+            "dump_filter_test_match": "MATCHES_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [
+              "testtap0"
+            ],
+            "legacy_empty_baseline_observed": false,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "selected_interface": "testtap0",
+          "legacy_before_start": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [
+              "testtap0"
+            ],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "(eth\\d|testtap\\d+)",
+            "dump_owner": "testtap0",
+            "dump_mode": "2",
+            "dump_requests": "1",
+            "dump_existing_test_data": true,
+            "dump_test_names": [
+              "testtap0"
+            ],
+            "dump_filter_test_match": "MATCHES_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [
+              "testtap0"
+            ],
+            "legacy_empty_baseline_observed": false,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "legacy_after_start": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [
+              "testtap0"
+            ],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "(eth\\d|testtap\\d+)",
+            "dump_owner": "testtap0",
+            "dump_mode": "2",
+            "dump_requests": "2",
+            "dump_existing_test_data": true,
+            "dump_test_names": [
+              "testtap0"
+            ],
+            "dump_filter_test_match": "MATCHES_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [
+              "testtap0"
+            ],
+            "legacy_empty_baseline_observed": false,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "own_tap_tethered": true,
+          "verdict": "OUTER_CARRIER_READY",
+          "session_id": "75700c1e-143e-4ba8-a81b-1f4c017453fc",
+          "requester_uid": 2000,
+          "shell_control_fd_retained": true,
+          "data_fd_dup": "OK",
+          "legacy_before_stop": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [
+              "testtap0"
+            ],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "(eth\\d|testtap\\d+)",
+            "dump_owner": "testtap0",
+            "dump_mode": "2",
+            "dump_requests": "2",
+            "dump_existing_test_data": true,
+            "dump_test_names": [
+              "testtap0"
+            ],
+            "dump_filter_test_match": "MATCHES_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [
+              "testtap0"
+            ],
+            "legacy_empty_baseline_observed": false,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "active_before_stop": [
+            "testtap0"
+          ],
+          "stop_request": "SENT",
+          "legacy_after_stop_before_release": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [
+              "testtap0"
+            ],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "(eth\\d|testtap\\d+)",
+            "dump_owner": "testtap0",
+            "dump_mode": "2",
+            "dump_requests": "1",
+            "dump_existing_test_data": true,
+            "dump_test_names": [
+              "testtap0"
+            ],
+            "dump_filter_test_match": "MATCHES_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [
+              "testtap0"
+            ],
+            "legacy_empty_baseline_observed": false,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "own_tap_untethered": true,
+          "request_release": "OK",
+          "tracked_before_fd_close": true,
+          "fd_close": "OK",
+          "tap_removed": true,
+          "tracked_after_fd_close": false,
+          "legacy_before_flag_restore": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "(eth\\d|testtap\\d+)",
+            "dump_owner": "null",
+            "dump_mode": "1",
+            "dump_requests": "0",
+            "dump_existing_test_data": false,
+            "dump_test_names": [],
+            "dump_filter_test_match": "MATCHES_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [],
+            "legacy_empty_baseline_observed": false,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "flag_restore_error": "java.lang.NullPointerException: Attempt to invoke virtual method 'java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[])' on a null object reference",
+          "owner_cleanup": "PASS",
+          "service_destroyed": false,
+          "legacy_after": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "eth\\d",
+            "dump_owner": "null",
+            "dump_mode": "1",
+            "dump_requests": "0",
+            "dump_existing_test_data": false,
+            "dump_test_names": [],
+            "dump_filter_test_match": "DOES_NOT_MATCH_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [],
+            "legacy_empty_baseline_observed": true,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "flag_restore": "OFF_CONFIRMED"
+        },
+        "app_third": {
+          "verdict": "ALREADY_STOPPED"
+        },
+        "owner_after": true,
+        "tap_removed": true,
+        "normal_destroy": {
+          "schema": 1,
+          "mode": "LEGACY_OUTER_CONTROL_ONLY",
+          "shell_packet_io": false,
+          "uid": 2000,
+          "sdk": 33,
+          "fingerprint": "google/sdk_google_atv_x86/generic_x86_arm:13/TTT5.221206.003/9379539:user/dev-keys",
+          "tap": "CREATED",
+          "ethernet_tether": "STARTED",
+          "kind": "ETHERNET_5",
+          "caller_attribution_matches_uid": true,
+          "permissions": {
+            "MANAGE_TEST_NETWORKS": true,
+            "NETWORK_SETTINGS": true,
+            "TETHER_PRIVILEGED": true,
+            "NETWORK_STACK": false,
+            "CONNECTIVITY_INTERNAL": true
+          },
+          "legacy_before": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "eth\\d",
+            "dump_owner": "null",
+            "dump_mode": "1",
+            "dump_requests": "0",
+            "dump_existing_test_data": false,
+            "dump_test_names": [],
+            "dump_filter_test_match": "DOES_NOT_MATCH_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [],
+            "legacy_empty_baseline_observed": true,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "original_flag": "OBSERVED_OFF",
+          "tap_name": "testtap1",
+          "legacy_after_tap": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "eth\\d",
+            "dump_owner": "null",
+            "dump_mode": "1",
+            "dump_requests": "0",
+            "dump_existing_test_data": false,
+            "dump_test_names": [],
+            "dump_filter_test_match": "DOES_NOT_MATCH_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [
+              "testtap1"
+            ],
+            "legacy_empty_baseline_observed": false,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "flag_write_requested": true,
+          "flag_write": "ON",
+          "legacy_own_default": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "(eth\\d|testtap\\d+)",
+            "dump_owner": "testtap1",
+            "dump_mode": "1",
+            "dump_requests": "0",
+            "dump_existing_test_data": true,
+            "dump_test_names": [
+              "testtap1"
+            ],
+            "dump_filter_test_match": "MATCHES_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [
+              "testtap1"
+            ],
+            "legacy_empty_baseline_observed": false,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "selected_interface": "testtap1",
+          "legacy_before_start": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [
+              "testtap1"
+            ],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "(eth\\d|testtap\\d+)",
+            "dump_owner": "testtap1",
+            "dump_mode": "2",
+            "dump_requests": "1",
+            "dump_existing_test_data": true,
+            "dump_test_names": [
+              "testtap1"
+            ],
+            "dump_filter_test_match": "MATCHES_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [
+              "testtap1"
+            ],
+            "legacy_empty_baseline_observed": false,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "legacy_after_start": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [
+              "testtap1"
+            ],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "(eth\\d|testtap\\d+)",
+            "dump_owner": "testtap1",
+            "dump_mode": "2",
+            "dump_requests": "2",
+            "dump_existing_test_data": true,
+            "dump_test_names": [
+              "testtap1"
+            ],
+            "dump_filter_test_match": "MATCHES_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [
+              "testtap1"
+            ],
+            "legacy_empty_baseline_observed": false,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "own_tap_tethered": true,
+          "verdict": "OUTER_CARRIER_READY",
+          "session_id": "ec445885-b0c8-47e4-bdc4-7fbf7a0c0477",
+          "requester_uid": 2000,
+          "shell_control_fd_retained": true,
+          "data_fd_dup": "OK",
+          "legacy_before_stop": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [
+              "testtap1"
+            ],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "(eth\\d|testtap\\d+)",
+            "dump_owner": "testtap1",
+            "dump_mode": "2",
+            "dump_requests": "2",
+            "dump_existing_test_data": true,
+            "dump_test_names": [
+              "testtap1"
+            ],
+            "dump_filter_test_match": "MATCHES_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [
+              "testtap1"
+            ],
+            "legacy_empty_baseline_observed": false,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "active_before_stop": [
+            "testtap1"
+          ],
+          "stop_request": "SENT",
+          "legacy_after_stop_before_release": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [
+              "testtap1"
+            ],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "(eth\\d|testtap\\d+)",
+            "dump_owner": "testtap1",
+            "dump_mode": "2",
+            "dump_requests": "1",
+            "dump_existing_test_data": true,
+            "dump_test_names": [
+              "testtap1"
+            ],
+            "dump_filter_test_match": "MATCHES_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [
+              "testtap1"
+            ],
+            "legacy_empty_baseline_observed": false,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "own_tap_untethered": true,
+          "request_release": "OK",
+          "tracked_before_fd_close": true,
+          "fd_close": "OK",
+          "tap_removed": true,
+          "tracked_after_fd_close": false,
+          "legacy_before_flag_restore": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "(eth\\d|testtap\\d+)",
+            "dump_owner": "null",
+            "dump_mode": "1",
+            "dump_requests": "0",
+            "dump_existing_test_data": false,
+            "dump_test_names": [],
+            "dump_filter_test_match": "MATCHES_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [],
+            "legacy_empty_baseline_observed": false,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "legacy_after": {
+            "scope": "READ_ONLY",
+            "active_probe": "NOT_RUN",
+            "feature_ethernet": true,
+            "feature_usb_host": true,
+            "ethernet_service": "AVAILABLE",
+            "ethernet_test_api": "AVAILABLE",
+            "ethernet_interfaces": [],
+            "ethernet_type": 5,
+            "ethernet_tether_api": "AVAILABLE",
+            "ethernet_filtered_kernel_interfaces": [],
+            "ethernet_filter_flag_observation": "NO_OWN_TEST_TAP_FLAG_UNKNOWN",
+            "dump_filter": "eth\\d",
+            "dump_owner": "null",
+            "dump_mode": "1",
+            "dump_requests": "0",
+            "dump_existing_test_data": false,
+            "dump_test_names": [],
+            "dump_filter_test_match": "DOES_NOT_MATCH_TEST_TAP",
+            "matching_non_test_interfaces": [],
+            "existing_test_interfaces": [],
+            "legacy_empty_baseline_observed": true,
+            "legacy_candidate": true,
+            "legacy_verdict": "CANDIDATE_ISOLATED_FIXTURE_REQUIRED"
+          },
+          "flag_restore": "OFF_CONFIRMED",
+          "owner_cleanup": "PASS",
+          "service_destroyed": true
+        },
+        "normal_destroy_tap_removed": true,
+        "normal_destroy_owner_gone": true,
+        "scope": "IN_PROCESS_AIDL_STUB_ACTUAL_STOCK_SHELL_CARRIER_NO_PACKET_IO"
+      },
+      "artifact": [
+        "2027-01-02T17:28:41.3750399Z Artifact h3453-retry-api-33.zip successfully finalized. Artifact ID 18478902641",
+        "2027-01-02T17:28:41.3751618Z Artifact h3453-retry-api-33 has been successfully uploaded! Final size is 15493 bytes. Artifact ID is 18478902641"
+      ]
+    },
+    {
+      "job": 165163610199,
+      "report": {
+        "sdk": 36,
+        "uid": 2000,
+        "fingerprint": "google/sdk_gphone64_x86_64/emu64xa:16/BE2A.250530.026.D1/13818094:user/release-keys",
+        "setup": {
+          "schema": 1,
+          "kind": "VIRTUAL_7",
+          "mode": "NAMED_VIRTUAL_OUTER_CONTROL_ONLY",
+          "uid": 2000,
+          "sdk": 36,
+          "shell_packet_io": false,
+          "permissions": {
+            "MANAGE_TEST_NETWORKS": true,
+            "NETWORK_SETTINGS": true,
+            "TETHER_PRIVILEGED": true,
+            "NETWORK_STACK": false,
+            "CONNECTIVITY_INTERNAL": true
+          },
+          "capability": {
+            "virtual_type": 7,
+            "named_virtual": "AVAILABLE"
+          },
+          "tap_name": "testtap0",
+          "tap": "CREATED",
+          "virtual_tether": "STARTED",
+          "active_tethering": [
+            "testtap0"
+          ],
+          "own_tap_tethered": true,
+          "verdict": "OUTER_CARRIER_READY",
+          "session_id": "64f516fb-a0ba-48b8-a1c8-2b7131893ad3",
+          "requester_uid": 2000,
+          "shell_control_fd_retained": true,
+          "data_fd_dup": "OK"
+        },
+        "kind": "VIRTUAL_7",
+        "name": "testtap0",
+        "first": {
+          "schema": 1,
+          "kind": "VIRTUAL_7",
+          "mode": "NAMED_VIRTUAL_OUTER_CONTROL_ONLY",
+          "uid": 2000,
+          "sdk": 36,
+          "shell_packet_io": false,
+          "permissions": {
+            "MANAGE_TEST_NETWORKS": true,
+            "NETWORK_SETTINGS": true,
+            "TETHER_PRIVILEGED": true,
+            "NETWORK_STACK": false,
+            "CONNECTIVITY_INTERNAL": true
+          },
+          "capability": {
+            "virtual_type": 7,
+            "named_virtual": "AVAILABLE"
+          },
+          "tap_name": "testtap0",
+          "tap": "CREATED",
+          "virtual_tether": "STARTED",
+          "active_tethering": [
+            "testtap0"
+          ],
+          "own_tap_tethered": true,
+          "verdict": "OUTER_CARRIER_READY",
+          "session_id": "64f516fb-a0ba-48b8-a1c8-2b7131893ad3",
+          "requester_uid": 2000,
+          "shell_control_fd_retained": true,
+          "data_fd_dup": "OK",
+          "active_before_stop": [
+            "testtap0"
+          ],
+          "stop_error": "java.lang.NullPointerException: Attempt to invoke virtual method 'java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[])' on a null object reference",
+          "owner_cleanup": "INCOMPLETE_OR_UNCONFIRMED",
+          "service_destroyed": false
+        },
+        "live_session_retained": true,
+        "session_id_matches": true,
+        "wrong_uid": {
+          "verdict": "OWNER_NOT_VERIFIED_NO_RESET",
+          "detail": "No matching live session; no system change"
+        },
+        "wrong_id": {
+          "verdict": "OWNER_NOT_VERIFIED_NO_RESET",
+          "detail": "No matching live session; no system change"
+        },
+        "reacquire_blocked": {
+          "verdict": "CARRIER_ALREADY_OWNED",
+          "detail": "stop the current owner before reacquiring"
+        },
+        "tap_present_after_first": true,
+        "injection_stage": "VIRTUAL_STOP_INVOCATION",
+        "second": {
+          "schema": 1,
+          "kind": "VIRTUAL_7",
+          "mode": "NAMED_VIRTUAL_OUTER_CONTROL_ONLY",
+          "uid": 2000,
+          "sdk": 36,
+          "shell_packet_io": false,
+          "permissions": {
+            "MANAGE_TEST_NETWORKS": true,
+            "NETWORK_SETTINGS": true,
+            "TETHER_PRIVILEGED": true,
+            "NETWORK_STACK": false,
+            "CONNECTIVITY_INTERNAL": true
+          },
+          "capability": {
+            "virtual_type": 7,
+            "named_virtual": "AVAILABLE"
+          },
+          "tap_name": "testtap0",
+          "tap": "CREATED",
+          "virtual_tether": "STARTED",
+          "active_tethering": [
+            "testtap0"
+          ],
+          "own_tap_tethered": true,
+          "verdict": "OUTER_CARRIER_READY",
+          "session_id": "64f516fb-a0ba-48b8-a1c8-2b7131893ad3",
+          "requester_uid": 2000,
+          "shell_control_fd_retained": true,
+          "data_fd_dup": "OK",
+          "active_before_stop": [
+            "testtap0"
+          ],
+          "stop_error": "java.lang.NullPointerException: Attempt to invoke virtual method 'java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[])' on a null object reference",
+          "owner_cleanup": "PASS",
+          "service_destroyed": false,
+          "stop_request": "SENT",
+          "stop_confirmed_no_downstream": true,
+          "tap_present_after_stop_before_control_close": true,
+          "shell_control_fd_close": "OK",
+          "tap_removed": true
+        },
+        "app_third": {
+          "verdict": "ALREADY_STOPPED"
+        },
+        "owner_after": true,
+        "tap_removed": true,
+        "normal_destroy": {
+          "schema": 1,
+          "kind": "VIRTUAL_7",
+          "mode": "NAMED_VIRTUAL_OUTER_CONTROL_ONLY",
+          "uid": 2000,
+          "sdk": 36,
+          "shell_packet_io": false,
+          "permissions": {
+            "MANAGE_TEST_NETWORKS": true,
+            "NETWORK_SETTINGS": true,
+            "TETHER_PRIVILEGED": true,
+            "NETWORK_STACK": false,
+            "CONNECTIVITY_INTERNAL": true
+          },
+          "capability": {
+            "virtual_type": 7,
+            "named_virtual": "AVAILABLE"
+          },
+          "tap_name": "testtap1",
+          "tap": "CREATED",
+          "virtual_tether": "STARTED",
+          "active_tethering": [
+            "testtap1"
+          ],
+          "own_tap_tethered": true,
+          "verdict": "OUTER_CARRIER_READY",
+          "session_id": "30d02be4-b1ce-4474-8f99-88484b888a77",
+          "requester_uid": 2000,
+          "shell_control_fd_retained": true,
+          "data_fd_dup": "OK",
+          "active_before_stop": [
+            "testtap1"
+          ],
+          "stop_request": "SENT",
+          "stop_confirmed_no_downstream": true,
+          "tap_present_after_stop_before_control_close": true,
+          "shell_control_fd_close": "OK",
+          "tap_removed": true,
+          "owner_cleanup": "PASS",
+          "service_destroyed": true
+        },
+        "normal_destroy_tap_removed": true,
+        "normal_destroy_owner_gone": true,
+        "lost_reply_recovery": {
+          "schema": 1,
+          "kind": "VIRTUAL_7",
+          "mode": "NAMED_VIRTUAL_OUTER_CONTROL_ONLY",
+          "uid": 2000,
+          "sdk": 36,
+          "shell_packet_io": false,
+          "permissions": {
+            "MANAGE_TEST_NETWORKS": true,
+            "NETWORK_SETTINGS": true,
+            "TETHER_PRIVILEGED": true,
+            "NETWORK_STACK": false,
+            "CONNECTIVITY_INTERNAL": true
+          },
+          "capability": {
+            "virtual_type": 7,
+            "named_virtual": "AVAILABLE"
+          },
+          "tap_name": "testtap2",
+          "tap": "CREATED",
+          "virtual_tether": "STARTED",
+          "active_tethering": [
+            "testtap2"
+          ],
+          "own_tap_tethered": true,
+          "verdict": "OUTER_CARRIER_READY",
+          "session_id": "c92051ea-c217-46a2-b85b-b6eb230118f1",
+          "requester_uid": 2000,
+          "shell_control_fd_retained": true,
+          "data_fd_dup": "OK",
+          "active_before_stop": [],
+          "stop_request": "NOT_NEEDED_IDLE_CONFIRMED",
+          "stop_confirmed_no_downstream": true,
+          "tap_present_after_stop_before_control_close": true,
+          "shell_control_fd_close": "OK",
+          "tap_removed": true,
+          "owner_cleanup": "PASS",
+          "service_destroyed": false
+        },
+        "scope": "IN_PROCESS_AIDL_STUB_ACTUAL_STOCK_SHELL_CARRIER_NO_PACKET_IO"
+      },
+      "artifact": [
+        "2027-01-02T17:28:17.8872012Z Artifact h3453-retry-api-36.zip successfully finalized. Artifact ID 18479960754",
+        "2027-01-02T17:28:17.8873130Z Artifact h3453-retry-api-36 has been successfully uploaded! Final size is 12995 bytes. Artifact ID is 18479960754"
+      ]
+    }
+  ],
+  "prior": [
+    {
+      "source": "1afa56962c68583f08431c7f73d75a3dc10aedec",
+      "run": 53331282869,
+      "api33": "PASS actual flag restore retry",
+      "api36": "fixture excluded stock eth0 before probe; not mechanism failure"
+    },
+    {
+      "source": "d1dc63d50486afc063f2e57db94a10bf8a72b6e9",
+      "run": 53331582638,
+      "api33": "PASS",
+      "api36": "PASS with real normal destroy; final changes separately tested"
+    }
+  ],
+  "scope": "Actual stock user Shell UID2000 isolated platform carrier lifecycle; test-only in-process AIDL stub; injected failure in own Java method invocation, not OS permission/policy. No data-plane traffic in this test. No cross-process recovery claim. H3447 normal ordinary Shizuku UI and native data FD handoff independently actual."
+}
