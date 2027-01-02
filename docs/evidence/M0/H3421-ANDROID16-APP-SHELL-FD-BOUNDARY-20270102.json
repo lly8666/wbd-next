@@ -1,0 +1,82 @@
+{
+  "id": "H3421",
+  "date": "2027-01-02",
+  "source_sha": "3b5e168a702950e5debb5abbeebf5d3192d41502",
+  "actions_run": 53319474842,
+  "artifact_id": 18474742590,
+  "official_system": "Google Play Android16 API36 user/release-keys x86_64 BE2A.250530.026.D1",
+  "official_shizuku": "13.6.0 via actual normal user permission dialog",
+  "uid": {
+    "shell": 2000,
+    "app": 10218,
+    "app_context": "u:r:untrusted_app:s0:c218,c256,c512,c768",
+    "shell_cap_eff": "0000000000000000"
+  },
+  "scope": "Local isolated FD boundary only; no upstream or WBD protocol verification.",
+  "shell_control": "TAP testtap0 virtual tether started, matched DHCP offer, removed",
+  "shell_to_app": {
+    "tap": "testtap1",
+    "binder_fd_received": true,
+    "app_fstat_mode": 8624,
+    "app_dhcp": "PASS_MATCHED_OFFER",
+    "app_fd_close": "OK",
+    "shell_stop": "SENT",
+    "shell_fd_close": "OK",
+    "tap_removed": true,
+    "native": {
+      "ifreq_size": 40,
+      "ioctl_rc": 0,
+      "ioctl_errno": 0,
+      "ifname": "testtap1",
+      "iff_flags": 4098,
+      "initial_getfl": 34818,
+      "set_nonblock_rc": 0,
+      "nonblock_readback": true,
+      "after_getfl": 34818,
+      "restore_rc": 0,
+      "restored_getfl": 34818,
+      "flags_restored": true
+    }
+  },
+  "app_to_shell": {
+    "vpn_system_consent": true,
+    "app_uid": 10218,
+    "shell_uid": 2000,
+    "route_only": "192.0.2.2/32 own app synthetic UDP",
+    "fd_received": true,
+    "fstat_mode": 8624,
+    "packet_bytes": 44,
+    "shell_matched_app_udp_nonce": true,
+    "shell_fd_close": "OK",
+    "app_owned_tun_closed": true,
+    "tun_before": [],
+    "tun_after": []
+  },
+  "prior_runs": [
+    {
+      "run": 53318158982,
+      "artifact": 18473599888,
+      "verdict": "PASS forward direction"
+    },
+    {
+      "run": 53318330259,
+      "artifact": 18473981772,
+      "verdict": "Forward pass and reverse data pass, cleanup onDestroy timeout (fixture lifecycle bug)"
+    },
+    {
+      "run": 53318924777,
+      "artifact": 18474027683,
+      "verdict": "PASS both FD data and cleanup; close actual app VPN owner FD first"
+    },
+    {
+      "run": 53319474842,
+      "artifact": 18474742590,
+      "verdict": "PASS both plus native TUNGETIFF and fcntl in normal app UID"
+    }
+  ],
+  "limitations": [
+    "No physical phone FD transfer test.",
+    "No public network or WBD protocol/HOL performance test.",
+    "No product code changed; this is an isolated diagnostic branch."
+  ]
+}
