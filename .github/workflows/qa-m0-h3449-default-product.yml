@@ -1,0 +1,65 @@
+name: H3449 default Android product ABI regression
+on:
+  push:
+    branches: [experiment/h3449-android-virtual-product-glue]
+    paths:
+      - '.github/workflows/qa-m0-h3449-default-product.yml'
+      - 'tools/android-product-abi-probe/**'
+      - 'r0/go_overlay/internal/v4productcli/**'
+      - 'r0/go_overlay/internal/realityfront/**'
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            target: aarch64-linux-android
+          - arch: amd64
+            target: x86_64-linux-android
+    env:
+      RUSTUP_TOOLCHAIN: '1.85.1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Exact original source and pinned tools
+        run: |
+          set -euo pipefail
+          LEGACY=a7a82db31fe736ffedee330795a3234d358f1984
+          git init --quiet legacy
+          git -C legacy remote add origin https://github.com/lly8666/wobuzhidao.git
+          git -C legacy fetch --quiet --depth 1 --no-tags origin "$LEGACY"
+          git -C legacy checkout --quiet --detach FETCH_HEAD
+          test "$(git -C legacy rev-parse HEAD)" = "$LEGACY"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;27.2.12479018'
+          rustup toolchain install 1.85.1 --profile minimal --target ${{ matrix.target }}
+          if ! command -v nasm; then sudo apt-get update; sudo apt-get install -y nasm; fi
+      - name: Compile original Go product assembly as c-shared and actual Rust engine
+        run: |
+          WBD_ANDROID_NDK="$ANDROID_HOME/ndk/27.2.12479018" WBD_ANDROID_SOURCE_SHA="$GITHUB_SHA" bash tools/android-product-abi-probe/build-native.sh ${{ matrix.arch }} legacy native-out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-${{ matrix.arch }}
+          path: native-out/
+          if-no-files-found: error
+          retention-days: 14
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Verify cumulative experiment feature declaration using original governance
+        run: |
+          git cat-file -e 31cd0581471e9f1bf619657ea94ec892b23f7914^{commit}
+          python tools/feature_catalog.py check --base 31cd0581471e9f1bf619657ea94ec892b23f7914
+      - name: Test provider ownership/cancellation with exact source and fake only platform
+        run: go test -v -race r0/go_overlay/internal/v4productcli/android_inner_tun_provider_android.go r0/go_overlay/internal/v4productcli/android_inner_tun_provider_test.go

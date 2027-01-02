@@ -44,6 +44,9 @@ type V4LinuxClientProductConfig struct {
     QoS ClientQoS
     NetworkInterface string
     NetworkIfIndex uint32
+    // Explicit Android experimental virtual link; never substitute a fabricated raw ifindex.
+    VirtualCarrier *V4VirtualClientCarrier
+    VirtualStopColdRTO func()error
     Tun *os.File
     TunName string
     // Android OS-managed TUN may be established only after the peer lease and
@@ -81,7 +84,7 @@ type V4LinuxClientProduct struct {
     stopped bool
 }
 func NewV4LinuxClientProduct(cfg V4LinuxClientProductConfig)(*V4LinuxClientProduct,error){
-    if !cfg.QoS.valid()||cfg.CleanupOwnedNetwork==nil||cfg.NetworkIfIndex==0||cfg.NetworkInterface==""{
+    if !cfg.QoS.valid()||cfg.CleanupOwnedNetwork==nil{
         return nil,ErrAdmissionParams
     }
     if cfg.AcquireAuthenticatedTun==nil&&(cfg.Tun==nil||len(cfg.TunName)==0||len(cfg.TunName)>15)||
@@ -89,9 +92,15 @@ func NewV4LinuxClientProduct(cfg V4LinuxClientProductConfig)(*V4LinuxClientProdu
            cfg.ConfigureTunnelMTU!=nil||cfg.ConfigureLeaseIPv4!=nil){
         return nil,ErrAdmissionParams
     }
-    iface,err:=net.InterfaceByName(cfg.NetworkInterface)
-    if err!=nil||iface==nil||uint32(iface.Index)!=cfg.NetworkIfIndex{
-        return nil,ErrAdmissionParams
+    if cfg.VirtualCarrier!=nil {
+        if !cfg.VirtualCarrier.valid()||cfg.NetworkIfIndex!=0||cfg.NetworkInterface!=""||cfg.AcquireAuthenticatedTun==nil||cfg.VirtualStopColdRTO==nil||
+            (cfg.FECMode!=""&&cfg.FECMode!=FecV2Off)||cfg.OuterIPMTU<576||cfg.OuterIPMTU>1500{
+            return nil,ErrAdmissionUnsupported
+        }
+    }else{
+        if cfg.VirtualStopColdRTO!=nil||cfg.NetworkIfIndex==0||cfg.NetworkInterface==""{return nil,ErrAdmissionParams}
+        iface,err:=net.InterfaceByName(cfg.NetworkInterface)
+        if err!=nil||iface==nil||uint32(iface.Index)!=cfg.NetworkIfIndex{return nil,ErrAdmissionParams}
     }
     if cfg.Tun!=nil {
         if _,err:=cfg.Tun.Stat();err!=nil{return nil,errors.Join(ErrAdmissionParams,err)}
@@ -131,6 +140,9 @@ func (p *V4LinuxClientProduct) ConnectAuthenticatedPeer(
        p.cfg.AcquireAuthenticatedTun!=nil&&!cfg.AutoLease{
         return nil,ErrAdmissionUnsupported
     }
+    if p.cfg.VirtualCarrier!=nil&&(!cfg.TLS.VerifyServer||!cfg.AutoLease||cfg.Policy.Cipher!=CipherChaCha||assoc.Flow().IsIPv6()){
+        return nil,ErrAdmissionUnsupported
+    }
     normalProfile:=uint8(0)
     if mode==FecV2Fixed{normalProfile=uint8(p.cfg.FECProfile)+1}
     session,err:=EstablishClientV4(ctx,conn,cfg,V4ClientOptions{
@@ -142,6 +154,12 @@ func (p *V4LinuxClientProduct) ConnectAuthenticatedPeer(
     cold,err:=session.ColdSnapshot()
     if err!=nil{return nil,err}
     if cold.ServerSide(){return nil,ErrAdmissionParams}
+    if p.cfg.VirtualCarrier!=nil {
+        // Only after the real protected reply; no further cold RTO or RX owner
+        // may overlap the same virtual carrier with native M4.
+        if err=p.cfg.VirtualStopColdRTO();err!=nil{return nil,err}
+        if err=p.cfg.VirtualCarrier.quiesce(ctx);err!=nil{return nil,err}
+    }
     handoff,err:=assoc.Detach()
     if err!=nil{return nil,err}
     for j:=0;j<2;j++{_,_=assoc.RepeatGameColdFinalACK(nil)}
@@ -204,7 +222,12 @@ func (p *V4LinuxClientProduct) ConnectAuthenticatedPeer(
             return p.cfg.ConfigureTunnelMTU(handoff.Peer.MSS,clientLimit,serverLimit)
         });err!=nil{return nil,errors.Join(err,p.closeLocked())}
     }
-    if err=p.cfg.PostAuthTrace.Run("NATIVE_RAW_RX",func()error{
+    if p.cfg.VirtualCarrier!=nil {
+        // The already authenticated lease, shared TUN and real kernel TUN
+        // are bound before the single opaque virtual carrier is consumed.
+        err=p.cfg.PostAuthTrace.Run("NATIVE_KERNEL_TUN",func()error{return bridge.attachKernelTun(p.cfg.Tun.Fd(),p.cfg.TunName)})
+        if err==nil{err=p.cfg.PostAuthTrace.Run("NATIVE_VIRTUAL_CARRIER",func()error{return p.cfg.VirtualCarrier.attach(bridge.handle,assoc.Flow(),handoff)})}
+    }else if err=p.cfg.PostAuthTrace.Run("NATIVE_RAW_RX",func()error{
         return bridge.attachRawRxOnInterface(p.cfg.NetworkInterface,p.cfg.NetworkIfIndex)
     });err==nil{
         err=p.cfg.PostAuthTrace.Run("NATIVE_KERNEL_TUN",func()error{
@@ -235,7 +258,10 @@ func (p *V4LinuxClientProduct) ConnectAuthenticatedPeer(
             return e
         })
     }
-    if err==nil{err=p.cfg.PostAuthTrace.Run("NATIVE_LOOP",func()error{return bridge.startRustOwnerLoop(p.cfg.NetworkIfIndex)})}
+    if err==nil{err=p.cfg.PostAuthTrace.Run("NATIVE_LOOP",func()error{
+        if p.cfg.VirtualCarrier!=nil{return p.cfg.VirtualCarrier.start(bridge.handle)}
+        return bridge.startRustOwnerLoop(p.cfg.NetworkIfIndex)
+    })}
     if err!=nil{
         shutdown:=p.closeLocked()
         return nil,errors.Join(
@@ -362,6 +388,11 @@ func (p *V4LinuxClientProduct) closeLocked()error{
     // candidate whose admission never acquired resources.
     if p.owner==nil&&p.session==nil{p.stopped=true;return nil}
     if p.owner==nil||p.session==nil{return ErrAdmissionUnsupported}
+    if p.cfg.VirtualCarrier!=nil {
+        // Join/revoke only the actual bounded late ACK authority before
+        // original M4 Stop; an incomplete join is not a close receipt.
+        if err:=p.cfg.VirtualCarrier.stopLate();err!=nil{return err}
+    }
     _,err:=V4StopThenCleanupNetwork(p.owner,p.cfg.CleanupOwnedNetwork)
     if err!=nil{return err}
     if p.association!=nil{p.association.Close()}
