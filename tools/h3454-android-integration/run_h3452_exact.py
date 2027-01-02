@@ -36,6 +36,19 @@ def find_artifacts(meta,name,run_id,head):
 def check_zip(path,meta):
     digest=sha(path);assert meta["digest"]=="sha256:"+digest,(meta["id"],digest)
     return digest
+def verify_business(r):
+    w=r["readiness"];app=r["app"];origin=r["original_origin"]
+    assert w["client_source_sha"]==CLIENT_SOURCE and w["client_uid"]!=w["business_uid"] and w["vpn_handle"]>0
+    assert "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client Rust_owner=active real_virtual_tun=1" in w["client_ready_receipt"]
+    assert "WBD_ANDROID_VIRTUAL_AUTH_LEASE " in w["client_auth_lease_receipt"] and "lease="+w["lease"] in w["client_auth_lease_receipt"]
+    assert "V4_PUBLIC_CLIENT_QOS_AUTHENTICATED role=server lease="+w["lease"] in w["server_auth_receipt"]
+    assert app["result"]=="PASS" and app["socket_path"]=="default-unbound" and app["foreground"]=="true"
+    assert app["udp_source"]==app["tcp_source"]==app["nonce_udp_source"]==w["lease"]
+    assert app["nonce_ids"]=="0,1,2" and len(r["nonce_peer"])==3
+    for k in ("udp_up","udp_down","udp_datagrams","tcp_up","tcp_down","tcp_eof"):assert app[k]==origin[k],k
+    assert origin["udp_datagrams"]=="4" and origin["tcp_bytes"]==[65573,131101]
+    assert app["before_network_handle"]==app["after_network_handle"] and app["before_iface"]==app["after_iface"]
+    return True
 def prior_gate(a):
     run=read(a.baseline_run_json);jobs=read(a.baseline_jobs_json);arts=read(a.baseline_artifacts_json)
     build=read(a.build_run_json);buildjobs=read(a.build_jobs_json);buildarts=read(a.build_artifacts_json)
@@ -46,7 +59,9 @@ def prior_gate(a):
     assert len(package)==1 and package[0]["status"]=="completed" and package[0]["conclusion"]=="success"
     old=find_artifacts(buildarts,"h3452-actual-stock-x86-report",BUILD_RUN,CLIENT_SOURCE)
     assert old["id"]==ORIGINAL_REPORT_ARTIFACT and check_zip(a.original_report_zip,old)==ORIGINAL_REPORT_SHA
-    with zipfile.ZipFile(a.original_report_zip) as z:assert member(z,"host-stop-verdict.txt").strip()==b"DRAINED"
+    with zipfile.ZipFile(a.original_report_zip) as z:
+        assert member(z,"host-stop-verdict.txt").strip()==b"DRAINED"
+        old_business=json.loads(member(z,"business-payload-result.json"))
     assert run["id"]==BASELINE_RUN and run["head_sha"]==BASELINE_HARNESS_SOURCE and run["head_branch"]=="experiment/h3452-android16-product-host"
     assert run["head_repository"]["full_name"]=="lly8666/wbd-next" and run["repository"]["full_name"]=="lly8666/wbd-next"
     assert run["status"]=="completed" and run["conclusion"]=="success","baseline workflow not green"
@@ -77,17 +92,11 @@ def prior_gate(a):
     assert b["server_exit"]==0
     for role in ("client","server"):
         s=b["original_owner_stop"][role];assert s["joined_reader"] is True and s["generations"]
-    r=b["actual_business"];w=r["readiness"];app=r["app"];origin=r["original_origin"]
-    assert w["client_source_sha"]==CLIENT_SOURCE and w["client_uid"]!=w["business_uid"] and w["vpn_handle"]>0
-    assert "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client Rust_owner=active real_virtual_tun=1" in w["client_ready_receipt"]
-    assert "WBD_ANDROID_VIRTUAL_AUTH_LEASE " in w["client_auth_lease_receipt"] and "lease="+w["lease"] in w["client_auth_lease_receipt"]
-    assert "V4_PUBLIC_CLIENT_QOS_AUTHENTICATED role=server lease="+w["lease"] in w["server_auth_receipt"]
-    assert app["result"]=="PASS" and app["socket_path"]=="default-unbound" and app["foreground"]=="true"
-    assert app["udp_source"]==app["tcp_source"]==app["nonce_udp_source"]==w["lease"]
-    assert app["nonce_ids"]=="0,1,2" and len(r["nonce_peer"])==3
-    for k in ("udp_up","udp_down","udp_datagrams","tcp_up","tcp_down","tcp_eof"):assert app[k]==origin[k],k
-    assert origin["udp_datagrams"]=="4" and origin["tcp_bytes"]==[65573,131101]
-    assert app["before_network_handle"]==app["after_network_handle"] and app["before_iface"]==app["after_iface"]
+    verify_business(old_business) # exact old actual business; header failed afterwards
+    verify_business(b["actual_business"])
+    wire=b["actual_business"]["wire_header_summary"]
+    assert wire["snaplen"]==54 and wire["protected_payload_capture"] is False
+    assert wire["up"]>0 and wire["down"]>0 and wire["matched_header_frames"]==wire["up"]+wire["down"]
     h=find_artifacts(read(a.hol_artifacts_json),"h3454-independent-hol-witness-apk",WITNESS_RUN,WITNESS_SOURCE)
     assert h["id"]==WITNESS_ARTIFACT and check_zip(a.hol_zip,h)==WITNESS_ZIP_SHA
     with zipfile.ZipFile(a.hol_zip) as z:assert sha(a.hol)==sha_bytes(member(z,"hol-witness.apk"))
