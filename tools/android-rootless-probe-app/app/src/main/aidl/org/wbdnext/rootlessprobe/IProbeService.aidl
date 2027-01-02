@@ -5,5 +5,6 @@ interface IProbeService {
     ParcelFileDescriptor openTap() = 3;
     String tapInfo() = 4;
     String closeTap() = 5;
+    String readTun(in ParcelFileDescriptor fd, in byte[] nonce) = 6;
     void destroy() = 16777114;
 }

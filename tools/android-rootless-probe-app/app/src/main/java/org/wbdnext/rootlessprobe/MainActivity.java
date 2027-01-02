@@ -18,8 +18,8 @@ public final class MainActivity extends Activity {
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private TextView status,report;
-    private Button inspect,active,copy,share,open;
-    private boolean busy,pendingActive,bound,destroyed;
+    private Button inspect,active,copy,share,open,tun;
+    private boolean busy,pendingActive,bound,destroyed,pendingTun;
     private String rawReport="";
     private Shizuku.UserServiceArgs args;
     private final Shizuku.OnBinderReceivedListener received=()->main.post(this::refresh);
@@ -34,7 +34,7 @@ public final class MainActivity extends Activity {
             bound=true;
             final IProbeService service=IProbeService.Stub.asInterface(binder);
             worker.execute(()->{
-                try{String result=pendingActive?runBoundary(service):service.runProbe(false);main.post(()->complete(result));}
+                try{String result=pendingTun?runTun(service):pendingActive?runBoundary(service):service.runProbe(false);main.post(()->complete(result));}
                 catch(Throwable e){main.post(()->finishFailure("检测服务调用失败："+e));}
             });
         }
@@ -60,6 +60,10 @@ public final class MainActivity extends Activity {
         active=button("实际检测");active.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("实际检测")
             .setMessage("会创建临时虚拟网络，仅发送本地 DHCP 测试包，检测结束后清理。请先确保没有正在使用的热点或网络共享。")
             .setNegativeButton("取消",null).setPositiveButton("开始检测",(d,w)->begin(true)).show());layout.addView(active);
+        tun=button("反向 TUN 检查");tun.setOnClickListener(v->{
+            Intent grant=android.net.VpnService.prepare(this);
+            if(grant!=null)startActivityForResult(grant,3422);else begin(true,true);
+        });layout.addView(tun);
         LinearLayout actions=new LinearLayout(this);actions.setOrientation(LinearLayout.HORIZONTAL);
         copy=button("复制报告");copy.setEnabled(false);copy.setOnClickListener(v->{
             ((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("WBD 检测报告",rawReport));
@@ -85,12 +89,17 @@ public final class MainActivity extends Activity {
             ready=Shizuku.pingBinder()&&!Shizuku.isPreV11();
             status.setText(ready?"Shizuku 已连接，请选择检测。":"Shizuku 未运行，请打开并启动。");
         }catch(Throwable e){status.setText("Shizuku 尚未连接");}
-        inspect.setEnabled(ready);active.setEnabled(ready);
+        inspect.setEnabled(ready);active.setEnabled(ready);tun.setEnabled(ready);
     }
-    private void begin(boolean mode){
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==3422&&resultCode==RESULT_OK)begin(true,true);
+    }
+    private void begin(boolean mode){begin(mode,false);}
+    private void begin(boolean mode,boolean reverse){
         if(busy||destroyed)return;
-        busy=true;pendingActive=mode;
-        inspect.setEnabled(false);active.setEnabled(false);
+        busy=true;pendingActive=mode;pendingTun=reverse;
+        inspect.setEnabled(false);active.setEnabled(false);tun.setEnabled(false);
         status.setText("等待 Shizuku 授权…");
         try{
             if(!Shizuku.pingBinder()||Shizuku.isPreV11()){finishFailure("未检测到可用 Shizuku");return;}
@@ -147,6 +156,35 @@ public final class MainActivity extends Activity {
         j.put("verdict",j.optBoolean("binder_fd_received")&&"PASS_MATCHED_OFFER".equals(j.optString("app_dhcp"))&&j.getJSONObject("tap_cleanup").optBoolean("tap_removed")?"APP_TAP_DHCP_PASS":"APP_TAP_DHCP_NOT_PASSED");
         return j.toString();
     }
+    private String runTun(IProbeService svc)throws Exception{
+        JSONObject j=new JSONObject();
+        j.put("schema",1);j.put("scope","APP_TO_SHELL_TUN_LOCAL_UDP_ONLY");j.put("uid",android.os.Process.myUid());j.put("sdk",Build.VERSION.SDK_INT);j.put("type",Build.TYPE);
+        BoundaryVpnService.reset();
+        Intent intent=new Intent(this,BoundaryVpnService.class);
+        main.post(()->startService(intent));
+        ParcelFileDescriptor fd=null;
+        try{
+            fd=BoundaryVpnService.ready.get(10,TimeUnit.SECONDS);
+            j.put("app_vpn_fd",fd.getFileDescriptor().valid());
+            byte[] nonce=new byte[16];new java.security.SecureRandom().nextBytes(nonce);
+            Thread sender=new Thread(()->{
+                try(java.net.DatagramSocket sock=new java.net.DatagramSocket()){
+                    java.net.InetAddress target=java.net.InetAddress.getByName("192.0.2.2");
+                    for(int k=0;k<6;k++){sock.send(new java.net.DatagramPacket(nonce,nonce.length,target,3421));Thread.sleep(300);}
+                }catch(Throwable t){android.util.Log.w("WBDRootlessProbe","local UDP sender: "+t);}
+            },"h3421-local-udp");
+            sender.start();
+            try{j.put("shell_tun",new JSONObject(svc.readTun(fd,nonce)));}catch(Throwable t){j.put("binder_error",t.toString());}
+            sender.join(2500);
+        }catch(Throwable t){j.put("app_error",t.toString());}
+        finally{
+            main.post(()->stopService(intent));
+            try{j.put("vpn_service_stopped",BoundaryVpnService.ended.get(8,TimeUnit.SECONDS));}catch(Throwable t){j.put("stop_error",t.toString());}
+        }
+        JSONObject r=j.optJSONObject("shell_tun");
+        j.put("verdict",r!=null&&r.optInt("uid")==2000&&r.optBoolean("shell_matched_app_udp")&&j.optBoolean("vpn_service_stopped")?"SHELL_TUN_READ_PASS":"SHELL_TUN_READ_NOT_PASSED");
+        return j.toString();
+    }
     private void complete(String data){
         if(destroyed){releaseService();return;}
         busy=false;rawReport=data;
@@ -166,13 +204,13 @@ public final class MainActivity extends Activity {
                 +" removed="+j.optBoolean("tap_removed")+" attribution="+j.optBoolean("caller_attribution_matches_uid"));
         }catch(Throwable e){status.setText("检测报告格式异常");report.setText(data);}
         copy.setEnabled(true);share.setEnabled(true);releaseService();
-        inspect.setEnabled(Shizuku.pingBinder());active.setEnabled(Shizuku.pingBinder());
+        inspect.setEnabled(Shizuku.pingBinder());active.setEnabled(Shizuku.pingBinder());tun.setEnabled(Shizuku.pingBinder());
     }
     private void finishFailure(String message){
         if(destroyed)return;busy=false;status.setText(message);report.setText(message);
         android.util.Log.w("WBDRootlessProbe","FAILED "+message);
         releaseService();boolean ready=false;try{ready=Shizuku.pingBinder();}catch(Throwable ignored){}
-        inspect.setEnabled(ready);active.setEnabled(ready);
+        inspect.setEnabled(ready);active.setEnabled(ready);tun.setEnabled(ready);
     }
     @Override protected void onDestroy(){
         destroyed=true;Shizuku.removeBinderReceivedListener(received);Shizuku.removeBinderDeadListener(dead);Shizuku.removeRequestPermissionResultListener(permission);

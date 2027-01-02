@@ -80,3 +80,26 @@ assert find(final_nodes,text="分享报告",pkg=package) is not None,final_nodes
 (out/"result-line.txt").write_text(last+"\n")
 assert "testtap" not in adb("shell","ip","link"),"Temporary interface remains"
 print(last)
+
+# Independently consent to Android's ordinary VpnService grant UI.
+click(wait_node("reverse-button","反向 TUN 检查",package))
+end=time.monotonic()+60
+while time.monotonic()<end:
+    nodes=dump("vpn-consent-or-result")
+    grant=find(nodes,pkg="com.android.vpndialogs",res="android:id/button1")
+    if grant is None:grant=find(nodes,pkg="com.android.vpndialogs",text="OK")
+    if grant is not None:
+        (out/"vpn-grant-ui.txt").write_text(str(grant.attrib));click(grant);time.sleep(1)
+    logs=adb("logcat","-d","-s","WBDRootlessProbe:I","*:S",check=False)
+    (out/"reverse-log.txt").write_text(logs)
+    reports=[json.loads(x.split("H3421_JSON=",1)[1]) for x in logs.splitlines() if "H3421_JSON=" in x]
+    tun=[x for x in reports if x.get("scope")=="APP_TO_SHELL_TUN_LOCAL_UDP_ONLY"]
+    if tun:
+        r=tun[-1];break
+    time.sleep(1)
+else:raise RuntimeError("No VPN reverse diagnostic result")
+(out/"reverse-fd-report.json").write_text(json.dumps(r,indent=2)+"\n")
+assert r["uid"]>=10000 and r["sdk"]==36 and r["type"]=="user",r
+assert r["app_vpn_fd"] is True and r["vpn_service_stopped"] is True,r
+# The app may be denied cross-domain descriptor transfer. That is an observed result.
+print(json.dumps(r,indent=2))
