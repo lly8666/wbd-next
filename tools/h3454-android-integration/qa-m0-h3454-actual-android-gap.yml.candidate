@@ -1,6 +1,6 @@
 # CANDIDATE ONLY. Not installed in .github/workflows; no run triggered by this file.
 # Activate on experiment/h3454-no-hol-calibration only after H3452 owner approval
-# AND the verified exact prior run 53335458048 is completed success.
+# AND the exact frozen APK recheck run 53336636652 is completed success.
 name: H3454 actual same-artifact Android C2S record gap
 on:
   push:
@@ -27,17 +27,24 @@ jobs:
           set -euo pipefail
           mkdir -p gate dist hol peer-artifact peer
           base=repos/lly8666/wbd-next/actions
-          gh api "$base/runs/53335458048" > gate/run.json
-          gh api "$base/runs/53335458048/jobs" > gate/jobs.json
-          gh api "$base/runs/53335458048/artifacts" > gate/artifacts.json
-          jq -e '.id==53335458048 and .head_sha=="8b3263679c26ea550eb7c8babfb162a21170b62a" and .status=="completed" and .conclusion=="success"' gate/run.json
-          jq -e '[.jobs[]|select(.name=="actual-x86" and .status=="completed" and .conclusion=="success")]|length==1' gate/jobs.json
-          for item in h3452-same-source-private-fixture h3452-actual-stock-x86-report; do
-            id=$(jq -er --arg item "$item" '[.artifacts[]|select(.name==$item and .expired==false and .workflow_run.id==53335458048 and .workflow_run.head_sha=="8b3263679c26ea550eb7c8babfb162a21170b62a")]|if length==1 then .[0].id else error("artifact selection") end' gate/artifacts.json)
-            digest=$(jq -er --argjson id "$id" '.artifacts[]|select(.id==$id)|.digest|sub("^sha256:";"")' gate/artifacts.json)
-            gh api "$base/artifacts/$id/zip" > "gate/$item.zip"
-            echo "$digest  gate/$item.zip" | sha256sum -c -
-          done
+          gh api "$base/runs/53335458048" > gate/build-run.json
+          gh api "$base/runs/53335458048/jobs" > gate/build-jobs.json
+          gh api "$base/runs/53335458048/artifacts" > gate/build-artifacts.json
+          gh api "$base/runs/53336636652" > gate/run.json
+          gh api "$base/runs/53336636652/jobs" > gate/jobs.json
+          gh api "$base/runs/53336636652/artifacts" > gate/artifacts.json
+          jq -e '.id==53335458048 and .head_sha=="8b3263679c26ea550eb7c8babfb162a21170b62a" and .status=="completed" and .conclusion=="failure"' gate/build-run.json
+          jq -e '[.jobs[]|select(.name=="package" and .status=="completed" and .conclusion=="success")]|length==1' gate/build-jobs.json
+          jq -e '.id==53336636652 and .head_sha=="526dd0f26b75a312f8fbc017d9c25dc36f1e1d60" and .status=="completed" and .conclusion=="success"' gate/run.json
+          jq -e '[.jobs[]|select(.name=="actual-x86-exact-apk" and .status=="completed" and .conclusion=="success")]|length==1' gate/jobs.json
+          gh api "$base/artifacts/18481441115/zip" > gate/h3452-same-source-private-fixture.zip
+          echo '57205824d664c24206718d42b96a0e20c0d75f6d3cf705893b54023ddb6ae3f5  gate/h3452-same-source-private-fixture.zip' | sha256sum -c -
+          gh api "$base/artifacts/18480549831/zip" > gate/original-partial-report.zip
+          echo '3cc19cabf6cb4df5933ef6b44ae14ecc0e62c74c82a7acf8992b582e4942406a  gate/original-partial-report.zip' | sha256sum -c -
+          qid=$(jq -er '[.artifacts[]|select(.name=="h3452-exact-apk-header-recheck-report" and .expired==false and .workflow_run.id==53336636652 and .workflow_run.head_sha=="526dd0f26b75a312f8fbc017d9c25dc36f1e1d60")]|if length==1 then .[0].id else error("exact retest report selection") end' gate/artifacts.json)
+          digest=$(jq -er --argjson id "$qid" '.artifacts[]|select(.id==$id)|.digest|sub("^sha256:";"")' gate/artifacts.json)
+          gh api "$base/artifacts/$qid/zip" > gate/h3452-exact-apk-header-recheck-report.zip
+          echo "$digest  gate/h3452-exact-apk-header-recheck-report.zip" | sha256sum -c -
           unzip -q gate/h3452-same-source-private-fixture.zip -d dist
           (cd dist; sha256sum -c SHA256SUMS)
           jq -e '.combined_source_sha=="8b3263679c26ea550eb7c8babfb162a21170b62a" and .product_base=="f331a891593953a43bf372c6ae3057174a416f69"' dist/manifest.json
@@ -77,6 +84,14 @@ jobs:
           hol/hol-witness.apk
           --icmp
           icmp/icmp-witness.apk
+          --build-run-json
+          gate/build-run.json
+          --build-jobs-json
+          gate/build-jobs.json
+          --build-artifacts-json
+          gate/build-artifacts.json
+          --original-report-zip
+          gate/original-partial-report.zip
           --baseline-run-json
           gate/run.json
           --baseline-jobs-json
@@ -86,7 +101,7 @@ jobs:
           --package-zip
           gate/h3452-same-source-private-fixture.zip
           --report-zip
-          gate/h3452-actual-stock-x86-report.zip
+          gate/h3452-exact-apk-header-recheck-report.zip
           --hol-artifacts-json
           gate/hol-artifacts.json
           --hol-zip
