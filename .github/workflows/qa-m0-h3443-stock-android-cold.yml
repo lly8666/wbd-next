@@ -1,0 +1,61 @@
+name: H3443 stock Android ordinary App actual original Go cold TLS across host TAP
+on:
+  push:
+    branches: [experiment/h3443-stock-android-cold-tls]
+    paths:
+      - '.github/workflows/qa-m0-h3443-stock-android-cold.yml'
+      - 'tools/h3443-android-cold/**'
+      - 'tools/android-rootless-probe-app/**'
+permissions:
+  contents: read
+jobs:
+  actual-stock-app:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Exact toolchains and official stock user Android image
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'system-images;android-36;google_apis_playstore;x86_64' 2>&1 | tee reports/sdk-install.log
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends dnsmasq-base tcpdump iptables
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          rustup toolchain install 1.85.1 --profile minimal --target aarch64-linux-android,x86_64-linux-android
+          LEGACY=a7a82db31fe736ffedee330795a3234d358f1984
+          git init --quiet legacy
+          git -C legacy remote add origin https://github.com/lly8666/wobuzhidao.git
+          git -C legacy fetch --quiet --depth 1 --no-tags origin "$LEGACY"
+          git -C legacy checkout --quiet --detach FETCH_HEAD
+          mkdir -p "$RUNNER_TEMP/h3443-private"
+          chmod 0700 "$RUNNER_TEMP/h3443-private"
+          curl -fL --retry 3 'https://github.com/RikkaApps/Shizuku/releases/download/v13.6.0/shizuku-v13.6.0.r1086.2650830c-release.apk' -o "$RUNNER_TEMP/h3443-private/shizuku.apk"
+          test "$(stat -c %s "$RUNNER_TEMP/h3443-private/shizuku.apk")" = 2571773
+      - name: Both ABI actual Go c-shared and Rust virtual carrier plus private Linux peer
+        run: |
+          export GOTOOLCHAIN=local
+          bash tools/h3443-android-cold/build.sh legacy "$RUNNER_TEMP/h3443-private"
+      - name: Actual stock Play App via official UI authorization and private host TAP A/B
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          adb start-server
+          test -s "$HOME/.android/adbkey.pub"
+          P="$RUNNER_TEMP/h3443-private"
+          for gate in 0 1;do
+            for i in $(seq 1 30);do [[ "$(adb devices | tail -n +2 | grep -c . || true)" = 0 ]] && break; sleep 1;done
+            python3 -u tools/h3443-android-cold/fixture.py --out "reports/gate$gate-weak0" --private "$P" --gate "$gate" --weak 0
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3443-private-headers-and-receipts
+          path: reports/
+          if-no-files-found: warn
+          retention-days: 14
