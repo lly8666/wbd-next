@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "experiment": "H3436",
+  "date_utc": "2027-01-02",
+  "source": "649b4999124b943e0c45044d826df9e0d8766678",
+  "run": 53324803586,
+  "artifact": 18476458564,
+  "result": "H3436_ALL_FOUR_CASES_PASS",
+  "scope": "Local platform typed callback only; no WBD authentication, no Root entrypoint, no Shizuku, no external traffic, no production modification",
+  "environment": {
+    "android_sdk": 36,
+    "build": "user",
+    "abi_runtime": "x86_64",
+    "abi_built": [
+      "arm64-v8a",
+      "x86_64"
+    ],
+    "elf_16k": true,
+    "java_uid": 10217,
+    "go_uid": 10217,
+    "rust_uid": 10217,
+    "selinux": "u:r:untrusted_app:s0:c217,c256,c512,c768",
+    "cap_eff": "0000000000000000",
+    "cap_prm": "0000000000000000"
+  },
+  "consent": {
+    "source": "actual Android system VPN Connection request dialog (consent-0.xml), OK",
+    "revoke": "Android Settings VPN row Connected -> Disconnect this VPN? -> Disconnect; actual onRevoke"
+  },
+  "callback": {
+    "signature": "func(context.Context,string,uint16,uint16,uint16)(*os.File,string,error)",
+    "fixture_gate": "local diagnostic only, not authenticated session",
+    "lease": "10.66.93.1/32",
+    "peer_mss": 1400,
+    "client_limit": 1300,
+    "server_limit": 1280,
+    "mtu_fixture_selection": 1280,
+    "java_pfd_original_valid": true,
+    "java_dup_detach_to_go": true,
+    "jni_attached_thread": 1,
+    "actual_name": "tun0",
+    "java_actual_mtu": 1280,
+    "rust_original_scoped_tun_attach_rc": 1,
+    "rust_owned_local_ipv4": "10.66.93.1",
+    "rust_temp_dup_only": true,
+    "product_auth_methods_not_called": true
+  },
+  "scenarios": [
+    {
+      "mode": 0,
+      "result": "cancel before callback",
+      "native_rc": 2,
+      "java_establish": false,
+      "pfd_closed": true,
+      "tun_inventory_restored": true
+    },
+    {
+      "mode": 2,
+      "result": "cancel after actual acquire and Rust attach",
+      "native_rc": 3,
+      "java_establish": true,
+      "pfd_closed": true,
+      "tun_inventory_restored": true
+    },
+    {
+      "mode": 1,
+      "result": "normal local UDP and stop",
+      "local_udp_packet_bytes": 44,
+      "nonce_bytes": 16,
+      "send_attempts": 1,
+      "native_nonce_match_reply": true,
+      "java_nonce_echo": true,
+      "native_rc": 1,
+      "pfd_closed": true,
+      "tun_inventory_restored": true
+    },
+    {
+      "mode": 3,
+      "result": "actual system VPN disconnect/revoke after local nonce success",
+      "local_udp_packet_bytes": 44,
+      "nonce_bytes": 16,
+      "send_attempts": 1,
+      "native_nonce_match_reply": true,
+      "java_nonce_echo": true,
+      "system_vpn_revoked": true,
+      "native_rc": 1,
+      "pfd_closed": true,
+      "tun_inventory_restored": true
+    }
+  ],
+  "prior_runs": [
+    {
+      "run": 53323321311,
+      "reason": "native all-caps button fixture selection failure before consent",
+      "native_build_pass": true
+    },
+    {
+      "run": 53323802228,
+      "reason": "edge-to-edge launcher button too near system overlay, consent not triggered",
+      "native_build_pass": true
+    },
+    {
+      "run": 53324318469,
+      "reason": "actual consent, typed callback, original Rust attach/readback positive; local nonce single-send timeout before route settling or source-bound socket, canceled and closed; change unbound DatagramSocket plus 750ms delay plus bounded retries; no unique cause proven",
+      "native_build_pass": true
+    }
+  ],
+  "limits": [
+    "No WBD authentication or original product shared reader/generation admission used",
+    "No real carrier traffic, HOL, TLS-like or performance conclusions",
+    "ARM64 compiled/ELF verified only; runtime on x86_64 stock AVD",
+    "One scenario each; no physical handset or OEM claims",
+    "Fixture MTU min selection is not product formula"
+  ]
+}
