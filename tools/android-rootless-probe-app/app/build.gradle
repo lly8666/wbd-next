@@ -1,0 +1,25 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'org.wbdnext.rootlessprobe.app'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'org.wbdnext.rootlessprobe.app'
+        minSdk 28
+        targetSdk 35
+        versionCode 3418
+        versionName '1.0.3418'
+    }
+    buildFeatures { aidl true }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    buildTypes { release { minifyEnabled false } }
+    sourceSets.main.java.srcDirs += ['build/generated/h3417']
+}
+dependencies {
+    implementation 'dev.rikka.shizuku:api:13.1.5'
+    implementation 'dev.rikka.shizuku:provider:13.1.5'
+}
+tasks.register('copyProbe', Copy) {
+    from '../../android-rootless-probe/Probe.java'
+    into 'build/generated/h3417/org/wbdnext/rootlessprobe'
+}
+tasks.named('preBuild').configure { dependsOn tasks.named('copyProbe') }

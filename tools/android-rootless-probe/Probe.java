@@ -43,7 +43,8 @@ public final class Probe {
     private Context shellContext() throws Exception {
         Class<?> at=Class.forName("android.app.ActivityThread");
         if(Looper.getMainLooper()==null) Looper.prepareMainLooper();
-        Object thread=at.getMethod("systemMain").invoke(null);
+        Object thread=at.getMethod("currentActivityThread").invoke(null);
+        if(thread==null) thread=at.getMethod("systemMain").invoke(null);
         Context system=(Context)at.getMethod("getSystemContext").invoke(thread);
         // Build the framework's ordinary application context for our own real package.
         // No UID, AppOps grant, hidden-api policy, entitlement, or privilege is modified.

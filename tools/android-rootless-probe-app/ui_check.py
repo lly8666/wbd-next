@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""UI acceptance on an isolated, user-authorized non-root emulator."""
+import pathlib, re, subprocess, sys, time, xml.etree.ElementTree as ET
+out=pathlib.Path(sys.argv[1]); api=int(sys.argv[2])
+out.mkdir(parents=True,exist_ok=True)
+package="org.wbdnext.rootlessprobe.app"
+manager="moe.shizuku.privileged.api"
+def adb(*args,check=True,timeout=45):
+    p=subprocess.run(["adb",*args],capture_output=True,text=True,timeout=timeout)
+    if check and p.returncode: raise RuntimeError((args,p.returncode,p.stdout,p.stderr))
+    return p.stdout+p.stderr
+def dump(label):
+    try:
+        adb("shell","uiautomator","dump","/sdcard/window-h3418.xml",timeout=15)
+        s=adb("shell","cat","/sdcard/window-h3418.xml",timeout=10)
+        root=ET.fromstring(s)
+        (out/(label+".xml")).write_text(s)
+        return list(root.iter("node"))
+    except Exception:
+        return []
+def click(n):
+    p=list(map(int,re.findall(r"\d+",n.attrib["bounds"])))
+    adb("shell","input","tap",str((p[0]+p[2])//2),str((p[1]+p[3])//2))
+def find(nodes,text=None,pkg=None,res=None):
+    for n in nodes:
+        a=n.attrib
+        if text is not None and a.get("text")!=text: continue
+        if pkg is not None and a.get("package")!=pkg: continue
+        if res is not None and a.get("resource-id")!=res: continue
+        return n
+    return None
+def wait_node(label,text,pkg,seconds=60):
+    end=time.monotonic()+seconds
+    while time.monotonic()<end:
+        n=find(dump(label),text,pkg)
+        if n is not None:return n
+        time.sleep(1)
+    raise RuntimeError("Missing UI node: "+text)
+adb("shell","am","start","-n",package+"/org.wbdnext.rootlessprobe.MainActivity")
+wait_node("no-shizuku","Shizuku 未运行，请打开并启动。",package)
+adb("shell","monkey","-p",manager,"-c","android.intent.category.LAUNCHER","1",check=False)
+time.sleep(2)
+# Official manager's documented ADB startup command, no adb root or permission bypass.
+cmd='apk_path=$(pm path moe.shizuku.privileged.api | sed -n "1s/^package://p") && $(dirname "$apk_path")/lib/*/libshizuku.so'
+start=adb("shell",cmd,check=False,timeout=60)
+(out/"manager-start.txt").write_text(start)
+adb("shell","am","start","-n",package+"/org.wbdnext.rootlessprobe.MainActivity")
+wait_node("connected","Shizuku 已连接，请选择检测。",package,seconds=65)
+# Isolated test owner approves same ordinary UI grant as physical phone user.
+click(wait_node("buttons","实际检测",package))
+click(wait_node("active-consent","开始检测",package))
+end=time.monotonic()+90
+while time.monotonic()<end:
+    nodes=dump("permission-or-result")
+    grant=find(nodes,pkg=manager,res="android:id/button1")
+    if grant is not None:
+        (out/"grant-ui.txt").write_text(str(grant.attrib))
+        click(grant);time.sleep(2)
+    logs=adb("logcat","-d","-s","WBDRootlessProbe:I","*:S",check=False)
+    (out/"probe-log.txt").write_text(logs)
+    if "RESULT uid=" in logs:break
+    if "FAILED " in logs:raise RuntimeError(logs)
+    time.sleep(2)
+else:raise RuntimeError("No finished UI result")
+lines=[x for x in logs.splitlines() if "RESULT uid=" in x]
+last=lines[-1]
+assert "uid=2000" in last and f"sdk={api}" in last and "tap=CREATED" in last and "removed=true" in last and "attribution=true" in last,last
+if api==36:
+    assert "verdict=LOCAL_VIRTUAL_LINK_PASS_UPSTREAM_UNTESTED" in last and "virtual_tether=STARTED" in last and "dhcp=PASS_MATCHED_OFFER" in last,last
+else:
+    assert "verdict=TAP_ONLY_VIRTUAL_API_OR_PERMISSION_UNAVAILABLE" in last,last
+final_nodes=dump("result")
+assert find(final_nodes,text="复制报告",pkg=package) is not None,final_nodes
+assert find(final_nodes,text="分享报告",pkg=package) is not None,final_nodes
+(out/"result-line.txt").write_text(last+"\n")
+assert "testtap" not in adb("shell","ip","link"),"Temporary interface remains"
+print(last)
