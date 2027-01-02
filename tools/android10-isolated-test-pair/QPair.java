@@ -63,7 +63,7 @@ public final class QPair {
         String name;ParcelFileDescriptor fd;Network network;ConnectivityManager.NetworkCallback cb;Binder owner;
     }
     Owned make(String addr)throws Exception{
-        Object ti=test.getClass().getMethod("createTunInterface",LinkAddress[].class).invoke(test,(Object)new LinkAddress[]{new LinkAddress(addr)});
+        Object ti=test.getClass().getMethod("createTunInterface",LinkAddress[].class).invoke(test,(Object)new LinkAddress[]{LinkAddress.class.getConstructor(String.class).newInstance(addr)});
         Owned o=new Owned();o.fd=(ParcelFileDescriptor)ti.getClass().getMethod("getFileDescriptor").invoke(ti);o.name=(String)ti.getClass().getMethod("getInterfaceName").invoke(ti);
         owned.add(o);need(o.name.startsWith("testtun")&&o.fd.getFileDescriptor().valid(),"unexpected interface/FD");
         o.owner=new Binder();final ArrayBlockingQueue<Network> q=new ArrayBlockingQueue<>(1);

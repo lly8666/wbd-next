@@ -25,7 +25,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist/classes dist/dex
-          javac -encoding UTF-8 -source 8 -target 8 -classpath "$ANDROID_HOME/platforms/android-35/android.jar" -d dist/classes tools/android-rootless-probe/Probe.java tools/android10-isolated-test-pair/QPair.java
+          javac -encoding UTF-8 -source 8 -target 8 -classpath "$ANDROID_HOME/platforms/android-35/android.jar" -d dist/classes tools/android-rootless-probe/Probe.java tools/android10-isolated-test-pair/QPair.java 2>&1 | tee reports/javac.log
           jar cf dist/classes.jar -C dist/classes .
           "$ANDROID_HOME/build-tools/35.0.0/d8" --min-api 28 --lib "$ANDROID_HOME/platforms/android-35/android.jar" --output dist/dex dist/classes.jar
           (cd dist/dex; zip -q ../qpair.jar classes.dex)
