@@ -1,0 +1,75 @@
+{
+  "id": "H3428B",
+  "date": "2027-01-02",
+  "source_sha": "d2b66ce6feaba74eb0ef38fa06432b1c90c6372c",
+  "actions_run": 53322690307,
+  "job": 165134876857,
+  "artifact_id": 18475586674,
+  "legacy": "a7a82db31fe736ffedee330795a3234d358f1984",
+  "go": "1.23.12",
+  "race": true,
+  "scope": "Original pinned Go assembly in temporary clone, both actual original client/server FakeTCP associations plus real TLS1.3 uTLS/Go TLS authenticated protected request/reply using private local commit injection fixture; only staging observer/arm hook and sole in-memory reader scheduler. No actual TAP, Rust M4 or Android network.",
+  "results": [
+    {
+      "gate": false,
+      "weak": false,
+      "peer_tls_end": 21284,
+      "detach_next": 21310,
+      "early_len": 26,
+      "early_retained": false
+    },
+    {
+      "gate": false,
+      "weak": true,
+      "peer_tls_end": 21038,
+      "detach_next": 21064,
+      "early_len": 26,
+      "early_retained": false,
+      "fragmented": true,
+      "actual_retry": true
+    },
+    {
+      "gate": true,
+      "weak": false,
+      "peer_tls_end": 21081,
+      "detach_next": 21081,
+      "early_len": 26,
+      "early_retained": true
+    },
+    {
+      "gate": true,
+      "weak": true,
+      "peer_tls_end": 21309,
+      "detach_next": 21309,
+      "early_len": 26,
+      "early_retained": true,
+      "fragmented": true,
+      "actual_retry": true
+    }
+  ],
+  "all_real_server_commits": true,
+  "all_snapshot_exporter_epoch_match": true,
+  "all_frozen_final_ack_seq_ack_window_pass": true,
+  "cancel": {
+    "armed": true,
+    "joined": true,
+    "server_commit": false
+  },
+  "prior_runs": [
+    {
+      "run": 53322261323,
+      "failure": "unmatched legacy TLS/Wire test companion default MSS; compile failure before fixture"
+    },
+    {
+      "run": 53322444681,
+      "failure": "fixture omitted original mandatory explicit V4 SYN MSS setter; panic before first fakeTCP SYN/TLS"
+    }
+  ],
+  "limitations": [
+    "Synthetic controlled early datagram is not authenticated M4 record",
+    "Actual device / actual H3431 adapter not wired",
+    "No raw network capture/performance",
+    "TLS alert handling and initial simultaneous handshake/ticket variations not independently instrumented; original TLS unchanged",
+    "One healthy/weak pair per arm at this source."
+  ]
+}
