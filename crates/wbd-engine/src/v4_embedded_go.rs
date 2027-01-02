@@ -4663,6 +4663,22 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_read_public_outer_repair(
 }
 
 
+// Compare the finite late control's intent against the original protected
+// Detach, not a caller-selected scope or the advancing M4 transmit sequence.
+#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+pub(crate) fn validate_virtual_late_scope(handle:u64,t:wbd_platform::virtual_lan::LateAckTemplate)->Result<(),i32>{
+    let cell=session(handle).map_err(|_|UNKNOWN)?;
+    let e=cell.lock().map_err(|_|BAD_STAGE)?;
+    if e.phase!=PH_ACTIVE||e.server_side||e.flow.is_ipv6()||e.workers.is_some()
+        ||e.raw_rx.is_some()||e.raw_tx.is_some()||e.pending_virtual_normal.is_some(){return Err(BAD_STAGE)}
+    #[cfg(feature="fec2_product_record")]
+    if e.game_joined||e.auto_low_rate_mode||e.fixed_pending.is_some()||e.fixed_applied.is_some(){return Err(BAD_STAGE)}
+    if e.owner.exact_virtual_detached_tx_boundary()!=Some(t.seq32)||e.rx_boundary!=t.ack32
+        ||e.flow.client_ip!=t.src||e.flow.server_ip!=t.dst
+        ||e.flow.client_port!=t.src_port||e.flow.server_port!=t.dst_port{return Err(INVALID)}
+    Ok(())
+}
+
 // Private Rust ownership handoff only. No public FFI or alternate auth
 // source. A later genuine H3437 cold owner passes the same binding after
 // original protected commit; until virtual TX and inner TUN dispatch are
