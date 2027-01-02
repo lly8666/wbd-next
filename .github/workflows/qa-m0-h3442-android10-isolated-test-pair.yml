@@ -41,17 +41,28 @@ jobs:
           sudo ip netns add "$ns"
           inlab() { sudo -n ip netns exec "$ns" runuser -u "$(id -un)" -- env HOME="$HOME" PATH="$PATH" ANDROID_HOME="$ANDROID_HOME" ANDROID_SDK_ROOT="$ANDROID_HOME" ANDROID_AVD_HOME="$ANDROID_AVD_HOME" "$@"; }
           cleanup() {
+            # Ask the emulator to leave first; it may otherwise restart adb during its shutdown.
             inlab adb emu kill >/dev/null 2>&1 || true
+            if [[ -n "${emu:-}" ]]; then for i in $(seq 1 35); do if ! kill -0 "$emu" 2>/dev/null; then wait "$emu" 2>/dev/null || true; break; fi; sleep 1; done; fi
             inlab adb kill-server >/dev/null 2>&1 || true
-            if [[ -n "${emu:-}" ]]; then for i in $(seq 1 20); do if ! kill -0 "$emu" 2>/dev/null; then wait "$emu" 2>/dev/null || true; break; fi; sleep 1; done; fi
+            method=normal
+            for i in $(seq 1 10); do [[ -z "$(sudo ip netns pids "$ns")" ]] && break; sleep 1; done
             if [[ -n "$(sudo ip netns pids "$ns")" ]]; then
+              method=term
               sudo ip netns pids "$ns" | xargs -r sudo kill -TERM || true
-              sleep 1
+              for i in $(seq 1 10); do [[ -z "$(sudo ip netns pids "$ns")" ]] && break; sleep 1; done
             fi
+            if [[ -n "$(sudo ip netns pids "$ns")" ]]; then
+              method=kill_disposable_processes
+              sudo ip netns pids "$ns" | xargs -r sudo kill -KILL || true
+              for i in $(seq 1 10); do [[ -z "$(sudo ip netns pids "$ns")" ]] && break; sleep 1; done
+            fi
+            printf '%s\n' "$method" > reports/host-cleanup-method.txt
             if [[ -z "$(sudo ip netns pids "$ns")" ]]; then
               sudo ip netns del "$ns"
               printf '%s\n' REMOVED > reports/host-cleanup.txt
             else
+              sudo ip netns pids "$ns" > reports/host-remaining-pids.txt
               printf '%s\n' PIDS_REMAIN > reports/host-cleanup.txt
             fi
           }
@@ -87,6 +98,15 @@ jobs:
             sleep 2
           done
           test "$(inlab adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          # Official console models lack of virtual mobile coverage; no guest setting or policy is changed.
+          inlab adb emu gsm data unregistered | tee reports/emulated-no-mobile-data.txt
+          inlab adb emu gsm voice unregistered | tee reports/emulated-no-mobile-voice.txt
+          inlab adb emu gsm status | tee reports/emulated-radio-status.txt
+          for i in $(seq 1 25); do
+            inlab adb shell dumpsys connectivity > reports/no-default-network-check.txt
+            if grep -E -i 'Active default network: (none|null)' reports/no-default-network-check.txt; then break; fi
+            sleep 1
+          done
           inlab adb shell id > reports/uid.txt
           grep -F 'uid=2000(shell)' reports/uid.txt
           inlab adb shell getprop ro.build.type | grep -x user
