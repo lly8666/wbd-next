@@ -5,7 +5,7 @@ use std::{collections::HashMap,os::fd::{FromRawFd,OwnedFd},
     sync::{Arc,Condvar,Mutex,OnceLock,atomic::{AtomicBool,AtomicU64,Ordering}}};
 use wbd_platform::linux_virtual_tap::{OwnedVirtualTap,TapLinkObservation,Ready};
 use wbd_platform::virtual_lan::{VirtualLan,ColdRx,SteadyRx,TxAuthority,VirtualCarrierBinding,
-    AuthorityReceive,LanSubmit,Lease};
+    AuthorityReceive,LanSubmit,Lease,LateAckTemplate,LateAckAuthority,LateAckError};
 
 const OK:i32=0;
 const PACKET:i32=1;
@@ -42,7 +42,8 @@ enum Phase{
     Cold(Cold),
     FailedSteady(SteadyRx,TxAuthority),
     Bound(VirtualCarrierBinding),
-    Transferred,
+    FailedBound(VirtualCarrierBinding),
+    Transferred{late:Option<LateAckAuthority>},
     Closed,
 }
 struct Slot{phase:Mutex<Phase>,changed:Condvar,cancel:AtomicBool}
@@ -99,10 +100,8 @@ pub unsafe extern "C" fn wbd_m0_android_virtual_cold_establish_v1(
         let old=std::mem::replace(&mut *p,Phase::Establishing);
         match old{Phase::Registered{tap,observation}=>(tap,observation),_=>{*p=old;return STAGE}}
     };
-    // H3441 platform cancellation integration is supplied in the next
-    // guarded merge; this bounded preauth setup is never treated as joined
-    // until actual establish returns and releases/installs the descriptor.
-    let result=VirtualLan::establish(tap,mac,xid);
+    // Real H3441 cancellation checks at the existing finite setup poll.
+    let result=VirtualLan::establish_with_cancel(tap,mac,xid,&slot.cancel);
     let Ok(mut p)=slot.phase.lock()else{return STAGE};
     let code=match result{
         Ok(lan)=>{
@@ -196,9 +195,8 @@ fn make_binding(p:&mut Phase)->Result<(),i32>{
             match c.rx.into_steady().bind_virtual(c.tx,None){
                 Ok(binding)=>{
                     let current=binding.proof().tap();
-                    *p=Phase::Bound(binding);
-                    if current!=initial{return Err(IO)}
-                    Ok(())
+                    if current!=initial{*p=Phase::FailedBound(binding);return Err(IO)}
+                    *p=Phase::Bound(binding);Ok(())
                 }
                 Err((rx,tx,_))=>{*p=Phase::FailedSteady(rx,tx);Err(IO)}
             }
@@ -208,21 +206,63 @@ fn make_binding(p:&mut Phase)->Result<(),i32>{
     }
 }
 
-/// A same-crate protected entry attachment, deliberately not exposed as a
-/// C activation entry before H3441's typed finite late guard is wired.
-/// No test credentials or synthetic Entry are minted here.
-#[allow(dead_code)]
-fn consume_verified_entry_for_integration(h:u64,entry:u64)->i32{
+/// C scope is the real Go Detach's immutable tuple/sequence fields.
+/// The private engine Entry independently checks these before any finite
+/// authority can be minted. No synthetic/test auth source.
+#[repr(C)]
+#[derive(Debug,Clone,Copy)]
+pub struct VirtualLateScopeV1{
+    pub src:[u8;4],pub dst:[u8;4],pub src_port:u16,pub dst_port:u16,pub seq32:u32,pub ack32:u32
+}
+impl From<VirtualLateScopeV1> for LateAckTemplate{
+    fn from(v:VirtualLateScopeV1)->Self{Self{src:v.src,dst:v.dst,src_port:v.src_port,dst_port:v.dst_port,seq32:v.seq32,ack32:v.ack32}}
+}
+#[no_mangle]
+pub unsafe extern "C" fn wbd_m0_android_virtual_cold_consume_entry_v1(
+    h:u64,entry:u64,scope:*const VirtualLateScopeV1,size:usize)->i32{
+    if scope.is_null()||size!=std::mem::size_of::<VirtualLateScopeV1>(){return INVALID}
+    let template=LateAckTemplate::from(unsafe{scope.read()});
     let slot=match lookup(h){Ok(s)=>s,Err(e)=>return e};
     let Ok(mut p)=slot.phase.lock()else{return STAGE};
     if slot.cancel.load(Ordering::Acquire){return CANCELLED}
+    if let Err(e)=crate::v4_embedded_go::validate_virtual_late_scope(entry,template){return e}
     if let Err(e)=make_binding(&mut *p){return e}
     let old=std::mem::replace(&mut *p,Phase::Closed);
-    let Phase::Bound(binding)=old else{*p=old;return STAGE};
+    let Phase::Bound(mut binding)=old else{*p=old;return STAGE};
+    let late=match binding.create_late_guard(template){Ok(a)=>a,Err(_)=>{*p=Phase::FailedBound(binding);return STAGE}};
     match crate::v4_embedded_go::attach_virtual_normal_binding(entry,binding){
-        Ok(())=>{*p=Phase::Transferred;OK}
-        Err((e,b))=>{*p=Phase::Bound(b);e}
+        Ok(())=>{*p=Phase::Transferred{late:Some(late)};OK}
+        Err((e,b))=>{late.revoke();*p=Phase::FailedBound(b);e}
     }
+}
+/// Only the original six post-Detach window-zero pure ACK invocations may
+/// submit, with actual original complete per-call IPv4 bytes/checksum/IPID.
+/// No new DATA TX, raw descriptor, or reader remains in this table.
+#[no_mangle]
+pub unsafe extern "C" fn wbd_m0_android_virtual_cold_late_ack_v1(h:u64,packet:*const u8,n:usize)->i32{
+    if packet.is_null()||n!=40{return INVALID}
+    let slot=match lookup(h){Ok(s)=>s,Err(e)=>return e};
+    let Ok(mut p)=slot.phase.lock()else{return STAGE};
+    if slot.cancel.load(Ordering::Acquire){return CANCELLED}
+    let Phase::Transferred{late:Some(cap)}=&mut *p else{return STAGE};
+    match cap.submit(unsafe{std::slice::from_raw_parts(packet,n)}){
+        Ok(40)=>OK,
+        Ok(_)=>UNCERTAIN,
+        Err(LateAckError::Submit(e))=>submitted(e),
+        Err(LateAckError::Exhausted)=>STAGE,
+        Err(_)=>INVALID,
+    }
+}
+/// Go first cancels and joins its original finite guard timer. The mutex
+/// fences any in-flight synchronous late write and rejects stale calls
+/// after return. DATA FD belongs only to the protected M4 owner.
+#[no_mangle]
+pub extern "C" fn wbd_m0_android_virtual_cold_revoke_late_v1(h:u64)->i32{
+    let slot=match lookup(h){Ok(s)=>s,Err(e)=>return e};
+    let Ok(mut p)=slot.phase.lock()else{return STAGE};
+    let Phase::Transferred{late}=&mut *p else{return STAGE};
+    if let Some(cap)=late.take(){cap.revoke()}
+    OK
 }
 
 /// Stop/release registry authority; if actual M4 has consumed the binding,
@@ -245,8 +285,8 @@ pub extern "C" fn wbd_m0_android_virtual_cold_stop_v1(h:u64)->i32{
             match rx.stop_with(tx){Ok(())=>OK,Err((rx,tx))=>{*p=Phase::Cold(Cold{rx,tx,buf,tap,quiesced});STAGE}}
         }
         Phase::FailedSteady(rx,tx)=>match rx.stop_with(tx){Ok(())=>OK,Err((rx,tx))=>{*p=Phase::FailedSteady(rx,tx);STAGE}},
-        Phase::Bound(b)=>match b.stop(){Ok(())=>OK,Err(b)=>{*p=Phase::Bound(b);STAGE}},
-        Phase::Transferred=>TRANSFERRED,
+        Phase::Bound(b)|Phase::FailedBound(b)=>match b.stop(){Ok(())=>OK,Err(b)=>{*p=Phase::FailedBound(b);STAGE}},
+        Phase::Transferred{late}=>{if let Some(cap)=late{cap.revoke()}TRANSFERRED},
         Phase::Closed=>OK,
         Phase::Establishing=>unreachable!(),
     };
