@@ -50,26 +50,30 @@ jobs:
           adb shell dumpsys tethering > reports/tether-before.txt
           adb shell 'echo "$BOOTCLASSPATH"; echo "$SYSTEMSERVERCLASSPATH"' > reports/classpaths.txt
           adb shell pm list packages -f | tr -d '\r' | grep -i tethering > reports/packages.txt || true
-          adb shell 'for d in /apex/com.android.tethering /apex/com.google.android.tethering; do if [ -d "$d" ]; then ls -ld "$d"; find "$d/" -type f \( -iname "*tether*.jar" -o -iname "*tether*.apk" \); fi; done' > reports/apex-paths.txt
+          adb shell ls -l /apex/com.android.tethering/javalib/framework-tethering.jar /apex/com.android.tethering/javalib/framework-connectivity.jar > reports/apex-paths.txt
+          adb shell pm path com.google.android.networkstack.tethering >> reports/apex-paths.txt
           adb push build/probe.jar /data/local/tmp/wbd-h3446.jar
           adb shell chmod 444 /data/local/tmp/wbd-h3446.jar
           timeout 60 adb shell 'CLASSPATH=/data/local/tmp/wbd-h3446.jar app_process /system/bin org.wbdnext.rootlessprobe.RuntimeInventory' | tee reports/reflection.log
           adb shell rm -f /data/local/tmp/wbd-h3446.jar
           mkdir -p "$RUNNER_TEMP/h3446-installed"
-          { tr -d '\r' < reports/apex-paths.txt | grep -E '^/apex/.*\.(jar|apk)$' || true; sed -n 's/^package:\(\/.*\.apk\)=.*/\1/p' reports/packages.txt; tr ':' '\n' < reports/classpaths.txt | tr -d '\r' | grep -E '^/apex/.*tethering.*\.jar$' || true; } | sort -u > reports/file-paths.txt
-          n=0
-          while IFS= read -r q; do
-            if [[ "$q" != /apex/*tethering* && "$q" != /system/*Tether* && "$q" != /system_ext/*Tether* && "$q" != /product/*Tether* ]]; then continue; fi
-            n=$((n+1))
-            local_file="$RUNNER_TEMP/h3446-installed/$n-$(basename "$q")"
+          apk_path=$(adb shell pm path com.google.android.networkstack.tethering | tr -d '\r' | sed -n '1s/^package://p')
+          if [[ "$apk_path" != /apex/com.android.tethering/*/TetheringGoogle.apk ]];then echo "unexpected service APK path"; exit 1;fi
+          declare -a targets=("/apex/com.android.tethering/javalib/framework-tethering.jar" "/apex/com.android.tethering/javalib/framework-connectivity.jar" "$apk_path")
+          printf '%s\n' "${targets[@]}" > reports/file-paths.txt
+          for q in "${targets[@]}"; do
+            local_file="$RUNNER_TEMP/h3446-installed/$(basename "$q")"
             printf '%s -> %s\n' "$q" "$(basename "$local_file")" >> reports/pulled-files.txt
-            if adb pull "$q" "$local_file" >> reports/pull.log 2>&1; then
-              adb shell sha256sum "$q" >> reports/device-hashes.txt || true
-              sha256sum "$local_file" | sed "s|$RUNNER_TEMP/h3446-installed/||" >> reports/local-hashes.txt
+            if adb pull "$q" "$local_file" </dev/null >> reports/pull.log 2>&1; then
+              device_hash=$(adb shell sha256sum "$q" </dev/null | tr -d '\r')
+              local_hash=$(sha256sum "$local_file")
+              printf '%s\n' "$device_hash" >> reports/device-hashes.txt
+              printf '%s\n' "$local_hash" | sed "s|$RUNNER_TEMP/h3446-installed/||" >> reports/local-hashes.txt
+              if [[ "${device_hash%% *}" != "${local_hash%% *}" ]];then echo hash mismatch;exit 1;fi
             else
               echo "READ_UNAVAILABLE $q" >> reports/pull.log
             fi
-          done < reports/file-paths.txt
+          done
           adb shell ip link > reports/links-after.txt
           adb shell dumpsys tethering > reports/tether-after.txt
           cmp reports/links-before.txt reports/links-after.txt && echo IDENTICAL > reports/link-comparison.txt || echo DIFFERENT > reports/link-comparison.txt
