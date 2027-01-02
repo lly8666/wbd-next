@@ -73,7 +73,7 @@ jobs:
           grep -F 'uid=2000(shell)' reports/uid.txt
           adb shell getprop ro.build.type | grep -x user
           adb install dist/vpn-lab.apk
-          python3 tools/android16-vpn-coexistence/consent.py reports "$token"
+          python3 tools/android16-vpn-coexistence/consent.py reports "$token" || { adb logcat -d -s H3420VPN AndroidRuntime ActivityTaskManager Vpn > reports/consent-failure.log; exit 1; }
           for i in $(seq 1 45); do
             adb logcat -v epoch -d -s H3420VPN > reports/vpn-before.txt
             if grep -F "APP_ECHO vpn/$token/" reports/vpn-before.txt; then break; fi
