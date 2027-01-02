@@ -14576,6 +14576,7 @@ mod tests{
     fn h3441_jumbo_physical_and_virtual_stamp_distinct(){
         assert_ne!(JumboCarrierStamp::Physical(22),JumboCarrierStamp::Virtual(22));
     }
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     #[test]
     fn m0_pending_jumbo_midflight_scope_stop_prefix_matrix(){
         use wbd_platform::linux_batch::{KernelSendReport,KernelSendSignal as S};

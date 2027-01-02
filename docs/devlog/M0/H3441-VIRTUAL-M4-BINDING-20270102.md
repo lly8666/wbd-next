@@ -20,3 +20,5 @@ Shared original TX dispatch: explicit PhysicalTurnRoute carries real ifindex/ifn
 TX dispatch initial compile 53326681565 found two jumbo cross-turn uses of physical event.revision now scoped to physical route branch. Follow-up explicitly typed JumboCarrierStamp Physical(real original route revision) versus Virtual(real bound carrier identity); original generation+frame MTU checks and physical tests retain same contract. Virtual link MTU changed/stale proof stops before issuance, no physical revision synthesis.
 
 Second compile 53326896993 exposed one old fixture assertion directly accessing renamed jumbo route_event_revision field. Exact assertion now compares typed Physical(22), adds enum distinction test and runs existing original jumbo/prefix/presentation ACK repair tests under opt-in compile as regression. No runtime behavioral correction beyond typed identity.
+
+Preserved the original platform cfg on preexisting pending jumbo regression while inserting separate virtual stamp test.
