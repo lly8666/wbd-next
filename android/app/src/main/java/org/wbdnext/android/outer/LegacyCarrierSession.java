@@ -257,7 +257,7 @@ final class LegacyCarrierSession implements CarrierSession {
         }catch(Throwable t){put("flag_restore_error",err(t));cleanupFailed=true;}
         else if(!changedFlag)put("flag_restore","UNCHANGED");
         if(startRequested&&!stopConfirmed)try{
-            if(!active().contains(name)&&kernelGone&&trackerGone){stopConfirmed=true;put("own_tap_untethered_after_release",true);put("own_tap_untethered",true);}
+            if(!active().contains(name)&&kernelGone&&trackerGone&&cleanSnapshot(snapshot(),null,"null","0")&&sharingIdle()){stopConfirmed=true;put("own_tap_untethered_after_release",true);put("own_tap_untethered",true);}
         }catch(Throwable ignored){}
         // Recompute from actual remaining owned stages, not a historical transient error.
         cleanupFailed=(request!=null&&!requestReleased)||(fd!=null&&!fdClosed)||!kernelGone||!trackerGone||(startRequested&&!stopConfirmed)||(changedFlag&&!restoredFlag);

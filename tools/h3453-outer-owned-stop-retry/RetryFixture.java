@@ -47,6 +47,13 @@ public final class RetryFixture {
         j.put("app_third",new JSONObject(app.stopAfterNativeDrain(true)));
         j.put("owner_after",field(owner,"owned").get(owner)==null);
         j.put("tap_removed",NetworkInterface.getByName(lease.interfaceName)==null);
+        // A second fresh owned session is a normal service destroy control; no injected fault.
+        OuterCarrierAppOwner normal=new OuterCarrierAppOwner(inProcess);OuterCarrierLease normalLease=normal.lease();
+        if(!normalLease.hasData())throw new IllegalStateException(normalLease.controlState);
+        try(ParcelFileDescriptor data=ParcelFileDescriptor.adoptFd(normal.detachForNative())){if(!data.getFileDescriptor().valid())throw new IllegalStateException("bad normal FD");}
+        j.put("normal_destroy",new JSONObject(owner.destroyOwned()));
+        j.put("normal_destroy_tap_removed",NetworkInterface.getByName(normalLease.interfaceName)==null);
+        j.put("normal_destroy_owner_gone",field(owner,"owned").get(owner)==null);
         j.put("scope","IN_PROCESS_AIDL_STUB_ACTUAL_STOCK_SHELL_CARRIER_NO_PACKET_IO");
         System.out.println("H3453_JSON="+j);System.out.flush();System.exit(0);
     }

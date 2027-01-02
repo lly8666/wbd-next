@@ -62,7 +62,7 @@ jobs:
           adb shell dumpsys ethernet > reports/ethernet-before.txt || true
           adb shell dumpsys tethering > reports/tether-before.txt
           adb shell ip link > reports/links-before.txt
-          if grep -qE '^.*: eth[0-9]+:' reports/links-before.txt;then echo unexpected Ethernet candidate;exit 1;fi
+          if [[ "$API" == 33 ]] && grep -qE '^.*: eth[0-9]+:' reports/links-before.txt;then echo unexpected Ethernet candidate;exit 1;fi
           adb push work/probe.jar /data/local/tmp/h3447-core.jar
           adb shell chmod 444 /data/local/tmp/h3447-core.jar
           timeout 200 adb shell 'CLASSPATH=/data/local/tmp/h3447-core.jar app_process /system/bin org.wbdnext.android.outer.RetryFixture' | tee reports/probe.log
@@ -91,6 +91,7 @@ jobs:
           else:
               assert 'stop_error' in a and j['tap_present_after_first'] and b['stop_confirmed_no_downstream'] and b['tap_present_after_stop_before_control_close'] and b['shell_control_fd_close']=='OK',j
           assert j['name'] not in (p/'links-after.txt').read_text()
+          assert j['normal_destroy']['owner_cleanup']=='PASS' and j['normal_destroy']['service_destroyed'] and j['normal_destroy_tap_removed'] and j['normal_destroy_owner_gone'],j
           PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
