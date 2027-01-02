@@ -8361,14 +8361,20 @@ const M0_NORMAL_FEEDBACK_SLAB_RESERVE:usize=16;
 // the old ID forever within this generation. Bound retained jumbo memory
 // to four complete IPv4 datagrams plus one currently active plan.
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+enum JumboCarrierStamp{Physical(u64),#[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))] Virtual(u64)}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 struct PendingOriginalJumbo{
     source:Vec<u8>,packet_id:u32,frame_mtu:usize,
-    issued:usize,total:usize,generation:u32,route_event_revision:u64,
+    issued:usize,total:usize,generation:u32,carrier_stamp:JumboCarrierStamp,
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl PendingOriginalJumbo{
     fn new(source:Vec<u8>,packet_id:u32,frame_mtu:usize,
         generation:u32,route_event_revision:u64)->Result<Self,i32>{
+        Self::new_scoped(source,packet_id,frame_mtu,generation,JumboCarrierStamp::Physical(route_event_revision))
+    }
+    fn new_scoped(source:Vec<u8>,packet_id:u32,frame_mtu:usize,generation:u32,carrier_stamp:JumboCarrierStamp)->Result<Self,i32>{
         if source.len()<=M0_SMALL_ARENA_PAYLOAD
             || source.len()>M0_TUN_IPV4_MAX{return Err(INVALID)}
         let plan=LinkPacketPlan::new(&source,frame_mtu,LinkMode::FixedOff,packet_id)
@@ -8376,7 +8382,7 @@ impl PendingOriginalJumbo{
         let total=plan.total_frames();
         if total<=1{return Err(INVALID)}
         Ok(Self{source,packet_id,frame_mtu,issued:0,total,
-            generation,route_event_revision})
+            generation,carrier_stamp})
     }
     fn done(&self)->bool{self.issued==self.total}
     // One authenticated generation and one original LINK stride own every
@@ -8384,9 +8390,10 @@ impl PendingOriginalJumbo{
     // never silently continue an old packet ID in a new route scope.
     fn valid_for(&self,generation:u32,route_event_revision:u64,
         frame_mtu:usize)->bool{
-        self.generation==generation
-            && self.route_event_revision==route_event_revision
-            && self.frame_mtu==frame_mtu
+        self.valid_for_scoped(generation,JumboCarrierStamp::Physical(route_event_revision),frame_mtu)
+    }
+    fn valid_for_scoped(&self,generation:u32,carrier_stamp:JumboCarrierStamp,frame_mtu:usize)->bool{
+        self.generation==generation&&self.carrier_stamp==carrier_stamp&&self.frame_mtu==frame_mtu
     }
     // The original M4 kernel copies at most a definite prefix. After any
     // partial, ambiguous, Stop or route invalidation the remaining immutable
@@ -9544,7 +9551,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         if e.phase!=PH_ACTIVE||stop.load(Ordering::Acquire){return Err(BAD_STAGE)}
         let flow=e.flow;
         let destination=flow.destination(e.server_side);
-        let frame_budget=if let Some(PhysicalTurnRoute{ifindex,ifname,events})=physical_route{
+        let (frame_budget,jumbo_stamp)=if let Some(PhysicalTurnRoute{ifindex,ifname,events})=physical_route{
         let event=flow.route_event(events);
         if event.healthy{
             h3285_recover_stalled_raw(e,ifname,ifindex,destination,event.revision,stop);
@@ -9606,7 +9613,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             });
             e.counters.route_refresh.fetch_add(1,Ordering::Relaxed);
         }
-        e.tx_route.as_ref().ok_or(BAD_STAGE)?.scoped.frame
+        (e.tx_route.as_ref().ok_or(BAD_STAGE)?.scoped.frame,JumboCarrierStamp::Physical(event.revision))
         }else{
             #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
             {
@@ -9617,7 +9624,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                 if v.refresh_existing_boundary(Instant::now()).is_err(){stop.store(true,Ordering::Release);return Err(BAD_STAGE)}
                 let std::net::IpAddr::V4(dest)=destination else{return Err(BAD_STAGE)};
                 e.owner.validate_virtual_worker_budget(&v.budget,v.proof,&v.tx,dest).map_err(|_|BAD_STAGE)?;
-                v.budget.frame
+                (v.budget.frame,JumboCarrierStamp::Virtual(v.proof.tap().carrier_id()))
             }
             #[cfg(not(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android"))))]
             {return Err(BAD_STAGE)}
@@ -10046,8 +10053,8 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                     // Reserve exactly once, BEFORE first publish. Even a
                     // later route/Stop/error never reuses this packet ID.
                     e.next_link_packet_id=id+1;
-                    match PendingOriginalJumbo::new(
-                        source,id,frame_mtu,e.generation,event.revision
+                    match PendingOriginalJumbo::new_scoped(
+                        source,id,frame_mtu,e.generation,jumbo_stamp
                     ){
                         Ok(plan)=>*active_jumbo=Some(plan),
                         Err(_)=>failed=true,
@@ -10060,7 +10067,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                 // Route invalidation, generation change or MTU shrink is
                 // terminal for an already-issued logical LINK packet.
                 let frame_mtu=frame_budget.link_frame_mtu.min(M0_SMALL_ARENA_PAYLOAD);
-                if !plan.valid_for(e.generation,event.revision,frame_mtu){
+                if !plan.valid_for_scoped(e.generation,jumbo_stamp,frame_mtu){
                     failed=true;active_jumbo.take();
                 }else{
                     match plan.stage_turn(
