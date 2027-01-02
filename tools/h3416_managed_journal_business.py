@@ -28,7 +28,8 @@ def main():
         ["-i",STUN,"-o",EXIT,"-s","10.66.0.0/15","-d",ORIGIN+"/32","-j","ACCEPT"],
         ["-i",EXIT,"-o",STUN,"-s",ORIGIN+"/32","-d","10.66.0.0/15","-j","ACCEPT"],
     ]
-    installed=[];moved=False;client=None;results=[]
+    installed=[];nat=False;moved=False;client=None;results=[]
+    nat_rule=["-o",EXIT,"-s","10.66.0.0/15","-d",ORIGIN+"/32","-j","MASQUERADE"]
     try:
         for n in (C,T):
             run("ip","netns","add",n);ns(n,"ip","link","set","lo","up")
@@ -42,6 +43,7 @@ def main():
         ns(T,"ip","route","add","10.66.0.0/15","via","198.18.31.1")
         for rule in rules:
             run("iptables","-I","FORWARD","1",*rule);installed.append(rule)
+        run("iptables","-t","nat","-A","POSTROUTING",*nat_rule);nat=True
         ns(C,"iptables","-A","OUTPUT","-o",PEER,"-p","tcp","--sport","44130","--tcp-flags","RST","RST","-j","DROP")
         pw=out/"password";pw.write_text("fixture-only-plan030\n");pw.chmod(0o600)
         for arm in ("A","B"):
@@ -62,7 +64,13 @@ def main():
             route=ns(C,"ip","-4","route","get",GW,"from",lease);assert "dev "+CTUN in route,route
             ping=ns(C,"ping","-4","-n","-I",lease,"-c","6","-i","0.2","-W","1",GW)
             assert re.search(r"6 packets transmitted, 6 received",ping),ping
-            exact=exchange(case,lambda *a:p.nsargs(T,*a),lambda *a:p.nsargs(C,*a),str,lease,ORIGIN,"198.18.31.1",data["mtu"])
+            print("H3416_INSTALLED_GATEWAY_PASS "+json.dumps({"cipher":p.CIPHERS[arm],"lease":lease,"ping":ping}),flush=True)
+            try:
+                exact=exchange(case,lambda *a:p.nsargs(T,*a),lambda *a:p.nsargs(C,*a),str,lease,ORIGIN,"198.18.31.1",data["mtu"])
+            except Exception:
+                for f in (case/"outer-client-app.log",case/"outer-server-app.log"):
+                    if f.exists():print(f.name+": "+f.read_text(errors="replace")[-2000:],flush=True)
+                raise
             stop=p.stop_product(client,"client",C,CTUN)
             row={"cipher":p.CIPHERS[arm],"lease":lease,"route":route,"ping":ping,"forwarded":exact,"stop":stop}
             results.append(row)
@@ -70,6 +78,7 @@ def main():
         p.save(out/"result.json",results)
     finally:
         if client and client.poll() is None:h.stop(client)
+        if nat:unchecked("iptables","-t","nat","-D","POSTROUTING",*nat_rule)
         for rule in reversed(installed):unchecked("iptables","-D","FORWARD",*rule)
         unchecked("ip","link","del",EXIT)
         if moved:

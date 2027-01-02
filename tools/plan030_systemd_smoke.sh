@@ -13,6 +13,7 @@ cleanup(){
  if [[ -x /usr/local/bin/wbd-next ]];then sudo /usr/local/bin/wbd-next uninstall --yes || true;fi
  if [[ "${foreign_chain:-}" == wbd3113test ]];then sudo iptables -t nat -X "$foreign_chain" 2>/dev/null || true;fi
  sudo ip link del wbd030srv 2>/dev/null || true
+ if [[ -d "$T/live-business" ]];then sudo chown -R "$(id -u):$(id -g)" "$T/live-business";fi
  rm -rf "$T"
 }
 trap cleanup EXIT

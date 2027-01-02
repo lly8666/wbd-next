@@ -39,6 +39,15 @@ jobs:
           jq -e --arg sha "$GITHUB_SHA" '.source_sha==$sha and .production_release==true and .test_probe_exports==false' linux-plan029-public-bundle/manifest.json
           python3 tools/plan030_package.py
           (cd plan030-package && sha256sum -c SHA256SUMS)
+          tar -cf h3416-native-bundle.tar -C linux-plan029-public-bundle .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3416-native-candidate-${{ matrix.arch }}
+          path: |
+            h3416-native-bundle.tar
+            wbd-next-plan030-server.tar.gz
+          retention-days: 14
+          if-no-files-found: error
       - name: Actual installed server namespace, client business, rotation, hard-exit, full CLI and uninstall
         run: |
           set -o pipefail
