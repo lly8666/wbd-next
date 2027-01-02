@@ -1,0 +1,51 @@
+{
+  "id": "H3452",
+  "state": "CONTRACT_ONLY_NATIVE_ABI_NOT_FROZEN",
+  "product_base": "f331a891593953a43bf372c6ae3057174a416f69",
+  "legacy": "a7a82db31fe736ffedee330795a3234d358f1984",
+  "fixture": {
+    "H3434": "82dbee961670ef0c005caf45cedcbf3e63263bee",
+    "H3440": "cca94eab62135d69c07793eee24a8dba7d4c4cc2",
+    "H3450": "d3cc7dc0fe6e1fbfb3f90b1a9b761cef20dddfaf"
+  },
+  "components": {
+    "H3441": {
+      "frozen": "6eb3d04d73f7e8d8cfb400ebdf5a4f12db705bcd",
+      "scope": "private actual start/Stop"
+    },
+    "H3444": {
+      "tested": "84421a8adf73734298977fff3bce896b92ff22ea",
+      "evidence": "31cd0581471e9f1bf619657ea94ec892b23f7914"
+    },
+    "H3447": {
+      "tested": "7a81a3c801964a347eee0d14652c39da1bdbab4d",
+      "api36_actual": 53329388218
+    },
+    "H3448": {
+      "candidate": "8af1a2e7430a63d11bab148b2d9e56266da78248",
+      "state": "not frozen yet; actual verification pending"
+    },
+    "H3449": {
+      "candidate": "47f60eb2fbe9c414ea2a929ebfef737c8686f24f",
+      "state": "typed Exit/original dual TCP initialization by owner after single integration import"
+    }
+  },
+  "build": {
+    "applicationId": "org.wbdnext.android.lab.h3452",
+    "non_debuggable": true,
+    "fixture_only": true,
+    "native_libs": [
+      "libwbd_engine.so",
+      "libwbd_go.so"
+    ],
+    "engine_single_dso": true,
+    "Go_tags": [
+      "wbd_v4_embedded_go",
+      "wbd_v4_fec2_product",
+      "wbd_virtual_lan_m4_experiment"
+    ],
+    "Rust_feature": "virtual_lan_m4_experiment plus original release features",
+    "native_abi_frozen": false,
+    "allow_apk_build": false
+  }
+}
