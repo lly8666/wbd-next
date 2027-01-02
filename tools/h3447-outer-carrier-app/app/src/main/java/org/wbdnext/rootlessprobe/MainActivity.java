@@ -76,10 +76,12 @@ public final class MainActivity extends Activity {
         JSONObject j=new JSONObject();j.put("schema",1);j.put("uid",android.os.Process.myUid());j.put("sdk",Build.VERSION.SDK_INT);j.put("type",Build.TYPE);
         j.put("scope","SHARED_RUST_VIRTUAL_LAN_OUTER_CARRIER_PRIVATE_RUNNER_ONLY");
         String token=getIntent().getStringExtra("runner_nonce");
-        if(!(Build.FINGERPRINT.contains("google/sdk_gphone")||Build.FINGERPRINT.contains("google/sdk_google_atv_"))||token==null||!token.matches("[0-9a-f]{32}")){
+        boolean controlOnly=getIntent().getBooleanExtra("control_only",false)&&Build.VERSION.SDK_INT==33&&Build.FINGERPRINT.contains("google/sdk_google_atv_");
+        if(!(Build.FINGERPRINT.contains("google/sdk_gphone")||Build.FINGERPRINT.contains("google/sdk_google_atv_")||Build.FINGERPRINT.toLowerCase(java.util.Locale.ROOT).contains("google/sdk_gcar_"))||token==null||!token.matches("[0-9a-f]{32}")){
             j.put("verdict","AVD_PRIVATE_RUNNER_ONLY");return j.toString();}
         boolean control=false;
-        try(java.net.DatagramSocket socket=new java.net.DatagramSocket()){
+        j.put("control_only",controlOnly);
+        if(!controlOnly)try(java.net.DatagramSocket socket=new java.net.DatagramSocket()){
             socket.setSoTimeout(1500);socket.connect(java.net.InetAddress.getByAddress(new byte[]{10,0,2,2}),34320);
             byte[] p=("control/"+token).getBytes(java.nio.charset.StandardCharsets.US_ASCII);
             byte[] want=("reply/control/"+token).getBytes(java.nio.charset.StandardCharsets.US_ASCII);
@@ -87,7 +89,7 @@ public final class MainActivity extends Activity {
                 try{byte[] b=new byte[256];java.net.DatagramPacket packet=new java.net.DatagramPacket(b,b.length);socket.receive(packet);
                     control=java.util.Arrays.equals(want,java.util.Arrays.copyOf(b,packet.getLength()));}catch(java.net.SocketTimeoutException ignored){}}
         }
-        j.put("runner_control_before",control);if(!control){j.put("verdict","PRIVATE_RUNNER_CONTROL_FAILED");return j.toString();}
+        j.put("runner_control_before",control);if(!controlOnly&&!control){j.put("verdict","PRIVATE_RUNNER_CONTROL_FAILED");return j.toString();}
         OuterCarrierAppOwner owner=null;boolean nativeClosed=false;
         j.put("binder_fd_received",false);
         try{
@@ -96,22 +98,30 @@ public final class MainActivity extends Activity {
             if(lease==null||!lease.hasData()){j.put("tap_setup",lease==null?"NONE":new JSONObject(lease.controlState));j.put("verdict","CARRIER_NOT_AVAILABLE");return j.toString();}
             j.put("tap_setup",new JSONObject(lease.controlState));j.put("binder_fd_received",true);
             j.put("carrier_kind",lease.kind);j.put("carrier_interface",lease.interfaceName);
-            NativeTap.load();
+            if(!controlOnly)NativeTap.load();
             byte[] seed=new byte[10];new java.security.SecureRandom().nextBytes(seed);
             int fd=owner.detachForNative();
             boolean secondRejected=false;try{owner.detachForNative();}catch(IllegalStateException expected){secondRejected=true;}j.put("second_detach_rejected",secondRejected);
-            JSONObject nativeReport=new JSONObject(NativeTap.run(fd,lease.interfaceName.getBytes(java.nio.charset.StandardCharsets.UTF_8),seed,token.getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
-            j.put("native",nativeReport);nativeClosed=nativeReport.optBoolean("owned_fd_closed");
-            j.put("app_fd_close",nativeClosed?"OK":"UNCONFIRMED");
+            if(controlOnly){
+                try(android.os.ParcelFileDescriptor data=android.os.ParcelFileDescriptor.adoptFd(fd)){
+                    j.put("app_control_only_fd_valid",data.getFileDescriptor().valid());
+                }
+                nativeClosed=true;j.put("app_control_only_fd_closed",true);j.put("app_fd_close","OK");
+            }else{
+                JSONObject nativeReport=new JSONObject(NativeTap.run(fd,lease.interfaceName.getBytes(java.nio.charset.StandardCharsets.UTF_8),seed,token.getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
+                j.put("native",nativeReport);nativeClosed=nativeReport.optBoolean("owned_fd_closed");
+                j.put("app_fd_close",nativeClosed?"OK":"UNCONFIRMED");
+            }
         }catch(Throwable t){j.put("app_error",t.toString());}
         finally{if(owner!=null)try{
             j.put("tap_cleanup",new JSONObject(owner.stopAfterNativeDrain(nativeClosed)));
         }catch(Throwable t){j.put("cleanup_error",t.toString());}}
         JSONObject result=j.optJSONObject("native"),cleanup=j.optJSONObject("tap_cleanup");
-        boolean passed=j.optBoolean("binder_fd_received")&&j.optBoolean("second_detach_rejected")&&result!=null
-            &&result.optInt("udp_echoes")==3&&result.optBoolean("actual_parallel_wait_write")&&nativeClosed&&cleanup!=null
+        boolean clean=j.optBoolean("binder_fd_received")&&j.optBoolean("second_detach_rejected")&&nativeClosed&&cleanup!=null
             &&"PASS".equals(cleanup.optString("owner_cleanup"))&&cleanup.optBoolean("tap_removed");
-        j.put("verdict",passed?"OUTER_CARRIER_RUST_APP_PASS":"OUTER_CARRIER_RUST_APP_NOT_PASSED");return j.toString();
+        if(controlOnly)j.put("verdict",clean&&j.optBoolean("app_control_only_fd_valid")&&j.optBoolean("app_control_only_fd_closed")?"OUTER_CARRIER_APP_CONTROL_FD_PASS":"OUTER_CARRIER_APP_CONTROL_FD_NOT_PASSED");
+        else j.put("verdict",clean&&result!=null&&result.optInt("udp_echoes")==3&&result.optBoolean("actual_parallel_wait_write")?"OUTER_CARRIER_RUST_APP_PASS":"OUTER_CARRIER_RUST_APP_NOT_PASSED");
+        return j.toString();
     }
     private void complete(String data){busy=false;rawReport=data;if(destroyed){release();return;}
         try{JSONObject j=new JSONObject(data);status.setText(j.optString("verdict"));report.setText(j.toString(2));String raw=j.toString();int count=(raw.length()+2399)/2400;for(int i=0;i<count;i++)android.util.Log.i("WBDRootlessProbe","H3447_JSON_PART "+i+"/"+count+":"+raw.substring(i*2400,Math.min(raw.length(),(i+1)*2400)));android.util.Log.i("WBDRootlessProbe","RESULT uid="+j.optInt("uid",-1)+" verdict="+j.optString("verdict"));}

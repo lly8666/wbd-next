@@ -36,7 +36,7 @@ def wait_node(label,text,pkg,seconds=60):
         if n is not None:return n
         time.sleep(1)
     raise RuntimeError("Missing UI node: "+text)
-adb("shell","am","start","-n",package+"/org.wbdnext.rootlessprobe.MainActivity","--es","runner_nonce",token)
+adb("shell","am","start","-n",package+"/org.wbdnext.rootlessprobe.MainActivity","--es","runner_nonce",token,"--ez","control_only","true" if api==33 else "false")
 wait_node("no-shizuku","Shizuku 未运行，请打开并启动。",package)
 adb("shell","monkey","-p",manager,"-c","android.intent.category.LAUNCHER","1",check=False)
 time.sleep(2)
@@ -44,7 +44,7 @@ time.sleep(2)
 cmd='apk_path=$(pm path moe.shizuku.privileged.api | sed -n "1s/^package://p") && $(dirname "$apk_path")/lib/*/libshizuku.so'
 start=adb("shell",cmd,check=False,timeout=60)
 (out/"manager-start.txt").write_text(start)
-adb("shell","am","start","-n",package+"/org.wbdnext.rootlessprobe.MainActivity","--es","runner_nonce",token)
+adb("shell","am","start","-n",package+"/org.wbdnext.rootlessprobe.MainActivity","--es","runner_nonce",token,"--ez","control_only","true" if api==33 else "false")
 wait_node("connected","Shizuku 已连接，请选择检测。",package,seconds=65)
 # Isolated test owner approves same ordinary UI grant as physical phone user.
 click(wait_node("buttons","实际检测",package))
@@ -89,6 +89,10 @@ print(last)
 
 
 assert r["binder_fd_received"] is True,r
+if api==33:
+    assert r["control_only"] and r["app_control_only_fd_valid"] and r["app_control_only_fd_closed"] and "native" not in r and r["verdict"]=="OUTER_CARRIER_APP_CONTROL_FD_PASS",r
+    print("H3447 ORDINARY APP FD CONTROL PASS (no native packet test)")
+    sys.exit(0)
 
 assert r["runner_control_before"] is True,r
 native=r["native"]

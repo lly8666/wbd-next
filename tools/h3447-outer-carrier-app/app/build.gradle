@@ -14,6 +14,7 @@ android {
     buildTypes { release { minifyEnabled false } }
     sourceSets.main.java.srcDirs += ['build/generated/outer']
     sourceSets.main.aidl.srcDirs += ['../../../android/app/src/main/aidl']
+    if (project.hasProperty('controlOnly')) sourceSets.main.jniLibs.srcDirs = []
 }
 dependencies {
     implementation 'dev.rikka.shizuku:api:13.1.5'

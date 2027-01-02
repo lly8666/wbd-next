@@ -65,7 +65,11 @@ runner UDP nonce is confined to this fixture and is not in provider code.
 API33 Shell CLI case validates exact same control core and FD transfer
 contract without Shell packet I/O; it is not claimed as an ordinary-app
 UI test. Ordinary App UI/Shizuku consent and native FD handoff are separate
-actual jobs. No WBD protocol, real TLS handshake, app routing or original
+actual jobs. Stock API33 TV is x86 32-bit; the existing Rust platform cfg is
+x86_64/aarch64 only. The separate pure-Java control-only test APK demonstrates
+ordinary-app PFD detach/close, not i686 Rust/product support. The supported
+ABI native fixture also attempts official API30 Automotive x86_64.
+No WBD protocol, real TLS handshake, app routing or original
 product default is altered.
 
 ```feature-impact
