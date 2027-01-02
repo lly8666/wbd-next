@@ -6,7 +6,13 @@ Copy this file and the other H3454 test files into a disposable exact H3452 chec
 import argparse,hashlib,json,os,pathlib,re,subprocess,sys,zipfile
 ROOT=pathlib.Path(__file__).resolve().parents[2]
 CLIENT_SOURCE="8b3263679c26ea550eb7c8babfb162a21170b62a"
-BASELINE_RUN=53335458048
+BUILD_RUN=53335458048
+PACKAGE_ARTIFACT=18481441115
+PACKAGE_ZIP_SHA="57205824d664c24206718d42b96a0e20c0d75f6d3cf705893b54023ddb6ae3f5"
+ORIGINAL_REPORT_ARTIFACT=18480549831
+ORIGINAL_REPORT_SHA="3cc19cabf6cb4df5933ef6b44ae14ecc0e62c74c82a7acf8992b582e4942406a"
+BASELINE_RUN=53336636652
+BASELINE_HARNESS_SOURCE="526dd0f26b75a312f8fbc017d9c25dc36f1e1d60"
 SERVER_SOURCE="f331a891593953a43bf372c6ae3057174a416f69"
 WITNESS_SOURCE="b82a9fba58a72c8438677e4589efac7dbe540721"
 WITNESS_RUN=53332261157
@@ -32,14 +38,24 @@ def check_zip(path,meta):
     return digest
 def prior_gate(a):
     run=read(a.baseline_run_json);jobs=read(a.baseline_jobs_json);arts=read(a.baseline_artifacts_json)
-    assert run["id"]==BASELINE_RUN and run["head_sha"]==CLIENT_SOURCE and run["head_branch"]=="experiment/h3452-android16-product-host"
+    build=read(a.build_run_json);buildjobs=read(a.build_jobs_json);buildarts=read(a.build_artifacts_json)
+    assert build["id"]==BUILD_RUN and build["head_sha"]==CLIENT_SOURCE and build["head_branch"]=="experiment/h3452-android16-product-host"
+    assert build["head_repository"]["full_name"]==build["repository"]["full_name"]=="lly8666/wbd-next"
+    assert build["status"]=="completed" and build["conclusion"]=="failure" # old actual header capture failed; not a qualification
+    package=[x for x in buildjobs["jobs"] if x["name"]=="package"]
+    assert len(package)==1 and package[0]["status"]=="completed" and package[0]["conclusion"]=="success"
+    old=find_artifacts(buildarts,"h3452-actual-stock-x86-report",BUILD_RUN,CLIENT_SOURCE)
+    assert old["id"]==ORIGINAL_REPORT_ARTIFACT and check_zip(a.original_report_zip,old)==ORIGINAL_REPORT_SHA
+    with zipfile.ZipFile(a.original_report_zip) as z:assert member(z,"host-stop-verdict.txt").strip()==b"DRAINED"
+    assert run["id"]==BASELINE_RUN and run["head_sha"]==BASELINE_HARNESS_SOURCE and run["head_branch"]=="experiment/h3452-android16-product-host"
     assert run["head_repository"]["full_name"]=="lly8666/wbd-next" and run["repository"]["full_name"]=="lly8666/wbd-next"
     assert run["status"]=="completed" and run["conclusion"]=="success","baseline workflow not green"
-    actual=[x for x in jobs["jobs"] if x["name"]=="actual-x86"]
+    actual=[x for x in jobs["jobs"] if x["name"]=="actual-x86-exact-apk"]
     assert len(actual)==1 and actual[0]["status"]=="completed" and actual[0]["conclusion"]=="success","actual product job not green"
-    p=find_artifacts(arts,"h3452-same-source-private-fixture",BASELINE_RUN,CLIENT_SOURCE)
-    q=find_artifacts(arts,"h3452-actual-stock-x86-report",BASELINE_RUN,CLIENT_SOURCE)
+    p=find_artifacts(buildarts,"h3452-same-source-private-fixture",BUILD_RUN,CLIENT_SOURCE)
+    q=find_artifacts(arts,"h3452-exact-apk-header-recheck-report",BASELINE_RUN,BASELINE_HARNESS_SOURCE)
     pd=check_zip(a.package_zip,p);qd=check_zip(a.report_zip,q)
+    assert p["id"]==PACKAGE_ARTIFACT and pd==PACKAGE_ZIP_SHA
     with zipfile.ZipFile(a.package_zip) as z:
         manifest=member(z,"manifest.json")
         assert a.manifest.read_bytes()==manifest
@@ -48,8 +64,14 @@ def prior_gate(a):
         assert sha(a.business)==sha_bytes(member(z,"H3452-ordinary-witness.apk"))
     with zipfile.ZipFile(a.report_zip) as z:
         b=json.loads(member(z,"h3452-result.json"))
+        raw=json.loads(member(z,"h3452-runner-raw-result.json"))
+        prov=json.loads(member(z,"provenance.json"))
+        assert member(z,"exact-product-manifest.json")==manifest
         assert member(z,"host-stop-verdict.txt").strip()==b"DRAINED"
-    assert b["source_sha"]==CLIENT_SOURCE and b["server_source"]==SERVER_SOURCE
+    assert prov=={"apk_source_sha":CLIENT_SOURCE,"harness_source_sha":BASELINE_HARNESS_SOURCE,"frozen_apk_artifact_id":PACKAGE_ARTIFACT,"original_peer_artifact_id":18479523968}
+    assert raw["source_sha"]==BASELINE_HARNESS_SOURCE
+    assert b["source_sha"]==CLIENT_SOURCE and b["harness_source_sha"]==BASELINE_HARNESS_SOURCE and b["server_source"]==SERVER_SOURCE
+    assert dict(b,source_sha=BASELINE_HARNESS_SOURCE)==dict(raw,harness_source_sha=BASELINE_HARNESS_SOURCE)
     assert b["verdict"]=="PASS_ACTUAL_ROOTLESS_NORMAL_OFF_PRIVATE_BUSINESS_STOP",b.get("verdict")
     for k in ("private_session_removed","server_tun_removed","server_policy_restored","host_links_removed","host_namespaces_removed"):assert b[k] is True,k
     assert b["server_exit"]==0
@@ -70,11 +92,11 @@ def prior_gate(a):
     assert h["id"]==WITNESS_ARTIFACT and check_zip(a.hol_zip,h)==WITNESS_ZIP_SHA
     with zipfile.ZipFile(a.hol_zip) as z:assert sha(a.hol)==sha_bytes(member(z,"hol-witness.apk"))
     assert sha(a.peer_zip)==PEER_ZIP_SHA
-    return {"baseline_run":BASELINE_RUN,"baseline_actual_job":actual[0]["id"],"client_source":CLIENT_SOURCE,"server_source":SERVER_SOURCE,"baseline_report_artifact":q["id"],"baseline_report_zip_sha256":qd,"package_artifact":p["id"],"package_zip_sha256":pd,"product_apk_sha256":sha(a.apk),"ordinary_apk_sha256":sha(a.business),"hol_app_artifact":WITNESS_ARTIFACT,"hol_app_sha256":sha(a.hol),"hol_source":WITNESS_SOURCE,"baseline_business_receipts_verified":True,"baseline_original_stop_verified":True}
+    return {"build_run":BUILD_RUN,"original_partial_report_artifact":ORIGINAL_REPORT_ARTIFACT,"original_partial_report_sha256":ORIGINAL_REPORT_SHA,"baseline_harness_source":BASELINE_HARNESS_SOURCE,"baseline_run":BASELINE_RUN,"baseline_actual_job":actual[0]["id"],"client_source":CLIENT_SOURCE,"server_source":SERVER_SOURCE,"baseline_report_artifact":q["id"],"baseline_report_zip_sha256":qd,"package_artifact":p["id"],"package_zip_sha256":pd,"product_apk_sha256":sha(a.apk),"ordinary_apk_sha256":sha(a.business),"hol_app_artifact":WITNESS_ARTIFACT,"hol_app_sha256":sha(a.hol),"hol_source":WITNESS_SOURCE,"baseline_business_receipts_verified":True,"baseline_original_stop_verified":True}
 
 def main():
     ap=argparse.ArgumentParser()
-    for key in ("out","bundle","apk","manifest","shizuku","business","hol","icmp","baseline_run_json","baseline_jobs_json","baseline_artifacts_json","package_zip","report_zip","hol_artifacts_json","hol_zip","peer_zip"):
+    for key in ("out","bundle","apk","manifest","shizuku","business","hol","icmp","build_run_json","build_jobs_json","build_artifacts_json","original_report_zip","baseline_run_json","baseline_jobs_json","baseline_artifacts_json","package_zip","report_zip","hol_artifacts_json","hol_zip","peer_zip"):
         ap.add_argument("--"+key.replace("_","-"),dest=key,type=pathlib.Path,required=True)
     ap.add_argument("--verify-only",action="store_true")
     a=ap.parse_args()
