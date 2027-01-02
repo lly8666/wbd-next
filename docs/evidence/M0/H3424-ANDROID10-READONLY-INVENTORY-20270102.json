@@ -1,0 +1,52 @@
+{
+  "id": "H3424",
+  "date": "2027-01-02",
+  "source_sha": "9ac9acac15fb2104f01c2f2ce33ad9daf9893b97",
+  "run_id": 53318958362,
+  "artifact_id": 18473759892,
+  "result": "READ_ONLY_SCOPE_PASS",
+  "device": "Android10 API29 Google Play x86_64 user/release-keys AVD QSR1.211112.011",
+  "identity": {
+    "uid": 2000,
+    "op_package": "com.android.shell",
+    "CapEff": "0000000000000000",
+    "CapPrm": "0000000000000000"
+  },
+  "permissions": {
+    "CONNECTIVITY_INTERNAL": true,
+    "NETWORK_SETTINGS": true,
+    "MANAGE_TEST_NETWORKS": true,
+    "TETHER_PRIVILEGED": false,
+    "NETWORK_STACK": false
+  },
+  "features": {
+    "ethernet": false,
+    "usb_host": false
+  },
+  "binder": {
+    "network_management": true,
+    "connectivity": true,
+    "ethernet": false,
+    "tethering": false
+  },
+  "tap": {
+    "valid": true,
+    "readback": "OK",
+    "removed": true
+  },
+  "read_only": {
+    "forwarding": "false before and after",
+    "sharing": "false before and after",
+    "shared_interfaces": "empty before and after",
+    "owned_interface_config": "OK"
+  },
+  "limitations": [
+    "No forwarding/NAT configuration changed or tested",
+    "No physical Huawei/EMUI firmware evidence",
+    "Read access and source-level permission do not establish production ownership or safe high-level tethering capability"
+  ],
+  "prior_run": {
+    "run_id": 53318682968,
+    "reason": "build artifact verification filename mismatch; no Android capability result"
+  }
+}
