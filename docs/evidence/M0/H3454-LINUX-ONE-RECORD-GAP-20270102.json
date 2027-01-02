@@ -1,0 +1,65 @@
+{
+  "source": "ed3ce2832424586557239d4d0dff9f14c5d20dc3",
+  "run_id": 53331391798,
+  "job_id": 165162531440,
+  "artifact_id": 18479181986,
+  "scope": "actual source-locked Linux x86_64 production verified TLS ChaCha Normal Off dual product, private isolated four-netns C2S single gap; not Android",
+  "nft_drop": {
+    "packets": 1,
+    "bytes": 1211
+  },
+  "pcap": {
+    "before": {
+      "frames": 13,
+      "kernel_drops": 0
+    },
+    "after": {
+      "frames": 11,
+      "kernel_drops": 0
+    },
+    "extra_before_capture_boundary_ack_ms": -63.777
+  },
+  "wire": {
+    "seq": 1251047846,
+    "ip_id": 43,
+    "protected_payload_bytes": 1171,
+    "ipv4_total_bytes": 1211,
+    "protected_sha256": "4dfde1214997206aa2c497dfad4f49b36efe449e8eeb1cb371fe31521dbac36e",
+    "next_seq": 1251049017,
+    "next_protected_bytes": 75,
+    "next_after_ms": 10.107,
+    "replay_before_ms": 222.316,
+    "replay_after_ms": 222.318,
+    "other_record": {
+      "seq": 1251049092,
+      "protected_bytes": 1171,
+      "sha256_prefix": "59c1dcbfdaf96d18",
+      "after_ms": 202.145
+    }
+  },
+  "business": {
+    "udp_b_arrived_ms": 10.261242,
+    "udp_b_echo_ms": 10.439406,
+    "tcp_a_first_ms": 202.300244,
+    "tcp_a_complete_ms": 202.347667,
+    "tcp_a_bytes": 1088,
+    "hashes_exact": true
+  },
+  "verdict": {
+    "original_fixture_verdict": "INCONCLUSIVE",
+    "no_outer_hol": "PASS_DURING_OBSERVED_EXACT_GAP",
+    "exact_record_replay": "PASS_SEQ_LENGTH_DIGEST_MATCH",
+    "A_business_recovery": "PASS",
+    "causal_attribution": "A_COMPLETED_BEFORE_EXACT_RECORD_REPLAY_CANNOT_BE_CAUSED_BY_IT",
+    "other_record_note": "Same-length different seq and ciphertext record before A completion; possible inner TCP retry, unproven payload identity",
+    "outer_pn": "NOT_OBSERVED"
+  },
+  "stop": {
+    "client_exit": 0,
+    "server_exit": 0,
+    "client_tun_removed": true,
+    "server_tun_removed": true,
+    "readers_joined": true
+  },
+  "note": "Raw artifact ZIP read directly and both Ethernet PCAPs independently parsed; all timestamps relative to first missing pre-router record. Classifier separates distinct facts without rewriting original witness verdict."
+}

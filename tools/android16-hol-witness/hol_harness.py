@@ -9,6 +9,7 @@ TOOLS=HERE.parent
 sys.path.insert(0,str(TOOLS))
 sys.path.insert(0,str(TOOLS/"android16-ordinary-business-harness"))
 from h3454_no_hol import capture,assess,wait
+from h3454_record_verdict import classify
 from harness import validate_product_ready,proc_uid,fields
 from wire_observation import owned_ports,PEER_VETH
 from m0_android_root_fixture import TAP,CLIENT4,SERVER4,SERVER,ORIGIN,ORIGIN4,SERIAL,adb
@@ -58,6 +59,8 @@ def run_android_record_gap(session,ready,apk,out):
         assert "INSTRUMENTATION_CODE: -1" in raw and f["result"]=="PASS" and int(f["uid"])==proc_uid(PACKAGE),raw
         assert f["a_ack"]==f["b_echo"]==f["foreground"]=="true" and f["socket_path"]=="default-unbound",f
         result=assess(out,tuple_,f);result["readiness"]=proof
+        result["separate_verdicts"]=classify(result)
+        print("H3454_ANDROID_RECORD_GAP "+json.dumps(result["separate_verdicts"]),flush=True)
         (out/"android-result.json").write_text(json.dumps(result,indent=2)+"\n")
         return result
     finally:
