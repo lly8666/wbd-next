@@ -74,5 +74,55 @@
     "No user/device/public network traffic; no permission/security/entitlement/firewall/NAT changes.",
     "No test pair or global forwarding setter invoked; not evidence of transfer success or refusal.",
     "No physical Huawei/EMUI evidence and no production ownership/rollback claim."
-  ]
+  ],
+  "final_run": {
+    "run_id": 53327129071,
+    "artifact_id": 18477642397,
+    "source_sha": "f786bede3559ee0de938385a40d295be2fc73442",
+    "actions_conclusion": "success",
+    "result": "READONLY_GATE_STOP_WITHOUT_GLOBAL_CHANGE",
+    "ordinary_settings_ui": {
+      "launch": "com.android.settings/.Settings$NetworkDashboardActivity",
+      "switch": "android:id/switch_widget",
+      "initial_checked": false,
+      "confirmation": "CONFIRMED by actual UI and adb shell settings readback 1",
+      "active_default_network": "none"
+    },
+    "identity": {
+      "uid": 2000,
+      "CapPrm": "0000000000000000",
+      "CapEff": "0000000000000000",
+      "op_package": "com.android.shell",
+      "permissions": {
+        "CONNECTIVITY_INTERNAL": true,
+        "MANAGE_TEST_NETWORKS": true,
+        "NETWORK_STACK": false,
+        "TETHER_PRIVILEGED": false
+      }
+    },
+    "preflight": {
+      "before_requester_nonempty": false,
+      "before_sharing": false,
+      "before_shared_interfaces": [],
+      "before_default_network": "NONE",
+      "gate_error": "java.lang.SecurityException: Unable to find app for caller android.app.IApplicationThread$Stub$Proxy@27f2f75 (pid=4233) when getting content provider settings",
+      "kernel_forward_redirect_read": "NOT_RUN",
+      "test_tun_pair": "NOT_RUN",
+      "global_forward_setter": "NOT_RUN",
+      "udp_forwarding": "NOT_RUN"
+    },
+    "after": {
+      "requester_nonempty": false,
+      "sharing": false,
+      "shared_interfaces": [],
+      "default_network": "NONE",
+      "guest_interface_readback_identical": true,
+      "cleanup_errors": [],
+      "host_namespace_isolated": true,
+      "host_namespace_removed": true,
+      "host_cleanup_method": "normal"
+    },
+    "decision": "Stop after agreed final UI attempt. UI and actual default network gate succeeded; extra Java read-only content-provider call denied by platform, so remaining prerequisites unverified. Do not change identity or weaken gate. This is no forwarding PASS or FAIL."
+  },
+  "final_result": "READ_ONLY_SCOPE_STOP_NO_ACTIVE_FORWARDING_RESULT"
 }
