@@ -1,0 +1,81 @@
+{
+  "id": "H3417",
+  "date": "2027-01-02",
+  "source_sha": "aabc62156f0f3f0bdb85b3a74e102b647e0306df",
+  "run_id": 53312755018,
+  "workflow_status": "success_3_of_3",
+  "scope": "stock Google Play user/release-keys x86_64 emulator; actual nonroot UID 2000 shell, isolated virtual-link diagnostic, not WBD product",
+  "rootless_identity": {
+    "uid": 2000,
+    "selinux": "u:r:shell:s0",
+    "CapEff": "0000000000000000",
+    "CapPrm": "0000000000000000",
+    "context_package": "com.android.shell",
+    "op_package": "com.android.shell",
+    "caller_attribution_matches_uid": true,
+    "permissions": {
+      "MANAGE_TEST_NETWORKS": true,
+      "NETWORK_SETTINGS": true,
+      "TETHER_PRIVILEGED": true,
+      "NETWORK_STACK": false
+    }
+  },
+  "results": [
+    {
+      "api": 33,
+      "release": "13",
+      "artifact_id": 18471347715,
+      "tap": "CREATED_AND_REMOVED",
+      "virtual_api": "NO_SUCH_FIELD_TETHERING_VIRTUAL",
+      "virtual_tether": "NOT_RUN",
+      "local_dhcp": "NOT_RUN"
+    },
+    {
+      "api": 35,
+      "release": "15",
+      "artifact_id": 18472695675,
+      "tap": "CREATED_AND_REMOVED",
+      "virtual_api": "NO_SUCH_FIELD_TETHERING_VIRTUAL",
+      "virtual_tether": "NOT_RUN",
+      "local_dhcp": "NOT_RUN"
+    },
+    {
+      "api": 36,
+      "release": "16",
+      "artifact_id": 18471178486,
+      "tap": "CREATED_AND_REMOVED",
+      "virtual_api": "AVAILABLE",
+      "virtual_tether": "STARTED",
+      "local_dhcp": "PASS_MATCHED_OFFER"
+    }
+  ],
+  "control": "Authorized UIAutomation normal app UID on all three; correct package attribution and all three delegated permissions, but non-SDK APIs unavailable to ordinary app. Not a shell-UID proof.",
+  "prior_runs": [
+    {
+      "run": 53310749786,
+      "result": "3 builds pass, AVD registry mismatch before testing"
+    },
+    {
+      "run": 53311315351,
+      "result": "API35 TAP pass, API33/36 ADB unauthorized before probe"
+    },
+    {
+      "run": 53311878122,
+      "result": "3 valid shell TAP passes; API36 error14, later identified harness caller attribution mismatch"
+    },
+    {
+      "run": 53312389282,
+      "result": "API35/36 actual op_package android != real com.android.shell; safeguard stopped active request, instrumentation control executed; API33 adb offline before probe"
+    }
+  ],
+  "artifact_dex_sha256": "e519d7aedbdd41968702a6949fec87a709cbb0a732023eb32dca8d3124ca13cb",
+  "same_dex_all_3": true,
+  "limitations": [
+    "No actual Shizuku manager/user-service integration or physical OEM phone test",
+    "No upstream forward/reply yet",
+    "No WBD protocol/cold/steady/FEC/Game/HOL/performance test",
+    "Does not establish support for all Android 16 devices or other versions",
+    "No WBD production files changed"
+  ],
+  "policy": "Existing Android permission/provisioning and UID checks remain intact; no root, hidden API policy changes, entitlement exemptions, or unrelated tethering operations."
+}
