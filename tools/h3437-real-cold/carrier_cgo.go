@@ -35,10 +35,10 @@ type h3437Carrier struct {
 }
 func h3437Open(fd int,name string)(*h3437Carrier,error){
  c:=&h3437Carrier{id:1}
- b:=[]byte(name);var out [8]byte
- rc:=C.h3437_open(C.int32_t(fd),(*C.uint8_t)(unsafe.Pointer(&b[0])),C.size_t(len(b)),&c.cold,&c.tx,(*C.uint8_t)(unsafe.Pointer(&out[0])))
+ b:=[]byte(name);var out [8]byte;var cold,tx unsafe.Pointer
+ rc:=C.h3437_open(C.int32_t(fd),(*C.uint8_t)(unsafe.Pointer(&b[0])),C.size_t(len(b)),&cold,&tx,(*C.uint8_t)(unsafe.Pointer(&out[0])))
  if rc!=0{return nil,fmt.Errorf("authorised TAP/DHCP open=%d",rc)}
- copy(c.guest[:],out[:4]);copy(c.gateway[:],out[4:]);return c,nil
+ c.cold=cold;c.tx=tx;copy(c.guest[:],out[:4]);copy(c.gateway[:],out[4:]);return c,nil
 }
 func(c *h3437Carrier)write(seg faketcp.Segment)error{
  c.txMu.Lock();defer c.txMu.Unlock()
