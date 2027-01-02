@@ -1,0 +1,8 @@
+# H3431 standalone shared-descriptor split authority prototype
+
+Exact H3427 parent 19429ebd70280282403377736528946aec0842a6. Only unreferenced platform/isolated app changes.
+After standard local DHCP/ARP setup, a single OwnedFd remains in private Arc, no dup, no Clone of rights, no per-packet Arc clone or Mutex. Separate read-only and submit-only authority types; ColdRx consumes itself into SteadyRx, no read ahead, no background reader, no fd close/reopen. Immutable lease/L2 state copied once. Finite readiness polling only; consumer chooses when to stop reading and waits for synchronous return. ARP creates fixed control object for same link; only TX submits it. Batch is exact sequential writev, accepted-prefix only full copies; EAGAIN definite no copy, EINTR/errno/short conservative uncertain item; validation rejection no syscall, untouched tail, no retries. Join both workers then consuming stop checks same descriptor identity and closes one FD. No automatic cross-thread cancellation or renewal; outer scheduler must own stop coordination and cold protocol gate.
+Actual isolated Android16 user AVD fixture cold echo0; real copied prefix of [echo1, inadmissible IPv4, echo2], cold readiness only, consuming transition, steady reader receives first physical echo1, then worker waits/read while TX sends independent echo2. Test compares actual monotonic syscall intervals for concurrent poll/write. Separate runner loopback nonce receipts for all three. No public endpoint, product change, WBD protocol or performance claim. ARM64/x86_64 native linked APK.
+```feature-impact
+{"kind":"none","reason":"Standalone diagnostic carrier authority and fixtures only; no product path, wire, defaults, feature or user-facing product changes.","ids":[]}
+```

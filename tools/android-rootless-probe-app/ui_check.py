@@ -64,7 +64,7 @@ while time.monotonic()<end:
 else:raise RuntimeError("No finished UI result")
 lines=[x for x in logs.splitlines() if "RESULT uid=" in x]
 last=lines[-1]
-reports=[x.split("H3427_JSON=",1)[1] for x in logs.splitlines() if "H3427_JSON=" in x]
+reports=[x.split("H3431_JSON=",1)[1] for x in logs.splitlines() if "H3431_JSON=" in x]
 assert reports,logs
 r=json.loads(reports[-1])
 (out/"fd-report.json").write_text(json.dumps(r,indent=2)+"\n")
@@ -90,10 +90,18 @@ assert native["owned_fd_closed"] is True and r["app_fd_close"]=="OK",r
 assert native["attach"]=="OK",r
 assert (native["interface_flags"] & 0x1003)==0x1002,r
 assert native["lease_acquired"] is True and native["udp_echoes"]==3 and native["accepted_ipv4_writes"]>=3,r
-assert native["received_datagrams"]>=3 and all(x>28 for x in native["echo_ip_lengths"]),r
-assert native["failure"]=="NONE" and r["verdict"]=="RUST_APP_VIRTUAL_LAN_PRIVATE_ECHO_PASS",r
+assert native["cold_echo"] and native["cold_ready_without_read"] and native["handoff_consumed"],r
+assert native["steady_echo1"] and native["steady_echo2"] and not native["early_tail"],r
+assert native["batch_accepted_prefix"]==1 and native["batch_uncertain_none"],r
+assert native["actual_parallel_wait_write"] and all(x>28 for x in native["steady_echo_ip_lengths"]),r
+assert native["failure"]=="NONE" and r["verdict"]=="RUST_APP_SPLIT_AUTHORITY_PRIVATE_ECHO_PASS",r
 host=[json.loads(x) for x in (out/"runner-endpoint.jsonl").read_text().splitlines() if x.strip()]
 rx={x["payload"] for x in host if x["event"]=="rx_and_reply" and x["local"]==["127.0.0.1",34320]}
 assert "control/"+token in rx,host
 assert all(f"h3420/{token}/{i}" in rx for i in range(3)),host
-print("H3427 RUST_APP_PRIVATE_RUNNER_PASS", sorted(rx))
+print("H3431 RUST_APP_PRIVATE_RUNNER_PASS", sorted(rx))
+
+# The invalid middle item must not submit the third tail before explicit TX.
+hits=[x["payload"] for x in host if x["event"]=="rx_and_reply"]
+assert hits.count(f"h3420/{token}/1")==1 and hits.count(f"h3420/{token}/2")==1,host
+assert hits.index(f"h3420/{token}/1")<hits.index(f"h3420/{token}/2"),host

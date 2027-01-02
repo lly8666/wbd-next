@@ -19,6 +19,7 @@ type Nfds=u32;
 #[cfg(target_os="linux")]
 type Nfds=usize;
 use std::io;
+use std::sync::Arc;
 use std::os::fd::{AsRawFd,OwnedFd};
 
 const IFNAMSIZ:usize=16;
@@ -222,7 +223,8 @@ impl OwnedVirtualTap{
     /// One extra byte lets us detect over-budget/truncated reads even though
     /// read on a TAP character-device does not report original packet length.
     pub fn rx_capacity(&self)->usize{ETH_HEADER+self.max_l3+1}
-    pub fn receive<'b>(&mut self,buffer:&'b mut [u8])->Receive<'b>{
+    pub fn receive<'b>(&mut self,buffer:&'b mut [u8])->Receive<'b>{self.receive_inner(buffer)}
+    fn receive_inner<'b>(&self,buffer:&'b mut [u8])->Receive<'b>{
         let cap=self.rx_capacity();
         if buffer.len()<cap{return Receive::BufferTooSmall}
         // SAFETY: caller supplied at least cap writable bytes and fd is
@@ -237,7 +239,8 @@ impl OwnedVirtualTap{
             Ok(frame)=>Receive::Frame(frame),Err(e)=>Receive::Malformed(e),
         }
     }
-    pub fn submit_frame(&mut self,frame:&[u8])->Submit{
+    pub fn submit_frame(&mut self,frame:&[u8])->Submit{self.submit_frame_inner(frame)}
+    fn submit_frame_inner(&self,frame:&[u8])->Submit{
         if let Err(e)=EthernetFrame::parse(frame,self.max_l3){return Submit::Rejected(e)}
         // SAFETY: exactly one contiguous, live frame slice, synchronous write.
         let n=unsafe{write(self.fd.as_raw_fd(),frame.as_ptr().cast(),frame.len())};
@@ -245,7 +248,8 @@ impl OwnedVirtualTap{
     }
     /// Exact IP packet plus preexisting Ethernet II header, using one writev
     /// for the complete frame. No concatenation, allocation or retained loan.
-    pub fn submit_ip(&mut self,header:&[u8;ETH_HEADER],ip:&[u8])->Submit{
+    pub fn submit_ip(&mut self,header:&[u8;ETH_HEADER],ip:&[u8])->Submit{self.submit_ip_inner(header,ip)}
+    fn submit_ip_inner(&self,header:&[u8;ETH_HEADER],ip:&[u8])->Submit{
         if ip.len()>self.max_l3{return Submit::Rejected(FrameError::TooLong)}
         let typ=u16::from_be_bytes([header[12],header[13]]);
         if let Err(e)=check_ethertype(typ){return Submit::Rejected(e)}
@@ -268,7 +272,8 @@ impl OwnedVirtualTap{
     /// needed. It is not a cross-thread cancellation primitive; the owning
     /// scheduler is responsible for selecting the bounded wait interval.
     /// timeout_ms permits a zero-time readiness probe.
-    pub fn wait_ready(&mut self,want_read:bool,want_write:bool,timeout_ms:u16)->Ready{
+    pub fn wait_ready(&mut self,want_read:bool,want_write:bool,timeout_ms:u16)->Ready{self.wait_inner(want_read,want_write,timeout_ms)}
+    fn wait_inner(&self,want_read:bool,want_write:bool,timeout_ms:u16)->Ready{
         const IN:i16=1;const OUT:i16=4;const ERR:i16=8;const HUP:i16=16;const NVAL:i16=32;
         let mut p=PollFd{fd:self.fd.as_raw_fd(),events:(if want_read{IN}else{0})|(if want_write{OUT}else{0}),revents:0};
         // SAFETY: one initialized stack pollfd; target libc nfds_t.
@@ -282,6 +287,36 @@ impl OwnedVirtualTap{
     /// in safe Rust. The system link's lifecycle belongs to whoever created
     /// it; no promise that closing one duplicate tears down that link.
     pub fn stop(self){drop(self)}
+}
+
+/// One-time split of an already-authorized descriptor. Exactly one physical
+/// OwnedFd remains inside a private Arc. No dup, exposed raw FD, cloneable
+/// authority, per-packet lock or Arc clone. One RX authority and one TX
+/// authority may perform concurrent syscalls on this same open description.
+pub struct TapRx{shared:Arc<OwnedVirtualTap>}
+pub struct TapTx{shared:Arc<OwnedVirtualTap>}
+impl OwnedVirtualTap{
+    pub fn split(self)->(TapRx,TapTx){
+        let shared=Arc::new(self);
+        (TapRx{shared:Arc::clone(&shared)},TapTx{shared})
+    }
+}
+impl TapRx{
+    pub fn rx_capacity(&self)->usize{self.shared.rx_capacity()}
+    pub fn receive<'a>(&mut self,buffer:&'a mut [u8])->Receive<'a>{self.shared.receive_inner(buffer)}
+    pub fn wait_read(&mut self,ms:u16)->Ready{self.shared.wait_inner(true,false,ms)}
+    /// Both workers must finish and return their distinct authorities. A
+    /// mismatched pair is returned unchanged; matching consumes both and
+    /// closes the one FD. No I/O can be launched after this consuming call.
+    pub fn stop_with(self,tx:TapTx)->Result<(),(Self,TapTx)>{
+        if !Arc::ptr_eq(&self.shared,&tx.shared){return Err((self,tx))}
+        drop(tx);drop(self);Ok(())
+    }
+}
+impl TapTx{
+    pub fn submit_frame(&mut self,frame:&[u8])->Submit{self.shared.submit_frame_inner(frame)}
+    pub fn submit_ip(&mut self,header:&[u8;ETH_HEADER],ip:&[u8])->Submit{self.shared.submit_ip_inner(header,ip)}
+    pub fn wait_write(&mut self,ms:u16)->Ready{self.shared.wait_inner(false,true,ms)}
 }
 
 #[cfg(test)]

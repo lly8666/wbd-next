@@ -4,7 +4,7 @@
 //! No host route changes, new descriptors, tunnel protocol or forwarding service.
 //! Bounded initial lease only: expiry closes data admission; caller must stop
 //! and reacquire. No DHCP renewal, IPv6, VLAN, local peer ARP cache, or multicast.
-use super::linux_virtual_tap::{OwnedVirtualTap,Ready,Receive,Submit,EthernetFrame};
+use super::linux_virtual_tap::{OwnedVirtualTap,TapRx,TapTx,Ready,Receive,Submit,EthernetFrame};
 use std::time::{Duration,Instant};
 
 type Ip=[u8;4];type Mac=[u8;6];
@@ -202,9 +202,143 @@ impl VirtualLan{
     pub fn stop(self){self.tap.stop();}
 }
 
+/// Immutable link identity and initial lease deadline, copied once at split.
+/// No mutable per-packet shared route state. A later renewal/reconfiguration
+/// must coordinate both authorities separately; this prototype expires only.
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+struct Link{mac:Mac,router_mac:Mac,lease:Lease,expires:Instant}
+impl Link{
+    fn header(self,ip:&[u8])->Result<[u8;14],LanSubmit>{
+        if Instant::now()>=self.expires{return Err(LanSubmit::LeaseExpired)}
+        if ip_header(ip).is_none()||ip[12..16]!=self.lease.address{return Err(LanSubmit::NotGuestIpv4)}
+        let dst:Ip=ip[16..20].try_into().unwrap();
+        if !is_unicast(dst)||(same_net(dst,self.lease.address,self.lease.mask)&&dst!=self.lease.gateway){return Err(LanSubmit::UnsupportedDestination)}
+        Ok(eth(self.router_mac,self.mac,0x0800))
+    }
+}
+fn map_submit(s:Submit)->LanSubmit{
+    match s{
+        Submit::Accepted=>LanSubmit::Copied,Submit::WouldBlock=>LanSubmit::WouldBlock,Submit::Interrupted=>LanSubmit::Interrupted,
+        Submit::Uncertain{reported,expected}=>LanSubmit::Uncertain{reported,expected},Submit::Failed(e)=>LanSubmit::Failed(e),
+        Submit::Rejected(_)=>LanSubmit::NotGuestIpv4,
+    }
+}
+/// Single low-rate control output; only the TX authority may submit it.
+/// Its private immutable link identity prevents reuse on a different link.
+#[derive(Debug,PartialEq,Eq)]
+pub struct ArpReply {link:Link,bytes:[u8;42]}
+#[derive(Debug,PartialEq,Eq)]
+pub enum AuthorityReceive<'a>{
+    Datagram(&'a[u8]),Filtered,ArpControl(ArpReply),WouldBlock,Interrupted,End,
+    Failed(i32),BufferTooSmall,Malformed,LeaseExpired,
+}
+struct RxAuthority {tap:TapRx,link:Link}
+pub struct ColdRx{rx:RxAuthority}
+pub struct SteadyRx{rx:RxAuthority}
+pub struct TxAuthority {tap:TapTx,link:Link}
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+pub struct LanBatchOutcome{pub accepted_prefix:usize,pub uncertain_index:Option<usize>,pub error:Option<LanSubmit>}
+fn failed_item(index:usize,result:LanSubmit)->LanBatchOutcome{
+    // Existing M4 raw-carrier conservative contract: after actual syscall,
+    // EINTR, other errno or short copy mark one uncertain item; EAGAIN
+    // does not. Admission rejection had no syscall. Tail is untouched.
+    let uncertain=matches!(result,LanSubmit::Interrupted|LanSubmit::Failed(_)|LanSubmit::Uncertain{..});
+    LanBatchOutcome{accepted_prefix:index,uncertain_index:if uncertain{Some(index)}else{None},error:Some(result)}
+}
+impl VirtualLan{
+    pub fn split(self)->(ColdRx,TxAuthority){
+        let link=Link{mac:self.mac,router_mac:self.router_mac,lease:self.lease,expires:self.expires};
+        let (read,write)=self.tap.split();
+        (ColdRx{rx:RxAuthority{tap:read,link}},TxAuthority{tap:write,link})
+    }
+}
+impl RxAuthority{
+    fn receive<'a>(&mut self,buf:&'a mut [u8])->AuthorityReceive<'a>{
+        if Instant::now()>=self.link.expires{return AuthorityReceive::LeaseExpired}
+        match self.tap.receive(buf){
+            Receive::Frame(f)=>{
+                if let Some(bytes)=arp_answer(f,self.link.mac,self.link.lease){
+                    if f.source()!=self.link.router_mac{return AuthorityReceive::Filtered}
+                    return AuthorityReceive::ArpControl(ArpReply{link:self.link,bytes})
+                }
+                if f.ethertype()!=0x0800||f.destination()!=self.link.mac||f.source()!=self.link.router_mac{return AuthorityReceive::Filtered}
+                match f.ip_packet(){
+                    Ok(Some(ip)) if ip_header(ip).is_some()&&ip[16..20]==self.link.lease.address=>AuthorityReceive::Datagram(ip),
+                    Ok(Some(ip)) if ip_header(ip).is_some()=>AuthorityReceive::Filtered,
+                    _=>AuthorityReceive::Malformed,
+                }
+            }
+            Receive::WouldBlock=>AuthorityReceive::WouldBlock,Receive::Interrupted=>AuthorityReceive::Interrupted,
+            Receive::End=>AuthorityReceive::End,Receive::Failed(e)=>AuthorityReceive::Failed(e),Receive::BufferTooSmall=>AuthorityReceive::BufferTooSmall,
+            Receive::Malformed(_)|Receive::OversizeOrTruncated=>AuthorityReceive::Malformed,
+        }
+    }
+}
+macro_rules! read_authority {
+    ($name:ident)=>{
+        impl $name{
+            pub fn lease(&self)->Lease{self.rx.link.lease}
+            pub fn rx_capacity(&self)->usize{self.rx.tap.rx_capacity()}
+            /// Readiness does not consume any frame. Caller may cease
+            /// polling or reading after this finite synchronous call.
+            pub fn wait_read(&mut self,ms:u16)->Ready{self.rx.tap.wait_read(ms)}
+            pub fn receive<'a>(&mut self,buf:&'a mut [u8])->AuthorityReceive<'a>{self.rx.receive(buf)}
+            /// Both owner workers must return before joining their rights.
+            pub fn stop_with(self,tx:TxAuthority)->Result<(),(Self,TxAuthority)>{
+                let link=self.rx.link;let tx_link=tx.link;
+                match self.rx.tap.stop_with(tx.tap){
+                    Ok(())=>Ok(()),
+                    Err((read,write))=>Err((Self{rx:RxAuthority{tap:read,link}},TxAuthority{tap:write,link:tx_link})),
+                }
+            }
+        }
+    };
+}
+read_authority!(ColdRx);
+read_authority!(SteadyRx);
+impl ColdRx{
+    /// Consumes the sole cold read authority without polling or reading.
+    /// Call only after the actual cold consumer has stopped issuing reads
+    /// and its synchronous call has returned. No frame is prefetched, no
+    /// descriptor closure/reopen, no dup, and no second read authority.
+    pub fn into_steady(self)->SteadyRx{SteadyRx{rx:self.rx}}
+}
+impl TxAuthority{
+    pub fn lease(&self)->Lease{self.link.lease}
+    pub fn send_ipv4(&mut self,ip:&[u8])->LanSubmit{
+        match self.link.header(ip){
+            Ok(h)=>map_submit(self.tap.submit_ip(&h,ip)),Err(e)=>e,
+        }
+    }
+    /// One writev per exact datagram; no sendmmsg claim. Only the true copied
+    /// prefix is counted; uncertain item never contributes accepted credit.
+    /// Caller retains untouched suffix, and planned L3 rather than L2 bytes
+    /// are used for existing M4 accounting. No retry inside this boundary.
+    pub fn submit_batch(&mut self,packets:&[&[u8]])->LanBatchOutcome{
+        for (i,p) in packets.iter().enumerate(){
+            let r=self.send_ipv4(p);
+            if r!=LanSubmit::Copied{return failed_item(i,r)}
+        }
+        LanBatchOutcome{accepted_prefix:packets.len(),uncertain_index:None,error:None}
+    }
+    pub fn send_arp_control(&mut self,reply:ArpReply)->LanSubmit{
+        if reply.link!=self.link{return LanSubmit::UnsupportedDestination}
+        if Instant::now()>=self.link.expires{return LanSubmit::LeaseExpired}
+        map_submit(self.tap.submit_frame(&reply.bytes))
+    }
+    pub fn wait_write(&mut self,ms:u16)->Ready{self.tap.wait_write(ms)}
+}
+
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]fn accepted_prefix_uncertainty_contract(){
+        for (r,u) in [(LanSubmit::WouldBlock,None),(LanSubmit::Interrupted,Some(2)),
+            (LanSubmit::Failed(5),Some(2)),(LanSubmit::Uncertain{reported:8,expected:74},Some(2)),
+            (LanSubmit::NotGuestIpv4,None),(LanSubmit::LeaseExpired,None)]{
+            assert_eq!(failed_item(2,r),LanBatchOutcome{accepted_prefix:2,uncertain_index:u,error:Some(r)});
+        }
+    }
     #[test]fn standard_discovery_request(){
         let mac=[2,1,2,3,4,5];let x=[1,2,3,4];
         let d=dhcp_frame(mac,x,None);assert_eq!(d.len(),342);assert_eq!(sum(&d[14..34]),0);

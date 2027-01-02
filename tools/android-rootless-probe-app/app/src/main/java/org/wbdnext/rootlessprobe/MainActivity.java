@@ -50,7 +50,7 @@ public final class MainActivity extends Activity {
         layout.setBackgroundColor(Color.rgb(249,251,254));
         TextView title=new TextView(this);title.setText("WBD 无 Root 检测");title.setTextSize(24);title.setTextColor(Color.rgb(23,51,84));title.setTypeface(null,android.graphics.Typeface.BOLD);
         layout.addView(title);
-        TextView sub=new TextView(this);sub.setText("H3427 · Rust virtual LAN 私有 AVD 诊断");sub.setTextSize(14);sub.setPadding(0,dp(6),0,dp(12));layout.addView(sub);
+        TextView sub=new TextView(this);sub.setText("H3431 · Rust virtual LAN cold→steady 私有 AVD 诊断");sub.setTextSize(14);sub.setPadding(0,dp(6),0,dp(12));layout.addView(sub);
         status=new TextView(this);status.setTextSize(16);status.setPadding(0,dp(8),0,dp(8));layout.addView(status);
         open=button("打开 Shizuku");open.setOnClickListener(v->{
             Intent it=getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
@@ -114,7 +114,7 @@ public final class MainActivity extends Activity {
             if(Shizuku.getUid()!=2000){finishFailure("当前 Shizuku 不是未 Root 的 ADB UID2000；请用无线调试方式启动。");return;}
             status.setText("Shell UID2000，正在检测…");
             args=new Shizuku.UserServiceArgs(new ComponentName(PKG,ProbeService.class.getName()))
-                .daemon(false).processNameSuffix("diagnostic").version(3427).debuggable(false);
+                .daemon(false).processNameSuffix("diagnostic").version(3431).debuggable(false);
             Shizuku.bindUserService(args,connection);
             main.postDelayed(()->{if(busy&&!bound)finishFailure("Shizuku 检测服务启动超时");},40000);
         }catch(Throwable e){finishFailure("无法启动 Shizuku 检测服务："+e);}
@@ -128,7 +128,7 @@ public final class MainActivity extends Activity {
         j.put("schema",1);j.put("uid",android.os.Process.myUid());j.put("pid",android.os.Process.myPid());
         j.put("sdk",Build.VERSION.SDK_INT);j.put("type",Build.TYPE);
         j.put("app_selinux",new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/proc/self/attr/current"))).trim());
-        j.put("scope","SHELL_TO_APP_RUST_VIRTUAL_LAN_PRIVATE_RUNNER_ONLY");
+        j.put("scope","SHELL_TO_APP_RUST_SPLIT_AUTHORITY_PRIVATE_RUNNER_ONLY");
         String token=getIntent().getStringExtra("runner_nonce");
         if(!Build.FINGERPRINT.contains("google/sdk_gphone")||token==null||!token.matches("[0-9a-f]{32}")){
             j.put("verdict","AVD_PRIVATE_RUNNER_ONLY");return j.toString();
@@ -179,7 +179,7 @@ public final class MainActivity extends Activity {
             j.put("tap_setup",new JSONObject(svc.tapInfo()));
             j.put("tap_cleanup",new JSONObject(svc.closeTap()));
         }
-        j.put("verdict",j.optBoolean("binder_fd_received")&&j.optJSONObject("native")!=null&&j.getJSONObject("native").optInt("udp_echoes")==3&&j.getJSONObject("tap_cleanup").optBoolean("tap_removed")?"RUST_APP_VIRTUAL_LAN_PRIVATE_ECHO_PASS":"RUST_APP_VIRTUAL_LAN_PRIVATE_ECHO_NOT_PASSED");
+        j.put("verdict",j.optBoolean("binder_fd_received")&&j.optJSONObject("native")!=null&&j.getJSONObject("native").optInt("udp_echoes")==3&&j.getJSONObject("native").optBoolean("actual_parallel_wait_write")&&j.getJSONObject("native").optBoolean("owned_fd_closed")&&j.getJSONObject("tap_cleanup").optBoolean("tap_removed")?"RUST_APP_SPLIT_AUTHORITY_PRIVATE_ECHO_PASS":"RUST_APP_SPLIT_AUTHORITY_PRIVATE_ECHO_NOT_PASSED");
         return j.toString();
     }
     private String runTun(IProbeService svc)throws Exception{
@@ -224,7 +224,7 @@ public final class MainActivity extends Activity {
                 :verdict.equals("VIRTUAL_TETHER_NOT_STARTED")?"系统未允许启动虚拟联网"
                 :"检测结束："+verdict;
             status.setText(human);report.setText(human+"\n\n"+j.toString(2));
-            android.util.Log.i("WBDRootlessProbe","H3427_JSON="+j.toString());
+            android.util.Log.i("WBDRootlessProbe","H3431_JSON="+j.toString());
             android.util.Log.i("WBDRootlessProbe","RESULT uid="+j.optInt("uid",-1)+" sdk="+j.optInt("sdk",-1)+" verdict="+verdict
                 +" tap="+j.optString("tap")+" virtual_tether="+j.optString("virtual_tether")+" dhcp="+j.optString("dhcp_roundtrip")
                 +" removed="+j.optBoolean("tap_removed")+" attribution="+j.optBoolean("caller_attribution_matches_uid"));
