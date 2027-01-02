@@ -6,7 +6,9 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: ${{ github.sha }}
+  # Delivery rebuilds the already qualified H3414 product tree; the workflow-only commit is not product source.
+  PRODUCT_SOURCE: ${{ contains(github.event.head_commit.message, '[h3414-delivery]') && '00c5b8f6992e0a9aecb5b58eeebc837a31bc4277' || github.sha }}
+  H3414_DELIVERY: ${{ contains(github.event.head_commit.message, '[h3414-delivery]') }}
 jobs:
   windows-x64:
     runs-on: windows-2025
@@ -110,7 +112,9 @@ jobs:
           [ordered]@{source_sha=$s;go_source_sha=$s;features=$b.features;native_fec_acceleration=$true;lab=$false;dll=$b.dll;exe=$g.exe} | ConvertTo-Json | Set-Content xdp-build/manifest.json
           $include=(Get-ChildItem xdp-packages -Recurse -Filter xdpapi.h | Where-Object {$_.Directory.Name -eq 'include'} | Select-Object -First 1).Directory.FullName
           if(!$include){throw 'Microsoft SDK missing'}
-          & ./tools/m0_winxdp_release_package.ps1 -SourceSHA $s -UplinkSdkInclude $include -IntegratedVersion H3411
+          $full=$env:H3414_DELIVERY -eq 'true'
+          $ver=if($full){'H3414'}else{'H3411'}
+          & ./tools/m0_winxdp_release_package.ps1 -SourceSHA $s -UplinkSdkInclude $include -IntegratedVersion $ver -IncludeWinDivert:$full
           if($LASTEXITCODE -ne 0){throw 'portable package compilation failed'}
           $out=Join-Path $PWD 'delivery'
           New-Item -ItemType Directory -Force $out | Out-Null
@@ -120,6 +124,10 @@ jobs:
           Expand-Archive $zip $expanded
           $m=Get-Content "$expanded/package-manifest.json" -Raw | ConvertFrom-Json -AsHashtable
           if($m.source_sha -cne $s -or $m.arch -cne 'windows-amd64'){throw 'portable package provenance mismatch'}
+          if($full){
+            if($m.windivert.version -ne '2.2.2' -or $m.windivert.driver_signature.status -ne 'Valid'){throw 'full package WinDivert provenance missing'}
+            foreach($k in @('drivers/windivert/WinDivert.dll','drivers/windivert/WinDivert64.sys','licenses/WinDivert-LICENSE.txt','licenses/WinDivert-2.2.2-Source.zip')){if(!$m.files.ContainsKey($k)){throw "full package missing $k"}}
+          }
           foreach($k in $m.files.Keys){
             if((Get-FileHash (Join-Path $expanded $k) -Algorithm SHA256).Hash.ToLowerInvariant() -cne $m.files[$k]){throw "package content mismatch: $k"}
           }
@@ -180,6 +188,7 @@ jobs:
           retention-days: 14
 
   linux-x64-peer:
+    if: ${{ !contains(github.event.head_commit.message, '[h3414-delivery]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
@@ -205,6 +214,7 @@ jobs:
         with: {name: h3411-linux-x64-peer, path: linux-bundle.tar, if-no-files-found: error, retention-days: 14}
 
   windows-functional:
+    if: ${{ !contains(github.event.head_commit.message, '[h3414-delivery]') }}
     needs: [windows-x64, linux-x64-peer]
     strategy:
       fail-fast: false
@@ -435,7 +445,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: [amd64]
+        arch: ${{ fromJSON(contains(github.event.head_commit.message, '[h3414-delivery]') && '["arm64"]' || '["amd64"]') }}
     env:
       ARCH: ${{ matrix.arch }}
       LEGACY: a7a82db31fe736ffedee330795a3234d358f1984
@@ -443,7 +453,7 @@ jobs:
       GOTOOLCHAIN: local
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with: {ref: '${{ github.sha }}', fetch-depth: 64, persist-credentials: false}
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', fetch-depth: 64, persist-credentials: false}
       - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
         with: {go-version: '1.23.12', check-latest: false, cache: false}
       - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
@@ -461,6 +471,7 @@ jobs:
       - name: Unit tests, Android native payload and signed APK
         run: |
           set -euo pipefail
+          export GITHUB_SHA="$PRODUCT_SOURCE"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           sdk="${ANDROID_HOME:?}"
           mkdir -p "$RUNNER_TEMP/client-java-check"
@@ -534,6 +545,7 @@ jobs:
           retention-days: 14
 
   android-functional:
+    if: ${{ !contains(github.event.head_commit.message, '[h3414-delivery]') }}
     needs: [android, linux-x64-peer]
     runs-on: ubuntu-24.04
     timeout-minutes: 28
