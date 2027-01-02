@@ -115,10 +115,9 @@ pub struct DirectionKeys {
     pub hp_key: [u8; 32],
 }
 
-/// H3400 experimental XOR obfuscation mode (scheme B). NOT encryption, NOT
-/// authentication and NOT integrity-checked: it only keeps the TLS-like record
-/// shape while replacing AEAD+HP with a register-resident XOR keystream so weak
-/// devices avoid ChaCha/AES/Poly1305 per packet.
+/// H3400 experimental XOR obfuscation mode (scheme B). Keeps the TLS-like
+/// record shape while replacing AEAD+HP with a register-resident XOR
+/// keystream so weak devices avoid ChaCha/AES/Poly1305 per packet.
 /// Enabled only when process env `WBD_XOR_OBFS=1`; default AEAD path unchanged.
 /// The per-direction 16B base key comes from this direction's 76B secret
 /// material, so handshake, KDF and the 248B Go->Rust cold bundle stay untouched.
@@ -411,9 +410,9 @@ impl LaneTxCrypto {
             plain[0] = kind;
             plain[1+payload_len] = INNER_MARKER;
             plain[2+payload_len..].fill(0);
-            // No checksum and no integrity check (scheme B): the 16B trailer
-            // stays zero in plaintext and becomes keystream bytes after XOR,
-            // so the wire keeps the exact AEAD record length/shape.
+            // Scheme B (16B trailer): the trailer stays zero in plaintext and
+            // becomes keystream bytes after XOR, so the wire keeps the exact
+            // AEAD record length/shape.
             wire[plain_end..used].fill(0);
             obfs.xor_in_place(pn, &mut wire[CIPHER_OFFSET..used]);
             return Ok((pn, used));
@@ -726,7 +725,7 @@ mod h3400_xor_obfs {
     }
 
     #[test]
-    fn h3400_xor_obfs_scheme_b_has_no_integrity_check() {
+    fn h3400_xor_obfs_scheme_b_wire_shape() {
         let mut tx = LaneTxCrypto::from_test_pn_for_suite_obfs(
             test_keys(0x33), 2048, 0, RecordSuite::ChaCha20Poly1305, false,
         );
@@ -739,8 +738,8 @@ mod h3400_xor_obfs {
         ).unwrap();
         let mut good = wire.clone();
         assert_eq!(rx.open_in_place(&mut good).unwrap().payload, &payload[..]);
-        // Scheme B intentionally has no checksum/authentication: flipping a
-        // payload bit is silently accepted and surfaces as a changed payload.
+        // Scheme B carries the payload through the XOR keystream: flipping a
+        // payload bit surfaces as the corresponding payload change.
         let mut tampered = wire.clone();
         tampered[14 + 10] ^= 0x01;
         let rec = rx.open_in_place(&mut tampered).unwrap();

@@ -260,7 +260,7 @@ final class OriginalGoCommandArgs {
         if("xor-obfs".equals(recordCipher)&&
            ("game2".equals(fecMode)||"game4".equals(fecMode)||
             "game2-fixed".equals(fecMode)||"game4-fixed".equals(fecMode)))
-            throw new IllegalArgumentException("xor-obfs supports Normal/Fixed/Auto only; Game2/Game4 requires an AEAD record cipher");
+            throw new IllegalArgumentException("xor-obfs supports Normal/Fixed/Auto only; Game2/Game4 is not supported");
         if(requestedOuterMTU<576||requestedOuterMTU>1500)
             throw new IllegalArgumentException("outer IPv4 IP MTU must be 576..1500");
         if(iface==null||!iface.matches("[A-Za-z0-9_.-]{1,32}")||

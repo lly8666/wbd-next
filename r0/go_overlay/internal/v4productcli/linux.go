@@ -400,7 +400,7 @@ func parse(role string,args []string)(config,error){
     }
     c.recordCipher=selected
     if selected==realityfront.CipherXorObfs&&c.gameLanes!=0{
-        return c,fmt.Errorf("xor-obfs supports Normal/Fixed/Auto only; Game2/Game4 requires an AEAD record cipher")
+        return c,fmt.Errorf("xor-obfs supports Normal/Fixed/Auto only; Game2/Game4 is not supported")
     }
     switch *startupPadding{
     case "off":c.startupPaddingMode=0

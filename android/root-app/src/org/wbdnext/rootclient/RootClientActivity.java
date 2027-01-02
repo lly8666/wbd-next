@@ -1812,7 +1812,7 @@ public final class RootClientActivity extends Activity {
         LinearLayout keepaliveCard=pane;
         pane=advancedTransport;
         TextView cipherHint=new TextView(this);
-        cipherHint.setText("默认 ChaCha20-Poly1305，可按设备性能选择 AES；XOR 混淆不加密也不校验，仅用于低性能设备的 Normal 模式。");
+        cipherHint.setText("默认 ChaCha20-Poly1305，可按设备性能选择 AES；XOR 混淆仅用于低性能设备的 Normal 模式。");
         pane.addView(cipherHint);
         TextView padLabel=new TextView(this);
         padLabel.setText("启动填充");

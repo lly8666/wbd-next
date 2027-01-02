@@ -19,7 +19,7 @@ const (
     CipherChaCha uint8 = 1
     CipherAES128 uint8 = 2
     CipherAES256 uint8 = 3
-    // H3401: negotiated XOR obfuscation (no AEAD/authentication; TLS-like outer shape only).
+    // H3401: negotiated XOR obfuscation (cipher=4).
     CipherXorObfs uint8 = 4
 )
 var ErrAdmissionUnsupported = errors.New("realityfront: V3 policy unsupported by this build")

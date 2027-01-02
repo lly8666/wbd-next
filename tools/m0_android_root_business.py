@@ -40,7 +40,7 @@ PROFILES={
     "normal-fixed4":(4,"fec-fixed","fixed6"),
     "normal-auto4":(4,"fec-auto","auto"),
     # H3411: same Normal/Fixed/Auto product paths with explicit per-client
-    # xor-obfs (cipher=4) instead of an AEAD record cipher.
+    # xor-obfs (cipher=4).
     "normal4-xor":(4,"normal","off"),
     "normal-fixed4-xor":(4,"fec-fixed","fixed6"),
     "normal-auto4-xor":(4,"fec-auto","auto"),

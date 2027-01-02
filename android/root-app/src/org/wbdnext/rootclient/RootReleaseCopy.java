@@ -25,7 +25,7 @@ final class RootReleaseCopy {
         case "chacha20-poly1305":return "ChaCha20-Poly1305（默认）";
         case "aes-128-gcm":return "AES-128-GCM";
         case "aes-256-gcm":return "AES-256-GCM";
-        case "xor-obfs":return "XOR 混淆（无加密，仅低性能设备）";
+        case "xor-obfs":return "XOR 混淆（低性能设备）";
         default:return "记录保护方式";
         }
     }
