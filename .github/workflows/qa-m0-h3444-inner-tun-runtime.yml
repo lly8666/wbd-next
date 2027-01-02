@@ -1,0 +1,72 @@
+name: H3444 reusable inner TUN provider on Android user AVD
+on:
+  push:
+    branches: [experiment/h3444-android-inner-tun-provider]
+    paths:
+      - '.github/workflows/qa-m0-h3444-inner-tun-runtime.yml'
+      - 'tools/android-vpn-callback-probe/**'
+      - 'r0/go_overlay/internal/v4productcli/android_inner_tun*'
+      - 'android/app/src/main/java/org/wbdnext/android/AndroidInnerTunOwner.java'
+permissions:
+  contents: read
+jobs:
+  abi:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Pinned build tools
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'emulator' 'system-images;android-36;google_apis_playstore;x86_64'
+          rustup toolchain install 1.85.1 --profile minimal --target aarch64-linux-android,x86_64-linux-android
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+      - name: Build Go typed callback, JNI and original platform Rust attach for Android ARM64/x86_64
+        run: bash tools/android-vpn-callback-probe/build.sh dist
+      - name: Actual local VPN callback proof in ordinary app on stock Android16 user AVD
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/h3436-avd"
+          mkdir -p "$ANDROID_AVD_HOME" "$HOME/.android"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name h3436 --path "$ANDROID_AVD_HOME/h3436.avd" --package 'system-images;android-36;google_apis_playstore;x86_64' --device pixel_6
+          adb start-server
+          emulator -avd h3436 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 > reports/emulator.log 2>&1 &
+          emu=$!
+          trap 'adb emu kill >/dev/null 2>&1 || true; kill "$emu" 2>/dev/null || true' EXIT
+          for i in $(seq 1 180); do
+            if adb devices | grep -qE '^emulator-[0-9]+[[:space:]]+device'; then break; fi
+            if ! kill -0 "$emu" 2>/dev/null; then tail -80 reports/emulator.log; exit 1; fi
+            sleep 1
+          done
+          for i in $(seq 1 150); do
+            [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == "1" ]] && break
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          adb shell wm dismiss-keyguard || true
+          adb shell id | tee reports/shell-uid.txt
+          adb shell getprop ro.build.type | grep -x user
+          adb shell getprop ro.build.fingerprint | tee reports/fingerprint.txt
+          (cd dist; sha256sum -c SHA256SUMS)
+          adb install dist/WBD-H3436-vpn-callback-probe.apk | tee reports/install.txt
+          grep -x Success reports/install.txt
+          adb shell dumpsys package org.wbdnext.vpncallbackprobe > reports/package.txt
+          python3 -u tools/android-vpn-callback-probe/ui_check.py reports
+          adb shell am force-stop org.wbdnext.vpncallbackprobe
+          adb uninstall org.wbdnext.vpncallbackprobe | tee reports/uninstall.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3444-provider-runtime
+          path: |
+            dist/
+            reports/
+          if-no-files-found: warn
+          retention-days: 14

@@ -20,7 +20,11 @@ import (
 //export WBDProductABIBuild
 func WBDProductABIBuild() *C.char {
     entry := runtime.FuncForPC(reflect.ValueOf(v4productcli.RunAndroidRootClient).Pointer())
-    if entry == nil {
+    provider := runtime.FuncForPC(reflect.ValueOf(v4productcli.NewAndroidInnerTunProvider).Pointer())
+    jni := runtime.FuncForPC(reflect.ValueOf(v4productcli.NewAndroidInnerTunJNI).Pointer())
+    acquire := runtime.FuncForPC(reflect.ValueOf((*v4productcli.AndroidInnerTunProvider).AcquireAuthenticatedTun).Pointer())
+    closeOwner := runtime.FuncForPC(reflect.ValueOf((*v4productcli.AndroidInnerTunProvider).Close).Pointer())
+    if entry == nil || provider == nil || jni == nil || acquire == nil || closeOwner == nil {
         return nil
     }
     return C.CString(fmt.Sprintf("uid=%d go=%s entry=%s", os.Getuid(), runtime.Version(), entry.Name()))
