@@ -81,7 +81,10 @@ def prior_gate(a):
     assert "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client Rust_owner=active real_virtual_tun=1" in old_client
     assert re.search(r"WBD_ANDROID_VIRTUAL_AUTH_LEASE lease="+re.escape(lease)+r"/32",old_client)
     assert re.search(r"V4_PUBLIC_CLIENT_QOS_AUTHENTICATED role=server lease="+re.escape(lease)+r"/32",old_server)
-    assert "V4_PUBLIC_NATIVE_STOP_DRAINED role=client" in old_client and "V4_PUBLIC_NATIVE_STOP_DRAINED role=server" in old_server
+    assert "V4_PUBLIC_NATIVE_STOP_DRAINED role=client" in old_client
+    for marker in ("V4_PUBLIC_MULTI_NATIVE_STOP_DRAINED reason=server-close remaining=0","V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=server","V4_PUBLIC_SERVER_FULL_CONE_STOP_DRAINED owned_table_deleted=1 backend=nft-netlink","V4_PUBLIC_SERVER_MASQUERADE_STOP_DRAINED owned_rule_deleted=1"):
+        assert marker in old_server,marker
+    assert re.search(r"WBD_DUAL_RUST_TCP_OWNER_STOP generation=\d+ flows_and_sockets_dropped=1 carrier=normal",old_server)
     assert run["id"]==BASELINE_RUN and run["head_sha"]==BASELINE_HARNESS_SOURCE and run["head_branch"]=="experiment/h3452-android16-product-host"
     assert run["head_repository"]["full_name"]=="lly8666/wbd-next" and run["repository"]["full_name"]=="lly8666/wbd-next"
     assert run["status"]=="completed" and run["conclusion"]=="success","baseline workflow not green"
