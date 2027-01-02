@@ -16,3 +16,5 @@ Actions also invokes `--active` on a fresh isolated emulator. It tests whether t
 For privacy, the report contains OS build fingerprint, model and capability fields; it does not collect user app traffic, account data, or network credentials.
 
 The second artifact is a test-only Android instrumentation APK. Actions uses the official UiAutomation shell-permission delegation in the isolated emulator separately from the actual shell UID probe, to distinguish a context/attribution mismatch from the permission decision. It is not a consumer GUI or a proof of Shizuku integration.
+
+The shell test validates package ownership and application attribution before a privileged tether request. If its native framework context factory is unavailable or ownership is inconsistent, it reports an attribution/availability problem and does not attempt the request. No permission denial is overridden.

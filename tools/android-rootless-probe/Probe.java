@@ -40,12 +40,33 @@ public final class Probe {
             return s.toString().trim();
         } catch(Exception e) {return describe(e);}
     }
-    private static Context shellContext() throws Exception {
+    private Context shellContext() throws Exception {
         Class<?> at=Class.forName("android.app.ActivityThread");
         if(Looper.getMainLooper()==null) Looper.prepareMainLooper();
         Object thread=at.getMethod("systemMain").invoke(null);
         Context system=(Context)at.getMethod("getSystemContext").invoke(thread);
-        return system.createPackageContext("com.android.shell",0);
+        // Build the framework's ordinary application context for our own real package.
+        // No UID, AppOps grant, hidden-api policy, entitlement, or privilege is modified.
+        Context original=system.createPackageContext("com.android.shell",0);
+        android.content.pm.ApplicationInfo own=system.getPackageManager().getApplicationInfo("com.android.shell",0);
+        if(own.uid!=Process.myUid()) throw new SecurityException("shell package not owned by this UID");
+        try {
+            Class<?> compatibility=Class.forName("android.content.res.CompatibilityInfo");
+            Object defaultCompatibility=compatibility.getField("DEFAULT_COMPATIBILITY_INFO").get(null);
+            Object loaded=at.getMethod("getPackageInfo",android.content.pm.ApplicationInfo.class,compatibility,int.class)
+                .invoke(thread,own,defaultCompatibility,0);
+            Class<?> loadedApk=Class.forName("android.app.LoadedApk");
+            Class<?> impl=Class.forName("android.app.ContextImpl");
+            Method factory=impl.getDeclaredMethod("createAppContext",at,loadedApk);
+            factory.setAccessible(true);
+            Context context=(Context)factory.invoke(null,thread,loaded);
+            put("context_factory","OWN_UID_APP_CONTEXT");
+            return context;
+        } catch(Throwable unavailable) {
+            put("context_factory","ORIGINAL_DERIVED_CONTEXT");
+            put("context_factory_detail",describe(unavailable));
+            return original;
+        }
     }
     private static boolean empty(Object o) {
         if(o instanceof Collection) return ((Collection<?>)o).isEmpty();
