@@ -1,0 +1,6 @@
+package org.wbdnext.rootlessprobe;
+final class NativeTap {
+    static {System.loadLibrary("h3431tap");}
+    static void load(){}
+    static native String run(int ownedFd,byte[] expectedName,byte[] seed,byte[] token);
+}

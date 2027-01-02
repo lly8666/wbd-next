@@ -1,0 +1,26 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'org.wbdnext.rootlessprobe.h3447'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'org.wbdnext.rootlessprobe.h3447'
+        minSdk 29
+        targetSdk 35
+        versionCode 3447
+        versionName '1.0.3447'
+    }
+    buildFeatures { aidl true }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    buildTypes { release { minifyEnabled false } }
+    sourceSets.main.java.srcDirs += ['build/generated/outer']
+    sourceSets.main.aidl.srcDirs += ['../../../android/app/src/main/aidl']
+}
+dependencies {
+    implementation 'dev.rikka.shizuku:api:13.1.5'
+    implementation 'dev.rikka.shizuku:provider:13.1.5'
+}
+tasks.register('copyOuterProvider', Copy) {
+    from '../../../android/app/src/main/java/org/wbdnext/android/outer'
+    into 'build/generated/outer/org/wbdnext/android/outer'
+}
+tasks.named('preBuild').configure { dependsOn tasks.named('copyOuterProvider') }
