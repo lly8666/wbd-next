@@ -31,7 +31,7 @@ try:
         "--dhcp-range=192.0.2.2,192.0.2.10,255.255.255.0,1h",
         "--dhcp-option=3,192.0.2.1","--dhcp-leasefile="+lease_dir.name+"/leases","--log-dhcp"],stdout=dhlog,stderr=subprocess.STDOUT)
     caplog=open(reports/f"{label}-tcpdump.txt","w")
-    cap=subprocess.Popen(["tcpdump","-U","-i",name,"-w",str(reports/f"{label}.pcap")],stdout=caplog,stderr=subprocess.STDOUT)
+    cap=subprocess.Popen(["tcpdump","-Z","root","-U","-i",name,"-w",str(reports/f"{label}.pcap")],stdout=caplog,stderr=subprocess.STDOUT)
     time.sleep(.5)
     assert dhcp.poll() is None and cap.poll() is None,"DHCP/capture startup failed"
     env=dict(os.environ,H3437_FD=str(fd),H3437_TAP=name,H3437_GATE=gate,H3437_WEAK=weak)
