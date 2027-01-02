@@ -1,0 +1,44 @@
+{
+  "id": "H3448",
+  "date": "2027-01-02",
+  "source_sha": "71b38bc02b114140f06fb90e31532fe6fbbf9243",
+  "h3441_frozen": "6eb3d04d73f7e8d8cfb400ebdf5a4f12db705bcd",
+  "actions": 53330955209,
+  "job": 165161157306,
+  "artifact": 18477724460,
+  "toolchains": {
+    "go": "1.23.12",
+    "rust": "1.85.1",
+    "go_race": true
+  },
+  "actual_rust": {
+    "guest": "192.0.2.2",
+    "gateway": "192.0.2.1",
+    "local_mtu": 1460,
+    "host_ifindex": 2,
+    "ordinary_udp_echo": true,
+    "quiesced_read_rejected": true,
+    "cold_tx_preserved": true,
+    "invalid_entry_rejected": true,
+    "same_binding_move": true,
+    "own_fd_closed": true,
+    "handle_removed": true,
+    "actual_no_dhcp_cancel_join_ms": 314
+  },
+  "actual_go": {
+    "same_DSO": true,
+    "guest": "192.0.2.3",
+    "gateway": "192.0.2.1",
+    "exclusive_reader": true,
+    "joined": true,
+    "fd_closed": true,
+    "actual_setup_cancel_join_fd_closed": true,
+    "pinned_assembly": true
+  },
+  "feature_exports": {
+    "enabled_count": 12,
+    "default_absent": true
+  },
+  "prior_failures": "initial compile missed dependency exact_virtual_detached_tx_boundary accessor in v4_owner_crypto.rs; imported exact H3441 6eb3 blob, no local original M4 edits.",
+  "limits": "Real Linux isolated preauth registry and Go dynamic same-engine ownership; no synthetic Entry activation; real authenticated M4 attach/start not runtime-tested here, Android NDK combined product integration belongs to H3452."
+}
