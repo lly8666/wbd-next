@@ -45,6 +45,10 @@ jobs:
           test -f "$ANDROID_AVD_HOME/h3417.ini"
           emulator -list-avds | tee reports/avd-inventory.log
           grep -x h3417 reports/avd-inventory.log
+          # Initialize the runner's ordinary ADB authentication key before boot.
+          mkdir -p "$HOME/.android"
+          adb start-server
+          test -s "$HOME/.android/adbkey.pub"
           emulator -avd h3417 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 > reports/emulator.log 2>&1 &
           emu=$!
           trap 'adb emu kill >/dev/null 2>&1 || true; kill "$emu" 2>/dev/null || true' EXIT
