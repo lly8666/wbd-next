@@ -1,0 +1,37 @@
+name: H3454 independent ordinary record-gap witness APK build
+on:
+  push:
+    branches: [experiment/h3454-no-hol-calibration]
+    paths:
+      - '.github/workflows/qa-m0-h3454-hol-witness-apk.yml'
+      - 'tools/android16-hol-witness/**'
+permissions: {contents: read}
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Compile Python and ordinary Android witness
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tools/h3454_no_hol.py tools/android16-hol-witness/hol_harness.py
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0'
+          mkdir -p dist/classes dist/dex
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          javac -source 8 -target 8 -encoding UTF-8 -classpath "$ANDROID_HOME/platforms/android-35/android.jar" -d dist/classes tools/android16-hol-witness/HolTraffic.java
+          jar cf dist/classes.jar -C dist/classes .
+          "$bt/d8" --min-api 28 --lib "$ANDROID_HOME/platforms/android-35/android.jar" --output dist/dex dist/classes.jar
+          "$bt/aapt2" link -o dist/unsigned.apk -I "$ANDROID_HOME/platforms/android-35/android.jar" --manifest tools/android16-hol-witness/AndroidManifest.xml --min-sdk-version 28 --target-sdk-version 35
+          (cd dist/dex; zip -q ../unsigned.apk classes.dex)
+          "$bt/zipalign" -f 4 dist/unsigned.apk dist/aligned.apk
+          keytool -genkeypair -keystore dist/lab.jks -storepass changeit -alias lab -keypass changeit -dname "CN=H3454 ordinary test" -keyalg RSA -keysize 2048 -validity 3
+          "$bt/apksigner" sign --ks dist/lab.jks --ks-pass pass:changeit --out dist/hol-witness.apk dist/aligned.apk
+          "$bt/apksigner" verify dist/hol-witness.apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3454-independent-hol-witness-apk
+          path: dist/hol-witness.apk
+          retention-days: 14

@@ -17,13 +17,18 @@ def payload(nonce):
 
 def business(role,host,nonce,gate):
     a=payload(nonce);b=bytes.fromhex(nonce)
-    if role=="origin":
+    if role in ("origin","origin-android"):
         with socket.socket() as listener,socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as udp:
             listener.bind((host,PORT_A));listener.listen(1);listener.settimeout(15);udp.bind((host,PORT_B))
             event("bound");c,_=listener.accept()
             with c:
                 c.settimeout(10)
                 assert c.recv(1)==b"W";c.sendall(b"W");event("warm")
+                if role=="origin-android":
+                    deadline=time.monotonic()+12
+                    while not Path(gate).exists():
+                        assert time.monotonic()<deadline;time.sleep(.005)
+                    event("host_armed");c.sendall(b"G")
                 accumulated=b"";seen=False;deadline=time.monotonic()+15
                 while time.monotonic()<deadline and (len(accumulated)!=len(a) or not seen):
                     for s in select.select([c,udp],[],[],.2)[0]:
@@ -64,8 +69,9 @@ def wait(log,token,proc):
 @contextmanager
 def capture(ns,dev,out,tuple_):
     src,dst,sp,dp=tuple_
-    with out.with_suffix(".stderr").open("w") as err:
-        p=subprocess.Popen(["ip","netns","exec",ns,"tcpdump","--immediate-mode","-n","-p","-U","-s","1600","-i",dev,"-w",str(out),"tcp and src host "+src+" and dst host "+dst+" and src port "+str(sp)+" and dst port "+str(dp)],stderr=err)
+    with out.with_suffix(".stderr").open("w") as err,out.open("wb") as cap:
+        prefix=([] if os.geteuid()==0 else ["sudo","-n"])+(["ip","netns","exec",ns] if ns else [])
+        p=subprocess.Popen(prefix+["tcpdump","--immediate-mode","-n","-p","-U","-s","1600","-i",dev,"-w","-","tcp and src host "+src+" and dst host "+dst+" and src port "+str(sp)+" and dst port "+str(dp)],stderr=err,stdout=cap)
         try:
             wait(out.with_suffix(".stderr"),"listening on",p);yield
         finally:
@@ -112,11 +118,18 @@ def packets(path,tuple_):
 def events(path):
     return {x["event"]:x for x in map(json.loads,path.read_text().splitlines())}
 
-def assess(out,tuple_):
+def assess(out,tuple_,android=None):
     pre,post=[packets(out/(x+".pcap"),tuple_) for x in ("before","after")]
-    c,s=[events(out/(x+".jsonl")) for x in ("client","origin")]
+    s=events(out/"origin.jsonl")
+    if android is None:
+        c=events(out/"client.jsonl");start=c["a_send"]["ns"]
+    else:
+        # Guest monotonic timestamps are never placed on a host pcap clock.
+        assert int(android["guest_b_send_monotonic_ns"])>int(android["guest_a_send_monotonic_ns"])
+        c={"a_send":{"sha256":android["a_sha256"]},"b_send":{"sha256":android["b_sha256"]},"android":android}
+        start=s["host_armed"]["ns"]
     def key(p):return p["seq"],p["payload"],p["sha256"]
-    during=[p for p in pre if p["ns"]>=c["a_send"]["ns"] and p["ip_len"]>=950]
+    during=[p for p in pre if p["ns"]>=start and p["ip_len"]>=950]
     assert during,"no qualifying A outer data"
     missing=during[0]
     assert missing["tls_like"],missing
@@ -138,7 +151,7 @@ def assess(out,tuple_):
                origin=s,client=c,outer_pn="NOT_OBSERVED",wire_identity="seq,record_length,protected_payload_sha256")
     assert s["a_complete"]["sha256"]==c["a_send"]["sha256"] and s["b_arrived"]["sha256"]==c["b_send"]["sha256"]
     # B must actually traverse after the original missing packet and before A.
-    proof["independent_udp_before_a"]=missing["ns"] < c["b_send"]["ns"] <= s["b_arrived"]["ns"] < s["a_complete"]["ns"] and bool(later)
+    proof["independent_udp_before_a"]=missing["ns"] < s["b_arrived"]["ns"] < s["a_complete"]["ns"] and bool(later) and (android is not None or missing["ns"] < c["b_send"]["ns"] <= s["b_arrived"]["ns"])
     proof["independent_udp_before_identical_record_replay"]=bool(replay and proof["independent_udp_before_a"] and s["b_arrived"]["ns"]<replay["ns"]<=s["a_complete"]["ns"])
     proof["verdict"]="PASS_EXACT_RECORD_REPLAY_NO_OUTER_HOL" if proof["independent_udp_before_identical_record_replay"] else ("PASS_BUSINESS_INDEPENDENT_RECOVERY_RECORD_NOT_PROVEN" if proof["independent_udp_before_a"] and replay is None else "INCONCLUSIVE")
     (out/"witness.json").write_text(json.dumps(proof,indent=2)+"\n");return proof
