@@ -109,6 +109,8 @@ jobs:
             if grep -E -i 'Active default network: (none|null)' reports/no-default-network-check.txt; then break; fi
             sleep 1
           done
+          inlab adb shell settings get global airplane_mode_on | tee reports/airplane-immediate-readback.txt
+          if [[ "$(tr -d '\r\n' < reports/airplane-immediate-readback.txt)" != 1 ]]; then ui=NOT_CONFIRMED; fi
           inlab adb shell id > reports/uid.txt
           grep -F 'uid=2000(shell)' reports/uid.txt
           inlab adb shell getprop ro.build.type | grep -x user

@@ -115,7 +115,7 @@ public final class QPair {
         cm=(ConnectivityManager)ctx.getSystemService(Context.CONNECTIVITY_SERVICE);test=ctx.getSystemService("test_network");
         IBinder b=(IBinder)Class.forName("android.os.ServiceManager").getMethod("getService",String.class).invoke(null,"network_management");
         api=Class.forName("android.os.INetworkManagementService");nms=Class.forName("android.os.INetworkManagementService$Stub").getMethod("asInterface",IBinder.class).invoke(null,b);
-        inventory("before");int airplane=android.provider.Settings.Global.getInt(ctx.getContentResolver(),android.provider.Settings.Global.AIRPLANE_MODE_ON,0);put("airplane_mode_ui_confirmed",uiConfirmed);put("airplane_mode_readback",airplane);need(uiConfirmed&&airplane==1,"ordinary airplane mode UI not confirmed");need(!forwarding()&&idle()&&cm.getActiveNetwork()==null,"existing forwarding/sharing/default network");
+        inventory("before");String airplane=command("/system/bin/settings","get","global","airplane_mode_on").trim();put("airplane_mode_ui_confirmed",uiConfirmed);put("airplane_mode_readback",airplane);need(uiConfirmed&&"1".equals(airplane),"ordinary airplane mode UI not confirmed");need(!forwarding()&&idle()&&cm.getActiveNetwork()==null,"existing forwarding/sharing/default network");
         pre=sysctl();put("before_sysctl",new JSONObject(pre));need(off(pre)&&redirectsAtBaseline(pre),"initial forward/redirect state not suitable");
         preRoute=routes();put("before_routes",preRoute);baselineKnown=true;
         Owned a=make("198.18.70.1/24"),z=make("198.18.71.1/24");need(!a.name.equals(z.name)&&!a.network.equals(z.network),"same owned network");
