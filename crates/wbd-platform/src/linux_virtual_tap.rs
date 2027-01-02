@@ -265,7 +265,9 @@ impl OwnedVirtualTap{
     /// Bounded wait for an owning event loop. No infinite wait; this owner
     /// has no async loans or in-flight workers. One owner calls stop after its
     /// own current synchronous call and wakes independently of this module as
-    /// needed. timeout_ms permits a zero-time readiness probe.
+    /// needed. It is not a cross-thread cancellation primitive; the owning
+    /// scheduler is responsible for selecting the bounded wait interval.
+    /// timeout_ms permits a zero-time readiness probe.
     pub fn wait_ready(&mut self,want_read:bool,want_write:bool,timeout_ms:u16)->Ready{
         const IN:i16=1;const OUT:i16=4;const ERR:i16=8;const HUP:i16=16;const NVAL:i16=32;
         let mut p=PollFd{fd:self.fd.as_raw_fd(),events:(if want_read{IN}else{0})|(if want_write{OUT}else{0}),revents:0};
