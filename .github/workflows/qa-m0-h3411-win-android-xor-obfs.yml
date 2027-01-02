@@ -539,7 +539,7 @@ jobs:
     timeout-minutes: 28
     strategy:
       fail-fast: false
-      matrix: {case: [normal4-xor, normal-fixed-xor, normal-auto-xor]}
+      matrix: {case: [normal4-xor, normal-fixed4-xor, normal-auto4-xor]}
     env:
       CASE: ${{ matrix.case }}
       WBD_ANDROID_ARTIFACT_SOURCE: ${{ github.sha }}
@@ -600,11 +600,14 @@ jobs:
           c=(case_dir/"android-root-client.log").read_text()
           s=(case_dir/"linux-server.log").read_text()
           assert "V4_PUBLIC_RECORD_CIPHER role=client cipher=4 suite=xor-obfs authenticated_TLS=1" in c
-          assert "V4_PUBLIC_RECORD_CIPHER role=server cipher=4 suite=xor-obfs authenticated_TLS=1" in s
           if case=="normal4-xor":
+              assert "V4_PUBLIC_PER_CLIENT_NORMAL_FEC_READY mode=off profile=0 cipher=4 authenticated_TLS=1 original_Rust_M4=1" in s
               assert q["configured_fec"]=="off" and q["observed_fec"] is None, q.get("observed_fec")
           else:
-              want="fixed" if case=="normal-fixed-xor" else "auto"
+              want="fixed" if case=="normal-fixed4-xor" else "auto"
+              import re
+              assert re.search(r"V4_PUBLIC_PER_CLIENT_NORMAL_FEC_READY mode="+want+r" profile="+("1 " if want=="fixed" else r"[0-6] ")+
+                                r"cipher=4 authenticated_TLS=1 original_Rust_M4=1", s), s[-2000:]
               obs=q["observed_fec"]
               assert obs and obs["android"]["mode"]==want and obs["linux"]["mode"]==want, obs
               assert obs["android"]["applied"]>0 and obs["android"]["pending"] is False, obs

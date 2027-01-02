@@ -569,10 +569,16 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             cls=(out/"android-root-client.log").read_text()
             sls=(out/"linux-server.log").read_text()
             if profile.endswith("-xor"):
-                # Both authenticated endpoints must independently report the
-                # negotiated cipher=4 suite, never a silent AEAD fallback.
+                # The Android client reports the negotiated cipher=4 suite;
+                # the shared Linux server reports it on its authenticated
+                # per-client Normal FEC-ready receipt (its shared mixed path
+                # does not emit the singleton V4_PUBLIC_RECORD_CIPHER line).
                 assert "V4_PUBLIC_RECORD_CIPHER role=client cipher=4 suite=xor-obfs authenticated_TLS=1" in cls,cls[-3000:]
-                assert "V4_PUBLIC_RECORD_CIPHER role=server cipher=4 suite=xor-obfs authenticated_TLS=1" in sls,sls[-3000:]
+                expect_mode={"normal":"off","fec-fixed":"fixed","fec-auto":"auto"}[mode]
+                expect_profile="profile=1 " if mode=="fec-fixed" else "profile=0 " if mode=="normal" else "profile=[0-6] "
+                expect=("V4_PUBLIC_PER_CLIENT_NORMAL_FEC_READY mode="+expect_mode+" "+expect_profile+
+                        "cipher=4 authenticated_TLS=1 original_Rust_M4=1")
+                assert re.search(expect,sls),sls[-3000:]
             if managed_dns:
                 managed_dns.after(out,cls)
             assert client.returncode==server.returncode==0,(client.returncode,server.returncode,cls[-1000:],sls[-1000:])
