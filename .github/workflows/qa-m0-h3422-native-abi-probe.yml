@@ -1,0 +1,78 @@
+name: H3422 Android unprivileged native ABI probe
+on:
+  push:
+    branches: [experiment/h3422-android-native-abi-probe]
+    paths:
+      - '.github/workflows/qa-m0-h3422-native-abi-probe.yml'
+      - 'tools/android-native-abi-probe/**'
+permissions:
+  contents: read
+jobs:
+  abi:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Pinned build tools
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'emulator' 'system-images;android-36;google_apis_playstore;x86_64'
+          rustup toolchain install 1.85.1 --profile minimal --target aarch64-linux-android,x86_64-linux-android
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+      - name: Build Go c-shared dynamically linked Rust and JNI for Android ARM64/x86_64
+        run: bash tools/android-native-abi-probe/build.sh dist
+      - name: Actual local pipe proof in normal nondebug app on stock Android16 user AVD
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/h3422-avd"
+          mkdir -p "$ANDROID_AVD_HOME" "$HOME/.android"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name h3422 --path "$ANDROID_AVD_HOME/h3422.avd" --package 'system-images;android-36;google_apis_playstore;x86_64' --device pixel_6
+          adb start-server
+          emulator -avd h3422 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 > reports/emulator.log 2>&1 &
+          emu=$!
+          trap 'adb emu kill >/dev/null 2>&1 || true; kill "$emu" 2>/dev/null || true' EXIT
+          for i in $(seq 1 180); do
+            if adb devices | grep -qE '^emulator-[0-9]+[[:space:]]+device'; then break; fi
+            if ! kill -0 "$emu" 2>/dev/null; then tail -80 reports/emulator.log; exit 1; fi
+            sleep 1
+          done
+          for i in $(seq 1 150); do
+            [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == "1" ]] && break
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          adb shell wm dismiss-keyguard || true
+          adb shell id | tee reports/shell-uid.txt
+          adb shell getprop ro.build.type | grep -x user
+          adb shell getprop ro.build.fingerprint | tee reports/fingerprint.txt
+          (cd dist; sha256sum -c SHA256SUMS)
+          adb install dist/WBD-H3422-native-abi-probe.apk | tee reports/install.txt
+          grep -x Success reports/install.txt
+          adb shell dumpsys package org.wbdnext.nativeabiprobe > reports/package.txt
+          adb shell am start -W -n org.wbdnext.nativeabiprobe/.ProbeActivity | tee reports/start.txt
+          for i in $(seq 1 60); do
+            adb logcat -d -s WBDNativeABI:I '*:S' > reports/probe.txt
+            grep -F H3422_FAIL reports/probe.txt && exit 1
+            grep -F H3422_PASS reports/probe.txt && break
+            sleep 1
+          done
+          grep -E 'H3422_PASS uid=1[0-9]{4} java=go=rust=jni app_user=true debug=false cycles=3 exchanges=12 matched_bytes=384 max_stop_ms=[0-9]+ fd_eof=3 capeff=0 capprm=0 selinux=u:r:untrusted_app.*abi=x86_64 source=/data/app/' reports/probe.txt
+          adb shell ps -A | grep org.wbdnext.nativeabiprobe | tee reports/process.txt
+          adb shell am force-stop org.wbdnext.nativeabiprobe
+          adb uninstall org.wbdnext.nativeabiprobe | tee reports/uninstall.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3422-native-abi-probe
+          path: |
+            dist/
+            reports/
+          if-no-files-found: warn
+          retention-days: 14
