@@ -6,8 +6,8 @@ android {
         applicationId 'org.wbdnext.rootlessprobe.fdboundary'
         minSdk 28
         targetSdk 35
-        versionCode 3431
-        versionName '1.0.3431'
+        versionCode 3441
+        versionName '1.0.3441'
     }
     buildFeatures { aidl true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

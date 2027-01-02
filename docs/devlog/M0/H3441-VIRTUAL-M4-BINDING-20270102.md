@@ -4,3 +4,5 @@ Narrow RX synchronous controls candidate: same descriptor, typed own-link standa
 ```feature-impact
 {"kind":"none","reason":"Prospective owner-scoped binding and isolated control/MTU fixture only; no existing product runtime or default path activation.","ids":[]}
 ```
+
+Follow-up adds explicit opt-in engine feature virtual_lan_m4_experiment, checks existing feature build without it and with it, and real Android16 authorized App read-only local link proof via prior H3431 private UDP fixture. If SIOCGIF* denied, report actual failure and retain right to normal Stop; no permission/policy change. No selected-upstream observation supplied in this fixture (explicit Unknown/None). No TCP-like bytes sent in Android AVD.

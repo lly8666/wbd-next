@@ -8,6 +8,7 @@ on:
       - 'crates/wbd-platform/src/virtual_scatter_adapter.rs'
       - 'crates/wbd-platform/src/lib.rs'
       - 'crates/wbd-engine/src/v4_owner_crypto.rs'
+      - 'crates/wbd-engine/Cargo.toml'
       - 'crates/wbd-platform/tests/h3433_virtual_scatter.rs'
       - 'tools/h3433-virtual-scatter/**'
       - '.github/workflows/qa-m0-h3441-virtual-m4-binding.yml'
@@ -25,8 +26,9 @@ jobs:
           set -euo pipefail
           rustc --version
           cargo test --locked -p wbd-platform --lib
-          cargo test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record,m1_rtrb --lib h3441_virtual_budget_ceilings_are_original_frame_derivation
+          cargo test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record,m1_rtrb,virtual_lan_m4_experiment --lib h3441_virtual_budget_ceilings_are_original_frame_derivation
           cargo check --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record,m1_rtrb
+          cargo check --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record,m1_rtrb,virtual_lan_m4_experiment
       - name: Compile ignored isolated actor
         run: |
           set -euo pipefail

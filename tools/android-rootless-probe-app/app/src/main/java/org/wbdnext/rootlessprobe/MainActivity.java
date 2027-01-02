@@ -50,7 +50,7 @@ public final class MainActivity extends Activity {
         layout.setBackgroundColor(Color.rgb(249,251,254));
         TextView title=new TextView(this);title.setText("WBD 无 Root 检测");title.setTextSize(24);title.setTextColor(Color.rgb(23,51,84));title.setTypeface(null,android.graphics.Typeface.BOLD);
         layout.addView(title);
-        TextView sub=new TextView(this);sub.setText("H3431 · Rust virtual LAN cold→steady 私有 AVD 诊断");sub.setTextSize(14);sub.setPadding(0,dp(6),0,dp(12));layout.addView(sub);
+        TextView sub=new TextView(this);sub.setText("H3441 · Rust virtual LAN MTU readback 私有 AVD 诊断");sub.setTextSize(14);sub.setPadding(0,dp(6),0,dp(12));layout.addView(sub);
         status=new TextView(this);status.setTextSize(16);status.setPadding(0,dp(8),0,dp(8));layout.addView(status);
         open=button("打开 Shizuku");open.setOnClickListener(v->{
             Intent it=getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
@@ -114,7 +114,7 @@ public final class MainActivity extends Activity {
             if(Shizuku.getUid()!=2000){finishFailure("当前 Shizuku 不是未 Root 的 ADB UID2000；请用无线调试方式启动。");return;}
             status.setText("Shell UID2000，正在检测…");
             args=new Shizuku.UserServiceArgs(new ComponentName(PKG,ProbeService.class.getName()))
-                .daemon(false).processNameSuffix("diagnostic").version(3431).debuggable(false);
+                .daemon(false).processNameSuffix("diagnostic").version(3441).debuggable(false);
             Shizuku.bindUserService(args,connection);
             main.postDelayed(()->{if(busy&&!bound)finishFailure("Shizuku 检测服务启动超时");},40000);
         }catch(Throwable e){finishFailure("无法启动 Shizuku 检测服务："+e);}
@@ -224,7 +224,7 @@ public final class MainActivity extends Activity {
                 :verdict.equals("VIRTUAL_TETHER_NOT_STARTED")?"系统未允许启动虚拟联网"
                 :"检测结束："+verdict;
             status.setText(human);report.setText(human+"\n\n"+j.toString(2));
-            android.util.Log.i("WBDRootlessProbe","H3431_JSON="+j.toString());
+            android.util.Log.i("WBDRootlessProbe","H3441_JSON="+j.toString());
             android.util.Log.i("WBDRootlessProbe","RESULT uid="+j.optInt("uid",-1)+" sdk="+j.optInt("sdk",-1)+" verdict="+verdict
                 +" tap="+j.optString("tap")+" virtual_tether="+j.optString("virtual_tether")+" dhcp="+j.optString("dhcp_roundtrip")
                 +" removed="+j.optBoolean("tap_removed")+" attribution="+j.optBoolean("caller_attribution_matches_uid"));

@@ -64,7 +64,7 @@ while time.monotonic()<end:
 else:raise RuntimeError("No finished UI result")
 lines=[x for x in logs.splitlines() if "RESULT uid=" in x]
 last=lines[-1]
-reports=[x.split("H3431_JSON=",1)[1] for x in logs.splitlines() if "H3431_JSON=" in x]
+reports=[x.split("H3441_JSON=",1)[1] for x in logs.splitlines() if "H3441_JSON=" in x]
 assert reports,logs
 r=json.loads(reports[-1])
 (out/"fd-report.json").write_text(json.dumps(r,indent=2)+"\n")
@@ -89,6 +89,8 @@ native=r["native"]
 assert native["owned_fd_closed"] is True and r["app_fd_close"]=="OK",r
 assert native["attach"]=="OK",r
 assert (native["interface_flags"] & 0x1003)==0x1002,r
+assert native["tap_ifindex"]>0 and native["tap_kernel_mtu"]>=576 and native["tap_effective_mtu"]==min(1500,native["tap_kernel_mtu"]),r
+assert native["binding_id_matches"] and native["upstream_mtu_unknown"],r
 assert native["lease_acquired"] is True and native["udp_echoes"]==3 and native["accepted_ipv4_writes"]>=3,r
 assert native["cold_echo"] and native["cold_ready_without_read"] and native["handoff_consumed"],r
 assert native["steady_echo1"] and native["steady_echo2"] and not native["early_tail"],r
@@ -99,7 +101,7 @@ host=[json.loads(x) for x in (out/"runner-endpoint.jsonl").read_text().splitline
 rx={x["payload"] for x in host if x["event"]=="rx_and_reply" and x["local"]==["127.0.0.1",34320]}
 assert "control/"+token in rx,host
 assert all(f"h3420/{token}/{i}" in rx for i in range(3)),host
-print("H3431 RUST_APP_PRIVATE_RUNNER_PASS", sorted(rx))
+print("H3441 RUST_APP_PRIVATE_RUNNER_PASS", sorted(rx))
 
 # The invalid middle item must not submit the third tail before explicit TX.
 hits=[x["payload"] for x in host if x["event"]=="rx_and_reply"]
