@@ -1,0 +1,53 @@
+name: M0 H3415 default private gateway native baseline
+run-name: "M0|H3415-GATEWAY|${{ github.sha }}"
+on:
+  push:
+    branches: [experiment/h3400-xor-obfs-simd]
+    paths:
+      - ".github/workflows/qa-m0-h3415-gateway.yml"
+      - "tools/h3415_gateway_audit.py"
+permissions: {contents: read, actions: read}
+env:
+  PRODUCT_SOURCE: 00c5b8f6992e0a9aecb5b58eeebc837a31bc4277
+jobs:
+  default-gateway:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: x86_64}
+          - {runner: ubuntu-24.04-arm, arch: aarch64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3411-linux-xor-bundle-${{ matrix.arch }}-53269927758
+          path: bundle-artifact
+          run-id: 53269927758
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Native isolated prerequisites and frozen bundle
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables nftables ethtool iputils-ping openssl python3 tcpdump
+          test -c /dev/net/tun
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          mkdir -p linux-plan029-public-bundle h3415-evidence
+          tar -xf bundle-artifact/linux-bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+      - name: Four real gateway paths, six exact echo IDs and forwarded TCP UDP
+        run: |
+          sudo -n env "PATH=$PATH" GITHUB_ACTIONS=true "PRODUCT_SOURCE=$PRODUCT_SOURCE" "H3415_OUT=$PWD/h3415-evidence" python3 -u tools/h3415_gateway_audit.py
+      - name: Evidence ownership
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" h3415-evidence 2>/dev/null || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3415-gateway-${{ matrix.arch }}
+          path: h3415-evidence/
+          retention-days: 14
+          if-no-files-found: warn
