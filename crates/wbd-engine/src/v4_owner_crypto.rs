@@ -968,6 +968,12 @@ impl ProtectedScopedOwner {
     /// Owner-scoped observation built only after genuine cold activation and
     /// detachment. The caller passes its original protected Go flow, not a
     /// substitute guest address. No product start path consumes this yet.
+    // Original protected commit boundary is immutable until owner retirement.
+    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+    pub(crate) fn exact_virtual_detached_tx_boundary(&self)->Option<u32>{
+        if self.state!=OwnerPhase::Active||!self.rx_tx.detached()||!self.crypto.active{return None}
+        self.crypto.tx_boundary
+    }
     #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
     pub(crate) fn observe_virtual_normal_off_budget(&self,proof:VirtualLinkProof,flow:crate::v4_protected_handoff::GoFlow)
         ->Result<ScopedVirtualBudget,ProtectedCryptoError>{
