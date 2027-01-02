@@ -90,6 +90,7 @@ jobs:
                   assert re.findall(pattern,before)==re.findall(pattern,after),(f,j)
           else:
               assert 'stop_error' in a and j['tap_present_after_first'] and b['stop_confirmed_no_downstream'] and b['tap_present_after_stop_before_control_close'] and b['shell_control_fd_close']=='OK',j
+              lost=j['lost_reply_recovery'];assert lost['owner_cleanup']=='PASS' and lost['stop_request']=='NOT_NEEDED_IDLE_CONFIRMED' and lost['tap_removed'],j
           assert j['name'] not in (p/'links-after.txt').read_text()
           assert j['normal_destroy']['owner_cleanup']=='PASS' and j['normal_destroy']['service_destroyed'] and j['normal_destroy_tap_removed'] and j['normal_destroy_owner_gone'],j
           PY

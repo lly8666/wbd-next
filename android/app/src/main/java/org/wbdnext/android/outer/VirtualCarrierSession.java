@@ -88,7 +88,7 @@ final class VirtualCarrierSession implements CarrierSession {
             if(requested&&!stopConfirmed){
                 Set<String> before=active();put("active_before_stop",new JSONArray(before));
                 boolean localOwned=control!=null&&control.getFileDescriptor().valid()&&name!=null;
-                if(localOwned&&OuterCarrierInventory.onlyOwn(before,name)){
+                if(localOwned&&before.equals(Collections.singleton(name))){
                     stop.invoke(tether,7);put("stop_request","SENT");
                     long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(12);
                     Set<String> now=active();
@@ -96,12 +96,15 @@ final class VirtualCarrierSession implements CarrierSession {
                     stopConfirmed=now.isEmpty()&&OuterCarrierInventory.sharingIdle(now);
                     put("stop_confirmed_no_downstream",stopConfirmed);
                     put("tap_present_after_stop_before_control_close",NetworkInterface.getByName(name)!=null);
+                }else if(before.isEmpty()&&OuterCarrierInventory.sharingIdle(before)){
+                    // Observable absence needs no second type-level Stop.
+                    stopConfirmed=true;put("stop_request","NOT_NEEDED_IDLE_CONFIRMED");
+                    put("stop_confirmed_no_downstream",true);
+                    put("tap_present_after_stop_before_control_close",name!=null&&NetworkInterface.getByName(name)!=null);
                 }else{
-                    // If local ownership is no longer observable, only confirm absence; never stop another type7.
+                    // An empty-but-not-idle or foreign state is not positive ownership evidence.
                     put("stop_request","NOT_SENT_OTHER_OWNER_OR_STATE_UNKNOWN");
-                    if(!localOwned&&name!=null&&NetworkInterface.getByName(name)==null&&before.isEmpty()&&OuterCarrierInventory.sharingIdle(before))
-                        stopConfirmed=true;
-                    put("stop_confirmed_no_downstream",stopConfirmed);
+                    put("stop_confirmed_no_downstream",false);
                 }
             }
         }catch(Throwable t){try{put("stop_error",t.toString());}catch(Exception ignored){}}

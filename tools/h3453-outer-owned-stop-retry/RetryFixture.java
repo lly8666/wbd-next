@@ -54,6 +54,29 @@ public final class RetryFixture {
         j.put("normal_destroy",new JSONObject(owner.destroyOwned()));
         j.put("normal_destroy_tap_removed",NetworkInterface.getByName(normalLease.interfaceName)==null);
         j.put("normal_destroy_owner_gone",field(owner,"owned").get(owner)==null);
+        if(sdk==36){
+            // Simulate a successful owned system Stop whose reply was lost before the controller recorded it.
+            OuterCarrierAppOwner lost=new OuterCarrierAppOwner(inProcess);OuterCarrierLease lostLease=lost.lease();
+            if(!lostLease.hasData())throw new IllegalStateException(lostLease.controlState);
+            try(ParcelFileDescriptor data=ParcelFileDescriptor.adoptFd(lost.detachForNative())){if(!data.getFileDescriptor().valid())throw new IllegalStateException("bad lost-reply FD");}
+            Object lostOwned=field(owner,"owned").get(owner);Object lostCarrier=field(lostOwned,"carrier").get(lostOwned);
+            java.lang.reflect.Method activeMethod=lostCarrier.getClass().getDeclaredMethod("active");activeMethod.setAccessible(true);
+            java.util.Set<String> current=(java.util.Set<String>)activeMethod.invoke(lostCarrier);
+            if(!current.equals(java.util.Collections.singleton(lostLease.interfaceName)))throw new IllegalStateException("owned downstream not verified");
+            Field stopField=field(lostCarrier,"stop");java.lang.reflect.Method actualStop=(java.lang.reflect.Method)stopField.get(lostCarrier);
+            actualStop.invoke(field(lostCarrier,"tether").get(lostCarrier),7);
+            long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(12);
+            while(System.nanoTime()<deadline){
+                current=(java.util.Set<String>)activeMethod.invoke(lostCarrier);
+                if(current.isEmpty()&&OuterCarrierInventory.sharingIdle(current))break;
+                Thread.sleep(150);
+            }
+            if(!current.isEmpty()||!OuterCarrierInventory.sharingIdle(current))throw new IllegalStateException("prior owned stop not confirmed");
+            try{
+                stopField.set(lostCarrier,null); // no second system call is needed or possible.
+                j.put("lost_reply_recovery",new JSONObject(lost.stopAfterNativeDrain(true)));
+            }finally{stopField.set(lostCarrier,actualStop);owner.destroyOwned();}
+        }
         j.put("scope","IN_PROCESS_AIDL_STUB_ACTUAL_STOCK_SHELL_CARRIER_NO_PACKET_IO");
         System.out.println("H3453_JSON="+j);System.out.flush();System.exit(0);
     }
