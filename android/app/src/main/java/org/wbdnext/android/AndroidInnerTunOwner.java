@@ -3,6 +3,9 @@ package org.wbdnext.android;
 import android.net.VpnService;
 import android.os.ParcelFileDescriptor;
 import java.io.IOException;
+import java.net.Inet4Address;
+import java.net.InterfaceAddress;
+import java.net.NetworkInterface;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
@@ -48,6 +51,28 @@ public final class AndroidInnerTunOwner {
         }catch(Exception e){
             closeOwned();return -23;
         }
+    }
+
+    /**
+     * Read actual OS-applied state of the FD-proven TUN name. Android denies
+     * ordinary-app netlink enumeration; this uses the normal public Java API.
+     * Do not return Builder inputs, and do not inspect if this owner is closed.
+     */
+    public synchronized String readbackForNative(String kernelName){
+        if(disabled||owned==null||!owned.getFileDescriptor().valid()||kernelName==null)return null;
+        try{
+            NetworkInterface actual=NetworkInterface.getByName(kernelName);
+            if(actual==null||actual.getIndex()<=0)return null;
+            String prefix=null;
+            for(InterfaceAddress address:actual.getInterfaceAddresses()){
+                if(!(address.getAddress() instanceof Inet4Address))continue;
+                if(prefix!=null||address.getNetworkPrefixLength()!=32)return null;
+                prefix=address.getAddress().getHostAddress()+"/32";
+            }
+            int mtu=actual.getMTU();
+            if(prefix==null||mtu<576||mtu>1500)return null;
+            return prefix+" "+mtu;
+        }catch(Exception e){return null;}
     }
 
     /** Host invokes on VpnService.onRevoke before signaling native cancellation. */

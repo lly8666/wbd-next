@@ -22,8 +22,7 @@ guest physical route PMTU; leave c.underlayBudgetMTU zero without observation.
 Assign provider.AcquireAuthenticatedTun to the existing typed config and
 provider.Close as CleanupOwnedNetwork. This constructor reuses
 checkExpectedClientLeaseBeforeOS, originalNativeDeviceMTU, min(client,server)
-and deriveOuterMTUBudget (Normal only), systemTunName and the existing exact
-owned Android address/MTU readback. No experimental constant enters product
+and deriveOuterMTUBudget (Normal only), systemTunName and the exact owned Android address/MTU validation. Ordinary app Go net.InterfaceByName was measured to return netlinkrib permission denied on Android16; rootless therefore uses authorized owner public Java NetworkInterface actual readback and compares it to the exact FD-derived name, authenticated /32 and real budget. It does not return Builder request values, weaken checks, or alter the old Root readback. No experimental constant enters product
 budget. The Go returned os.File remains owned by the provider; original
 NewV4LinuxSharedTun/attachKernelTun clone their references, and existing
 V4StopThenCleanupNetwork drains them before provider.Close releases Go then Java.

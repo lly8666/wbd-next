@@ -13,7 +13,6 @@ import (
  "encoding/binary"
  "fmt"
  "os"
- "net"
  "net/netip"
  "sync"
  "syscall"
@@ -31,14 +30,10 @@ func fixtureProvider(j *AndroidInnerTunJNI)*AndroidInnerTunProvider{
  return &AndroidInnerTunProvider{platform:j,budget:func(lease netip.Prefix,mss,cl,sl uint16)(int,error){
   if lease.String()!="10.66.93.1/32"||mss!=1400||cl!=1300||sl!=1280{return 0,fmt.Errorf("fixture params")}
   return 1280,nil
- },inspect:func(f *os.File,lease netip.Prefix,mtu int)(string,error){
-  name,e:=systemTunName(f);if e!=nil{return "",e}
-  iface,e:=net.InterfaceByName(name);if e!=nil{logf("ORIGINAL_GO_READBACK_IFACE_ERROR %v",e);return "",e}
-  addrs,e:=iface.Addrs();if e!=nil{logf("ORIGINAL_GO_READBACK_ADDR_ERROR %v",e);return "",e}
-  var selected netip.Prefix
-  for _,row:=range addrs{v,e:=netip.ParsePrefix(row.String());if e!=nil||!v.Addr().Is4(){continue};if v.Bits()!=32||selected.IsValid(){return "",fmt.Errorf("unexpected TUN IPv4")};selected=v}
-  if selected!=lease||iface.MTU!=mtu{return "",fmt.Errorf("readback mismatch %v %d",selected,iface.MTU)}
-  logf("ORIGINAL_GO_READBACK name=%s mtu=%d lease=%s",name,iface.MTU,selected)
+ },inspect:func(ctx context.Context,f *os.File,lease netip.Prefix,mtu int)(string,error){
+  name,e:=verifyAndroidInnerTunReadback(ctx,j,f,lease,mtu,systemTunName)
+  if e!=nil{logf("ACTUAL_JAVA_READBACK_ERROR %v",e);return "",e}
+  logf("ACTUAL_JAVA_READBACK_MATCH name=%s lease=%s mtu=%d",name,lease,mtu)
   return name,nil
  }}
 }

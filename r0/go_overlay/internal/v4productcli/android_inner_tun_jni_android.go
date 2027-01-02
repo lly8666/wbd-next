@@ -6,11 +6,13 @@ package v4productcli
 #include <jni.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 typedef struct {
  JavaVM *vm;
  jobject owner;
  jmethodID establish;
  jmethodID close;
+ jmethodID readback;
 } wbd_inner_tun_jni;
 
 static JNIEnv *wbd_inner_env(wbd_inner_tun_jni *s,int *attached) {
@@ -35,9 +37,11 @@ static wbd_inner_tun_jni *wbd_inner_new(uintptr_t rawEnv,uintptr_t rawOwner){
  s->establish=(*env)->GetMethodID(env,cls,"establishForNative","(Ljava/lang/String;I)I");
  if((*env)->ExceptionCheck(env)){(*env)->ExceptionClear(env);(*env)->DeleteLocalRef(env,cls);free(s);return NULL;}
  s->close=(*env)->GetMethodID(env,cls,"closeForNative","()Z");
+ if((*env)->ExceptionCheck(env)){(*env)->ExceptionClear(env);(*env)->DeleteLocalRef(env,cls);free(s);return NULL;}
+ s->readback=(*env)->GetMethodID(env,cls,"readbackForNative","(Ljava/lang/String;)Ljava/lang/String;");
  (*env)->DeleteLocalRef(env,cls);
  if((*env)->ExceptionCheck(env)){(*env)->ExceptionClear(env);free(s);return NULL;}
- if(!s->establish||!s->close){free(s);return NULL;}
+ if(!s->establish||!s->close||!s->readback){free(s);return NULL;}
  s->owner=(*env)->NewGlobalRef(env,owner);
  if(!s->owner){free(s);return NULL;}
  return s;
@@ -55,6 +59,25 @@ static int wbd_inner_establish(wbd_inner_tun_jni *s,const char *lease,int mtu){
  if((*env)->ExceptionCheck(env)){(*env)->ExceptionClear(env);fd=-12;}
  if(attached)(*s->vm)->DetachCurrentThread(s->vm);
  return fd;
+}
+static int wbd_inner_readback(wbd_inner_tun_jni *s,const char *name,char *out,size_t cap){
+ int attached=0;
+ JNIEnv *env=wbd_inner_env(s,&attached);
+ if(!env)return -10;
+ int rc=-11;
+ jstring jname=(*env)->NewStringUTF(env,name);
+ if(jname){
+  jstring value=(jstring)(*env)->CallObjectMethod(env,s->owner,s->readback,jname);
+  if(!(*env)->ExceptionCheck(env)&&value){
+   const char *text=(*env)->GetStringUTFChars(env,value,NULL);
+   if(text){size_t len=strlen(text);if(len<cap){memcpy(out,text,len+1);rc=0;}(*env)->ReleaseStringUTFChars(env,value,text);}
+   (*env)->DeleteLocalRef(env,value);
+  }
+  (*env)->DeleteLocalRef(env,jname);
+ }
+ if((*env)->ExceptionCheck(env)){(*env)->ExceptionClear(env);rc=-12;}
+ if(attached)(*s->vm)->DetachCurrentThread(s->vm);
+ return rc;
 }
 static int wbd_inner_close(wbd_inner_tun_jni *s){
  int attached=0;
@@ -76,6 +99,8 @@ import (
  "net/netip"
  "os"
  "runtime"
+ "strconv"
+ "strings"
  "sync"
  "syscall"
  "unsafe"
@@ -108,6 +133,21 @@ func(j *AndroidInnerTunJNI)Establish(ctx context.Context,lease netip.Prefix,mtu 
  // Cancel racing the normal Builder.establish call cannot leak the new copy.
  if err:=ctx.Err();err!=nil{_ = f.Close();return nil,err}
  return f,nil
+}
+func(j *AndroidInnerTunJNI)Readback(ctx context.Context,name string)(netip.Prefix,int,error){
+ j.mu.Lock();defer j.mu.Unlock()
+ if err:=ctx.Err();err!=nil{return netip.Prefix{},0,err}
+ if j.handle==nil{return netip.Prefix{},0,fmt.Errorf("Android inner TUN owner closed")}
+ n:=C.CString(name);defer C.free(unsafe.Pointer(n))
+ var out [64]C.char
+ rc:=C.wbd_inner_readback(j.handle,n,&out[0],C.size_t(len(out)))
+ if rc!=0{return netip.Prefix{},0,fmt.Errorf("Android VPN actual interface readback=%d",rc)}
+ if err:=ctx.Err();err!=nil{return netip.Prefix{},0,err}
+ fields:=strings.Fields(C.GoString(&out[0]))
+ if len(fields)!=2{return netip.Prefix{},0,fmt.Errorf("invalid Android VPN readback")}
+ prefix,err:=netip.ParsePrefix(fields[0]);if err!=nil||!prefix.Addr().Is4()||prefix.Bits()!=32{return netip.Prefix{},0,fmt.Errorf("invalid Android VPN actual IPv4 /32")}
+ mtu,err:=strconv.Atoi(fields[1]);if err!=nil||mtu<576||mtu>1500{return netip.Prefix{},0,fmt.Errorf("invalid Android VPN applied MTU")}
+ return prefix,mtu,nil
 }
 func(j *AndroidInnerTunJNI)Close()error{
  if j==nil{return nil}

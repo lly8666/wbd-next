@@ -3,6 +3,7 @@
 package v4productcli
 
 import (
+ "context"
  "fmt"
  "net/netip"
  "os"
@@ -25,16 +26,8 @@ func NewAndroidInnerTunProvider(c config, outerLinkMTU int, platform AndroidInne
    _,mtu,err:=deriveOuterMTUBudget(c.outerMTU,deviceMTU,mss,limit,c.fecMode,false,configOuterIPv6(c),false)
    return mtu,err
   },
-  inspect:func(source *os.File,lease netip.Prefix,mtu int)(string,error){
-   name,err:=systemTunName(source)
-   if err!=nil{return "",err}
-   actual,err:=androidReadOwnedTunIPv4(name)
-   if err!=nil{return "",err}
-   if actual!=lease{return "",fmt.Errorf("system VPN TUN address differs from authenticated lease")}
-   applied,err:=androidReadOwnedTunMTU(name)
-   if err!=nil{return "",err}
-   if applied!=mtu{return "",fmt.Errorf("system VPN TUN MTU differs from authenticated budget")}
-   return name,nil
+  inspect:func(ctx context.Context,source *os.File,lease netip.Prefix,mtu int)(string,error){
+   return verifyAndroidInnerTunReadback(ctx,platform,source,lease,mtu,systemTunName)
   },
  },nil
 }

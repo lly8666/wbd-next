@@ -16,6 +16,7 @@ import (
 // Close releases only that Java owner, and is idempotent.
 type AndroidInnerTunPlatform interface {
  Establish(context.Context, netip.Prefix, int) (*os.File,error)
+ Readback(context.Context,string)(netip.Prefix,int,error)
  Close() error
 }
 
@@ -27,7 +28,7 @@ type AndroidInnerTunProvider struct {
  mu sync.Mutex
  platform AndroidInnerTunPlatform
  budget func(netip.Prefix,uint16,uint16,uint16)(int,error)
- inspect func(*os.File,netip.Prefix,int)(string,error)
+ inspect func(context.Context,*os.File,netip.Prefix,int)(string,error)
  file *os.File
  closed bool
 }
@@ -50,7 +51,7 @@ func (p *AndroidInnerTunProvider) AcquireAuthenticatedTun(ctx context.Context, a
  if p.file==nil{return fail(fmt.Errorf("Android system VPN returned no TUN"))}
  if err=ctx.Err();err!=nil{return fail(err)}
  if _,err=p.file.Stat();err!=nil{return fail(err)}
- name,err:=p.inspect(p.file,lease,mtu)
+ name,err:=p.inspect(ctx,p.file,lease,mtu)
  if err!=nil{return fail(err)}
  if name==""||len(name)>15{return fail(fmt.Errorf("invalid Android inner TUN name"))}
  if err=ctx.Err();err!=nil{return fail(err)}
@@ -71,4 +72,18 @@ func (p *AndroidInnerTunProvider) closeLocked()error{
  if p.file!=nil{err=p.file.Close();p.file=nil}
  if p.platform!=nil{err=errors.Join(err,p.platform.Close())}
  return err
+}
+
+// Rootless readback uses the public Android interface API on the same
+// authorized OS owner; ordinary app netlink enumeration is denied by Android.
+// The exact TUN name still comes directly from the transferred kernel FD.
+func verifyAndroidInnerTunReadback(ctx context.Context,platform AndroidInnerTunPlatform, source *os.File, lease netip.Prefix, mtu int, kernelName func(*os.File)(string,error))(string,error){
+ name,err:=kernelName(source)
+ if err!=nil{return "",err}
+ if name==""||len(name)>15{return "",fmt.Errorf("invalid Android inner TUN name")}
+ actual,applied,err:=platform.Readback(ctx,name)
+ if err!=nil{return "",err}
+ if actual!=lease{return "",fmt.Errorf("system VPN TUN address differs from authenticated lease")}
+ if applied!=mtu{return "",fmt.Errorf("system VPN TUN MTU differs from authenticated budget")}
+ return name,nil
 }
