@@ -77,6 +77,10 @@ pub mod linux_raw_carrier;
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[allow(unsafe_code)]
 pub mod linux_tun_sink;
+/// Authorized, preconfigured Ethernet TAP FD (standalone, not a product carrier).
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+#[allow(unsafe_code)]
+pub mod linux_virtual_tap;
 /// Original single Linux route/link revision watcher; not a second listener.
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[allow(unsafe_code)]

@@ -50,7 +50,7 @@ public final class MainActivity extends Activity {
         layout.setBackgroundColor(Color.rgb(249,251,254));
         TextView title=new TextView(this);title.setText("WBD 无 Root 检测");title.setTextSize(24);title.setTextColor(Color.rgb(23,51,84));title.setTypeface(null,android.graphics.Typeface.BOLD);
         layout.addView(title);
-        TextView sub=new TextView(this);sub.setText("H3421 · Shizuku 虚拟网络能力诊断");sub.setTextSize(14);sub.setPadding(0,dp(6),0,dp(12));layout.addView(sub);
+        TextView sub=new TextView(this);sub.setText("H3426 · Rust TAP 本地诊断");sub.setTextSize(14);sub.setPadding(0,dp(6),0,dp(12));layout.addView(sub);
         status=new TextView(this);status.setTextSize(16);status.setPadding(0,dp(8),0,dp(8));layout.addView(status);
         open=button("打开 Shizuku");open.setOnClickListener(v->{
             Intent it=getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
@@ -114,7 +114,7 @@ public final class MainActivity extends Activity {
             if(Shizuku.getUid()!=2000){finishFailure("当前 Shizuku 不是未 Root 的 ADB UID2000；请用无线调试方式启动。");return;}
             status.setText("Shell UID2000，正在检测…");
             args=new Shizuku.UserServiceArgs(new ComponentName(PKG,ProbeService.class.getName()))
-                .daemon(false).processNameSuffix("diagnostic").version(3421).debuggable(false);
+                .daemon(false).processNameSuffix("diagnostic").version(3426).debuggable(false);
             Shizuku.bindUserService(args,connection);
             main.postDelayed(()->{if(busy&&!bound)finishFailure("Shizuku 检测服务启动超时");},40000);
         }catch(Throwable e){finishFailure("无法启动 Shizuku 检测服务："+e);}
@@ -128,7 +128,7 @@ public final class MainActivity extends Activity {
         j.put("schema",1);j.put("uid",android.os.Process.myUid());j.put("pid",android.os.Process.myPid());
         j.put("sdk",Build.VERSION.SDK_INT);j.put("type",Build.TYPE);
         j.put("app_selinux",new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/proc/self/attr/current"))).trim());
-        j.put("scope","SHELL_TO_APP_TAP_LOCAL_DHCP_ONLY");
+        j.put("scope","SHELL_TO_APP_RUST_TAP_LOCAL_DHCP_ONLY");
         JSONObject ctrl=new JSONObject(svc.runProbe(true));
         j.put("shell_control",ctrl);
         if(!"LOCAL_VIRTUAL_LINK_PASS_UPSTREAM_UNTESTED".equals(ctrl.optString("verdict"))||!ctrl.optBoolean("tap_removed")){
@@ -146,14 +146,22 @@ public final class MainActivity extends Activity {
             // its original FD for ownership and cleanup, never reads this TAP.
             if(android.os.Process.myUid()<10000)throw new SecurityException("not ordinary app UID");
             j.put("app_fstat_mode",android.system.Os.fstat(fd.getFileDescriptor()).st_mode);
-            j.put("app_dhcp",Probe.dhcp(fd)?"PASS_MATCHED_OFFER":"NOT_OBSERVED");
+            String expected=new JSONObject(svc.tapInfo()).getString("tap_name");
+            NativeTap.load(); // resolve the library before transferring ownership
+            byte[] seed=new byte[10];new java.security.SecureRandom().nextBytes(seed);
+            int owned=fd.detachFd();fd=null;
+            // No Java-side packet I/O. Rust owns the transferred fd on entry, even on attach failure.
+            JSONObject nativeReport=new JSONObject(NativeTap.run(owned,expected.getBytes(java.nio.charset.StandardCharsets.UTF_8),seed));
+            j.put("native",nativeReport);
+            j.put("app_fd_close",nativeReport.optBoolean("owned_fd_closed")?"OK":"UNCONFIRMED");
+            j.put("app_dhcp",nativeReport.optBoolean("matched_offer")?"PASS_MATCHED_OFFER":"NOT_OBSERVED");
         }catch(Throwable t){j.put("app_error",t.toString());}
         finally{
             if(fd!=null)try{fd.close();j.put("app_fd_close","OK");}catch(Throwable t){j.put("app_fd_close",t.toString());}
             j.put("tap_setup",new JSONObject(svc.tapInfo()));
             j.put("tap_cleanup",new JSONObject(svc.closeTap()));
         }
-        j.put("verdict",j.optBoolean("binder_fd_received")&&"PASS_MATCHED_OFFER".equals(j.optString("app_dhcp"))&&j.getJSONObject("tap_cleanup").optBoolean("tap_removed")?"APP_TAP_DHCP_PASS":"APP_TAP_DHCP_NOT_PASSED");
+        j.put("verdict",j.optBoolean("binder_fd_received")&&"PASS_MATCHED_OFFER".equals(j.optString("app_dhcp"))&&j.getJSONObject("tap_cleanup").optBoolean("tap_removed")?"RUST_APP_TAP_DHCP_PASS":"RUST_APP_TAP_DHCP_NOT_PASSED");
         return j.toString();
     }
     private String runTun(IProbeService svc)throws Exception{
@@ -198,7 +206,7 @@ public final class MainActivity extends Activity {
                 :verdict.equals("VIRTUAL_TETHER_NOT_STARTED")?"系统未允许启动虚拟联网"
                 :"检测结束："+verdict;
             status.setText(human);report.setText(human+"\n\n"+j.toString(2));
-            android.util.Log.i("WBDRootlessProbe","H3421_JSON="+j.toString());
+            android.util.Log.i("WBDRootlessProbe","H3426_JSON="+j.toString());
             android.util.Log.i("WBDRootlessProbe","RESULT uid="+j.optInt("uid",-1)+" sdk="+j.optInt("sdk",-1)+" verdict="+verdict
                 +" tap="+j.optString("tap")+" virtual_tether="+j.optString("virtual_tether")+" dhcp="+j.optString("dhcp_roundtrip")
                 +" removed="+j.optBoolean("tap_removed")+" attribution="+j.optBoolean("caller_attribution_matches_uid"));

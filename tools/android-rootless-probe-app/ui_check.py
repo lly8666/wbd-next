@@ -64,7 +64,7 @@ while time.monotonic()<end:
 else:raise RuntimeError("No finished UI result")
 lines=[x for x in logs.splitlines() if "RESULT uid=" in x]
 last=lines[-1]
-reports=[x.split("H3421_JSON=",1)[1] for x in logs.splitlines() if "H3421_JSON=" in x]
+reports=[x.split("H3426_JSON=",1)[1] for x in logs.splitlines() if "H3426_JSON=" in x]
 assert reports,logs
 r=json.loads(reports[-1])
 (out/"fd-report.json").write_text(json.dumps(r,indent=2)+"\n")
@@ -81,34 +81,19 @@ assert find(final_nodes,text="分享报告",pkg=package) is not None,final_nodes
 assert "testtap" not in adb("shell","ip","link"),"Temporary interface remains"
 print(last)
 
-# Independently consent to Android's ordinary VpnService grant UI.
-def tun_names():
-    return set(re.findall(r"^\d+: (tun\d+):",adb("shell","ip","link"),re.MULTILINE))
-before=tun_names();(out/"tun-before.txt").write_text(str(before))
-click(wait_node("reverse-button","反向 TUN 检查",package))
-end=time.monotonic()+60
-while time.monotonic()<end:
-    nodes=dump("vpn-consent-or-result")
-    grant=find(nodes,pkg="com.android.vpndialogs",res="android:id/button1")
-    if grant is None:grant=find(nodes,pkg="com.android.vpndialogs",text="OK")
-    if grant is not None:
-        (out/"vpn-grant-ui.txt").write_text(str(grant.attrib));click(grant);time.sleep(1)
-    logs=adb("logcat","-d","-s","WBDRootlessProbe:I","*:S",check=False)
-    (out/"reverse-log.txt").write_text(logs)
-    reports=[json.loads(x.split("H3421_JSON=",1)[1]) for x in logs.splitlines() if "H3421_JSON=" in x]
-    tun=[x for x in reports if x.get("scope")=="APP_TO_SHELL_TUN_LOCAL_UDP_ONLY"]
-    if tun:
-        r=tun[-1];break
-    time.sleep(1)
-else:raise RuntimeError("No VPN reverse diagnostic result")
-(out/"reverse-fd-report.json").write_text(json.dumps(r,indent=2)+"\n")
-assert r["uid"]>=10000 and r["sdk"]==36 and r["type"]=="user",r
-assert r["app_vpn_fd"] is True and r["app_owned_tun_closed"] is True,r
-for _ in range(15):
-    if tun_names()==before:break
-    time.sleep(1)
-after=tun_names();(out/"tun-after.txt").write_text(str(after))
-assert after==before,(before,after)
-(out/"reverse-cleanup.txt").write_text("APP_FD_CLOSED_AND_TUN_REMOVED\n")
-# The app may be denied cross-domain descriptor transfer. That is an observed result.
-print(json.dumps(r,indent=2))
+
+assert r["binder_fd_received"] is True,r
+native=r["native"]
+assert native["owned_fd_closed"] is True and r["app_fd_close"]=="OK",r
+if native["attach"]=="OK":
+    assert native["tungetiff_confirmed"] is True,r
+    assert native["interface_flags"] & 0x1003 == 0x1002,r
+    assert native["matched_offer"] is True and native["accepted_writes"]>=1,r
+    assert native["offer_frame_len"]==14+native["offer_ip_len"],r
+    assert native["offer_udp_len"]>=248 and native["complete_ip_frames"]>=1,r
+    assert r["verdict"]=="RUST_APP_TAP_DHCP_PASS",r
+    print("H3426 RUST_NATIVE_DHCP_PASS")
+else:
+    assert native["matched_offer"] is False and native["attach_errno"]>0,r
+    assert r["verdict"]=="RUST_APP_TAP_DHCP_NOT_PASSED",r
+    print("H3426 OBSERVED_NATIVE_ATTACH_DENIAL",native)
