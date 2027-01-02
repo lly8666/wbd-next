@@ -123,6 +123,8 @@ mod v4_windows_native_dns_tcp;
 mod v4_windows_native_dns_client_tcp;
 #[cfg(all(feature = "m0_v4_embedded_go", any(target_os="linux",target_os="android")))]
 mod v4_embedded_go;
+#[cfg(all(feature="virtual_lan_m4_experiment",feature="m0_v4_embedded_go",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+mod android_virtual_cold;
 // M0-shared private original-Go Windows lifecycle ABI. No Windows M4 device
 // lease, OS applied status or product activation is granted by this module.
 #[cfg(all(feature = "m0_v4_embedded_go", target_os = "windows"))]
