@@ -1,0 +1,91 @@
+name: H3420 Android 16 virtual tether upstream lab
+on:
+  push:
+    branches: [experiment/h3420-android16-upstream-probe]
+    paths:
+      - '.github/workflows/qa-m0-h3420-android16-upstream.yml'
+      - 'tools/android16-upstream-probe/**'
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Install stock Google Play AVD
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install platform-tools emulator 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-36;google_apis_playstore;x86_64' 2>&1 | tee reports/sdk-install.log
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+      - name: Build isolated upstream lab
+        run: |
+          set -euxo pipefail
+          mkdir -p dist/classes dist/dex
+          javac -source 8 -target 8 -encoding UTF-8 -classpath "$ANDROID_HOME/platforms/android-35/android.jar" -d dist/classes tools/android16-upstream-probe/UpstreamProbe.java
+          jar cf dist/classes.jar -C dist/classes .
+          "$ANDROID_HOME/build-tools/35.0.0/d8" --min-api 28 --lib "$ANDROID_HOME/platforms/android-35/android.jar" --output dist/dex dist/classes.jar
+          (cd dist/dex; zip -q ../upstream-probe.jar classes.dex)
+          sha256sum dist/upstream-probe.jar > reports/jar.sha256
+      - name: Actual nonroot shell, private runner UDP echo and virtual TAP
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/h3420-avd"
+          mkdir -p "$ANDROID_AVD_HOME" "$HOME/.android"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name h3420 --path "$ANDROID_AVD_HOME/h3420.avd" --package 'system-images;android-36;google_apis_playstore;x86_64' --device pixel_6
+          adb start-server
+          test -s "$HOME/.android/adbkey.pub"
+          emulator -avd h3420 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 > reports/emulator.log 2>&1 &
+          emu=$!
+          token=$(python3 -c 'import secrets;print(secrets.token_hex(16))')
+          printf '%s\n' "$token" > reports/nonce.txt
+          python3 -u tools/android16-upstream-probe/echo.py "$token" > reports/runner-endpoint.jsonl 2>&1 &
+          endpoint=$!
+          trap 'adb emu kill >/dev/null 2>&1 || true; kill "$emu" "$endpoint" 2>/dev/null || true' EXIT
+          for i in $(seq 1 180); do
+            if adb devices | grep -qE "^emulator-[0-9]+[[:space:]]+device"; then break; fi
+            if ! kill -0 "$emu" 2>/dev/null; then tail -80 reports/emulator.log; exit 1; fi
+            sleep 1
+          done
+          for i in $(seq 1 150); do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell wm dismiss-keyguard || true
+          adb shell id | tee reports/uid.txt
+          grep -F 'uid=2000(shell)' reports/uid.txt
+          adb shell getprop ro.build.type | grep -x user
+          adb shell cmd wifi status > reports/wifi-before.txt || true
+          adb shell ip addr > reports/addresses-before.txt
+          adb shell dumpsys connectivity > reports/connectivity-before.txt
+          adb shell dumpsys tethering > reports/tethering-before.txt
+          adb shell ip link > reports/links-before.txt
+          adb push dist/upstream-probe.jar /data/local/tmp/h3420-upstream-probe.jar
+          adb shell chmod 444 /data/local/tmp/h3420-upstream-probe.jar
+          timeout 130 adb shell "CLASSPATH=/data/local/tmp/h3420-upstream-probe.jar app_process /system/bin org.wbdnext.rootlessprobe.UpstreamProbe $token" > reports/probe.log &
+          probe=$!
+          sleep 10
+          adb shell dumpsys tethering > reports/tethering-during-1.txt || true
+          adb shell dumpsys connectivity > reports/connectivity-during.txt || true
+          sleep 10
+          adb shell dumpsys tethering > reports/tethering-during-2.txt || true
+          wait "$probe"
+          cat reports/probe.log
+          adb shell rm /data/local/tmp/h3420-upstream-probe.jar
+          adb shell ip link > reports/links-after.txt
+          adb shell dumpsys tethering > reports/tethering-after.txt
+          adb logcat -d -s Tethering TetheringService IpServer TetheringManager > reports/network-logcat.txt || true
+          python3 tools/android16-upstream-probe/verify.py reports "$GITHUB_SHA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3420-upstream-avd-report
+          path: reports/
+          if-no-files-found: error
+          retention-days: 14
