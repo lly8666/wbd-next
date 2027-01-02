@@ -72,6 +72,12 @@ assert r["uid"]>=10000 and r["sdk"]==36 and r["type"]=="user",r
 assert r["shell_control"]["verdict"]=="LOCAL_VIRTUAL_LINK_PASS_UPSTREAM_UNTESTED",r
 assert r["tap_cleanup"]["tap_removed"] is True,r
 assert r["tap_setup"]["shell_uid"]==2000 and r["tap_setup"]["virtual_tether"]=="STARTED",r
+if r.get("binder_fd_received"):
+    assert "native_tungetiff_fcntl" in r,r
+    n=r["native_tungetiff_fcntl"]
+    if n["ioctl_rc"]==0:assert n["ifname"]==r["tap_setup"]["tap_name"] and n["tap"] and n["no_pi"],r
+    if n["set_nonblock_rc"]==0:assert n["nonblock_readback"] and n["flags_restored"],r
+    (out/"native-fd-report.json").write_text(json.dumps(n,indent=2)+"\n")
 # A denied FD transfer/read/write is a measured capability result, not a fixture failure.
 print(json.dumps(r,indent=2))
 final_nodes=dump("result")

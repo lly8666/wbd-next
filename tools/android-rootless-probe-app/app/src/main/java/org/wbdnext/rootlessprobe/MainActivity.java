@@ -146,6 +146,7 @@ public final class MainActivity extends Activity {
             // its original FD for ownership and cleanup, never reads this TAP.
             if(android.os.Process.myUid()<10000)throw new SecurityException("not ordinary app UID");
             j.put("app_fstat_mode",android.system.Os.fstat(fd.getFileDescriptor()).st_mode);
+            try{j.put("native_tungetiff_fcntl",new JSONObject(FdNative.inspect(fd.getFd())));}catch(Throwable t){j.put("native_error",t.toString());}
             j.put("app_dhcp",Probe.dhcp(fd)?"PASS_MATCHED_OFFER":"NOT_OBSERVED");
         }catch(Throwable t){j.put("app_error",t.toString());}
         finally{

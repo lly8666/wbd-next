@@ -20,18 +20,24 @@ jobs:
         run: |
           set -euo pipefail
           sdk="$ANDROID_HOME"
-          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools'
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'ndk;27.2.12479018'
           ver=8.10.2
           curl -fL --retry 3 "https://services.gradle.org/distributions/gradle-$ver-bin.zip" -o "$RUNNER_TEMP/gradle.zip"
           curl -fL --retry 3 "https://services.gradle.org/distributions/gradle-$ver-bin.zip.sha256" -o "$RUNNER_TEMP/gradle.sha"
           echo "$(cat "$RUNNER_TEMP/gradle.sha")  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
           app="$PWD/tools/android-rootless-probe-app"
+          ndk="$sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          for abi in x86_64 arm64-v8a; do
+            case "$abi" in x86_64) triple=x86_64-linux-android;; arm64-v8a) triple=aarch64-linux-android;; esac
+            mkdir -p "$app/app/src/main/jniLibs/$abi"
+            "$ndk/${triple}28-clang" -shared -fPIC -O2 -Wall -Wextra -Wl,-z,max-page-size=16384 "$app/fd-native.c" -o "$app/app/src/main/jniLibs/$abi/libh3421fd.so"
+          done
           (cd "$app"; "$RUNNER_TEMP/gradle-$ver/bin/gradle" --no-daemon assembleRelease)
           mkdir dist
           unsigned="$app/app/build/outputs/apk/release/app-release-unsigned.apk"
           bt="$sdk/build-tools/35.0.0"
-          "$bt/zipalign" -f 4 "$unsigned" "$RUNNER_TEMP/aligned.apk"
+          "$bt/zipalign" -P 16 -f 4 "$unsigned" "$RUNNER_TEMP/aligned.apk"
           keytool -genkeypair -keystore "$RUNNER_TEMP/release.p12" -storetype PKCS12 -storepass diagnostic-local -keypass diagnostic-local -alias wbdprobe -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=WBD Rootless Diagnostic"
           apk=dist/WBD-Android-Rootless-Probe-H3421.apk
           "$bt/apksigner" sign --ks "$RUNNER_TEMP/release.p12" --ks-pass pass:diagnostic-local --key-pass pass:diagnostic-local --out "$apk" "$RUNNER_TEMP/aligned.apk"
