@@ -12769,12 +12769,7 @@ fn start_loop_request(handle:u64,physical_ifindex:Option<u32>)->i32{
                     let thread_cpu=owner_thread_cpu_ns().saturating_sub(cpu_origin);
                     stats.tx_thread_cpu_ns.store(thread_cpu,Ordering::Relaxed);
                     stage_probe::maybe_report(if tx_server_side{"server"}else{"client"},generation,"tx",thread_cpu);
-                    #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
-            if let (Some(s),Some(tx))=(tx_slots,virtual_tx){
-                eprintln!("H3441_VIRTUAL_TX_STOP generation={} copied={} copied_l3={} uncertain={} uncertain_l3={}",generation,tx.receipts.copied,tx.receipts.copied_l3,tx.receipts.uncertain,tx.receipts.uncertain_l3);
-                s.lock().unwrap().tx=Some(tx);
-            }
-            if !virtual_mode{wbd_platform::linux_raw_carrier::report_driver_profile(if tx_server_side{"server"}else{"client"},generation,"live",thread_cpu);
+                    if !virtual_mode{wbd_platform::linux_raw_carrier::report_driver_profile(if tx_server_side{"server"}else{"client"},generation,"live",thread_cpu);}
                     last_cpu_sample=Instant::now();
                 }
                 // Snapshot actual FEC close / pending parity and authentic
@@ -13375,7 +13370,12 @@ fn start_loop_request(handle:u64,physical_ifindex:Option<u32>)->i32{
                 if tx_server_side{"server"}else{"client"},stats.h3285_health_tx[0].load(Ordering::Relaxed),
                 stats.h3285_health_tx[1].load(Ordering::Relaxed),stats.h3285_health_tx[2].load(Ordering::Relaxed));
             stage_probe::report(if tx_server_side{"server"}else{"client"},generation,"tx","stop",owner_thread_cpu_ns().saturating_sub(cpu_origin));
-            wbd_platform::linux_raw_carrier::report_driver_profile(if tx_server_side{"server"}else{"client"},generation,"stop",owner_thread_cpu_ns().saturating_sub(cpu_origin));}
+            #[cfg(all(feature="virtual_lan_m4_experiment",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_os="android")))]
+            if let (Some(s),Some(tx))=(tx_slots,virtual_tx){
+                eprintln!("H3441_VIRTUAL_TX_STOP generation={} copied={} copied_l3={} uncertain={} uncertain_l3={}",generation,tx.receipts.copied,tx.receipts.copied_l3,tx.receipts.uncertain,tx.receipts.uncertain_l3);
+                s.lock().unwrap().tx=Some(tx);
+            }
+            if !virtual_mode{wbd_platform::linux_raw_carrier::report_driver_profile(if tx_server_side{"server"}else{"client"},generation,"stop",owner_thread_cpu_ns().saturating_sub(cpu_origin));}
             stats.tx_thread_cpu_ns.store(
                 owner_thread_cpu_ns().saturating_sub(cpu_origin),Ordering::Relaxed);
         })
