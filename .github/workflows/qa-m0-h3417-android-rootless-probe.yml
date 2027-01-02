@@ -39,11 +39,22 @@ jobs:
           sdk="$ANDROID_HOME"
           mkdir -p reports
           export PATH="$sdk/platform-tools:$sdk/emulator:$PATH"
-          echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd --force --name h3417 --package "system-images;android-$API;google_apis_playstore;x86_64" --device pixel_6
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/h3417-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd --force --name h3417 --path "$ANDROID_AVD_HOME/h3417.avd" --package "system-images;android-$API;google_apis_playstore;x86_64" --device pixel_6 | tee reports/avd-create.log
+          test -f "$ANDROID_AVD_HOME/h3417.ini"
+          emulator -list-avds | tee reports/avd-inventory.log
+          grep -x h3417 reports/avd-inventory.log
           emulator -avd h3417 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 > reports/emulator.log 2>&1 &
           emu=$!
           trap 'adb emu kill >/dev/null 2>&1 || true; kill "$emu" 2>/dev/null || true' EXIT
-          timeout 180 adb wait-for-device
+          for i in $(seq 1 180); do
+            if adb devices | grep -qE "^emulator-[0-9]+[[:space:]]+device"; then break; fi
+            if ! kill -0 "$emu" 2>/dev/null; then tail -80 reports/emulator.log; exit 1; fi
+            sleep 1
+          done
+          adb devices | tee reports/adb-devices.txt
+          grep -qE "^emulator-[0-9]+[[:space:]]+device" reports/adb-devices.txt
           for i in $(seq 1 150); do
             if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == "1" ]]; then break; fi
             sleep 2
