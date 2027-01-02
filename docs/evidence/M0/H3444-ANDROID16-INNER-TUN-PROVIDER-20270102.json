@@ -1,0 +1,134 @@
+{
+  "schema": 1,
+  "experiment": "H3444",
+  "source": "84421a8adf73734298977fff3bce896b92ff22ea",
+  "date_utc": "2027-01-02",
+  "branch": "experiment/h3444-android-inner-tun-provider",
+  "scope": "Reusable ordinary-app Android inner TUN provider; exact original product budget constructor compiled, no new product entry/authenticated session; no old Root path change",
+  "runs": {
+    "product_abi": 53327318543,
+    "actual_android": 53327318560,
+    "feature_catalog": 53327318525,
+    "unit_job": 165149562949
+  },
+  "artifacts": {
+    "native_arm64": 18478091204,
+    "native_amd64": 18476279348,
+    "runtime": 18476754416,
+    "prior_netlink_denied": 18477423053
+  },
+  "product_compile": {
+    "arm64": "PASS",
+    "x86_64": "PASS",
+    "real_original_go_source": "a7a82db31fe736ffedee330795a3234d358f1984",
+    "real_wbd_engine": true,
+    "provider_constructor_callback_close_linked": true,
+    "product_admission_not_executed": true
+  },
+  "go_race_tests": [
+    "ownership and two closes ordering",
+    "cancel before/after",
+    "bad /32",
+    "readback failure",
+    "budget rejected",
+    "exact Java platform readback address mismatch",
+    "exact Java platform readback MTU mismatch"
+  ],
+  "governance": {
+    "feature_catalog": "PASS",
+    "cumulative_exact_base": "aeef80375f04495c032a8ade9f4c30e17cf327e8",
+    "change": "DECLARED_NO_FEATURE_IMPACT",
+    "inventory": "PARTIAL",
+    "downstream_governance_job": "SKIPPED by unchanged project condition"
+  },
+  "negative_readback": {
+    "run": 53326611263,
+    "source": "3c8c4bbc15db350e6e08590436475f94aa990ea9",
+    "app_uid": 10217,
+    "actual_java_lease_established": "10.66.93.1/32",
+    "actual_mtu": 1280,
+    "error": "route ip+net: netlinkrib: permission denied",
+    "cleanup": "PROVIDER_CLOSE_OK and pfd_closed=true; no operation attempted to bypass denial"
+  },
+  "final_runtime": {
+    "sdk": 36,
+    "build": "user",
+    "abi": "x86_64",
+    "native_abis_built": [
+      "arm64-v8a",
+      "x86_64"
+    ],
+    "java_uid": 10217,
+    "go_uid": 10217,
+    "rust_uid": 10217,
+    "selinux": "u:r:untrusted_app:s0:c217,c256,c512,c768",
+    "cap_eff": "0000000000000000",
+    "cap_prm": "0000000000000000",
+    "normal_system_consent": true,
+    "lease_fixture": "10.66.93.1/32",
+    "fixture_only_mtu": 1280,
+    "peer_mss_fixture": 1400,
+    "client_limit_fixture": 1300,
+    "server_limit_fixture": 1280,
+    "actual_name_from_original_systemTunName": "tun0",
+    "actual_java_public_readback": "tun0 10.66.93.1/32 1280",
+    "original_rust_scoped_tun_attach_rc": 1,
+    "original_rust_owned_local_ipv4": "10.66.93.1",
+    "cases": [
+      {
+        "case": "cancel_before",
+        "native_rc": 2,
+        "tun_created": false,
+        "provider_close": "OK",
+        "pfd_closed": true,
+        "tun_inventory_restored": true
+      },
+      {
+        "case": "cancel_after",
+        "native_rc": 3,
+        "tun_created": true,
+        "actual_readback": true,
+        "original_rust_attach": true,
+        "provider_close": "OK",
+        "pfd_closed": true,
+        "tun_inventory_restored": true
+      },
+      {
+        "case": "normal_stop",
+        "native_rc": 1,
+        "actual_readback": true,
+        "original_rust_attach": true,
+        "udp_packet_bytes": 44,
+        "nonce_bytes": 16,
+        "send_attempts": 1,
+        "native_reply": true,
+        "java_echo": true,
+        "provider_close": "OK",
+        "pfd_closed": true,
+        "tun_inventory_restored": true
+      },
+      {
+        "case": "actual_system_revoke",
+        "native_rc": 1,
+        "actual_readback": true,
+        "original_rust_attach": true,
+        "udp_packet_bytes": 44,
+        "nonce_bytes": 16,
+        "send_attempts": 1,
+        "native_reply": true,
+        "java_echo": true,
+        "system_on_revoke": true,
+        "provider_close": "OK",
+        "pfd_closed": true,
+        "tun_inventory_restored": true
+      }
+    ]
+  },
+  "handoff_doc": "docs/devlog/M0/H3444-ANDROID-INNER-TUN-PROVIDER.md",
+  "limits": [
+    "fixture's 1280 is injected local budget; real deriveOuterMTUBudget linked not invoked with actual auth and outer link",
+    "No WBD auth, carrier, full M4 path, HOL/performance, or external business traffic measurement",
+    "Actual x86_64 stock Android16 AVD only, ARM64 compiled only",
+    "Provider is not shipped/enabled; requires real host foreground notification/authorized route plan and original owner drain"
+  ]
+}
