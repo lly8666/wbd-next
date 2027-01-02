@@ -1,0 +1,79 @@
+# H3423 Android 16 Rootless 虚拟网络 Carrier 完整适配方案（设计，待分阶段验证）
+
+日期：2027-01-02。生产基线：`experiment/h3400-xor-obfs-simd` f331a891593953a43bf372c6ae3057174a416f69；H3417/H3418/H3419 仅独立诊断实验。本文件不是产品实现、性能结论或协议变更。
+
+## 1. 决策和证据
+
+目标：未 Root Android 本机 VPN；保留现有真实 TLS1.3 冷链、TCPlike/TLSlike 原有记录/传输语义、外层独立数据包交付特性、认证/完整性和 Rust 数据面；原 Root、Linux、Windows 及服务端保持不变。
+
+已验证：
+- H3417 Actions 53312755018：Google Play Android 13/15/16 user/release-keys、真实 Shell UID2000，CapEff/CapPrm=0。三个版本可创建并清理系统 TestNetworkManager TAP。仅 Android16 的被测镜像具有 TETHERING_VIRTUAL。
+- H3418 Actions 53314903879：正常 release APK、官方 Shizuku 13.6.0、真实用户授权；Android16 通过创建 TAP、系统虚拟联网 STARTED、匹配 DHCP Offer、清理；Android15 只有 TAP。
+- 用户 Android16 量产荣耀设备报告同一正向结果，已确认不是仅 AVD 行为；首次存在现有网络共享时正确停止，关闭后实际成功。
+- H3420 初轮 Actions 53317924528：Android16 Shell UID2000、CapEff/CapPrm=0，独立 TAP DHCP DORA 获取实际租约、网关 ARP；系统选用 wlan0 默认上游，向 runner 自有 10.0.2.2:34320 UDP endpoint 的三个独立 nonce 由 runner 侧逐个接收并应答，TAP 侧逐个匹配；临时 TAP 删除。这是实际 AVD 上游双向传输证据，非仅 DHCP；真实手机上游及停止异步清理边界仍待复验。FD 跨 App/Shell 域、App 内 native ABI、WBD 现有协议、HOL 与产品性能仍是单独决策关口。
+
+普通 TCP socket 或多 TCP 连接不能保留原外层独立交付；UDP/QUIC DATAGRAM 可解决其自身的有序流限制，但不能保持用户的现有外层协议。它们不作为当前替代方案。
+
+## 2. 推荐的生产数据流
+
+```
+Android app / OS network stack
+       | user-consented VpnService inner TUN (authenticated WBD /32)
+       v
+existing Rust Local/Middle TCP(BBR), UDP/ICMP, QoS, FEC, Game, record owner
+       | existing original L3 carrier packet boundary
+       v
+new Android virtual-link owner (single TAP device / packet IO)
+       | Android system-managed virtual downstream + routing/NAT
+       v
+actual Wi-Fi or cellular uplink -> existing unchanged WBD server
+```
+
+Shizuku：仅负责实际 UID2000 下的虚拟网络建立、绑定归属、系统回调与关闭；不参与稳态逐包通信。业务 VPN TUN 与外层虚拟 TAP 是两套不同接口、地址与所有权；外层 guest 地址由系统虚拟网络分配，不能和服务器验证后的 WBD inner lease 混用。
+
+首选 native Go/Rust 运行在普通 App UID，前提是经授权 Binder 传递的 TAP FD 能被该 App SELinux 域实际读写。它保留 App 对 VpnService 和私有配置的所有权。App 内加载只读 APK native libs；Go c-shared 启停接口加 Rust cdylib，JNI 只参与启动/停止/冷控制。当前 Root executable 依赖 Root 和 App 私有目录执行流程，不能直接删除 UID0 校验来当 Rootless 客户端。
+
+若 App 不能合法使用 Shell TAP FD，而反向的用户同意 VpnService TUN FD 能合法传给 Shell，可评估在已经授权的 Shizuku UserService 中加载 native libs。保留 App 作为 VpnService 控制者；不把账号密钥写到共享目录。若两种 FD 路径均不成立，停止该架构，不改 SELinux/hidden API policy 或系统权限。H3421 独立实测决定选择；H3422 原生 ABI 实验决定加载方案。
+
+## 3. 唯一重要的新结构：共享外层 packet owner
+
+现有 Android Root 外层 RX 为独立 AF_PACKET sockets，Go 冷链与 Rust M4 稳态当前有各自接收器。TAP FD 不同，复制同一 FD 不产生包副本，多个直接读者会竞争消费一个帧。不能照搬原模式。
+
+新 virtual-link owner 是单个 TAP 的唯一 reader/writer，生命周期覆盖冷链及当前代际。它管理正常的 Ethernet/L3 边界和 guest 网络状态。Go 原 ColdRawEndpoint 使用局部冷控制通道读取/提交原有数据；在完成真实 TLS 和受保护的原有 detach/commit 后，后续 packet ownership 交给同一 Rust M4，原有业务 inner TUN、会话密钥、PN、FEC 等不再复制到 Go。使用现有已验证的 Go 冷链结果绑定新 carrier，不允许 native 自行推断序列状态。需要为最终冷控制包和已接管业务数据建立明确、原子的归属边界；多代际/多 lane 的 tuple demux 归属于一个外层 reader，不能用多个 fd 消费者竞争处理。Go 只处理冷控制，不加入热路径。
+
+具体源码边界（生产基线）：
+- `r0/go_overlay/internal/faketcp/raw_detached_data_linux.go`：ColdRawEndpoint 合同；新增明确 virtual endpoint，保留既有 raw endpoint。
+- `r0/go_overlay/internal/v4productcli/path_supervisor_linux.go`：openOriginalClientColdEndpoint、retireOriginalClientColdRX、代际切换。当前 Android IPv4 handoff 直接依赖 RawIPv4Endpoint；虚拟后端须有真实且独立的接收归属切换，不沿用 Root 专属分支。
+- `r0/go_overlay/internal/v4productcli/linux.go`：Run 的 Android Root UID 检查和 runClient 的 Root RST/physical path。增加独立且明确的 Rootless 入口，而不放宽旧入口。
+- `r0/go_overlay/internal/v4productcli/system_vpn_session_linux.go` 与 `RootDeviceVpnService.java`：现有开发版 system VPN 已演示“原 TLS 验证 lease/record budget→用户授权 OS VpnService→原 TUN FD→Rust”。现实现限制 Root、Normal、AUTO lease、verified TLS、无轮换；Rootless 首阶段复用并保持其真实租约/MTU顺序，不把该既有开发版误称已支持非Root或Game。
+- `r0/go_overlay/internal/realityfront/bridge_v4_linux_client_product.go`：真正 EstablishClientV4、ColdSnapshot、assoc.Detach、bridge.prepareAuthenticatedClient、authenticated lease/TUN、carrier attach、loop start。保留这些提交步骤。仅新增 virtual carrier attach 与生命周期合同。
+- `crates/wbd-engine/src/v4_embedded_go.rs` 及 `v4_game_public_kernel.rs`：当前 Entry/loop 紧耦合 ScopedRawIpv4Rx/Tx，故不是只替换一个 syscall。新 carrier 适配在 M4边界，原 protected owner、FEC、Middle/Local、QoS 不改变。
+- `crates/wbd-platform/src/linux_raw_carrier.rs` 与 `linux_raw_rx_contract.rs`：现有物理 RX 验证真实 AF_PACKET metadata 和 exact tuple；新 TAP adapter 要明确使用真实 virtual-interface provenance，复用通用 L3/tuple/校验/认证逻辑，不伪造 AF_PACKET 元数据、不让虚拟路径削弱原始校验。
+
+TX/RX 合同：按完整独立 IP 数据包处理；TAP 读写反馈只报告真实长度和确定完成的前缀。虚拟 TAP 是字符设备，不可假定 sendmmsg/recvmmsg 或 AF_XDP 批量总能使用。可采用既有 buffer/headroom 和单次每包提交，尽量避免额外复制与热路径 Binder；不声称具备物理 raw 基于批量 socket 的相同性能。
+
+## 4. 路径、MTU、恢复
+
+- 现有 Root 物理选择依赖实际系统接口、标记/route readback、Root RST 规则。Rootless 由 Android Tethering 管理外层转发，不调用 Root 工具或改写 host 路由/NAT。其现有 per-Network 原逻辑不能机械重用。
+- 系统 Tethering 默认上游选择是独立约束。必须实测外层不回流至用户 VPN，核对实际 Wi-Fi/cellular upstream。在没有真实支持的情况下，不承诺每条 lane 分别选择不同物理网络或与其他 hotspot 共享并存。
+- 内部 DNS/认证 bootstrap 用 OS 支持的选定 Network/DNS 引导能力，保持真实服务器校验。认证 lease 获得后才建立/启用业务 VpnService 路由。不得使用默认业务 VPN 本身作为自己的上游。
+- 原 MTU/record limit 计算和保护不变。virtual TAP MTU、实际 upstream 能力和路径可观测 MTU 共同决定输入预算，使用现有保守规则；不能把虚拟 MTU直接当作外网 PMTU。
+- 优先 IPv4 guest，IPv6 RA/prefix、仅 IPv6 蜂窝/CLAT 与 IPv6外层需要单独真实验证。
+- 上游切换、guest 地址变化、Shizuku 服务关闭、用户 VPN撤销均属于 owner 事件；沿用现有 Health、冷重连、代际和 Stop 边界。一条外层虚拟 link 可以复用现有多个 tuple，直到系统撤销/地址变化；需要真实验证 NAT/conntrack 共享上游在网络切换时的行为，不能声称跨网自动连续。
+- 初期明确不加入 Root 侧全局路由命令、iptables、系统设置操作、hotspot 路由接管。内层全应用/指定应用可按 Android VpnService 的公开路由能力逐步接入。DNS 和 CN-IP策略沿用现有语义，Root 专属功能不能默认承诺。
+
+## 5. 实际开发与验收顺序
+
+1. H3420：初轮已证明完整 DHCP lease 和实际 AVD 默认上游的受控 UDP 双向转发；完成清理与对照复测，再验证用户原物理设备。区分模拟 test network 与真实物理/默认网络。若系统转发明明可达但送包受 NAT/conntrack/链路语义限制，先收集事实再选择下一步，不能得到 DHCP Offer 就宣布 WBD 可用。
+2. H3421：实际 Shizuku 授权的 FD transfer + 目标进程读写 + 正常 cleanup，决定 App 或 Shell 原生所有者；H3422 App native Go/Rust ABI 在 Stock user AVD 验证。
+3. 虚拟 packet adapter + 单 reader/所有权合同；跨 Android 测试，验证数据包边界与真实 FD，不改 WBD 协议。最小 native 启停后，用原 Go ColdRawEndpoint 冷链连接现有 Linux 服务器，与既有真正 TLS1.3 验收 trace 一致。
+4. Normal Off (原有认证记录) 实际双端 TCP/UDP/ICMP/租约/MTU/Stop，外层包观察与原有结构一致；丢包乱序下记录独立交付测试，证明后来的独立业务数据不因某个外层包未恢复而被额外有序字节流阻塞，明确区分内层 TCP 每流本来就存在的 HOL。
+5. Normal Fixed6/Auto 复用现有 M4、FEC 修复与健康指标，先少量真实负载、再弱网满载，测真实 packet drop、CPU/GiB、P99、修复生成/到达，不以虚拟链路理论估计性能。
+6. Game2/4 真实多 lane、轮换、重连、配置修复与所有权收尾。共享 TAP 使用单 reader 明确 demux，保持原有每组/每 lane 产品语义。不要把默认共同上游说成独立物理多路径。
+7. APK 集成：先独立 Rootless 入口/GUI，再按实测扩展已有配置和设置。Root/Windows/Linux原路径回归，现有协议/服务器不变。
+
+每一步保留独立证据与失败版本。只有同一个已冻结 source、同 runner 或同一真实设备、同工作负载可对比 CPU/吞吐。量产 user 设备非 Root 与 Root 对照不能随意跨 CPU/runner；可用同一 userdebug 测试系统对照性能，但不得把 userdebug 能力当量产权限验证。
+
+## 6. Android 11–15 / EMUI 11
+
+旧版系统的 Ethernet test-interface + tethering service 是独立候选，不要求存在 TETHERING_VIRTUAL。Android11–15正式 AOSP tag 的 EthernetServiceImpl 对测试接口与请求/释放接口允许已有 NETWORK_SETTINGS；但系统是否登记 Ethernet 服务依设备 feature，是否为自有 TAP 需设备实际回调确认。旧路径有全局测试接口开关和默认 Ethernet 候选选择，和 Android16 指定自有虚拟接口的模式不同。H3419 首轮 Google Play phone AVD API29/33/34/35 仅 TAP，无 Ethernet 服务；另一个官方 TV user/dev-keys Android12/13/14 对照已实际发现服务、权限获准、预约回调 eth0，因非自有 TAP 未开始 tethering。服务存在取决于系统 device features；后续隔离实验单独跟踪，不把隔离 CTS test API 当通用产品支持；不能抢占实际用户 Ethernet/热点。Android10 虽然有 TAP，缺少该 Ethernet tethering 流程；许多 EMUI11 是 Android10/API29。低层管理入口属于其它、全局影响较大的能力边界，不能直接替代官方系统共享管理，也不能以获得权限为由绕过产品策略。需按具体系统实测，Android10 不默认纳入产品承诺。
