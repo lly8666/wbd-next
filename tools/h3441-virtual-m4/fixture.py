@@ -56,7 +56,7 @@ def main():
             for line in actor.stdout:q.put(line.rstrip("\n"))
         reader=threading.Thread(target=pump,daemon=True);reader.start()
         lines=[];expected=[];incoming=[];actual=[];stages=[];arp=0;sent=False;ready=False
-        exp_data=[];exp_ctrl=[];arp_control=[];confirmed=False
+        exp_data=[];exp_ctrl=[];arp_control=[];confirmed=False;slot_incoming=[]
         deadline=time.monotonic()+25
         while time.monotonic()<deadline:
             while True:
@@ -65,18 +65,19 @@ def main():
                 lines.append(line)
                 if line.startswith("EXPECT_OUT "):expected.append(bytes.fromhex(line.split(" ",1)[1]))
                 if line.startswith("IN_FRAME "):incoming.append(bytes.fromhex(line.split(" ",1)[1]))
+                if line.startswith("IN_SLOT_FRAME "):slot_incoming.append(bytes.fromhex(line.split(" ",1)[1]))
                 if line.startswith("EXPECT_CONCURRENT_DATA "):exp_data.append(bytes.fromhex(line.split(" ",1)[1]))
                 if line.startswith("EXPECT_CONCURRENT_CONTROL "):exp_ctrl.append(bytes.fromhex(line.split(" ",1)[1]))
                 if line=="ACTOR_RX_READY":
-                    assert len(incoming)==7 and len(expected)==2
+                    assert len(incoming)==7 and len(expected)==2 and len(slot_incoming)==2
                     ready=True
-                if not line.startswith(("EXPECT_OUT ","IN_FRAME ","EXPECT_CONCURRENT_DATA ","EXPECT_CONCURRENT_CONTROL ")):print("ACTOR:",line,flush=True)
+                if not line.startswith(("EXPECT_OUT ","IN_FRAME ","IN_SLOT_FRAME ","EXPECT_CONCURRENT_DATA ","EXPECT_CONCURRENT_CONTROL ")):print("ACTOR:",line,flush=True)
             # Ensure raw peer observed exact two complete emitted frames
             # before injecting any return frames and allowing actor Stop.
             if ready and not sent and len(actual)>=2:
                 assert actual==expected,(len(actual),len(expected),[x.hex() for x in actual],[x.hex() for x in expected])
                 print("ROOT_OBSERVED_EXACT_TX", [len(x) for x in actual],flush=True)
-                for f in incoming:assert peer.send(f)==len(f)
+                for f in incoming+slot_incoming:assert peer.send(f)==len(f)
                 request=arp_request(gm);assert peer.send(request)==len(request)
                 sent=True
             if sent and not confirmed and len(exp_data)==len(exp_ctrl)==32 and len(actual)>=66 and len(arp_control)>=1:
@@ -114,7 +115,7 @@ def main():
         actor.wait(timeout=5);reader.join(timeout=2)
         while not q.empty():lines.append(q.get_nowait())
         for line in lines:
-            if line.startswith(("EXPECT_OUT ","IN_FRAME ","EXPECT_CONCURRENT_DATA ","EXPECT_CONCURRENT_CONTROL ")):continue
+            if line.startswith(("EXPECT_OUT ","IN_FRAME ","IN_SLOT_FRAME ","EXPECT_CONCURRENT_DATA ","EXPECT_CONCURRENT_CONTROL ")):continue
             print(line)
         assert actor.returncode==0,(actor.returncode,lines)
         assert sent and 2 in stages and 5 in stages and arp>=1,(sent,stages,arp)
@@ -128,7 +129,7 @@ def main():
             time.sleep(.1)
         assert ifaces==["lo"] and json.loads(run("ip","-j","route","show"))==[]
         print(json.dumps({"verdict":"H3433_PRIVATE_REAL_TAP_EXACT_BYTES_PASS","actor_uid":65534,"actual_outgoing":len(actual),"bytes_each":[len(x) for x in actual],
-            "exact_full_ethernet_match":True,"incoming_fixture_frames":len(incoming),"concurrent_data_exact":32,"concurrent_control_exact":32,"direct_arp_exact":1,"dhcp_stages":stages,"gateway_arp":arp,"tap_removed":True,"isolated_netns":True}))
+            "exact_full_ethernet_match":True,"incoming_fixture_frames":len(incoming),"slot_fixture_frames":len(slot_incoming),"concurrent_data_exact":32,"concurrent_control_exact":32,"direct_arp_exact":1,"dhcp_stages":stages,"gateway_arp":arp,"tap_removed":True,"isolated_netns":True}))
     finally:
         if actor is not None and actor.poll() is None:actor.kill();actor.wait()
         if peer is not None:peer.close()

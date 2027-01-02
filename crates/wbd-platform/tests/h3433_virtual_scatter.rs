@@ -3,7 +3,7 @@ use std::{os::fd::{OwnedFd,FromRawFd},time::{Instant,Duration}};
 use wbd_platform::{ipv4_tcp::{self,Ipv4Tuple,Presentation,PacketPersona,SackRange32},
     rx_ipv4_tcp::TrustedRx,linux_virtual_tap::{OwnedVirtualTap,Ready},
     virtual_lan::{VirtualLan,LanSubmit},linux_raw_carrier::RawReadyEntry,
-    virtual_scatter_adapter::{self,FrozenItem,AdapterReceive,SubmitError}};
+    virtual_scatter_adapter::{self,FrozenItem,AdapterReceive,VirtualRxStatus}};
 use wbd_types::{BufferKey,LaneKey,RecordPn,SeqOffset,TunnelKey};
 use wbd_types::buffer_contract::{BufferOrigin,FrozenMetadata,FrozenRecordHandle};
 const GUEST:[u8;4]=[192,0,2,2];const GW:[u8;4]=[192,0,2,1];
@@ -49,23 +49,23 @@ fn h3433_virtual_scatter_actor(){
     assert!(proof.allows_destination(GW));assert!(!proof.allows_destination([192,0,2,3]));
     println!("H3441_ACTUAL_BOUND_TAP name=h3433tap ifindex={} mtu={} effective={} scope={} upstream=UNKNOWN",
         proof.tap().local().ifindex(),proof.tap().local().mtu(),proof.tap().effective_local_mtu(),proof.tap().carrier_id());
-    let r0=record(7,0xffff_fffe,99);let r1=record(40,100,100);let r2=record(511,200,101);
+    let records=[record(7,0xffff_fffe,99),record(1600,100,100),record(511,200,101)];
+    let presentations=[present(11),present(12),present(13)];
     let ts=[1,1,8,10,0,0,0,1,0,0,0,2];
-    let item0=FrozenItem{tuple:tuple(true),presentation:present(11),record:&r0,authenticated_options:None,mtu:1500};
-    let item1=FrozenItem{tuple:tuple(true),presentation:present(12),record:&r1,authenticated_options:None,mtu:40};
-    let item2=FrozenItem{tuple:tuple(true),presentation:present(13),record:&r2,authenticated_options:Some(&ts),mtu:1500};
+    let item0=FrozenItem{tuple:tuple(true),presentation:present(11),record:&records[0],authenticated_options:None,mtu:1500};
+    let item2=FrozenItem{tuple:tuple(true),presentation:present(13),record:&records[2],authenticated_options:Some(&ts),mtu:1500};
     let mut contiguous=[0u8;2000];let mut scratch=[0u8;80];
     for item in [&item0,&item2]{
         let b=ipv4_tcp::build(item.tuple,item.presentation,item.record,item.authenticated_options,item.mtu,&mut contiguous).unwrap();
         println!("EXPECT_OUT {}",hex(&frame(gm,MAC,b)));
     }
-    let items=[item0,item1,item2];
-    let o=virtual_scatter_adapter::send_frozen_batch(&mut tx,&items,&mut scratch);
-    assert_eq!(o.accepted_prefix,1);assert_eq!(o.uncertain_index,None);
-    assert_eq!(o.error,Some(SubmitError::Envelope(ipv4_tcp::PacketError::MtuExceeded{required:80,mtu:40})));
+    let o=virtual_scatter_adapter::send_original_ready(&mut tx,&records,tuple(true),&presentations,None,1500,&mut scratch);
+    assert_eq!(o.outcome.accepted_prefix,1);assert_eq!(o.outcome.uncertain_index,None);
+    assert_eq!(o.signal,wbd_platform::linux_batch::KernelSendSignal::MtuExceeded);
+    assert_eq!(o.outcome.error,Some(wbd_platform::TxError::IoFailed));
     println!("REAL_PREFIX 1 NO_UNCERTAIN MTU_PRECHECK");
-    assert_eq!(virtual_scatter_adapter::send_frozen(&mut tx,&items[2],&mut scratch),Ok(()));
-    assert_eq!(r0.metadata().pn,RecordPn(99));assert_eq!(r2.metadata().pn,RecordPn(101));
+    assert_eq!(virtual_scatter_adapter::send_frozen(&mut tx,&item2,&mut scratch),Ok(()));
+    assert_eq!(records[0].metadata().pn,RecordPn(99));assert_eq!(records[2].metadata().pn,RecordPn(101));
 
     let incoming=record(37,12345,102);let large=record(1600,567,103);
     let b=ipv4_tcp::build(tuple(false),present(14),&large,None,2000,&mut contiguous).unwrap();
@@ -81,6 +81,10 @@ fn h3433_virtual_scatter_actor(){
     println!("IN_FRAME {}",hex(&frame(MAC,gm,a)));println!("IN_FRAME {}",hex(&frame(MAC,gm,a)));
     println!("IN_FRAME {}",hex(&frame(MAC,gm,&bad)));
     println!("IN_FRAME {}",hex(&frame(MAC,gm,&bad_ack)));
+    let slot_data=ipv4_tcp::build(tuple(false),present(19),&incoming,None,1500,&mut contiguous).unwrap();
+    println!("IN_SLOT_FRAME {}",hex(&frame(MAC,gm,slot_data)));
+    let slot_ack=ipv4_tcp::build_presentation_ack(tuple(false),55,333,20,PacketPersona::Legacy,1500,&mut contiguous).unwrap();
+    println!("IN_SLOT_FRAME {}",hex(&frame(MAC,gm,slot_ack)));
     println!("ACTOR_RX_READY");
     let mut buf=vec![0;rx.rx_capacity()];let mut idx=0;let deadline=Instant::now()+Duration::from_secs(10);
     let trusted=TrustedRx{tuple:tuple(false),persona:PacketPersona::Legacy,mtu:1500,authenticated_options:None};
@@ -114,20 +118,29 @@ fn h3433_virtual_scatter_actor(){
     }
 
     assert_eq!(idx,7);
-    // Real standard gateway ARP request is injected by our isolated peer.
-    let end=Instant::now()+Duration::from_secs(4);
-    let mut arp_done=false;
-    while Instant::now()<end{
+    // Virtual M4 ready-slot producer: real data, pure ACK, gateway ARP.
+    // The first two consume existing caller slots; control reply is fixed,
+    // direct and does not occupy M1 or alter DATA prefix accounting.
+    let mut slots_storage=[[0u8;2048];3];let end=Instant::now()+Duration::from_secs(4);
+    let mut slot_count=0;let mut arp_done=0;let mut frame_count=0;
+    while Instant::now()<end&&(slot_count<2||arp_done<1){
         if !matches!(rx.wait_read(300),Ready::Events{readable:true,error:false,hangup:false,invalid:false,..}){continue}
-        match rx.receive(&mut buf){
-            wbd_platform::virtual_lan::AuthorityReceive::ArpControl(reply)=>{
-                assert_eq!(rx.submit_arp_control(reply),LanSubmit::Copied);arp_done=true;break
+        let mut slots:[&mut[u8];3]=slots_storage.each_mut().map(|s|&mut s[..]);
+        let out=virtual_scatter_adapter::receive_original_slots(&mut rx,&mut slots,trusted,true);
+        assert!(out.read_attempts<=3&&out.control_failed==0);assert!(matches!(out.status,VirtualRxStatus::AtCap|VirtualRxStatus::WouldBlock|VirtualRxStatus::Interrupted));
+        for i in 0..out.observed{
+            match slot_count{
+                0=>{assert_eq!(out.entry(i),Some(RawReadyEntry::Unauthenticated{cipher_len:37,seq32:12345,ack32:77}));assert_eq!(&slots[i][..37],incoming.bytes());}
+                1=>assert_eq!(out.entry(i),Some(RawReadyEntry::PureAck{ack32:333})),
+                _=>panic!("extra M1 slot"),
             }
-            wbd_platform::virtual_lan::AuthorityReceive::Filtered|wbd_platform::virtual_lan::AuthorityReceive::WouldBlock=>{},
-            x=>panic!("ARP fixture {x:?}"),
+            slot_count+=1;
         }
+        arp_done+=out.control_copied;frame_count+=out.frames_consumed;
     }
-    assert!(arp_done);println!("H3441_DIRECT_RX_ARP_COPIED");
+    assert_eq!(slot_count,2);assert_eq!(arp_done,1);assert!(frame_count>=3);
+    println!("H3441_DIRECT_RX_ARP_COPIED");
+    println!("H3441_M1_PREFIX_SLOTS 2 CONTROL_NOT_SLOT 1 ACTUAL_FRAMES {}",frame_count);
     // Fixture-only two-way synchronization. No such barrier or timestamps
     // exist in the product carrier. Each role issues its independent actual
     // submission calls; root peer compares every original full frame.
