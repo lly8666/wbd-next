@@ -14,16 +14,18 @@ import rikka.shizuku.Shizuku;
 
 public final class MainActivity extends Activity {
     private static final int REQUEST=3421;
-    private static final String PKG="org.wbdnext.rootlessprobe.fdboundary";
+    private static final String PKG="org.wbdnext.rootlessprobe.lifecycle";
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private TextView status,report;
     private Button inspect,active,copy,share,open,tun;
     private boolean busy,pendingActive,bound,destroyed,pendingTun;
+    private volatile boolean holding,stopSession,controlDead,serviceDead;
+    private Button endSession;
     private String rawReport="";
     private Shizuku.UserServiceArgs args;
     private final Shizuku.OnBinderReceivedListener received=()->main.post(this::refresh);
-    private final Shizuku.OnBinderDeadListener dead=()->main.post(()->{if(busy)finishFailure("Shizuku 服务已停止");refresh();});
+    private final Shizuku.OnBinderDeadListener dead=()->main.post(()->{if(holding){controlDead=true;}else if(busy)finishFailure("Shizuku 服务已停止");refresh();});
     private final Shizuku.OnRequestPermissionResultListener permission=(requestCode,grantResult)->main.post(()->{
         if(requestCode!=REQUEST||destroyed)return;
         if(grantResult==PackageManager.PERMISSION_GRANTED)bindProbe();else finishFailure("未授权 Shizuku");
@@ -39,7 +41,7 @@ public final class MainActivity extends Activity {
             });
         }
         @Override public void onServiceDisconnected(ComponentName name){
-            bound=false;if(busy&&!destroyed)finishFailure("检测服务断开");
+            bound=false;if(holding){serviceDead=true;}else if(busy&&!destroyed)finishFailure("检测服务断开");
         }
     };
     @Override public void onCreate(Bundle b){
@@ -50,7 +52,7 @@ public final class MainActivity extends Activity {
         layout.setBackgroundColor(Color.rgb(249,251,254));
         TextView title=new TextView(this);title.setText("WBD 无 Root 检测");title.setTextSize(24);title.setTextColor(Color.rgb(23,51,84));title.setTypeface(null,android.graphics.Typeface.BOLD);
         layout.addView(title);
-        TextView sub=new TextView(this);sub.setText("H3421 · Shizuku 虚拟网络能力诊断");sub.setTextSize(14);sub.setPadding(0,dp(6),0,dp(12));layout.addView(sub);
+        TextView sub=new TextView(this);sub.setText("H3429 · 隔离虚拟网络生命周期诊断");sub.setTextSize(14);sub.setPadding(0,dp(6),0,dp(12));layout.addView(sub);
         status=new TextView(this);status.setTextSize(16);status.setPadding(0,dp(8),0,dp(8));layout.addView(status);
         open=button("打开 Shizuku");open.setOnClickListener(v->{
             Intent it=getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
@@ -60,6 +62,7 @@ public final class MainActivity extends Activity {
         active=button("实际检测");active.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("实际检测")
             .setMessage("会创建临时虚拟网络，仅发送本地 DHCP 测试包，检测结束后清理。请先确保没有正在使用的热点或网络共享。")
             .setNegativeButton("取消",null).setPositiveButton("开始检测",(d,w)->begin(true)).show());layout.addView(active);
+        endSession=button("结束会话");endSession.setEnabled(false);endSession.setOnClickListener(v->stopSession=true);layout.addView(endSession);
         tun=button("反向 TUN 检查");tun.setOnClickListener(v->{
             Intent grant=android.net.VpnService.prepare(this);
             if(grant!=null)startActivityForResult(grant,3422);else begin(true,true);
@@ -98,7 +101,7 @@ public final class MainActivity extends Activity {
     private void begin(boolean mode){begin(mode,false);}
     private void begin(boolean mode,boolean reverse){
         if(busy||destroyed)return;
-        busy=true;pendingActive=mode;pendingTun=reverse;
+        busy=true;pendingActive=mode;pendingTun=reverse;holding=false;stopSession=false;serviceDead=false;controlDead=false;
         inspect.setEnabled(false);active.setEnabled(false);tun.setEnabled(false);
         status.setText("等待 Shizuku 授权…");
         try{
@@ -114,7 +117,7 @@ public final class MainActivity extends Activity {
             if(Shizuku.getUid()!=2000){finishFailure("当前 Shizuku 不是未 Root 的 ADB UID2000；请用无线调试方式启动。");return;}
             status.setText("Shell UID2000，正在检测…");
             args=new Shizuku.UserServiceArgs(new ComponentName(PKG,ProbeService.class.getName()))
-                .daemon(false).processNameSuffix("diagnostic").version(3421).debuggable(false);
+                .daemon(false).processNameSuffix("diagnostic").version(3429).debuggable(false);
             Shizuku.bindUserService(args,connection);
             main.postDelayed(()->{if(busy&&!bound)finishFailure("Shizuku 检测服务启动超时");},40000);
         }catch(Throwable e){finishFailure("无法启动 Shizuku 检测服务："+e);}
@@ -148,13 +151,32 @@ public final class MainActivity extends Activity {
             j.put("app_fstat_mode",android.system.Os.fstat(fd.getFileDescriptor()).st_mode);
             try{j.put("native_tungetiff_fcntl",new JSONObject(FdNative.inspect(fd.getFd())));}catch(Throwable t){j.put("native_error",t.toString());}
             j.put("app_dhcp",Probe.dhcp(fd)?"PASS_MATCHED_OFFER":"NOT_OBSERVED");
+            j.put("tap_setup",new JSONObject(svc.tapInfo()));
+            if("PASS_MATCHED_OFFER".equals(j.optString("app_dhcp"))){
+                holding=true;
+                android.util.Log.i("WBDRootlessProbe","H3429_READY="+j.toString());
+                main.post(()->{status.setText("生命周期会话已建立");endSession.setEnabled(true);});
+                long expiry=System.nanoTime()+TimeUnit.SECONDS.toNanos(100);
+                while(!stopSession&&!controlDead&&!serviceDead&&System.nanoTime()<expiry)Thread.sleep(100);
+                j.put("end_reason",stopSession?"NORMAL_UI_STOP":controlDead?"CONTROL_BINDER_DEAD":serviceDead?"SERVICE_BINDER_DEAD":"BOUNDED_TIMEOUT");
+                Thread.sleep(500);
+                j.put("control_binder_alive",Shizuku.pingBinder());
+                // Test-only: the runner explicitly approves observation of the original local session through normal manager stop (not permission revocation). No privileged reconnect, no external traffic.
+                j.put("post_event_fstat_valid",fd.getFileDescriptor().valid());
+                try{j.put("post_event_native",new JSONObject(FdNative.inspect(fd.getFd())));}catch(Throwable t){j.put("post_event_fd_error",t.toString());}
+                android.util.Log.i("WBDRootlessProbe","H3429_EVENT="+j.toString());
+                if("manager-stop".equals(getIntent().getStringExtra("lifecycle_mode"))&&!Shizuku.pingBinder()){
+                    try{j.put("post_control_stop_local_dhcp",Probe.dhcp(fd)?"PASS_MATCHED_OFFER":"NOT_OBSERVED");}catch(Throwable t){j.put("post_control_stop_local_dhcp_error",t.toString());}
+                }
+            }
         }catch(Throwable t){j.put("app_error",t.toString());}
         finally{
             if(fd!=null)try{fd.close();j.put("app_fd_close","OK");}catch(Throwable t){j.put("app_fd_close",t.toString());}
-            j.put("tap_setup",new JSONObject(svc.tapInfo()));
-            j.put("tap_cleanup",new JSONObject(svc.closeTap()));
+            try{if(!j.has("tap_setup"))j.put("tap_setup",new JSONObject(svc.tapInfo()));}catch(Throwable t){j.put("tap_setup_error",t.toString());}
+            try{j.put("tap_cleanup",new JSONObject(svc.closeTap()));}catch(Throwable t){j.put("tap_cleanup_error",t.toString());}
+            holding=false;
         }
-        j.put("verdict",j.optBoolean("binder_fd_received")&&"PASS_MATCHED_OFFER".equals(j.optString("app_dhcp"))&&j.getJSONObject("tap_cleanup").optBoolean("tap_removed")?"APP_TAP_DHCP_PASS":"APP_TAP_DHCP_NOT_PASSED");
+        j.put("verdict",j.optBoolean("binder_fd_received")&&"PASS_MATCHED_OFFER".equals(j.optString("app_dhcp"))&&j.optJSONObject("tap_cleanup")!=null&&j.optJSONObject("tap_cleanup").optBoolean("tap_removed")?"APP_TAP_DHCP_PASS":"APP_TAP_DHCP_NOT_PASSED");
         return j.toString();
     }
     private String runTun(IProbeService svc)throws Exception{
@@ -188,7 +210,7 @@ public final class MainActivity extends Activity {
     }
     private void complete(String data){
         if(destroyed){releaseService();return;}
-        busy=false;rawReport=data;
+        busy=false;endSession.setEnabled(false);rawReport=data;
         try{
             JSONObject j=new JSONObject(data);
             String verdict=j.optString("verdict","UNKNOWN");
@@ -208,7 +230,7 @@ public final class MainActivity extends Activity {
         inspect.setEnabled(Shizuku.pingBinder());active.setEnabled(Shizuku.pingBinder());tun.setEnabled(Shizuku.pingBinder());
     }
     private void finishFailure(String message){
-        if(destroyed)return;busy=false;status.setText(message);report.setText(message);
+        if(destroyed)return;busy=false;endSession.setEnabled(false);status.setText(message);report.setText(message);
         android.util.Log.w("WBDRootlessProbe","FAILED "+message);
         releaseService();boolean ready=false;try{ready=Shizuku.pingBinder();}catch(Throwable ignored){}
         inspect.setEnabled(ready);active.setEnabled(ready);tun.setEnabled(ready);

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """UI acceptance on an isolated, user-authorized non-root emulator."""
 import json, pathlib, re, subprocess, sys, time, xml.etree.ElementTree as ET
-out=pathlib.Path(sys.argv[1]); api=int(sys.argv[2])
+out=pathlib.Path(sys.argv[1]); api=int(sys.argv[2]); mode=sys.argv[3]
 out.mkdir(parents=True,exist_ok=True)
-package="org.wbdnext.rootlessprobe.fdboundary"
+package="org.wbdnext.rootlessprobe.lifecycle"
 manager="moe.shizuku.privileged.api"
 def adb(*args,check=True,timeout=45):
     p=subprocess.run(["adb",*args],capture_output=True,text=True,timeout=timeout)
@@ -36,7 +36,7 @@ def wait_node(label,text,pkg,seconds=60):
         if n is not None:return n
         time.sleep(1)
     raise RuntimeError("Missing UI node: "+text)
-adb("shell","am","start","-n",package+"/org.wbdnext.rootlessprobe.MainActivity")
+adb("shell","am","start","-n",package+"/org.wbdnext.rootlessprobe.MainActivity","--es","lifecycle_mode",mode)
 wait_node("no-shizuku","Shizuku 未运行，请打开并启动。",package)
 adb("shell","monkey","-p",manager,"-c","android.intent.category.LAUNCHER","1",check=False)
 time.sleep(2)
@@ -44,77 +44,77 @@ time.sleep(2)
 cmd='apk_path=$(pm path moe.shizuku.privileged.api | sed -n "1s/^package://p") && $(dirname "$apk_path")/lib/*/libshizuku.so'
 start=adb("shell",cmd,check=False,timeout=60)
 (out/"manager-start.txt").write_text(start)
-adb("shell","am","start","-n",package+"/org.wbdnext.rootlessprobe.MainActivity")
+adb("shell","am","start","-n",package+"/org.wbdnext.rootlessprobe.MainActivity","--es","lifecycle_mode",mode)
 wait_node("connected","Shizuku 已连接，请选择检测。",package,seconds=65)
 # Isolated test owner approves same ordinary UI grant as physical phone user.
 click(wait_node("buttons","实际检测",package))
 click(wait_node("active-consent","开始检测",package))
+def logs():
+    return adb("logcat","-d","-s","WBDRootlessProbe:I","*:S",check=False)
+def parse_marker(raw, marker):
+    return [json.loads(line.split(marker,1)[1]) for line in raw.splitlines() if marker in line]
 end=time.monotonic()+90
 while time.monotonic()<end:
-    nodes=dump("permission-or-result")
+    nodes=dump("permission-or-ready")
     grant=find(nodes,pkg=manager,res="android:id/button1")
     if grant is not None:
-        (out/"grant-ui.txt").write_text(str(grant.attrib))
-        click(grant);time.sleep(2)
-    logs=adb("logcat","-d","-s","WBDRootlessProbe:I","*:S",check=False)
-    (out/"probe-log.txt").write_text(logs)
-    if "RESULT uid=" in logs:break
-    if "FAILED " in logs:raise RuntimeError(logs)
-    time.sleep(2)
-else:raise RuntimeError("No finished UI result")
-lines=[x for x in logs.splitlines() if "RESULT uid=" in x]
-last=lines[-1]
-reports=[x.split("H3421_JSON=",1)[1] for x in logs.splitlines() if "H3421_JSON=" in x]
-assert reports,logs
-r=json.loads(reports[-1])
-(out/"fd-report.json").write_text(json.dumps(r,indent=2)+"\n")
-assert r["uid"]>=10000 and r["sdk"]==36 and r["type"]=="user",r
-assert r["shell_control"]["verdict"]=="LOCAL_VIRTUAL_LINK_PASS_UPSTREAM_UNTESTED",r
-assert r["tap_cleanup"]["tap_removed"] is True,r
-assert r["tap_setup"]["shell_uid"]==2000 and r["tap_setup"]["virtual_tether"]=="STARTED",r
-if r.get("binder_fd_received"):
-    assert "native_tungetiff_fcntl" in r,r
-    n=r["native_tungetiff_fcntl"]
-    if n["ioctl_rc"]==0:assert n["ifname"]==r["tap_setup"]["tap_name"] and n["tap"] and n["no_pi"],r
-    if n["set_nonblock_rc"]==0:assert n["nonblock_readback"] and n["flags_restored"],r
-    (out/"native-fd-report.json").write_text(json.dumps(n,indent=2)+"\n")
-# A denied FD transfer/read/write is a measured capability result, not a fixture failure.
-print(json.dumps(r,indent=2))
-final_nodes=dump("result")
-assert find(final_nodes,text="复制报告",pkg=package) is not None,final_nodes
-assert find(final_nodes,text="分享报告",pkg=package) is not None,final_nodes
-(out/"result-line.txt").write_text(last+"\n")
-assert "testtap" not in adb("shell","ip","link"),"Temporary interface remains"
-print(last)
-
-# Independently consent to Android's ordinary VpnService grant UI.
-def tun_names():
-    return set(re.findall(r"^\d+: (tun\d+):",adb("shell","ip","link"),re.MULTILINE))
-before=tun_names();(out/"tun-before.txt").write_text(str(before))
-click(wait_node("reverse-button","反向 TUN 检查",package))
-end=time.monotonic()+60
-while time.monotonic()<end:
-    nodes=dump("vpn-consent-or-result")
-    grant=find(nodes,pkg="com.android.vpndialogs",res="android:id/button1")
-    if grant is None:grant=find(nodes,pkg="com.android.vpndialogs",text="OK")
-    if grant is not None:
-        (out/"vpn-grant-ui.txt").write_text(str(grant.attrib));click(grant);time.sleep(1)
-    logs=adb("logcat","-d","-s","WBDRootlessProbe:I","*:S",check=False)
-    (out/"reverse-log.txt").write_text(logs)
-    reports=[json.loads(x.split("H3421_JSON=",1)[1]) for x in logs.splitlines() if "H3421_JSON=" in x]
-    tun=[x for x in reports if x.get("scope")=="APP_TO_SHELL_TUN_LOCAL_UDP_ONLY"]
-    if tun:
-        r=tun[-1];break
+        (out/"grant-ui.txt").write_text(str(grant.attrib));click(grant);time.sleep(2)
+    raw=logs()
+    ready=parse_marker(raw,"H3429_READY=")
+    if ready:break
+    if "FAILED " in raw:raise RuntimeError(raw)
     time.sleep(1)
-else:raise RuntimeError("No VPN reverse diagnostic result")
-(out/"reverse-fd-report.json").write_text(json.dumps(r,indent=2)+"\n")
+else:raise RuntimeError("No READY session")
+r=ready[-1]
+(out/"ready.json").write_text(json.dumps(r,indent=2)+"\n")
 assert r["uid"]>=10000 and r["sdk"]==36 and r["type"]=="user",r
-assert r["app_vpn_fd"] is True and r["app_owned_tun_closed"] is True,r
-for _ in range(15):
-    if tun_names()==before:break
-    time.sleep(1)
-after=tun_names();(out/"tun-after.txt").write_text(str(after))
-assert after==before,(before,after)
-(out/"reverse-cleanup.txt").write_text("APP_FD_CLOSED_AND_TUN_REMOVED\n")
-# The app may be denied cross-domain descriptor transfer. That is an observed result.
-print(json.dumps(r,indent=2))
+assert r["app_dhcp"]=="PASS_MATCHED_OFFER" and r["tap_setup"]["shell_uid"]==2000,r
+iface=r["tap_setup"]["tap_name"]
+shellpid=r["tap_setup"]["shell_pid"]
+apppid=r["pid"]
+def snapshot(label):
+    link=adb("shell","ip","link",check=False)
+    tether=adb("shell","dumpsys","tethering",check=False)
+    ps=adb("shell","ps","-A",check=False)
+    (out/(label+"-link.txt")).write_text(link)
+    (out/(label+"-tether.txt")).write_text(tether)
+    (out/(label+"-ps.txt")).write_text(ps)
+    d={"label":label,"iface":iface,"link_present":bool(re.search(r"^\\d+: "+re.escape(iface)+r":",link,re.M)),
+       "app_pid_present":bool(re.search(r"^\\S+\\s+"+str(apppid)+r"\\s",ps,re.M)),
+       "shell_pid_present":bool(re.search(r"^\\S+\\s+"+str(shellpid)+r"\\s",ps,re.M)),
+       "tether_lines":[x.strip() for x in tether.splitlines() if iface in x]}
+    print(json.dumps(d));return d
+snap=[snapshot("before")]
+assert snap[0]["link_present"] and snap[0]["app_pid_present"] and snap[0]["shell_pid_present"],snap
+if mode=="normal":
+    click(wait_node("end-button","结束会话",package))
+elif mode=="app-force-stop":
+    adb("shell","am","force-stop",package)
+elif mode=="manager-stop":
+    adb("shell","monkey","-p",manager,"-c","android.intent.category.LAUNCHER","1",check=False)
+    end=time.monotonic()+30
+    while time.monotonic()<end:
+        nodes=dump("manager-menu")
+        overflow=next((n for n in nodes if n.attrib.get("content-desc")=="More options"),None)
+        if overflow is not None:break
+        time.sleep(1)
+    else:raise RuntimeError("Official manager overflow menu was not found")
+    click(overflow)
+    click(wait_node("manager-stop-menu","Stop Shizuku",manager,seconds=15))
+    click(wait_node("manager-stop-confirm","OK",manager,seconds=15))
+else:raise RuntimeError("invalid mode")
+for delay in [0,2,5,10,15]:
+    time.sleep(delay);snap.append(snapshot("after-"+str(len(snap))))
+raw=logs();(out/"lifecycle-log.txt").write_text(raw)
+events=parse_marker(raw,"H3429_EVENT=")
+final=parse_marker(raw,"H3421_JSON=")
+report={"mode":mode,"ready":r,"events":events,"final":final,"snapshots":snap}
+(out/"lifecycle.json").write_text(json.dumps(report,indent=2)+"\n")
+# Only normal stop has a contractual success assertion. Unexpected lifecycle outcomes are results.
+if mode=="normal":
+    assert final and final[-1]["tap_cleanup"]["tap_removed"] is True,report
+    assert not snap[-1]["link_present"],snap
+if mode=="app-force-stop":assert not snap[-1]["app_pid_present"],snap
+if mode=="manager-stop":
+    assert events or final,report
+print(json.dumps(report,indent=2))

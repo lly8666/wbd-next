@@ -1,13 +1,13 @@
 plugins { id 'com.android.application' }
 android {
-    namespace 'org.wbdnext.rootlessprobe.fdboundary'
+    namespace 'org.wbdnext.rootlessprobe.lifecycle'
     compileSdk 35
     defaultConfig {
-        applicationId 'org.wbdnext.rootlessprobe.fdboundary'
+        applicationId 'org.wbdnext.rootlessprobe.lifecycle'
         minSdk 28
         targetSdk 35
-        versionCode 3421
-        versionName '1.0.3421'
+        versionCode 3429
+        versionName '1.0.3429'
     }
     buildFeatures { aidl true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
