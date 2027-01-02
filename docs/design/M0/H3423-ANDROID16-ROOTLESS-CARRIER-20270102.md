@@ -10,7 +10,7 @@
 - H3417 Actions 53312755018：Google Play Android 13/15/16 user/release-keys、真实 Shell UID2000，CapEff/CapPrm=0。三个版本可创建并清理系统 TestNetworkManager TAP。仅 Android16 的被测镜像具有 TETHERING_VIRTUAL。
 - H3418 Actions 53314903879：正常 release APK、官方 Shizuku 13.6.0、真实用户授权；Android16 通过创建 TAP、系统虚拟联网 STARTED、匹配 DHCP Offer、清理；Android15 只有 TAP。
 - 用户 Android16 量产荣耀设备报告同一正向结果，已确认不是仅 AVD 行为；首次存在现有网络共享时正确停止，关闭后实际成功。
-- H3420 初轮 Actions 53317924528：Android16 Shell UID2000、CapEff/CapPrm=0，独立 TAP DHCP DORA 获取实际租约、网关 ARP；系统选用 wlan0 默认上游，向 runner 自有 10.0.2.2:34320 UDP endpoint 的三个独立 nonce 由 runner 侧逐个接收并应答，TAP 侧逐个匹配；临时 TAP 删除。这是实际 AVD 上游双向传输证据，非仅 DHCP；真实手机上游及停止异步清理边界仍待复验。FD 跨 App/Shell 域、App 内 native ABI、WBD 现有协议、HOL 与产品性能仍是单独决策关口。
+- H3420 初轮 Actions 53317924528及加强版53318284522：Android16 Shell UID2000、CapEff/CapPrm=0，独立 TAP DHCP DORA 获取实际租约、网关 ARP；系统选用 wlan0 默认上游，向 runner 自有 10.0.2.2:34320 UDP endpoint 的三个独立 nonce 由 runner 侧逐个接收并应答，TAP 侧逐个匹配；临时 TAP 删除。这是实际 AVD 上游双向传输证据，非仅 DHCP；加强版确认普通 UDP 对照、系统默认 Network100 与 Tethering 上游回调一致、停止共享状态后关 FD，清理正常；真实手机上游仍待验证。H3421 Actions 53318158982 已证明 Shell创建的 TAP经正常 Shizuku AIDL 传给真实普通 App UID/SELinux 域后，App 自身 fd直接发送 DHCP并收到匹配 Offer、关闭及清理；Shell 不代读写，从而确认首选 App native 数据面架构的关键 FD 前提。逆向 App VpnService TUN→Shell 已有匹配数据包证据，清理需复验。App 内 native ABI、并行业务 VPN与外层上游、WBD 现有协议、HOL 与产品性能仍是单独决策关口。
 
 普通 TCP socket 或多 TCP 连接不能保留原外层独立交付；UDP/QUIC DATAGRAM 可解决其自身的有序流限制，但不能保持用户的现有外层协议。它们不作为当前替代方案。
 
@@ -31,9 +31,9 @@ actual Wi-Fi or cellular uplink -> existing unchanged WBD server
 
 Shizuku：仅负责实际 UID2000 下的虚拟网络建立、绑定归属、系统回调与关闭；不参与稳态逐包通信。业务 VPN TUN 与外层虚拟 TAP 是两套不同接口、地址与所有权；外层 guest 地址由系统虚拟网络分配，不能和服务器验证后的 WBD inner lease 混用。
 
-首选 native Go/Rust 运行在普通 App UID，前提是经授权 Binder 传递的 TAP FD 能被该 App SELinux 域实际读写。它保留 App 对 VpnService 和私有配置的所有权。App 内加载只读 APK native libs；Go c-shared 启停接口加 Rust cdylib，JNI 只参与启动/停止/冷控制。当前 Root executable 依赖 Root 和 App 私有目录执行流程，不能直接删除 UID0 校验来当 Rootless 客户端。
+首选 native Go/Rust 运行在普通 App UID；H3421 已在真实 Android16 user AVD 证明经授权 Binder 传递的 TAP FD 能被该 App SELinux 域实际读写。它保留 App 对 VpnService 和私有配置的所有权。App 内加载只读 APK native libs；Go c-shared 启停接口加 Rust cdylib，JNI 只参与启动/停止/冷控制。当前 Root executable 依赖 Root 和 App 私有目录执行流程，不能直接删除 UID0 校验来当 Rootless 客户端。
 
-若 App 不能合法使用 Shell TAP FD，而反向的用户同意 VpnService TUN FD 能合法传给 Shell，可评估在已经授权的 Shizuku UserService 中加载 native libs。保留 App 作为 VpnService 控制者；不把账号密钥写到共享目录。若两种 FD 路径均不成立，停止该架构，不改 SELinux/hidden API policy 或系统权限。H3421 独立实测决定选择；H3422 原生 ABI 实验决定加载方案。
+若 App 不能合法使用 Shell TAP FD，而反向的用户同意 VpnService TUN FD 能合法传给 Shell，可评估在已经授权的 Shizuku UserService 中加载 native libs。保留 App 作为 VpnService 控制者；不把账号密钥写到共享目录。若两种 FD 路径均不成立，停止该架构，不改 SELinux/hidden API policy 或系统权限。H3421 已支持首选，逆向路径仅作为独立边界证据；H3422 原生 ABI 实验决定加载方案。
 
 ## 3. 唯一重要的新结构：共享外层 packet owner
 
@@ -65,7 +65,7 @@ TX/RX 合同：按完整独立 IP 数据包处理；TAP 读写反馈只报告真
 ## 5. 实际开发与验收顺序
 
 1. H3420：初轮已证明完整 DHCP lease 和实际 AVD 默认上游的受控 UDP 双向转发；完成清理与对照复测，再验证用户原物理设备。区分模拟 test network 与真实物理/默认网络。若系统转发明明可达但送包受 NAT/conntrack/链路语义限制，先收集事实再选择下一步，不能得到 DHCP Offer 就宣布 WBD 可用。
-2. H3421：实际 Shizuku 授权的 FD transfer + 目标进程读写 + 正常 cleanup，决定 App 或 Shell 原生所有者；H3422 App native Go/Rust ABI 在 Stock user AVD 验证。
+2. H3421 已证明实际 Shizuku 授权的 Shell→App FD transfer、App直接读写和正常 cleanup，因而选 App 原生所有者；H3422 App native Go/Rust ABI 在 Stock user AVD 验证。另需确认真实 VPN业务 TUN 与外层 virtual TAP 同时工作时，上游仍为物理网络。
 3. 虚拟 packet adapter + 单 reader/所有权合同；跨 Android 测试，验证数据包边界与真实 FD，不改 WBD 协议。最小 native 启停后，用原 Go ColdRawEndpoint 冷链连接现有 Linux 服务器，与既有真正 TLS1.3 验收 trace 一致。
 4. Normal Off (原有认证记录) 实际双端 TCP/UDP/ICMP/租约/MTU/Stop，外层包观察与原有结构一致；丢包乱序下记录独立交付测试，证明后来的独立业务数据不因某个外层包未恢复而被额外有序字节流阻塞，明确区分内层 TCP 每流本来就存在的 HOL。
 5. Normal Fixed6/Auto 复用现有 M4、FEC 修复与健康指标，先少量真实负载、再弱网满载，测真实 packet drop、CPU/GiB、P99、修复生成/到达，不以虚拟链路理论估计性能。
@@ -76,4 +76,4 @@ TX/RX 合同：按完整独立 IP 数据包处理；TAP 读写反馈只报告真
 
 ## 6. Android 11–15 / EMUI 11
 
-旧版系统的 Ethernet test-interface + tethering service 是独立候选，不要求存在 TETHERING_VIRTUAL。Android11–15正式 AOSP tag 的 EthernetServiceImpl 对测试接口与请求/释放接口允许已有 NETWORK_SETTINGS；但系统是否登记 Ethernet 服务依设备 feature，是否为自有 TAP 需设备实际回调确认。旧路径有全局测试接口开关和默认 Ethernet 候选选择，和 Android16 指定自有虚拟接口的模式不同。H3419 首轮 Google Play phone AVD API29/33/34/35 仅 TAP，无 Ethernet 服务；另一个官方 TV user/dev-keys Android12/13/14 对照已实际发现服务、权限获准、预约回调 eth0，因非自有 TAP 未开始 tethering。服务存在取决于系统 device features；后续隔离实验单独跟踪，不把隔离 CTS test API 当通用产品支持；不能抢占实际用户 Ethernet/热点。Android10 虽然有 TAP，缺少该 Ethernet tethering 流程；许多 EMUI11 是 Android10/API29。低层管理入口属于其它、全局影响较大的能力边界，不能直接替代官方系统共享管理，也不能以获得权限为由绕过产品策略。需按具体系统实测，Android10 不默认纳入产品承诺。
+旧版系统的 Ethernet test-interface + tethering service 是独立候选，不要求存在 TETHERING_VIRTUAL。Android11–15正式 AOSP tag 的 EthernetServiceImpl 对测试接口与请求/释放接口允许已有 NETWORK_SETTINGS；但系统是否登记 Ethernet 服务依设备 feature，是否为自有 TAP 需设备实际回调确认。旧路径有全局测试接口开关和默认 Ethernet 候选选择，和 Android16 指定自有虚拟接口的模式不同。H3419 首轮 Google Play phone AVD API29/33/34/35 仅 TAP，无 Ethernet 服务；官方 TV user/dev-keys Android12/13/14 对照实际发现服务、权限获准、预约回调 eth0，因非自有 TAP 未开始 tethering。第二轮53318231789，Android11 Automotive user/release-keys及Android12/13/14 TV user/dev-keys 官方 -no-ethernet 硬件条件，真实自有 TAP 被选作 Ethernet server、type5启动、DHCP匹配、完整清理四组通过。服务存在取决于系统 device features；Android15 QPR2/r32/r36正式 AOSP代码已提供可指定接口的 type7虚拟联网API，优先探针检测该路线，API35-ext14/15官方镜像另测，不把隔离 CTS test API 当通用产品支持；不能抢占实际用户 Ethernet/热点。Android10 虽然有 TAP，缺少该 Ethernet tethering 流程；许多 EMUI11 是 Android10/API29。低层管理入口属于其它、全局影响较大的能力边界，不能直接替代官方系统共享管理，也不能以获得权限为由绕过产品策略。需按具体系统实测，Android10 不默认纳入产品承诺。Android10 AOSP Shell manifest 具有 CONNECTIVITY_INTERNAL，实际 API29 AVD授权也为真，因此另用 H3424只读核对 network_management Binder/接口状态等；不启用全局转发/NAT、不更改现有网络服务所有权，相关查询通过也不等同产品合法可用。
