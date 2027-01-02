@@ -1,0 +1,87 @@
+name: H3424 Android 10 read-only system network capability
+on:
+  push:
+    branches: [experiment/h3417-android-rootless-probe]
+    paths:
+      - '.github/workflows/qa-m0-h3424-android10-inventory.yml'
+      - 'tools/android-rootless-q-inventory/**'
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Install stock production-style emulator image
+        env:
+          API: ${{ matrix.api }}
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' "system-images;android-$API;google_apis_playstore;x86_64"
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+      - name: Compile isolated CTS-style capability diagnostic
+        run: bash tools/android-rootless-q-inventory/build.sh dist
+      - name: Actual unprivileged-kernel Shell UID in fresh Google Play user AVD
+        env:
+          API: ${{ matrix.api }}
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME"
+          mkdir -p reports
+          export PATH="$sdk/platform-tools:$sdk/emulator:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/h3424-avd"
+          mkdir -p "$ANDROID_AVD_HOME" "$HOME/.android"
+          echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd --force --name h3424 --path "$ANDROID_AVD_HOME/h3424.avd" --package "system-images;android-$API;google_apis_playstore;x86_64" --device pixel_6
+          test -f "$ANDROID_AVD_HOME/h3424.ini"
+          emulator -list-avds | grep -x h3424
+          adb start-server
+          test -s "$HOME/.android/adbkey.pub"
+          emulator -avd h3424 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 > reports/emulator.log 2>&1 &
+          emu=$!
+          trap 'adb emu kill >/dev/null 2>&1 || true; kill "$emu" 2>/dev/null || true' EXIT
+          for i in $(seq 1 180); do
+            if adb devices | grep -qE "^emulator-[0-9]+[[:space:]]+device"; then break; fi
+            if ! kill -0 "$emu" 2>/dev/null; then tail -80 reports/emulator.log; exit 1; fi
+            sleep 1
+          done
+          for i in $(seq 1 150); do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == "1" ]]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          adb shell wm dismiss-keyguard || true
+          adb shell id | tee reports/uid.txt
+          grep -F 'uid=2000(shell)' reports/uid.txt
+          adb shell getprop ro.build.type | grep -x user
+          adb shell cat /proc/self/status | grep -E 'CapPrm:|CapEff:' | tee reports/capabilities.txt
+          adb shell dumpsys ethernet > reports/ethernet-before.txt || true
+          adb shell dumpsys tethering > reports/tethering-before.txt || true
+          adb shell ip link > reports/interfaces-before.txt
+          adb shell pm list packages --apex-only --show-versioncode > reports/apex-modules.txt || true
+          adb push dist/wbd-q-inventory.jar /data/local/tmp/wbd-q-inventory.jar
+          adb shell chmod 444 /data/local/tmp/wbd-q-inventory.jar
+          timeout 150 adb shell 'CLASSPATH=/data/local/tmp/wbd-q-inventory.jar app_process /system/bin org.wbdnext.rootlessprobe.QInventory' | tee reports/probe.log
+          adb shell rm /data/local/tmp/wbd-q-inventory.jar
+          adb shell dumpsys ethernet > reports/ethernet-after.txt || true
+          adb shell dumpsys tethering > reports/tethering-after.txt || true
+          adb shell ip link > reports/interfaces-after.txt
+          adb logcat -d -s EthernetTracker EthernetServiceImpl Tethering TetheringService IpServer TetheringManager > reports/network-logcat.txt || true
+          python3 tools/android-rootless-q-inventory/verify.py reports "$API" "$GITHUB_SHA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3424-api-${{ matrix.api }}
+          path: |
+            dist/
+            reports/
+          if-no-files-found: error
+          retention-days: 14
