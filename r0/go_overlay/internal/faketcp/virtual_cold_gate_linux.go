@@ -65,6 +65,7 @@ func(g *VirtualColdGate) Run(ctx context.Context,handle func(Segment,[]byte)erro
  defer func(){g.mu.Lock();g.runErr=retErr;g.stopped=true;close(g.done);g.mu.Unlock()}()
  if ctx==nil||handle==nil{return fmt.Errorf("virtual gate invalid callbacks")}
  armed:=false
+ ticker:=time.NewTicker(time.Millisecond);defer ticker.Stop()
  arm:=func(r virtualArmRequest){
    // Single real receiver is between bounded receive calls here. Same
    // BootstrapStream.mu serializes empty-read demand and contiguous Feed
@@ -87,7 +88,7 @@ func(g *VirtualColdGate) Run(ctx context.Context,handle func(Segment,[]byte)erro
    case <-ctx.Done():return nil
    case <-g.stop:return nil
    case r:=<-g.armReq:arm(r)
-   case <-time.After(time.Millisecond):
+   case <-ticker.C:
    };continue
   }
   s,packet,ok,err:=g.ep.readOne()
