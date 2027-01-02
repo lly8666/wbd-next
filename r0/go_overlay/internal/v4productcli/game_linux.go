@@ -46,12 +46,21 @@ func runGame(ctx context.Context,c config,ifindex uint32,tun *ownedTun,leases *l
 }
 
 func repeatOriginalDetachedTLSFinalACK(ctx context.Context,assocs ...*faketcp.ClientAssociation){
+    scheduleOriginalDetachedTLSFinalACK(ctx,nil,assocs...)
+}
+func startOriginalDetachedTLSFinalACK(ctx context.Context,assocs ...*faketcp.ClientAssociation)<-chan struct{}{
+    done:=make(chan struct{})
+    scheduleOriginalDetachedTLSFinalACK(ctx,done,assocs...)
+    return done
+}
+func scheduleOriginalDetachedTLSFinalACK(ctx context.Context,done chan struct{},assocs ...*faketcp.ClientAssociation){
     // The genuine FakeTCP server Write blocks on the final TLS reply
     // cumulative ACK. After M4 handoff the old Go filter intentionally
     // never receives retransmitted TLS DATA. Duplicate only the frozen
     // already-verified ACK, on the original tuple, for <=4.5 seconds.
     // This is a finite cold-commit guard, not a new DATA/repair controller.
     go func(){
+        if done!=nil{defer close(done)}
         previous:=time.Duration(0)
         emitted:=0
         for _,delay:=range [...]time.Duration{

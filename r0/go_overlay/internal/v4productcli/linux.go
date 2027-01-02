@@ -82,6 +82,7 @@ type config struct{
     tetherIfIndex int
     keepaliveMin,keepaliveMax uint
     systemVPN systemVPNRequest
+    virtualClient *androidVirtualClientState // explicit Android virtual experiment; never a CLI flag
     systemVPNPeer *net.UnixConn
     systemVPNCancel context.CancelFunc
     management *serverManagement
@@ -1885,9 +1886,13 @@ func waitOriginalNativeServerClientM4Ready(
 func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
     raw faketcp.ColdRawEndpoint,emit faketcp.SegmentEmitter,coldReauth bool,
     connected *bool,ready ...chan<- struct{})(retErr error){
-    dropRST,err:=prepareAndroidCarrierRST(c,c.localPort)
-    if err!=nil{return err}
-    if dropRST!=nil{defer func(){retErr=errors.Join(retErr,dropRST())}()}
+    virtual:=c.virtualClient!=nil
+    if virtual&&(c.systemVPN.enabled()||c.rawInterface!=""||ifindex!=0||!c.localIP.Is4()||!c.peerIP.Is4()||!c.autoIP||!c.tlsVerifyServer||c.fecMode!=realityfront.FecV2Off||c.recordCipher!=realityfront.CipherChaCha||c.gameLanes!=0){return realityfront.ErrAdmissionUnsupported}
+    if !virtual {
+        dropRST,err:=prepareAndroidCarrierRST(c,c.localPort)
+        if err!=nil{return err}
+        if dropRST!=nil{defer func(){retErr=errors.Join(retErr,dropRST())}()}
+    }
     flow:=c.originalClientFlow(c.localPort)
     isn,err:=originalRandomISN()
     if err!=nil{return err}
@@ -1904,7 +1909,11 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
     errs:=make(chan error,1)
     var handoffCommitted atomic.Bool
     var goPostHandoffDataCopies atomic.Uint64
-    go func(){
+    var virtualCarrier *realityfront.V4VirtualClientCarrier
+    if virtual {
+        virtualCarrier,err=c.virtualClient.startColdReader(ctx,assoc,flow,errs)
+        if err!=nil{return err}
+    }else{go func(){
         notePeer := runtime.GOOS=="android" && flow.IsIPv6()
         for {
             seg,_,readErr:=raw.ReadSegment()
@@ -1942,7 +1951,7 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
                 goPostHandoffDataCopies.Add(1)
             }
         }
-    }()
+    }()}
     coldSynStart:=time.Now()
     if coldReauth{log.Printf("V4_PUBLIC_COLD_STAGE role=client stage=syn_start unix_ms=%d",coldSynStart.UnixMilli())}
     err=assoc.Start(coldSynStart)
@@ -2003,7 +2012,7 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
     }
     if err!=nil{return err}
     var applyLease func(string)error
-    if !c.systemVPN.enabled(){applyLease=configureAuthenticatedClientIPv4(tun,c.expectedLease4)}
+    if !c.systemVPN.enabled()&&!virtual{applyLease=configureAuthenticatedClientIPv4(tun,c.expectedLease4)}
     if c.leaseMustStay{
         // New owner must retain the same verified /32 until OLD native
         // Stop; server restart that issues another address must report a
@@ -2016,7 +2025,7 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
         }
     }
     stage:=c.androidRoot.postAuthTrace()
-    if c.systemVPN.enabled(){stage=emitAndroidProductPostAuth}
+    if c.systemVPN.enabled()||virtual{stage=emitAndroidProductPostAuth}
     nativeConfig:=realityfront.V4LinuxClientProductConfig{
         PostAuthTrace:stage,QoS:c.qos,
         HealthKeepaliveMinSeconds:uint32(c.keepaliveMin), HealthKeepaliveMaxSeconds:uint32(c.keepaliveMax),
@@ -2024,7 +2033,11 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
         FECMode:c.fecMode,FECProfile:c.fecProfile,DisableOuterRepair:c.disableOuterRepair,
         StartupPaddingMode:c.startupPaddingMode,OuterIPMTU:c.outerMTU,
     }
-    if c.systemVPN.enabled(){
+    if virtual {
+        nativeConfig.VirtualCarrier=virtualCarrier
+        nativeConfig.AcquireAuthenticatedTun=c.virtualClient.acquire
+        nativeConfig.CleanupOwnedNetwork=c.virtualClient.cleanup
+    }else if c.systemVPN.enabled(){
         nativeConfig.AcquireAuthenticatedTun=func(ctx context.Context,lease string,mss,clientLimit,serverLimit uint16)(*os.File,string,error){
             var e error
             tun,e=acquireSystemVPN(c,ctx,lease,mss,clientLimit,serverLimit)
@@ -2043,8 +2056,13 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
         nativeConfig.ConfigureTunnelMTU=configureTunnelMTU(c,tun)
         nativeConfig.ConfigureLeaseIPv4=applyLease
     }
+    var stopColdRTO func()(uint64,error)
+    if virtual {
+        stopColdRTO=driveOriginalClientColdBootstrapRTO(dialCtx,assoc)
+        nativeConfig.VirtualStopColdRTO=func()error{_,e:=stopColdRTO();return e}
+    }
     native,err:=realityfront.NewV4LinuxClientProduct(nativeConfig)
-    if err!=nil{return err}
+    if err!=nil{if stopColdRTO!=nil{_,e:=stopColdRTO();err=errors.Join(err,e)};return err}
     cfg:=realityfront.ClientAdmissionConfig{
         TLS:realityfront.ClientConfig{ServerName:c.serverName,RouteKey:c.routeKey,VerifyServer:c.tlsVerifyServer,RootCAs:c.tlsRoots,Timeout:tlsBudget},
         Username:c.username,Password:c.password,TunnelID:c.tunnel[:],
@@ -2052,7 +2070,7 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
         ClientLimit:c.recordLimit,DesiredLanes:1,LaneID:1,Policy:policy,
     }
     nativeAdmissionStart:=time.Now()
-    stopColdRTO:=driveOriginalClientColdBootstrapRTO(dialCtx,assoc)
+    if stopColdRTO==nil{stopColdRTO=driveOriginalClientColdBootstrapRTO(dialCtx,assoc)}
     _,err=native.ConnectAuthenticatedPeer(dialCtx,assoc,cfg)
     if err!=nil{androidStartupLog("client","ADMISSION_RETURNED",nativeColdFailureClass(err))}
     endRTO:=stage.Begin("COLD_RTO_STOP")
@@ -2072,6 +2090,11 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
     if err=stage.Run("DATA_HANDOFF",func()error{
         if assoc.State()!=faketcp.ClientAssociationDetached{
             return fmt.Errorf("Normal client Rust M4 started without FakeTCP detach")
+        }
+        if virtual {
+            if e:=virtualCarrier.StartLateGuard(ctx,assoc,startOriginalDetachedTLSFinalACK);e!=nil{return e}
+            handoffCommitted.Store(true)
+            return nil
         }
         if e:=retireOriginalClientColdRX(c,raw,flow);e!=nil{
             return fmt.Errorf("Normal client receive ownership handoff: %w",e)
@@ -2097,14 +2120,14 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
         log.Printf("V4_PUBLIC_NORMAL_REMOTE_M4_PROVEN role=client generation=%d client_port=%d native_authenticated_control_or_ipv4=1 tun_route_promoted=1",
             c.rotationGeneration,c.localPort)
     }
-    if !c.systemVPN.enabled(){
+    if !c.systemVPN.enabled()&&!virtual{
         if err:=activateAndroidRootRoute(c,tun,ifindex);err!=nil{return errors.Join(err,originalNativeStopReceipt(native.Close()))}
     }
     if coldReauth{log.Printf("V4_PUBLIC_COLD_STAGE role=client stage=native_ready unix_ms=%d elapsed_ms=%d",time.Now().UnixMilli(),time.Since(nativeAdmissionStart).Milliseconds())}
-    log.Printf("V4_PUBLIC_GO_RX_HANDOFF role=client mode=%s filtered=1 rust_ready=1 original_send_fd_open=1",c.fecMode)
+    if virtual{log.Printf("V4_PUBLIC_GO_RX_HANDOFF role=client mode=%s virtual_cold_joined=1 rust_ready=1",c.fecMode)}else{log.Printf("V4_PUBLIC_GO_RX_HANDOFF role=client mode=%s filtered=1 rust_ready=1 original_send_fd_open=1",c.fecMode)}
     *connected=true
     log.Printf("V4_PUBLIC_RECORD_CIPHER role=client cipher=%d suite=%s authenticated_TLS=1",c.recordCipher,recordCipherLogName(c.recordCipher))
-    log.Printf("V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client Rust_owner=active real_raw_tun=1")
+    if virtual{log.Printf("V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client Rust_owner=active real_virtual_tun=1")}else{log.Printf("V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client Rust_owner=active real_raw_tun=1")}
     if len(ready)>0&&ready[0]!=nil{
         // The only valid promotion point is after protected original TLS,
         // native Rust M4, DATA handoff filter and OS config/readback.
