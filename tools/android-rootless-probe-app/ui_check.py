@@ -82,6 +82,9 @@ assert "testtap" not in adb("shell","ip","link"),"Temporary interface remains"
 print(last)
 
 # Independently consent to Android's ordinary VpnService grant UI.
+def tun_names():
+    return set(re.findall(r"^\d+: (tun\d+):",adb("shell","ip","link"),re.MULTILINE))
+before=tun_names();(out/"tun-before.txt").write_text(str(before))
 click(wait_node("reverse-button","反向 TUN 检查",package))
 end=time.monotonic()+60
 while time.monotonic()<end:
@@ -100,6 +103,12 @@ while time.monotonic()<end:
 else:raise RuntimeError("No VPN reverse diagnostic result")
 (out/"reverse-fd-report.json").write_text(json.dumps(r,indent=2)+"\n")
 assert r["uid"]>=10000 and r["sdk"]==36 and r["type"]=="user",r
-assert r["app_vpn_fd"] is True and r["vpn_service_stopped"] is True,r
+assert r["app_vpn_fd"] is True and r["app_owned_tun_closed"] is True,r
+for _ in range(15):
+    if tun_names()==before:break
+    time.sleep(1)
+after=tun_names();(out/"tun-after.txt").write_text(str(after))
+assert after==before,(before,after)
+(out/"reverse-cleanup.txt").write_text("APP_FD_CLOSED_AND_TUN_REMOVED\n")
 # The app may be denied cross-domain descriptor transfer. That is an observed result.
 print(json.dumps(r,indent=2))

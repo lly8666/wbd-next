@@ -178,11 +178,11 @@ public final class MainActivity extends Activity {
             sender.join(2500);
         }catch(Throwable t){j.put("app_error",t.toString());}
         finally{
-            main.post(()->stopService(intent));
-            try{j.put("vpn_service_stopped",BoundaryVpnService.ended.get(8,TimeUnit.SECONDS));}catch(Throwable t){j.put("stop_error",t.toString());}
+            main.post(()->{BoundaryVpnService.closeDiagnostic();stopService(intent);});
+            try{j.put("app_owned_tun_closed",BoundaryVpnService.ended.get(8,TimeUnit.SECONDS));}catch(Throwable t){j.put("stop_error",t.toString());}
         }
         JSONObject r=j.optJSONObject("shell_tun");
-        j.put("verdict",r!=null&&r.optInt("uid")==2000&&r.optBoolean("shell_matched_app_udp")&&j.optBoolean("vpn_service_stopped")?"SHELL_TUN_READ_PASS":"SHELL_TUN_READ_NOT_PASSED");
+        j.put("verdict",r!=null&&r.optInt("uid")==2000&&r.optBoolean("shell_matched_app_udp")&&j.optBoolean("app_owned_tun_closed")?"SHELL_TUN_READ_PASS":"SHELL_TUN_READ_NOT_PASSED");
         return j.toString();
     }
     private void complete(String data){
