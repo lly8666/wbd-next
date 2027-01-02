@@ -46,7 +46,7 @@ def main():
         def pump():
             for line in actor.stdout:q.put(line.rstrip("\n"))
         reader=threading.Thread(target=pump,daemon=True);reader.start()
-        lines=[];expected=[];incoming=[];actual=[];stages=[];arp=0;sent=False
+        lines=[];expected=[];incoming=[];actual=[];stages=[];arp=0;sent=False;ready=False
         deadline=time.monotonic()+25
         while time.monotonic()<deadline:
             while True:
@@ -56,25 +56,37 @@ def main():
                 if line.startswith("EXPECT_OUT "):expected.append(bytes.fromhex(line.split(" ",1)[1]))
                 if line.startswith("IN_FRAME "):incoming.append(bytes.fromhex(line.split(" ",1)[1]))
                 if line=="ACTOR_RX_READY":
-                    assert not sent and len(incoming)==6 and len(expected)==2
-                    for f in incoming:assert peer.send(f)==len(f)
-                    sent=True
+                    assert len(incoming)==6 and len(expected)==2
+                    ready=True
+                if not line.startswith(("EXPECT_OUT ","IN_FRAME ")):print("ACTOR:",line,flush=True)
+            # Ensure raw peer observed exact two complete emitted frames
+            # before injecting any return frames and allowing actor Stop.
+            if ready and not sent and len(actual)>=2:
+                assert actual==expected,(len(actual),len(expected),[x.hex() for x in actual],[x.hex() for x in expected])
+                print("ROOT_OBSERVED_EXACT_TX", [len(x) for x in actual],flush=True)
+                for f in incoming:assert peer.send(f)==len(f)
+                sent=True
             if actor.poll() is not None and not reader.is_alive() and q.empty():break
             try:f=peer.recv(4096)
             except TimeoutError:continue
-            except OSError:
-                if actor.poll() is None:raise
+            except OSError as e:
+                if e.errno==100 and sent and len(actual)==2:
+                    print("ROOT_PEER_ENETDOWN_AFTER_ALL_FIXTURES",flush=True)
+                    break
+                if actor.poll() is None:
+                    print("ROOT_PEER_ERROR",repr(e),"stages",stages,"arp",arp,"outbound",len(actual),"ready",ready,"sent",sent,"lines",lines,flush=True)
+                    raise
                 continue
             if len(f)<42 or f[6:12]!=MAC:continue
             if f[12:14]==b"\x08\x06":
-                reply=arp_reply(f,gm);assert peer.send(reply)==len(reply);arp+=1;continue
+                reply=arp_reply(f,gm);assert peer.send(reply)==len(reply);arp+=1;print("ROOT_ARP_REPLY",flush=True);continue
             if f[12:14]!=b"\x08\x00":continue
             if f[23]==17 and f[34:38]==struct.pack("!HH",68,67):
-                reply,kind=dhcp_reply(f,gm);assert peer.send(reply)==len(reply);stages.append(kind)
+                reply,kind=dhcp_reply(f,gm);assert peer.send(reply)==len(reply);stages.append(kind);print("ROOT_DHCP_REPLY",kind,flush=True)
             elif f[23]==6:
                 # Only our owned guest->fixture L2; no traffic passed to any
                 # host destination. Compare full Ethernet bytes, not parsing.
-                actual.append(f)
+                actual.append(f);print("ROOT_CAPTURED_TX",len(f),flush=True)
         actor.wait(timeout=5);reader.join(timeout=2)
         while not q.empty():lines.append(q.get_nowait())
         for line in lines:

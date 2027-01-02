@@ -8,3 +8,5 @@ Isolated fresh Linux netns fixture only lo + own transient TAP, no IPv4 routes o
 ```feature-impact
 {"kind":"none","reason":"Standalone diagnostic byte adapter and private isolated test only; no product runtime, wire, default or UI changes.","ids":[]}
 ```
+
+Initial fixture corrections: first compile lacked Clone bound on fixture-only FrozenRecordHandle. Second run 53322978867 159 unit tests passed and actor compiled, but root peer returned ENETDOWN before post-run child log collection. This follow-up ensures independent full TX capture before injecting test RX frames, accepts ENETDOWN only after all required fixtures were sent, and still requires actor successful completion and link removal. Original byte adapter/producer/parser unchanged.
