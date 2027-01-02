@@ -1,0 +1,40 @@
+plugins { id 'com.android.application' }
+android {
+ namespace 'org.wbdnext.android.rootless'
+ compileSdk 35
+ defaultConfig {
+  applicationId 'org.wbdnext.android.rootless'
+  minSdk 29
+  targetSdk 35
+  versionCode 3456
+  versionName '1.0.3456-experiment'
+  ndk { abiFilters 'x86_64','arm64-v8a' }
+ }
+ buildFeatures { aidl true }
+ compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+ buildTypes { release { minifyEnabled false; debuggable false } }
+ sourceSets.main.java.srcDirs += ['build/generated/host','build/generated/provider']
+ sourceSets.main.aidl.srcDirs += ['build/generated/provider-aidl']
+}
+dependencies { implementation 'dev.rikka.shizuku:api:13.1.5'; implementation 'dev.rikka.shizuku:provider:13.1.5' }
+tasks.register('copyHostContract',Copy) {
+ from('..'){ include 'RootlessProfile.java','OwnershipState.java','NativeProductPort.java' }
+ into 'build/generated/host/org/wbdnext/android/rootless'
+}
+tasks.register('copyOuterProvider',Copy) {
+ from '../../../android/app/src/main/java/org/wbdnext/android/outer'
+ into 'build/generated/provider/org/wbdnext/android/outer'
+}
+tasks.register('copyInnerProvider',Copy) {
+ from '../../../android/app/src/main/java/org/wbdnext/android/AndroidInnerTunOwner.java'
+ into 'build/generated/provider/org/wbdnext/android'
+}
+tasks.register('copyOuterAidl',Copy) {
+ from '../../../android/app/src/main/aidl/org/wbdnext/android/outer'
+ into 'build/generated/provider-aidl/org/wbdnext/android/outer'
+}
+tasks.register('copyOriginalColdCompat',Copy) {
+ from('../../../android/root-app/src/org/wbdnext/rootclient'){ include 'RootRouteKeyV2.java','RootRouteKeyCache.java','ServerAddress.java','PhysicalPeerIPv4Choice.java' }
+ into 'build/generated/host/org/wbdnext/rootclient'
+}
+tasks.named('preBuild').configure { dependsOn tasks.named('copyOriginalColdCompat'); dependsOn tasks.named('copyHostContract'),tasks.named('copyOuterProvider'),tasks.named('copyInnerProvider'),tasks.named('copyOuterAidl') }
