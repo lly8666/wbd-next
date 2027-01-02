@@ -193,7 +193,16 @@ func (p *V4LinuxClientProduct) ConnectAuthenticatedPeer(
             if e!=nil{return e}
             p.cfg.Tun,p.cfg.TunName,p.cfg.SharedTun=file,name,shared
             cleanup:=p.cfg.CleanupOwnedNetwork
-            p.cfg.CleanupOwnedNetwork=func()error{return errors.Join(shared.Close(),cleanup())}
+            if p.cfg.VirtualCarrier!=nil {
+                // A virtual system VPN must retain the Go/PFD owner until
+                // the real shared reader also returned its close receipt.
+                p.cfg.CleanupOwnedNetwork=func()error{
+                    if e:=shared.Close();e!=nil{return e}
+                    return cleanup()
+                }
+            }else{
+                p.cfg.CleanupOwnedNetwork=func()error{return errors.Join(shared.Close(),cleanup())}
+            }
             if e=bridge.bindAuthenticatedClientIPv4(lease);e!=nil{return e}
             return bridge.bindAuthenticatedSharedTun(shared)
         });err!=nil{return nil,errors.Join(err,p.closeLocked())}

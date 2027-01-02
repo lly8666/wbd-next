@@ -35,6 +35,15 @@ type AndroidVirtualClientOptions struct {
  DisableOuterRepair bool
 }
 
+// Adoption is independent of ordinary errors and the host Shell/TAP owner.
+// Closed means the native worker (if any), Go inner provider and registry
+// gave their real close receipts. The host still owns external controller Stop.
+type AndroidVirtualClientExit struct {
+ Adopted bool
+ Closed bool
+ StopIncomplete bool
+}
+
 var androidVirtualRunning atomic.Bool
 
 // Distinguish a real failed Stop receipt from an ordinary terminated session.
@@ -44,44 +53,46 @@ func IsAndroidVirtualStopIncomplete(err error)bool{return errors.Is(err,errOrigi
 // RunAndroidVirtualClient is a synchronous one-session entry used only by the
 // ordinary authorized host. It takes endpoint/platform ownership after the
 // single-session gate succeeds; caller retains them if rejected before that.
-// The host cancels ctx to Stop and releases its outer controller only after
-// this function returns without IsAndroidVirtualStopIncomplete.
-func RunAndroidVirtualClient(ctx context.Context,opts AndroidVirtualClientOptions,endpoint *faketcp.VirtualColdEndpoint,platform AndroidInnerTunPlatform,ready ...chan<- struct{})(retErr error){
+// The host cancels ctx to Stop; after adoption it releases the outer controller
+// only after the explicit Closed receipt (never from an error/nil inference).
+func RunAndroidVirtualClient(ctx context.Context,opts AndroidVirtualClientOptions,endpoint *faketcp.VirtualColdEndpoint,platform AndroidInnerTunPlatform,ready ...chan<- struct{})(exit AndroidVirtualClientExit,retErr error){
  uid:=os.Geteuid()%100000
- if uid<10000||uid>=20000||endpoint==nil||platform==nil{return realityfront.ErrAdmissionParams}
- if !androidVirtualRunning.CompareAndSwap(false,true){return realityfront.ErrAdmissionUnsupported}
+ if uid<10000||uid>=20000||endpoint==nil||platform==nil{return exit,realityfront.ErrAdmissionParams}
+ if !androidVirtualRunning.CompareAndSwap(false,true){return exit,realityfront.ErrAdmissionUnsupported}
+ exit.Adopted=true
  var provider *AndroidInnerTunProvider
  var gate *faketcp.VirtualColdGate
  defer func(){
-  if IsAndroidVirtualStopIncomplete(retErr){return}
+  if IsAndroidVirtualStopIncomplete(retErr){exit.StopIncomplete=true;return}
   // Gate.StopReader is a joined receipt even when Run returned a read error.
   if gate!=nil{retErr=errors.Join(retErr,gate.StopReader())}
   var cleanup error
   if provider!=nil{cleanup=provider.Close()}else{cleanup=platform.Close()}
   cleanup=errors.Join(cleanup,endpoint.Close())
-  if cleanup!=nil{retErr=errors.Join(retErr,originalNativeStopReceipt(cleanup));return}
+  if cleanup!=nil{retErr=errors.Join(retErr,originalNativeStopReceipt(cleanup));exit.StopIncomplete=true;return}
+  exit.Closed=true
   androidVirtualRunning.Store(false)
  }()
- if err:=ctx.Err();err!=nil{return err}
+ if err:=ctx.Err();err!=nil{return exit,err}
  info:=endpoint.Info()
  guest:=netip.AddrFrom4(info.Guest)
  outerLinkMTU:=int(min(info.HostMTU,info.ConsumerCap))
  if info.CarrierID==0||outerLinkMTU<576||outerLinkMTU>1500||!usableOuterAddr(guest)||
     !opts.PeerIPv4.Is4()||!usableOuterAddr(opts.PeerIPv4)||opts.LocalPort==0||opts.PeerPort==0||
     opts.ServerName==""||opts.Username==""||opts.Password==""||len(opts.RouteKey)!=32||opts.InstallationIDFile==""{
-  return realityfront.ErrAdmissionParams
+  return exit,realityfront.ErrAdmissionParams
  }
  outer:=opts.OuterIPMTU
  if outer==0{outer=1350} // same configured default as original Android parse
- if outer<576||outer>1500{return realityfront.ErrAdmissionParams}
+ if outer<576||outer>1500{return exit,realityfront.ErrAdmissionParams}
  if opts.KeepaliveMinSeconds!=0||opts.KeepaliveMaxSeconds!=0{
-  if opts.KeepaliveMinSeconds==0||opts.KeepaliveMaxSeconds<opts.KeepaliveMinSeconds||opts.KeepaliveMaxSeconds>3600{return realityfront.ErrAdmissionParams}
+  if opts.KeepaliveMinSeconds==0||opts.KeepaliveMaxSeconds<opts.KeepaliveMinSeconds||opts.KeepaliveMaxSeconds>3600{return exit,realityfront.ErrAdmissionParams}
  }
- expected,err:=parseExpectedClientLease4(opts.ExpectedLease4);if err!=nil{return err}
- requested,err:=parseRequestedLease4(opts.RequestedLease4);if err!=nil{return err}
- if requested.IsValid(){if expected.IsValid()&&expected!=requested{return realityfront.ErrAdmissionParams};expected=requested}
+ expected,err:=parseExpectedClientLease4(opts.ExpectedLease4);if err!=nil{return exit,err}
+ requested,err:=parseRequestedLease4(opts.RequestedLease4);if err!=nil{return exit,err}
+ if requested.IsValid(){if expected.IsValid()&&expected!=requested{return exit,realityfront.ErrAdmissionParams};expected=requested}
  installation,err:=logicaltunnel.ResolveInstallation("",opts.InstallationIDFile,false)
- if err!=nil{return err}
+ if err!=nil{return exit,err}
  c:=config{
   role:"client",localIP:guest,peerIP:opts.PeerIPv4,localPort:opts.LocalPort,peerPort:opts.PeerPort,
   serverName:opts.ServerName,username:opts.Username,password:opts.Password,
@@ -90,14 +101,16 @@ func RunAndroidVirtualClient(ctx context.Context,opts AndroidVirtualClientOption
   expectedLease4:expected,requestedLease4:requested,
   fecMode:realityfront.FecV2Off,recordCipher:realityfront.CipherChaCha,qos:opts.QoS,
   outerMTU:min(outer,outerLinkMTU),keepaliveMin:opts.KeepaliveMinSeconds,keepaliveMax:opts.KeepaliveMaxSeconds,
-  disableOuterRepair:opts.DisableOuterRepair,
+  disableOuterRepair:opts.DisableOuterRepair,privatePeerTCP:false, // original OS Device VPN private-peer mode
  }
+ if err=configureOriginalNativeMode(c);err!=nil{return exit,err}
+ log.Printf("WBD_ANDROID_VIRTUAL_NATIVE_MODE dual_tcp=%s private_peer_tcp=%s",os.Getenv("WBD_M0_DUAL_RUST_TCP"),os.Getenv("WBD_PRIVATE_PEER_TCP"))
  // The real existing budget sets the original process MSS. No inferred guest
  // physical route or underlay PMTU is used.
  publicMSS,err:=prepareOriginalOuterMTU(&c,outerLinkMTU)
- if err!=nil{return err}
+ if err!=nil{return exit,err}
  provider,err=NewAndroidInnerTunProvider(c,outerLinkMTU,platform)
- if err!=nil{return err}
+ if err!=nil{return exit,err}
  log.Printf("WBD_ANDROID_VIRTUAL_OUTER_BUDGET observed_link=%d configured_outer=%d advertised_mss=%d record_offer=%d",outerLinkMTU,c.outerMTU,publicMSS,c.recordLimit)
  c.virtualClient=&androidVirtualClientState{
   acquire:func(ctx context.Context,lease string,mss,cl,sl uint16)(*os.File,string,error){
@@ -139,5 +152,5 @@ func RunAndroidVirtualClient(ctx context.Context,opts AndroidVirtualClientOption
   _,e:=endpoint.WriteSegment(seg);return e
  }
  connected:=false
- return runClient(ctx,c,0,nil,nil,emit,false,&connected,ready...)
+ return exit,runClient(ctx,c,0,nil,nil,emit,false,&connected,ready...)
 }

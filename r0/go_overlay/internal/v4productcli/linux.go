@@ -1197,6 +1197,14 @@ func Run(role string,args []string)error{
     }
     return runManagedProduct(role,args,nil)
 }
+// Same original native switches for physical and explicit virtual system VPN
+// owners; the original root UID guard remains in runManagedProduct.
+func configureOriginalNativeMode(c config)error{
+    if err:=os.Setenv("WBD_PRIVATE_PEER_TCP",privatePeerTCPNativeMode(c));err!=nil{return err}
+    if err:=os.Setenv("WBD_M0_DUAL_RUST_TCP","1");err!=nil{androidStartupLog(c.role,"PRE_TUN_FAILED","MODE");return err}
+    log.Printf("WBD_DUAL_RUST_TCP_SELECTED role=%s paired=1",c.role)
+    return nil
+}
 func runManagedProduct(role string,args []string,management *serverManagement)(retErr error){
  if runtime.GOOS=="android"&&role=="client"&&len(args)==1&&args[0]=="--android-recover-owned-root"{return androidRootRecover()}
  if role=="server"&&len(args)==2&&args[0]=="--init-route-key-file"{
@@ -1237,9 +1245,7 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
         androidStartupLog(role,"PRE_TUN_FAILED","MODE")
         return fmt.Errorf("Rust TCP requires client auto-IP and server verified lease routing")
     }
-    if err=os.Setenv("WBD_PRIVATE_PEER_TCP",privatePeerTCPNativeMode(cfg));err!=nil{return err}
-    if err=os.Setenv("WBD_M0_DUAL_RUST_TCP","1");err!=nil{androidStartupLog(role,"PRE_TUN_FAILED","MODE");return err}
-    log.Printf("WBD_DUAL_RUST_TCP_SELECTED role=%s paired=1",role)
+    if err=configureOriginalNativeMode(cfg);err!=nil{return err}
     iface,err:=net.InterfaceByName(cfg.rawInterface)
     if err!=nil{androidStartupLog(role,"PRE_TUN_FAILED","NETWORK_INTERFACE");return err}
     androidStartupLog(role,"GO_INTERFACE_FOUND","")
